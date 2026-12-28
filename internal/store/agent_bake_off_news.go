@@ -26,7 +26,7 @@ func (s *Store) UnheardBakeOffs(ctx context.Context, ids ...string) ([]ReadyAgen
 		FROM bake_off b
 		JOIN agent_action a ON a.target_id = b.id AND a.name = 'create_bake_off' AND a.state = 'done'
 		JOIN agent_thread t ON t.id = a.thread_id
-		JOIN task k ON k.id = (SELECT c.id FROM task c WHERE c.bake_off_id = b.id ORDER BY c.created_at, c.id LIMIT 1)
+		JOIN task k ON k.id = (SELECT c.id FROM task c WHERE c.bake_off_id = b.id ORDER BY c.created_at, c.rowid LIMIT 1)
 		WHERE b.ready_at IS NOT NULL AND b.decision IS NULL
 		AND NOT EXISTS (SELECT 1 FROM agent_follow_up f WHERE f.event = '` + model.FollowUpBakeOff + `:' || b.id AND f.thread_id = t.id)`
 	if len(ids) == 0 {

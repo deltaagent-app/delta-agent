@@ -140,7 +140,7 @@ func (s *Store) threadFiles(ctx context.Context, owner, id string, content bool)
 	if content {
 		cols += ", content"
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT `+cols+` FROM agent_file WHERE thread_id = ? ORDER BY created_at, id`, id)
+	rows, err := tx.QueryContext(ctx, `SELECT `+cols+` FROM agent_file WHERE thread_id = ? ORDER BY created_at, rowid`, id)
 	if err != nil {
 		return nil, err
 	}

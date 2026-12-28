@@ -49,7 +49,7 @@ func listAgentGroups(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }, owner string) ([]model.ThreadAgentGroup, error) {
 	rows, err := q.QueryContext(ctx, `SELECT g.id, g.name, g.created_at, g.updated_at,
-		(SELECT json_group_array(m.agent_id ORDER BY a.created_at, a.id) FROM thread_agent_group_member m
+		(SELECT json_group_array(m.agent_id ORDER BY a.created_at, a.rowid) FROM thread_agent_group_member m
 			JOIN thread_agent a ON a.id = m.agent_id WHERE m.group_id = g.id)
 		FROM thread_agent_group g WHERE g.owner_user_id IS ? ORDER BY g.position, g.rowid`, threadUser(owner))
 	if err != nil {

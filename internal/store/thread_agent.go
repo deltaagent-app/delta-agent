@@ -95,7 +95,7 @@ func scanThreadAgent(row rowScanner) (model.ThreadAgent, error) {
 // decided here.
 func (s *Store) ListThreadAgents(ctx context.Context, person string) ([]model.ThreadAgent, error) {
 	rows, err := s.db.QueryContext(ctx, selectThreadAgent+`WHERE a.owner_user_id IS ?1 OR a.shared
-		ORDER BY a.owner_user_id IS NOT ?1, a.created_at, a.id`, threadUser(person))
+		ORDER BY a.owner_user_id IS NOT ?1, a.created_at, a.rowid`, threadUser(person))
 	if err != nil {
 		return nil, err
 	}

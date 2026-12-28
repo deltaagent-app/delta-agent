@@ -278,7 +278,7 @@ func (s *Store) BakeOffTasks(ctx context.Context, bakeOffIDs []string) (map[stri
 			       COALESCE(created_by_user_id, ''), COALESCE(created_by_task_id, ''),
 			       created_at, updated_at
 			FROM task WHERE bake_off_id IN (`+placeholders(len(chunk))+`)
-			ORDER BY created_at, id`, args...)
+			ORDER BY created_at, rowid`, args...)
 		if err != nil {
 			return nil, wrap("bake-off tasks", err)
 		}

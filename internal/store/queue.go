@@ -133,7 +133,7 @@ func (s *Store) ChildTaskIDs(ctx context.Context, parentID string) ([]string, er
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id FROM task
 		WHERE parent_id = ? AND subtask_key IS NULL
-		ORDER BY created_at ASC, id ASC`, parentID)
+		ORDER BY created_at ASC, rowid ASC`, parentID)
 	if err != nil {
 		return nil, wrapID("child tasks", parentID, err)
 	}
@@ -200,7 +200,7 @@ func (s *Store) listSubtasksOf(ctx context.Context, parentIDs []string, out map[
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT `+taskColumns+` FROM task
 		WHERE subtask_key IS NOT NULL AND parent_id IN (`+placeholders(len(parentIDs))+`)
-		ORDER BY created_at ASC, id ASC`, args...)
+		ORDER BY created_at ASC, rowid ASC`, args...)
 	if err != nil {
 		return wrap("list subtasks of parents", err)
 	}
@@ -261,7 +261,7 @@ func (s *Store) ListSubtasks(ctx context.Context, parentID string) ([]model.Task
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT `+taskColumns+` FROM task
 		WHERE parent_id = ? AND subtask_key IS NOT NULL
-		ORDER BY created_at ASC, id ASC`, parentID)
+		ORDER BY created_at ASC, rowid ASC`, parentID)
 	if err != nil {
 		return nil, wrapID("list subtasks", parentID, err)
 	}

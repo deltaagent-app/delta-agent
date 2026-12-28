@@ -290,6 +290,7 @@ func TestThreadWithSeveralReasons(t *testing.T) {
 	thread := agentThread(t, o, chatOwner, model.AutonomyManage, w.project.ID)
 	ids := startTasks(t, o, chatOwner, thread, w.project.ID, "One", "Two", "Three")
 	inWork(t, o, ids[1], model.TaskFailed)
+	time.Sleep(2 * time.Millisecond)
 	inWork(t, o, ids[0], model.TaskReview)
 	time.Sleep(2 * time.Millisecond)
 	writes(t, o, chatOwner, thread, whichFormat)
