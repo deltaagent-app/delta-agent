@@ -40,22 +40,27 @@ type winsize struct {
 }
 
 // setWinsize tells the terminal (and, through SIGWINCH, its foreground job)
-// how large the screen is.
-func setWinsize(master *os.File, rows, cols int) error {
+// how large the screen is. tty is either side of it; Darwin refuses the
+// master (ENOTTY) until the slave has been opened.
+func setWinsize(tty *os.File, rows, cols int) error {
 	ws := winsize{Row: uint16(rows), Col: uint16(cols)}
-	return control(master, func(fd int) error {
+	return control(tty, func(fd int) error {
 		return ioctl(fd, syscall.TIOCSWINSZ, unsafe.Pointer(&ws))
 	})
 }
 
 // startOnPTY starts cmd as the session leader of a new session whose
-// controlling terminal is the slave device at slavePath.
-func startOnPTY(cmd *exec.Cmd, slavePath string) error {
+// controlling terminal is the slave device at slavePath, with a screen of
+// rows by cols from its first instruction on.
+func startOnPTY(cmd *exec.Cmd, slavePath string, rows, cols int) error {
 	slave, err := os.OpenFile(slavePath, os.O_RDWR|syscall.O_NOCTTY, 0)
 	if err != nil {
 		return fmt.Errorf("open %s: %w", slavePath, err)
 	}
 	defer slave.Close()
+	if err := setWinsize(slave, rows, cols); err != nil {
+		return fmt.Errorf("set window size: %w", err)
+	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
 	// Ctty names the child's descriptor: stdin, which is the slave.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}

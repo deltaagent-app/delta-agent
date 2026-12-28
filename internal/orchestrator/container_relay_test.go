@@ -207,7 +207,7 @@ func TestFullNetworkRefusesAnOpenListener(t *testing.T) {
 		{"vm, token", true, "127.0.0.1:8789", true, config.ContainerNetworkFull, false},
 		{"vm, allowlist", true, "127.0.0.1:8789", false, config.ContainerNetworkAllowlist, false},
 		{"local, wildcard, no token", false, "0.0.0.0:8789", false, config.ContainerNetworkFull, true},
-		{"local, loopback, no token", false, "127.0.0.1:8789", false, config.ContainerNetworkFull, false},
+		{"local, loopback, no token", false, "127.0.0.1:8789", false, config.ContainerNetworkFull, enginesInVM()},
 		{"local, wildcard, host network", false, "0.0.0.0:8789", false, config.ContainerNetworkHost, false},
 	}
 	for _, c := range cases {
@@ -224,6 +224,7 @@ func TestFullNetworkRefusesAnOpenListener(t *testing.T) {
 				base(cfg)
 				cfg.Container.Network = c.network
 				cfg.Server.Addr = c.addr
+				cfg.Server.Token = ""
 				if c.token {
 					cfg.Server.Token = "operator-secret"
 				}

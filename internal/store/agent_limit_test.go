@@ -272,6 +272,10 @@ func TestAgentActivityPages(t *testing.T) {
 		}
 		addAction(t, s, ada, th, string(rune('a'+i)), model.AgentAction{Name: "comment_issue", Title: string(rune('A' + i)), ProjectID: in})
 	}
+	// Actions of one millisecond sort by their random id: space these out.
+	if _, err := s.db.ExecContext(ctx, `UPDATE agent_action SET created_at = created_at + 10 * (unicode(title) - 65)`); err != nil {
+		t.Fatal(err)
+	}
 	addAction(t, s, bob, theirs.ID, "z", model.AgentAction{Name: "comment_issue", Title: "Bob's", ProjectID: project.ID})
 	list := func(person, agent string, f ActivityFilter) (titles []string, last ActivityRow) {
 		t.Helper()

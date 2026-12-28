@@ -167,15 +167,11 @@ func (h *Host) startPane(id, workspaceID, cwd string, env map[string]string) (*p
 	if err != nil {
 		return nil, err
 	}
-	if err := setWinsize(master, h.opts.Rows, h.opts.Cols); err != nil {
-		_ = master.Close()
-		return nil, fmt.Errorf("set window size: %w", err)
-	}
 	shell := h.shell()
 	cmd := exec.Command(shell)
 	cmd.Dir = cwd
 	cmd.Env = h.paneEnv(cwd, env)
-	if err := startOnPTY(cmd, slave); err != nil {
+	if err := startOnPTY(cmd, slave, h.opts.Rows, h.opts.Cols); err != nil {
 		_ = master.Close()
 		return nil, fmt.Errorf("start %s: %w", shell, err)
 	}

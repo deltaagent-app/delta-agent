@@ -91,6 +91,11 @@ func TestGatewayFindingsRelay(t *testing.T) {
 	if got != want {
 		t.Errorf("relay OK:\n%s\nwant:\n%s", got, want)
 	}
+	// An engine on this machine's kernel, which only Linux has, can be made
+	// to use the relay too.
+	if (container.Runtime{}).InVM() {
+		return
+	}
 	forced := gatewayVia(container.Runtime{Name: container.Docker}, "127.0.0.1:41234")
 	got = printed(gatewayFindings(map[string]string{"health": "HTTP/1.1 502 Bad Gateway"}, false, "", "", forced))
 	want = "WARN  container gateway: from inside a container the relay to Delta Agent's gateway does not work " +

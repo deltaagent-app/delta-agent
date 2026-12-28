@@ -264,7 +264,10 @@ func TestRunnerRefusesOpenListenerInVM(t *testing.T) {
 		}
 	}
 	// Not on an engine on this machine's kernel: its bridge does not reach
-	// the loopback.
+	// the loopback. Only Linux has one.
+	if (container.Runtime{}).InVM() {
+		return
+	}
 	newFakeEngine(t, false)
 	r.ctr.found = time.Time{}
 	policy := runnerapi.ContainerPolicy{Home: home, Network: "full", Instance: "inst", OpenListener: true}
@@ -280,6 +283,13 @@ func TestRunnerRefusesOpenListenerInVM(t *testing.T) {
 // longer queued for the gateway call; with no stream open it waits for
 // that call.
 func TestRunnerEventStreamPushesRefusals(t *testing.T) {
+	// Where the test's data directory is too long a path for a socket.
+	short, err := os.MkdirTemp("", "gw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(short) })
+	t.Setenv("XDG_RUNTIME_DIR", short)
 	r := containerRunner(t, "http://server.example")
 	policy := runnerapi.ContainerPolicy{Network: "allowlist", Instance: "inst"}
 	const runID = "run_push"

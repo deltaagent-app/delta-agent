@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -223,8 +224,14 @@ func TestSweepContainersRemovesStrayCheckContainers(t *testing.T) {
 	}
 	o.sweepContainers(context.Background())
 
-	calls := strings.Split(strings.TrimSpace(eng.read(t, "calls")), "\n")
-	if got := calls[len(calls)-1]; got != "rm -f platform-check-ckr_gone platform-run_cc" {
-		t.Fatalf("sweep removed %q (calls %q)", got, calls)
+	// An engine in a VM is asked for its gateway volumes after this.
+	var removed []string
+	for _, call := range strings.Split(strings.TrimSpace(eng.read(t, "calls")), "\n") {
+		if strings.HasPrefix(call, "rm ") {
+			removed = append(removed, call)
+		}
+	}
+	if !slices.Equal(removed, []string{"rm -f platform-check-ckr_gone platform-run_cc"}) {
+		t.Fatalf("sweep removed %q", removed)
 	}
 }

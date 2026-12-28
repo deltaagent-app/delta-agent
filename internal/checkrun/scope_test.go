@@ -5,6 +5,7 @@ package checkrun
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -155,6 +156,14 @@ func TestRunProcessKillsItsScope(t *testing.T) {
 // was given, after SIGTERM's grace a SIGKILL pass follows, and a child that
 // left the group (setsid) is found below the check and killed too.
 func TestAgentStopKillsTheTreeThroughSudo(t *testing.T) {
+	setsid := "setsid"
+	if _, err := exec.LookPath(setsid); err != nil {
+		// macOS has no setsid command, but it has Perl.
+		if _, err := exec.LookPath("perl"); err != nil {
+			t.Skip("neither setsid nor perl is installed")
+		}
+		setsid = "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'"
+	}
 	dir := t.TempDir()
 	calls := filepath.Join(dir, "calls")
 	sudo := filepath.Join(dir, "sudo")
@@ -167,7 +176,7 @@ func TestAgentStopKillsTheTreeThroughSudo(t *testing.T) {
 	}
 	t.Setenv("SECRET", "operator")
 	stop := &AgentStop{Sudo: sudo, User: "platform-agent", Env: []string{"PATH=" + os.Getenv("PATH")}}
-	command := "trap '' TERM; setsid sh -c 'trap \"\" TERM; echo $$ > escaped.pid; sleep 30' & sleep 30"
+	command := "trap '' TERM; " + setsid + " sh -c 'trap \"\" TERM; echo $$ > escaped.pid; sleep 30' & sleep 30"
 	res := RunProcess(context.Background(), Process{
 		Argv: []string{"sh", "-c", command}, Env: Environ(), Cwd: dir, Session: true,
 		Signal: stop.Signal, KillWait: 2 * time.Second,
