@@ -286,7 +286,14 @@ func TestRunnerEgressReachesTimelineAtOnce(t *testing.T) {
 		c.Container.Enabled = true
 		c.Container.Network = config.ContainerNetworkAllowlist
 	})
-	id, _ := connectTestRunner(t, o, "box", nil)
+	// The gateway's socket path must fit a Unix address, which the test's own
+	// folder can be too long for.
+	short, err := os.MkdirTemp("", "gw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(short) })
+	id, _ := connectTestRunnerWith(t, o, "box", testRunnerOptions{dataDir: short})
 	rc := o.runnerConn(id)
 	if !rc.hello.Has(runnerapi.FeatureEvents) {
 		t.Fatalf("the runner does not announce %s: %v", runnerapi.FeatureEvents, rc.hello.Features)

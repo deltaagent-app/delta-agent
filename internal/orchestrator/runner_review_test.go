@@ -42,6 +42,9 @@ type testRunnerOptions struct {
 	wrap func(http.Handler) http.Handler
 	// facts asks the runner for its machine, as ConnectRunner does.
 	facts bool
+	// dataDir, when set, is the runner's data directory instead of the
+	// test's own temporary folder.
+	dataDir string
 	// id, when set, connects that registered runner again instead of
 	// registering a new one.
 	id string
@@ -67,8 +70,12 @@ func connectTestRunnerWith(t *testing.T, o *Orchestrator, name string, opts test
 		}
 		id = created.Runner.ID
 	}
+	dataDir := opts.dataDir
+	if dataDir == "" {
+		dataDir = t.TempDir()
+	}
 	r, err := runner.New(runner.Options{
-		ServerURL: "http://127.0.0.1:1", Token: "plr_test", Name: name, DataDir: t.TempDir(),
+		ServerURL: "http://127.0.0.1:1", Token: "plr_test", Name: name, DataDir: dataDir,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	if err != nil {
