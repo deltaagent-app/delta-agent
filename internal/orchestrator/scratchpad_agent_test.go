@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -23,6 +24,15 @@ func agentScratchpadOrchestrator(t *testing.T) *Orchestrator {
 	o := New(Deps{Config: cfg, Store: newTestStore(t), Bus: events.New()})
 	t.Cleanup(o.Close)
 	return o
+}
+
+// needScratchpadCleanup skips a test of the real cleaner where it answers
+// "unsupported": it reads /proc to see that nothing uses a scratchpad.
+func needScratchpadCleanup(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("scratchpads are cleaned on Linux only")
+	}
 }
 
 type agentScratchpadCall struct {
@@ -58,6 +68,7 @@ func stubScratchpadAgent(t *testing.T, reply func(scratchpad.RemoteRequest) ([]b
 // A session the server's own tree does not hold is cleaned in the agent
 // user's tree by the agent-side cleaner, with the server's reference verdict.
 func TestAgentScratchpadCleanedAsAgentUser(t *testing.T) {
+	needScratchpadCleanup(t)
 	stub := stubAgentUser(t, true)
 	o := agentScratchpadOrchestrator(t)
 	const session = "6f1c7a3e-2b8d-4c55-9a10-3d2e7f6b8c91"
@@ -99,6 +110,7 @@ func TestAgentScratchpadCleanedAsAgentUser(t *testing.T) {
 }
 
 func TestAgentScratchpadCarriesProjectReference(t *testing.T) {
+	needScratchpadCleanup(t)
 	stubAgentUser(t, true)
 	o := agentScratchpadOrchestrator(t)
 	const session = "6f1c7a3e-2b8d-4c55-9a10-3d2e7f6b8c91"
@@ -122,6 +134,7 @@ func TestAgentScratchpadCarriesProjectReference(t *testing.T) {
 }
 
 func TestAgentScratchpadFailuresAreStated(t *testing.T) {
+	needScratchpadCleanup(t)
 	const session = "6f1c7a3e-2b8d-4c55-9a10-3d2e7f6b8c91"
 	cases := map[string]struct {
 		reply   func(scratchpad.RemoteRequest) ([]byte, error)
@@ -163,6 +176,7 @@ func TestAgentScratchpadFailuresAreStated(t *testing.T) {
 }
 
 func TestAgentScratchpadMissingAccountIsAnError(t *testing.T) {
+	needScratchpadCleanup(t)
 	stubAgentUser(t, false)
 	o := agentScratchpadOrchestrator(t)
 	calls := stubScratchpadAgent(t, func(scratchpad.RemoteRequest) ([]byte, error) {
@@ -179,6 +193,7 @@ func TestAgentScratchpadMissingAccountIsAnError(t *testing.T) {
 
 // Without an agent user the local cleaner answers alone.
 func TestScratchpadCleanerWithoutAgentUserStaysLocal(t *testing.T) {
+	needScratchpadCleanup(t)
 	cfg := config.Defaults()
 	o := New(Deps{Config: cfg, Store: newTestStore(t), Bus: events.New()})
 	t.Cleanup(o.Close)

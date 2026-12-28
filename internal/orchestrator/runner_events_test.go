@@ -274,6 +274,14 @@ func TestRunnerRelayLaunch(t *testing.T) {
 // refuses is on the run's timeline within two seconds, without a container
 // sweep, and the sweep's gateway call does not report it again.
 func TestRunnerEgressReachesTimelineAtOnce(t *testing.T) {
+	// The runner looks for an engine on PATH: one that only answers, so the
+	// test needs none installed, with the gateway's socket mounted.
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "podman"), []byte("#!/bin/sh\necho 'podman version 5.0.0'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv(container.TransportEnv, container.TransportSocket)
 	o, st, _ := newPhase3Test(t, func(c *config.Config) {
 		c.Container.Enabled = true
 		c.Container.Network = config.ContainerNetworkAllowlist

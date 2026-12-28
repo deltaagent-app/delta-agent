@@ -31,7 +31,7 @@ the isolation layers below.
 
 | Layer | Protects against | Needs | Guide |
 | --- | --- | --- | --- |
-| Separate OS user | Agents reading your files, credentials, ssh keys and Delta Agent's database | Linux or macOS, sudo, systemd or launchd | [Agent user](/docs/user/guides/agent-user.md) |
+| Separate OS user | Agents reading your files, credentials, ssh keys and Delta Agent's database | Linux, sudo, systemd | [Agent user](/docs/user/guides/agent-user.md) |
 | Containers | Agents reaching your home directory or Delta Agent's state; also bounds task resources | Docker or Podman; Linux or macOS | [Container isolation](/docs/user/guides/container-isolation.md) |
 | Remote access hardening | Strangers on the network reaching your API | A public URL, HTTPS, strong sign-in | [Remote access](/docs/guides/remote.md) |
 | Secrets key | Stored credentials being read off disk by an agent or other local process | `token_sha256` (default) or admin passwords/passkeys | [Secrets key](/docs/user/guides/secrets-key.md) |
