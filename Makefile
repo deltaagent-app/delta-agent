@@ -40,7 +40,7 @@ docs:
 # Go's 10 minutes, which internal/orchestrator can pass on a busy machine; the
 # race targets use the same 20.
 test:
-	go test -trimpath -timeout 20m ./...
+	scripts/test.sh
 
 # -race turns on -d=checkptr for every package. In modernc.org/sqlite, which
 # is C transpiled to Go, that check runs on nearly every pointer conversion and

@@ -58,15 +58,19 @@ jobs:
           -timeout 20m -p 1 ./internal/events ./internal/herdr ./internal/termhost
 
   cross:
-    name: Windows and macOS builds
+    name: Build for ${{ matrix.os }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows, darwin]
     steps:
       - *checkout
       - *go
-      - run: make cross
+      - run: make cross CROSS_GOOS=${{ matrix.os }}
 
   # Native PTYs, foreground groups, BSD ps and Bash 3.2 need a Mac.
   macos:
@@ -81,10 +85,23 @@ jobs:
     steps:
       - *checkout
       - *go
-      - *node
       - run: make vet test
         env:
           DELTA_AGENT_TEST_KEYCHAIN: "1"
+
+  # A job of its own, so a failing Go test does not hide what these find.
+  macos-app:
+    name: macOS app
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      TMPDIR: /private/tmp
+    steps:
+      - *checkout
+      - *go
+      - *node
       - run: make build
       - run: npm test
         working-directory: web

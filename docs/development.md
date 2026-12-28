@@ -77,7 +77,7 @@ reports no build has to be stopped by hand).
 | `scripts/site.sh build` · `check` · `preview` | Build, check and serve the public website ("The public website" below) |
 | `make run` | `build-go`, then run `./bin/delta-agent serve` in the foreground |
 | `make doctor` | `build-go`, then `./bin/delta-agent doctor` |
-| `make test` | `go test -trimpath -timeout 20m ./...` (the timeout is per package) |
+| `make test` | `scripts/test.sh`: every Go test, the orchestrator's dealt over 4 processes (`TEST_SHARDS`), because its tests cannot run in parallel within one; the 20 minute timeout is per process |
 | `make race-changed` | `go test $(RACEFLAGS) -timeout 20m -p 1` on the packages `scripts/changed-packages.sh` lists |
 | `make race` | `go test $(RACEFLAGS) -count=1 -timeout 20m -p 1 ./...` (tens of minutes) |
 | `make vet` | `go vet -trimpath ./...`, with less memory for the compiler (`BUILD_GOGC`, 25; `make vet BUILD_GOGC=100` is Go's default). Run it before `make test`, which then reuses its builds |
