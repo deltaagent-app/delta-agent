@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b1d3a" />
+    <meta name="color-scheme" content="dark light" />
+    <script>
+      /* Resolve the colour theme before first paint. Mirrors lib/theme.ts. */
+      (function () {
+        var pref = "system";
+        try {
+          pref = localStorage.getItem("platform.theme") || "system";
+        } catch (e) {}
+        var light =
+          pref === "light" ||
+          (pref !== "dark" && window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches);
+        document.documentElement.setAttribute("data-theme", light ? "light" : "dark");
+        if (light) document.querySelector('meta[name="theme-color"]').setAttribute("content", "#e6ebf1");
+      })();
+    </script>
+    <meta
+      name="description"
+      content="Run coding agents locally, review their work and respond to approval requests."
+    />
+    <link rel="icon" href="/icon.svg" />
+    <!-- Installable as a home-screen app (public/manifest.webmanifest), which
+         iOS requires before it allows Web Push. The rel="icon" above stays
+         first: the app repaints its lamp to show what waits. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Delta Agent" />
+    <title>Delta Agent</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

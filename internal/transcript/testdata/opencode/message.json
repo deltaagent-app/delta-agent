@@ -1,0 +1,5 @@
+[
+  {"type":"assistant","time_created":1784397685641,"data":{"role":"assistant","agent":"build","cost":0,"tokens":{"total":369571,"input":6111,"output":154,"reasoning":298,"cache":{"write":0,"read":363008}},"time":{"created":1784397685641,"completed":1784397702722},"finish":"tool-calls"}},
+  {"type":"assistant","time_created":1784397707665,"data":{"role":"assistant","agent":"compaction","summary":true,"cost":0,"tokens":{"total":134689,"input":132299,"output":1874,"reasoning":516,"cache":{"write":0,"read":0}},"time":{"created":1784397707665,"completed":1784397762643},"finish":"stop"}},
+  {"type":"assistant","time_created":1784397762696,"data":{"role":"assistant","agent":"build","cost":0,"tokens":{"total":42894,"input":26893,"output":113,"reasoning":16,"cache":{"write":0,"read":15872}},"time":{"created":1784397762696,"completed":1784397767680},"finish":"tool-calls"}}
+]

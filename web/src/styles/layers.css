@@ -1,0 +1,10 @@
+/*
+ * Cascade layer order, declared before any other stylesheet.
+ *
+ * Astryx ships its reset, component styles and theme in these three layers.
+ * Platform's own stylesheets stay unlayered, so they win over every layer:
+ * a className on an Astryx component overrides it. That is also why the
+ * element-level resets in base.css live in `reset` — unlayered, a rule like
+ * `button { border: 0 }` would strip every Astryx button.
+ */
+@layer reset, astryx-base, astryx-theme, product;

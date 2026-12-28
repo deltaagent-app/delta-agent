@@ -1,0 +1,14 @@
+{
+  "name": "delta-agent-site",
+  "private": true,
+  "type": "module",
+  "license": "EUPL-1.2",
+  "description": "Tools that preview, check and deploy deltaagent.app and demo.deltaagent.app (scripts/site.sh)",
+  "devDependencies": {
+    "cf": "1.4.0",
+    "miniflare": "5.20261217.1"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}

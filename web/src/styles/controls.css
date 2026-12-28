@@ -1,0 +1,1626 @@
+/* ── Lamps ──────────────────────────────────────────────────────────────────
+ * The panel's state vocabulary. A lamp sits in a dark bezel; lit lamps carry
+ * a hot centre. Filled = occupied, hollow = cleared/finished, flashing = a
+ * signaller (you) is needed.
+ */
+
+.lamp,
+.status-pill__dot,
+.toast__mark {
+  --lamp: var(--lamp-off);
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--lamp);
+  box-shadow:
+    0 0 0 2px var(--lamp-bezel),
+    inset 0 1px 1px var(--lamp-glint);
+}
+
+/* A lit aspect is a light source: it carries a hot centre and spills a little
+   of its own colour onto the enamel around it. */
+.lamp[data-lit="true"],
+.status-pill[data-lit="true"] .status-pill__dot {
+  background: radial-gradient(
+    circle at 38% 34%,
+    color-mix(in srgb, var(--lamp) 40%, var(--lamp-hot)) 0 18%,
+    var(--lamp) 58%
+  );
+  box-shadow:
+    0 0 0 2px var(--lamp-bezel),
+    0 0 12px 0 color-mix(in srgb, var(--lamp) 55%, transparent),
+    inset 0 1px 1px var(--lamp-glint-lit);
+}
+
+.lamp[data-hollow="true"] {
+  background: var(--lamp-hollow);
+  box-shadow:
+    0 0 0 2px var(--lamp-bezel),
+    inset 0 0 0 2px var(--lamp);
+}
+
+.lamp[data-flash="true"] {
+  animation: lamp-flash 1.4s var(--ease) infinite;
+}
+
+/* The dim phase stays well lit: a flashing lamp must never pass for an
+   unlit (stopped) one, on the night panel or on the pale day plates. Under
+   reduced motion the animation ends on its last frame, a steady lit lamp. */
+@keyframes lamp-flash {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  60%,
+  90% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+[data-status="running"] > .lamp,
+.lamp[data-status="running"],
+.lamp[data-status="starting"],
+.lamp[data-status="done"] {
+  --lamp: var(--lamp-green);
+}
+
+.lamp[data-status="needs_input"] {
+  --lamp: var(--lamp-yellow);
+}
+
+.lamp[data-status="review"] {
+  --lamp: var(--lamp-lunar);
+}
+
+.lamp[data-status="failed"] {
+  --lamp: var(--lamp-red);
+}
+
+.lamp[data-status="stopped"],
+.lamp[data-status="queued"] {
+  --lamp: var(--lamp-grey);
+}
+
+/* Waiting: the turn settled but work the agent started (a background shell,
+   a monitor, a subagent) still runs. A green ring round a lit green core:
+   occupied like running, plainly not a train on the move. Steady, never
+   flashing, because nothing waits on you. */
+.lamp[data-status="waiting"] {
+  --lamp: var(--lamp-green);
+}
+
+.lamp[data-status="waiting"][data-lit="true"],
+.status-pill[data-status="waiting"] .status-pill__dot {
+  --lamp: var(--lamp-green);
+  background: radial-gradient(circle, var(--lamp) 0 30%, var(--lamp-hollow) 36%);
+  box-shadow:
+    0 0 0 2px var(--lamp-bezel),
+    inset 0 0 0 2px var(--lamp),
+    0 0 8px 0 color-mix(in srgb, var(--lamp) 40%, transparent);
+}
+
+/* A parent's subtasks: one small lamp each, in delegation order
+   (components/SubtaskLamps.tsx), on the board's running list and the Tasks
+   list. Small lamps keep the aspects but not the halo: the parent's own lamp
+   and any held call stay the brightest things on the panel. */
+.subtask-lamps {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding-left: 2px;
+}
+
+.subtask-lamps__lamp {
+  width: 6px;
+  height: 6px;
+  box-shadow: 0 0 0 1.5px var(--lamp-bezel);
+}
+
+.subtask-lamps .lamp[data-lit="true"] {
+  box-shadow:
+    0 0 0 1.5px var(--lamp-bezel),
+    0 0 4px 0 color-mix(in srgb, var(--lamp) 40%, transparent);
+}
+
+.subtask-lamps .lamp[data-hollow="true"],
+.subtask-lamps .lamp[data-status="waiting"][data-lit="true"] {
+  box-shadow:
+    0 0 0 1.5px var(--lamp-bezel),
+    inset 0 0 0 1.5px var(--lamp);
+}
+
+/* ── Buttons ───────────────────────────────────────────────────────────────
+ * Push buttons are Astryx Button and IconButton, faced by the signal-box
+ * theme (themes/signal-box): plates by default (secondary), the teal
+ * face for the one proceed action (primary), an outlined plate (ghost) and
+ * the red outline (destructive). The panel's own conventions on top of
+ * Astryx follow the link button below.
+ */
+
+/*
+ * Chips, inline actions and rich rows have their own layout. Flatten the
+ * Button's content and label spans so their children stay in that layout.
+ * Leave focus, activation and the disabled state to Astryx.
+ * Astryx centres a Button's content; a row that sets display: flex or grid
+ * starts its content at the leading edge, as a bare button would, unless
+ * it asks for centring itself.
+ */
+:where(.plain-button.astryx-button) {
+  display: inline-block;
+  justify-content: normal;
+  min-inline-size: 24px;
+  min-block-size: 24px;
+  block-size: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: normal;
+}
+
+:where(.plain-button) > span:first-child,
+:where(.plain-button) > span:first-child > span:only-child {
+  display: contents;
+}
+
+.plain-button.astryx-button[aria-disabled="true"] {
+  opacity: 0.6;
+}
+
+:where(.plain-button.astryx-button[data-variant="destructive"]) {
+  color: var(--muted);
+}
+
+/* Inline text action. inline-flex keeps it in the line while giving it a
+   24px target; the underline still sits under the text. */
+.link-button {
+  display: inline-flex;
+  align-items: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: inherit;
+  line-height: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+
+.link-button:hover {
+  color: var(--text);
+  text-decoration-color: currentColor;
+}
+
+.link-button[aria-disabled="true"] {
+  color: var(--faint);
+  cursor: not-allowed;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+
+/* An icon-only ghost button (IconButton, a dialog's close) is a bare glyph,
+   as the panel's icon buttons were: the ghost plate's seam is for labelled
+   buttons. Astryx sets no attribute for it, but an icon-only button's
+   content wrapper holds the icon's span alone, with no label beside it. */
+.astryx-button[data-variant="ghost"]:not(.plain-button):has(> span:first-child > span:only-child svg) {
+  border-color: transparent;
+  color: var(--muted);
+}
+
+/* A push button keeps its whole label: in a crowded row the row wraps or
+   its text gives way, never the button (Astryx lets a button shrink and
+   ellipsize its label). */
+.astryx-button {
+  flex-shrink: 0;
+}
+
+/* A disabled button stays at full strength: its seam softens and its
+   lettering goes faint (Astryx would halve its opacity), so the plate still
+   reads, as unavailable. A loading button is disabled the same way. */
+.astryx-button[aria-disabled="true"] {
+  opacity: 1;
+  color: var(--faint);
+  cursor: not-allowed;
+}
+
+.astryx-button[aria-disabled="true"]:not([data-variant="ghost"]),
+.astryx-button[data-variant="ghost"][aria-disabled="true"]:not(:has(> span:first-child > span:only-child svg)) {
+  border-color: var(--border);
+}
+
+.astryx-button[data-variant="primary"]:not([aria-disabled="true"]) {
+  background: linear-gradient(var(--action), var(--action-hover));
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .astryx-button[data-variant="primary"]:hover:not(:active, [aria-disabled="true"]) {
+    translate: 0 -1px;
+  }
+}
+
+/* A disabled proceed face goes dark: it must not read as the next step. */
+.astryx-button[data-variant="primary"][aria-disabled="true"] {
+  background: var(--panel-hover);
+  box-shadow: none;
+}
+
+/* A keycap on a proceed face is outlined in the face's own ink, never a
+   tinted cap that would lighten the ground under its letters. */
+.astryx-button[data-variant="primary"] .astryx-kbd-key {
+  border-color: var(--action-key-edge);
+  background: transparent;
+  color: var(--action-key-ink);
+}
+
+.astryx-button[aria-disabled="true"] .astryx-kbd-key {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--faint);
+}
+
+.copy-button {
+  display: inline-flex;
+  flex: none;
+}
+
+/* A copy button is a small glyph beside the value it copies, not a 32px
+   control that would heighten the row; one with its text is a button. */
+.copy-button:not(.copy-button--text) > .astryx-button {
+  block-size: 24px;
+  inline-size: 24px;
+}
+
+.copy-button.is-copied button {
+  color: var(--on-green);
+}
+
+/* The keycap itself is themed (signalBoxTheme components["kbd-key"]). */
+.key-hint {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* A shortcut written into a button's label sits a gap after the words. */
+.astryx-button .key-hint {
+  margin-inline-start: 8px;
+}
+
+/* ── Status: lamp + label ──────────────────────────────────────────────── */
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 24px;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.status-pill__dot {
+  width: 10px;
+  height: 10px;
+  margin: 0 1px;
+}
+
+/* Every filled aspect bleeds its own light, so a row of statuses reads as a
+   row of lamps rather than a row of coloured dots. */
+.status-pill[data-status="running"] .status-pill__dot,
+.status-pill[data-status="starting"] .status-pill__dot,
+.status-pill[data-status="needs_input"] .status-pill__dot,
+.status-pill[data-status="review"] .status-pill__dot,
+.status-pill[data-status="failed"] .status-pill__dot {
+  box-shadow:
+    0 0 0 2px var(--lamp-bezel),
+    0 0 10px 0 color-mix(in srgb, var(--lamp) 58%, transparent);
+}
+
+.status-pill[data-status="running"],
+.status-pill[data-status="starting"] {
+  color: var(--on-green);
+}
+
+.status-pill[data-status="running"] .status-pill__dot,
+.status-pill[data-status="starting"] .status-pill__dot,
+.status-pill[data-status="needs_input"] .status-pill__dot,
+.status-pill[data-status="review"] .status-pill__dot,
+.status-pill[data-status="failed"] .status-pill__dot {
+  background: radial-gradient(
+    circle at 38% 34%,
+    color-mix(in srgb, var(--lamp) 30%, var(--lamp-hot)) 0 16%,
+    var(--lamp) 58%
+  );
+}
+
+.status-pill[data-status="running"] .status-pill__dot,
+.status-pill[data-status="starting"] .status-pill__dot {
+  --lamp: var(--lamp-green);
+}
+
+.status-pill[data-status="starting"] .status-pill__dot {
+  animation: lamp-flash 1.1s var(--ease) infinite;
+}
+
+.status-pill[data-status="needs_input"] {
+  color: var(--on-yellow);
+}
+
+.status-pill[data-status="needs_input"] .status-pill__dot {
+  --lamp: var(--lamp-yellow);
+  animation: lamp-flash 1.4s var(--ease) infinite;
+}
+
+.status-pill[data-status="review"] {
+  color: var(--on-lunar);
+}
+
+.status-pill[data-status="review"] .status-pill__dot {
+  --lamp: var(--lamp-lunar);
+}
+
+.status-pill[data-status="failed"] {
+  color: var(--on-red);
+}
+
+.status-pill[data-status="waiting"] {
+  color: var(--on-green);
+}
+
+.status-pill[data-status="failed"] .status-pill__dot {
+  --lamp: var(--lamp-red);
+}
+
+.status-pill[data-status="done"] {
+  color: var(--text-secondary);
+}
+
+.status-pill[data-status="done"] .status-pill__dot {
+  background: var(--lamp-hollow);
+  box-shadow:
+    0 0 0 2px var(--lamp-bezel),
+    inset 0 0 0 2px var(--lamp-green);
+}
+
+.status-pill[data-status="queued"] .status-pill__dot {
+  background: var(--lamp-hollow);
+  box-shadow:
+    0 0 0 2px var(--lamp-bezel),
+    inset 0 0 0 2px var(--lamp-grey);
+}
+
+.status-pill[data-status="stopped"] .status-pill__dot {
+  --lamp: var(--lamp-off);
+}
+
+/* ── Agent identity ────────────────────────────────────────────────────── */
+
+.agent-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 26px;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.agent-badge__mark {
+  --mark: var(--muted);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 1px solid color-mix(in srgb, var(--mark) 42%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--mark) 14%, var(--panel-sunken));
+  color: var(--mark);
+  font-family: var(--font-label);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.agent-badge__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-badge[data-agent="claude"] .agent-badge__mark {
+  --mark: var(--id-claude);
+}
+
+.agent-badge[data-agent="codex"] .agent-badge__mark {
+  --mark: var(--id-codex);
+}
+
+.agent-badge[data-agent="opencode"] .agent-badge__mark {
+  --mark: var(--id-opencode);
+}
+
+.agent-badge[data-agent="agy"] .agent-badge__mark {
+  --mark: var(--id-agy);
+}
+
+.agent-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.code-inline {
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: max(12px, 0.86em);
+}
+
+.warning-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--amber-border);
+  border-radius: var(--radius-sm);
+  background: var(--amber-dim);
+  color: var(--on-yellow);
+  font-size: var(--fs-10);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.warning-badge:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.tool-chip {
+  flex: none;
+  max-width: 220px;
+  overflow: hidden;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-chip::before {
+  content: "⟶ ";
+  color: var(--faint);
+}
+
+/* ── Page chrome ───────────────────────────────────────────────────────── */
+
+.page {
+  width: 100%;
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 36px 44px 96px;
+  /* Full-bleed strips inside a page (the settings index at small widths) must
+     not turn into a page-wide horizontal scroll. */
+  overflow-x: clip;
+}
+
+.page__header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 28px;
+}
+
+/* Eyebrows are retired: the heading carries its own weight. */
+
+/* Page titles are Headline size; the dashboard headline alone takes the
+   Display size through the modifier. */
+.page__title {
+  font-family: var(--font-display);
+  color: var(--text);
+  font-size: var(--fs-20);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.page__title--display {
+  font-size: var(--fs-28);
+  letter-spacing: -0.045em;
+  line-height: 1.12;
+}
+
+/* A page's h1 and its help button, which sits beside the heading rather than
+   in it. The button stays quiet until hovered or focused. */
+.page__title-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.page-help {
+  flex: none;
+  color: var(--faint);
+}
+
+.page-help:hover,
+.page-help:focus-visible {
+  color: var(--text);
+}
+
+.page__subtitle {
+  margin-top: 9px;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Wraps once a phone stacks the header and the buttons outgrow its width. */
+.page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+}
+
+/* ── Sections: engraved plate headings ─────────────────────────────────── */
+
+.section {
+  margin-top: 40px;
+}
+
+.section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 30px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.section__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-secondary);
+  font-family: var(--font-label);
+  font-size: var(--label-size);
+  font-weight: 600;
+  letter-spacing: var(--label-track);
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.section__lamp {
+  width: 10px;
+  height: 10px;
+}
+
+.section__title svg {
+  color: var(--faint);
+}
+
+.section__meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--faint);
+  font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
+}
+
+.section__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 24px;
+  color: var(--text-secondary);
+  transition: color var(--motion);
+}
+
+.section__link:hover {
+  color: var(--text);
+}
+
+.section__empty {
+  padding: 18px 20px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.section__empty a {
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.section__empty a:hover {
+  color: var(--text);
+}
+
+.section__count {
+  margin-left: 2px;
+  padding: 0 1px;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 0;
+}
+
+/* An attention count wears the lamp's fill, like the rail badge: a held
+   agent outranks every other number on the panel. No halo: light spills
+   only from lamps. */
+.section__count[data-tone="attention"] {
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--lamp-yellow);
+  color: var(--on-lamp);
+  font-weight: 700;
+}
+
+.panel {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow-plate);
+}
+
+/* ── Callouts and banners ──────────────────────────────────────────────── */
+
+.warning-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.callout,
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.callout > svg,
+.banner > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* A caution, not a held agent: the plate stays plain so the call cards
+   below remain the brightest thing on the panel. */
+.callout--warning {
+  border-color: color-mix(in srgb, var(--lamp-yellow) 30%, var(--border));
+  background: var(--panel);
+}
+
+.callout--warning > svg {
+  color: var(--on-yellow);
+}
+
+.callout__body,
+.banner__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.callout__title,
+.banner__title {
+  color: var(--text);
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.callout__text,
+.banner__text {
+  margin-top: 3px;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.callout__text a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+}
+
+.callout__text a:hover {
+  text-decoration-color: currentColor;
+}
+
+.banner {
+  margin-bottom: 18px;
+}
+
+.banner--danger {
+  border-color: var(--red-border);
+  background: color-mix(in srgb, var(--lamp-red) 7%, var(--panel));
+  color: var(--on-red);
+}
+
+.banner--danger .banner__title {
+  color: var(--on-red);
+}
+
+.inline-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+.inline-banner svg {
+  flex: none;
+}
+
+.inline-banner .link-button {
+  margin-left: auto;
+}
+
+.inline-banner--error {
+  border-color: var(--red-border);
+  background: color-mix(in srgb, var(--lamp-red) 6%, var(--panel));
+  color: var(--on-red);
+}
+
+.inline-banner--error svg {
+  color: var(--on-red);
+}
+
+/* ── Forms ─────────────────────────────────────────────────────────────── */
+
+/* Placeholder lettering is faint in every field, Astryx's included. */
+.astryx-text-input input::placeholder,
+.astryx-text-area textarea::placeholder {
+  color: var(--faint);
+}
+
+/* A monospace field (a name, a command) sets the face on the native
+   control inside Astryx's box as well. */
+.input--mono input,
+.input--mono textarea {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Fields side by side (.form-grid is the two-column case). Each field spans
+   two rows of the grid and lays its label and hint in the first and its box
+   in the second, so the boxes line up however many lines a hint wraps to and
+   an error hangs below its own box. A button in the row sits with the boxes.
+   The label row is held to its content: a tall neighbour grows the box row,
+   never the space between a label and its box. */
+.field-row,
+.form-grid {
+  display: grid;
+  grid-auto-rows: minmax(min-content, 0) auto;
+}
+
+.field-row > *,
+.form-grid > * {
+  grid-row: span 2;
+}
+
+.field-row > .astryx-field,
+.form-grid > .astryx-field {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 4px;
+}
+
+.field-row > .astryx-field > :first-child,
+.form-grid > .astryx-field > :first-child {
+  align-self: start;
+}
+
+/* A hidden label is out of the flow; the box still takes the second row. */
+.field-row > .astryx-field > :last-child,
+.form-grid > .astryx-field > :last-child {
+  grid-row: 2;
+}
+
+/* Such a grid flows by column, or the button is placed before the fields, and
+   its row gap is the field's own 4px, or the button sits lower. */
+.field-row > .astryx-button {
+  grid-row: 2;
+}
+
+.form-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.form-required,
+.form-optional {
+  color: var(--faint);
+  font-size: var(--fs-10);
+  font-weight: 500;
+}
+
+/* "required" is a plain note, not a caution: muted, never yellow. */
+.form-required {
+  color: var(--muted);
+}
+
+.form-hint {
+  color: var(--faint);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+}
+
+.form-hint--empty {
+  padding: 8px 0;
+}
+
+/* A value the form shows but cannot change, where a field would be. */
+.form-hint--fixed {
+  margin: 0;
+  color: var(--muted);
+}
+
+.input--mono {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.field-error {
+  color: var(--on-red);
+  font-size: var(--fs-11);
+  line-height: 1.45;
+}
+
+.field-warning {
+  padding: 8px 10px;
+  border: 1px solid var(--amber-border);
+  border-radius: var(--radius-sm);
+  background: var(--amber-dim);
+  color: var(--on-yellow);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+}
+
+/* A template or kept setting naming a removed Claude account: new tasks are
+   refused until a human picks another, so it reads as needing input. */
+.claude-account-field__missing {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.claude-account-field__missing > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.claude-account-field__missing > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.field-inline-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--on-red);
+  font-size: var(--fs-11);
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+  cursor: pointer;
+  transition: border-color var(--motion);
+}
+
+.checkbox-row:hover {
+  border-color: var(--border-strong);
+}
+
+.checkbox-row input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 2px 0 0;
+  accent-color: var(--action);
+}
+
+.form-error-banner {
+  padding: 10px 12px;
+  border: 1px solid var(--red-border);
+  border-radius: var(--radius-sm);
+  background: var(--red-dim);
+  color: var(--on-red);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+/* ── Error text ────────────────────────────────────────────────────────
+ * A failure in plain words, with the raw error behind "Details". The raw
+ * text is quiet mono lettering in a sunken well: evidence, not the message. */
+
+.error-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.inline-banner > .error-text {
+  flex: 1;
+}
+
+/* A sentence that holds an ErrorText ("Refresh failed: {error}", tRich) is
+ * one flex item, so it takes the free width as a bare ErrorText does and
+ * wraps as one line of text. */
+.error-sentence {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.inline-banner > .error-sentence,
+.field-inline-error > .error-sentence {
+  flex: 1;
+}
+
+.error-details {
+  display: inline;
+}
+
+.error-details__toggle.plain-button {
+  margin-left: 6px;
+  color: inherit;
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+.error-details__toggle.plain-button:hover {
+  text-decoration-color: currentColor;
+}
+
+.error-details__body {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 6px 4px 6px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+}
+
+.error-details__raw {
+  flex: 1;
+  min-width: 0;
+  max-height: 10em;
+  overflow: auto;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* On a line of its own (a banner's body, a check card) the toggle starts it. */
+.banner__body > .error-details .error-details__toggle.plain-button,
+.health-check__body > .error-details .error-details__toggle.plain-button {
+  margin-left: 0;
+}
+
+.toast__message .error-details__body {
+  margin-bottom: 2px;
+}
+
+.empty-state__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* ── Empty, skeleton, toast ────────────────────────────────────────────── */
+
+.empty-state {
+  padding: 26px 24px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel-sunken);
+}
+
+.empty-state__title {
+  color: var(--text);
+  font-size: var(--fs-14);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.empty-state__body {
+  max-width: 62ch;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  line-height: 1.55;
+}
+
+.empty-state__action {
+  margin-top: 16px;
+}
+
+/* The one action offered when a panel is empty deserves the full button. */
+.empty-state .astryx-button[data-size="sm"] {
+  height: 40px;
+  padding: 0 16px;
+  font-size: var(--fs-12);
+  gap: 8px;
+}
+
+.empty-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.skeleton {
+  display: inline-block;
+  line-height: 0;
+}
+
+.skeleton-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.skeleton-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 0 14px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.skeleton-row:first-child {
+  border-top: 0;
+}
+
+/* Toasts draw in Astryx's toast viewport; the theme makes its card a
+   raised plate (signalBoxTheme components.toast). This is the inside. */
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.toast__mark {
+  width: 8px;
+  height: 8px;
+  align-self: flex-start;
+  margin-top: 7px;
+}
+
+.toast[data-tone="success"] .toast__mark {
+  --lamp: var(--lamp-green);
+}
+
+.toast[data-tone="error"] .toast__mark {
+  --lamp: var(--lamp-red);
+}
+
+.toast[data-tone="info"] .toast__mark {
+  --lamp: var(--lamp-lunar);
+}
+
+.toast__message {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* ── Chips ─────────────────────────────────────────────────────────────── */
+
+.queue-chip,
+.relation-chip,
+.waiting-chip,
+.hold-chip,
+.tag-chip,
+.archived-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+  color: var(--text-secondary);
+  font-size: var(--fs-10);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.queue-chip,
+.relation-chip {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.queue-chip--position {
+  min-width: 34px;
+  justify-content: center;
+  height: 28px;
+  border-color: var(--border-strong);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.relation-chip {
+  color: var(--muted);
+}
+
+/* The mark of a question about the code, where a line of facts holds it. */
+.code-question:not(.relation-chip) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+/* A queued task held until its account's usage resets. Still queued, so no
+   lamp colour: the dashed seam of something paused, in secondary lettering. */
+.hold-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: transparent;
+  font-size: 12px;
+}
+
+.hold-chip__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.waiting-chip {
+  border-color: var(--amber-border);
+  background: var(--amber-dim);
+  color: var(--on-yellow);
+  font-weight: 600;
+}
+
+.tag-chip {
+  height: 23px;
+  padding: 0 7px;
+}
+
+.tag-chip--accent {
+  border-color: color-mix(in srgb, var(--lamp-lunar) 34%, transparent);
+  background: var(--blue-dim);
+  color: var(--on-lunar);
+}
+
+.tag-chip--button {
+  min-width: 24px;
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.tag-chip--button:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.archived-badge {
+  height: 22px;
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: transparent;
+  color: var(--faint);
+}
+
+/* A task's or automation's permission mode. Plain lettering on a seam: the
+   mode is configuration, not state. Full auto (no sandbox, never asks) is
+   the one caution, so it letters in yellow without a fill, below any held
+   agent on the panel. */
+.permission-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--fs-10);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.permission-chip > svg {
+  flex: none;
+  color: var(--faint);
+}
+
+.permission-chip[data-mode="full"] {
+  border-color: var(--amber-border);
+  color: var(--on-yellow);
+}
+
+.permission-chip[data-mode="full"] > svg {
+  color: var(--on-yellow);
+}
+
+/* A subtask away from its parent names it behind the delegation mark. */
+.relation-chip--subtask > svg {
+  flex: none;
+}
+
+.relation-chip__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Delegation tree ───────────────────────────────────────────────────────
+ * A list that nests subtasks under their parent (the dashboard's Running
+ * list, the Tasks list) ties each one to its parent with a thin line from
+ * the parent's lamp down to the child's lamp (components/TreeLines.tsx).
+ * The lines are structure, never state, so they keep the neutral rule
+ * colour. The list sets --tree-x0, the centre of a top-level row's lamp,
+ * --tree-indent, one nesting step, and --tree-y, the height of a row's lamp
+ * where each branch meets it; the row sets --depth and is positioned. */
+.tree-lines {
+  position: absolute;
+  /* Up over the row's top border, so the lines run on unbroken. */
+  inset: -1px 0 0;
+  pointer-events: none;
+}
+
+.tree-lines__guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--tree-x0) + var(--level) * var(--tree-indent) - 0.5px);
+  width: 0;
+}
+
+.tree-lines__guide::before,
+.tree-lines__guide::after {
+  content: "";
+  position: absolute;
+  left: 0;
+}
+
+/* A later sibling of an ancestor: the line passes straight down. */
+.tree-lines__guide[data-kind="pass"]::before,
+.tree-lines__guide[data-kind="tee"]::before {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border-strong);
+}
+
+/* This row's branch, with a sibling after it: down past, and across. */
+.tree-lines__guide[data-kind="tee"]::after {
+  top: var(--tree-y);
+  width: calc(var(--tree-indent) - 10px);
+  height: 1px;
+  background: var(--border-strong);
+}
+
+/* The last child: the line turns into the row and ends. */
+.tree-lines__guide[data-kind="elbow"]::before {
+  top: 0;
+  height: var(--tree-y);
+  width: calc(var(--tree-indent) - 10px);
+  border-bottom: 1px solid var(--border-strong);
+  border-left: 1px solid var(--border-strong);
+  border-bottom-left-radius: 6px;
+}
+
+/* A parent's own line, from under its lamp to the foot of its row. */
+.tree-lines__stem {
+  position: absolute;
+  top: calc(var(--tree-y) + 9px);
+  bottom: 0;
+  left: calc(var(--tree-x0) + var(--depth, 0) * var(--tree-indent) - 0.5px);
+  width: 1px;
+  background: var(--border-strong);
+}
+
+/* ── Profile identity ──────────────────────────────────────────────────── */
+
+.profile-avatar {
+  --avatar-color: var(--muted);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--avatar-color) 30%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--avatar-color) 12%, var(--panel-sunken));
+  color: var(--avatar-color);
+  font-family: var(--font-label);
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+}
+
+/* RadioListItem puts its start content right against the radio circle. */
+.astryx-radio-list-item .profile-avatar {
+  margin-inline-start: var(--space-2);
+}
+
+.profile-avatar[data-accent="amber"] {
+  --avatar-color: var(--id-amber);
+}
+
+.profile-avatar[data-accent="blue"] {
+  --avatar-color: var(--id-blue);
+}
+
+.profile-avatar[data-accent="green"] {
+  --avatar-color: var(--id-green);
+}
+
+.profile-avatar[data-accent="violet"] {
+  --avatar-color: var(--id-violet);
+}
+
+.profile-avatar[data-accent="red"] {
+  --avatar-color: var(--id-red);
+}
+
+.profile-avatar[data-accent="slate"] {
+  --avatar-color: var(--id-slate);
+}
+
+.profile-avatar--xs {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+
+.profile-avatar--sm {
+  width: 34px;
+  height: 34px;
+  font-size: 19px;
+}
+
+.profile-avatar--md {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-lg);
+  font-size: 24px;
+}
+
+.profile-avatar--lg {
+  width: 62px;
+  height: 62px;
+  border-radius: 10px;
+  font-size: 31px;
+}
+
+.profile-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 300px;
+  height: 30px;
+  padding: 0 10px 0 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-raised);
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  line-height: 1;
+  white-space: nowrap;
+  transition: border-color var(--motion), background var(--motion);
+}
+
+a.profile-chip:hover {
+  border-color: var(--border-strong);
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+.profile-chip__name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.profile-chip__role {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--fs-10);
+  text-overflow: ellipsis;
+}
+
+.profile-chip--compact {
+  height: 24px;
+  max-width: 210px;
+  gap: 5px;
+  padding: 0 7px 0 2px;
+  font-size: var(--fs-10);
+}
+
+.profile-chip--compact .profile-avatar--xs {
+  width: 18px;
+  height: 18px;
+  font-size: 12px;
+}
+
+/* ── Target floors ─────────────────────────────────────────────────────────
+ * Nothing interactive is smaller than 24×24. min-width/min-height win over a
+ * fixed width/height set later (lists.css, task.css), so these floors hold
+ * without editing every component's own size.
+ */
+
+summary {
+  min-height: 24px;
+}
+
+/* ── Responsive ────────────────────────────────────────────────────────── */
+
+@media (max-width: 1000px) {
+  .page {
+    padding: 26px 26px 72px;
+  }
+}
+
+@media (max-width: 720px) {
+  .page {
+    padding: 20px 16px 64px;
+  }
+
+  .page__title--display {
+    font-size: var(--fs-20);
+    line-height: 1.2;
+  }
+
+  /* Touch floors: 44px for buttons, icon buttons, switches and fields;
+     40px for the small button and the small field beside it. */
+  .astryx-button {
+    min-height: 44px;
+  }
+
+  .astryx-button[data-size="sm"] {
+    min-height: 40px;
+  }
+
+  .astryx-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .astryx-text-input,
+  .astryx-selector,
+  .astryx-number-input,
+  .astryx-time-input,
+  .astryx-date-input {
+    min-height: 44px;
+  }
+
+  .astryx-text-input[data-size="sm"],
+  .astryx-selector[data-size="sm"] {
+    min-height: 40px;
+  }
+
+  /* The switch stands as tall as a field, 2px of it on each side of a key;
+     the key answers a touch over the full 44px. */
+  .astryx-segmented-control-item {
+    min-height: 40px;
+  }
+
+  .astryx-segmented-control-item::after {
+    position: absolute;
+    inset: -2px 0;
+    content: "";
+  }
+
+  .page__header {
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+
+  .toast-viewport {
+    top: calc(var(--topbar-height) + 8px);
+    right: 10px;
+    width: calc(100vw - 20px);
+  }
+}
+
+@media (max-width: 520px) {
+  .page__header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

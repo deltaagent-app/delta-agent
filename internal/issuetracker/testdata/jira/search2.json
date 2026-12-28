@@ -1,0 +1,28 @@
+{
+  "isLast": true,
+  "issues": [
+    {
+      "id": "10003",
+      "key": "ED-25",
+      "fields": {
+        "project": {
+          "id": "12000",
+          "key": "ED"
+        },
+        "summary": "Demo sync",
+        "description": null,
+        "labels": [
+          "bug",
+          "docs"
+        ],
+        "updated": "2026-03-14T11:32:00.000Z",
+        "status": {
+          "name": "Resolved",
+          "statusCategory": {
+            "key": "done"
+          }
+        }
+      }
+    }
+  ]
+}

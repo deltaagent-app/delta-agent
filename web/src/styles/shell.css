@@ -1,0 +1,2039 @@
+/* ── Shell ─────────────────────────────────────────────────────────────── */
+
+/* Height of the phone tab bar (0 above 720px) and the floating usage bar
+   (0 on phones or when hidden). Pages and sticky offsets read these. */
+:root {
+  --bottom-nav-height: 0px;
+  --usage-float-height: 0px;
+  --entry-bar-height: var(--topbar-height);
+}
+
+@media (min-width: 721px) {
+  .app-shell:has(.usage-float > *) {
+    --usage-float-height: 46px;
+  }
+}
+
+/* The entry shell is every page outside the project sections: Agent, setup
+   and the dashboard across projects. Same columns, same rail. */
+.app-shell,
+.entry-shell {
+  display: grid;
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--page-ground);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100vh;
+}
+
+.main-content {
+  flex: 1;
+  min-width: 0;
+  padding-bottom: var(--bottom-nav-height);
+}
+
+.main-content:focus {
+  outline: 0;
+}
+
+/* ── Rail: the panel's left edge ───────────────────────────────────────── */
+
+.rail {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: 18px 14px 16px;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  background: var(--bg-deep);
+}
+
+.rail__brand {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 12px;
+  height: 44px;
+  padding: 0 8px;
+  border-radius: var(--radius);
+}
+
+.rail__mark {
+  position: relative;
+  flex: none;
+}
+
+.rail__mark[data-held="true"]::after {
+  content: "";
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--lamp-yellow);
+  box-shadow: 0 0 0 2px var(--bg-deep);
+  animation: lamp-flash 1.4s var(--ease) infinite;
+}
+
+.rail__name {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+.rail__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 28px;
+}
+
+.rail__nav--foot {
+  margin-top: 0;
+  margin-bottom: 8px;
+}
+
+.rail__link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  transition: background var(--motion), color var(--motion), border-color var(--motion);
+}
+
+.rail__link svg {
+  flex: none;
+}
+
+.rail__link:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+
+/* Where you are: a teal highlight. */
+.rail__link[data-active="true"] {
+  border-color: color-mix(in srgb, var(--action-edge) 75%, var(--border));
+  background: color-mix(in srgb, var(--action) 34%, var(--panel-raised));
+  box-shadow: var(--plate-edge);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.rail__link[data-active="true"] svg {
+  color: var(--action-text);
+}
+
+.rail__label {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A section with secondary sections folded under it: the parent link still
+   opens its own page, and the chevron beside it expands the list. */
+.rail__group {
+  display: flex;
+  flex-direction: column;
+}
+
+.rail__group-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.rail__group-row > .rail__link {
+  flex: 1;
+  min-width: 0;
+}
+
+.rail__group-toggle.astryx-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  min-width: 28px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: var(--radius);
+  color: var(--faint);
+  transition: background var(--motion), color var(--motion);
+}
+
+.rail__group-toggle.astryx-button:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.rail__group-toggle.astryx-button[aria-expanded="true"] {
+  color: var(--text-secondary);
+}
+
+.rail__group-toggle.astryx-button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.rail__children {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 3px 0 0 20px;
+  padding: 0 0 0 8px;
+  border-left: 1px solid var(--border-soft);
+  list-style: none;
+}
+
+.rail__group[data-expanded="false"] > .rail__children {
+  display: none;
+}
+
+.rail__children > li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.rail__children .rail__link {
+  height: 36px;
+  padding: 0 8px;
+  gap: 10px;
+  font-size: var(--fs-12);
+}
+
+.rail__children .rail__link svg {
+  width: 15px;
+  height: 15px;
+}
+
+.rail__children .rail__badge {
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+/* Only counts that wait on the human are shown, so every badge is an
+   attention count: the lamp's yellow with dark ink, and no halo. */
+.rail__badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 25px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  background: var(--lamp-yellow);
+  color: var(--on-lamp);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* The undecided bake-offs under their section: lamps, title, settled count.
+   Each is a way back to its comparison from any page. */
+.rail__bake-offs {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rail__bake-off {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 32px;
+  padding: 0 12px 0 14px;
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: var(--fs-12);
+  transition: background var(--motion), color var(--motion);
+}
+
+.rail__bake-off:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.rail__bake-off[data-active="true"] {
+  background: color-mix(in srgb, var(--action) 26%, var(--panel));
+  color: var(--text);
+}
+
+.rail__bake-off-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail__bake-off-count {
+  flex: none;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+}
+
+.rail__spacer {
+  flex: 1;
+  min-height: 20px;
+}
+
+/* A newer release known from the cached manifest: a quiet link to
+   Settings › Updates, beside the footer. */
+.rail__update {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  max-width: calc(100% - 12px);
+  margin: 0 6px 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+  color: var(--text-secondary);
+  font-size: var(--fs-10);
+  line-height: 1.2;
+  text-decoration: none;
+  transition: color var(--motion), border-color var(--motion);
+}
+
+.rail__update span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail__update svg {
+  flex: none;
+}
+
+.rail__update:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.rail__update:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The footer is the way to Settings › Health: the runtime's lamp, then what
+   the last run of the system checks found. */
+.rail__footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 12px 4px;
+  border-top: 1px solid var(--border-soft);
+  color: inherit;
+  text-decoration: none;
+}
+
+.rail__footer:hover .rail__footer-text > span:first-child {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+
+.rail__footer:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+
+.rail__footer .lamp {
+  width: 9px;
+  height: 9px;
+  margin-left: 2px;
+}
+
+.rail__footer-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  line-height: 1.2;
+}
+
+.rail__footer-text .mono {
+  font-size: var(--fs-10);
+}
+
+.rail__footer-sub {
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--fs-10);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A terminal host running older code than the server: a caution, not a held
+   agent, so yellow lettering and an icon rather than a lamp. */
+.rail__footer-sub--caution {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--on-yellow);
+}
+
+.rail__footer-sub--caution svg {
+  flex: none;
+}
+
+/* A system check that fails or wants a look: the lettering of its state. */
+.rail__footer-sub--health {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--on-yellow);
+}
+
+.rail__footer-sub--health[data-status="fail"] {
+  color: var(--on-red);
+}
+
+.rail__footer-sub--health svg {
+  flex: none;
+}
+
+/* ── Top bar ───────────────────────────────────────────────────────────── */
+
+/* Priority, as the bar narrows: "New task" and search never shrink or clip.
+   The mock-data pill goes first (<1600), then labels drop (<=1000). At
+   <=720 only the project, search, Pause and "New task" stay; the rest moves
+   to the tab bar's More sheet. */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-topbar);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: var(--topbar-height);
+  padding: 0 28px 0 34px;
+  border-bottom: 1px solid var(--border-soft);
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  backdrop-filter: blur(10px) saturate(1.1);
+}
+
+.topbar__project {
+  display: none;
+}
+
+.topbar__search {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  flex: 0 1 480px;
+  min-width: 220px;
+  height: 40px;
+  padding: 0 7px 0 13px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+  color: var(--faint);
+  font-size: var(--fs-12);
+  transition: border-color var(--motion), color var(--motion);
+  container-type: inline-size;
+}
+
+.topbar__search:hover {
+  border-color: var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.topbar__search svg,
+.topbar__search-key {
+  flex: none;
+}
+
+.topbar__search-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar__search-short {
+  display: none;
+}
+
+@container (max-width: 330px) {
+  .topbar__search-long {
+    display: none;
+  }
+
+  .topbar__search-short {
+    display: inline;
+  }
+}
+
+/* A phone search key too narrow for its word keeps only the glass. */
+@container (max-width: 96px) {
+  .topbar__search-label {
+    display: none;
+  }
+}
+
+.topbar__right {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.connection {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 8px;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.connection__dot {
+  width: 9px;
+  height: 9px;
+}
+
+.connection__mock {
+  padding: 2px 7px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--faint);
+  font-size: var(--fs-10);
+  font-weight: 500;
+}
+
+.topbar__new {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* ── Top bar: Pause control and the paused bar ────────────────── */
+
+/* A plain plate while work flows. While the current view is held it takes
+   the caution aspect: a steady lit lamp (held at a signal, not flashing,
+   since no agent is waiting on a prompt), a yellow-tinted seam and caution
+   lettering, so the state stays in sight in the sticky bar. */
+.topbar__pause-wrap {
+  display: flex;
+  flex: none;
+}
+
+.topbar__pause {
+  white-space: nowrap;
+}
+
+.topbar__pause-chevron {
+  display: inline-block;
+  margin-left: 4px;
+  color: var(--muted);
+  vertical-align: -2px;
+}
+
+.topbar__pause--held.astryx-button {
+  border-color: color-mix(in srgb, var(--lamp-yellow) 50%, var(--border));
+  background: color-mix(in srgb, var(--lamp-yellow) 14%, var(--panel));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lamp-yellow) 30%, transparent);
+  color: var(--on-yellow);
+  font-weight: 600;
+}
+
+.topbar__pause--held.astryx-button:hover {
+  background: color-mix(in srgb, var(--lamp-yellow) 20%, var(--panel));
+}
+
+.topbar__pause--held .topbar__pause-chevron {
+  color: var(--on-yellow);
+}
+
+.topbar__pause-lamp {
+  width: 10px;
+  height: 10px;
+}
+
+.pause-menu__label {
+  padding: 4px 8px;
+  color: var(--faint);
+}
+
+/* Notices under the top bar. Empty, it takes no room. */
+.shell-notices:empty {
+  display: none;
+}
+
+/* The paused bar: full width under the top bar on every page, lit from its
+   top edge like a held agent's plate (a lamp-tinted seam, a warm wash and a
+   1px highlight in the aspect). It cannot be dismissed; it goes with the
+   pause. */
+.pause-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px 16px;
+  min-height: 56px;
+  padding: 9px 28px 9px 34px;
+  border-bottom: 1px solid color-mix(in srgb, var(--lamp-yellow) 50%, var(--border));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--lamp-yellow) 18%, var(--bg)),
+    color-mix(in srgb, var(--lamp-yellow) 10%, var(--bg))
+  );
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lamp-yellow) 40%, transparent);
+  color: var(--text);
+}
+
+.pause-bar__lamp {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.pause-bar__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pause-bar__headline {
+  margin: 0;
+  font-size: var(--fs-12);
+  line-height: 1.35;
+}
+
+.pause-bar__state {
+  color: var(--on-yellow);
+  font-size: var(--fs-13);
+  font-weight: 700;
+}
+
+.pause-bar__detail {
+  color: var(--text-secondary);
+}
+
+.pause-bar__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  line-height: 1.4;
+}
+
+.pause-bar__meta > * + *::before {
+  content: "·";
+  margin-right: 6px;
+  color: var(--faint);
+}
+
+.pause-bar__meta time {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.pause-bar__reason {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+.pause-bar__resume {
+  flex: none;
+}
+
+.pause-bar__resume-short {
+  display: none;
+}
+
+/* The demo's notice: a plain raised plate, because the demo is not
+   a state of any task and wears no lamp. Open, it carries the guided tour. */
+.demo-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 28px 8px 34px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-raised);
+  box-shadow: var(--plate-edge);
+  color: var(--text-secondary);
+}
+
+.demo-bar > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.demo-bar__text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-13);
+  line-height: 1.45;
+}
+
+.demo-bar__text strong {
+  color: var(--text);
+}
+
+.demo-bar__actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.demo-bar--tour {
+  align-items: flex-start;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.demo-bar--tour > svg {
+  margin-top: 3px;
+}
+
+.demo-bar__count {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.demo-bar__title {
+  margin: 2px 0 0;
+  color: var(--text);
+  font-size: var(--fs-15);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.demo-bar__body {
+  max-width: 78ch;
+  margin: 4px 0 0;
+}
+
+/* Named agents were archived (components/NamedAgentsNotice.tsx): told once,
+   above the page like the demo bar. */
+.agents-notice {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 28px 8px 34px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-raised);
+  box-shadow: var(--plate-edge);
+  color: var(--text-secondary);
+}
+
+.agents-notice > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.agents-notice__text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-13);
+  line-height: 1.45;
+}
+
+.agents-notice__text strong {
+  color: var(--text);
+}
+
+.agents-notice__actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* Stop everything: what stops now, as a list of signals. */
+.stop-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stop-preview__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--faint);
+}
+
+.stop-preview__count {
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  letter-spacing: 0;
+}
+
+.stop-preview__list {
+  display: flex;
+  flex-direction: column;
+  max-height: min(320px, 40dvh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  list-style: none;
+}
+
+.stop-preview__row {
+  display: grid;
+  flex: none;
+  grid-template-columns: 116px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: var(--fs-12);
+}
+
+.stop-preview__row + .stop-preview__row {
+  border-top: 1px solid var(--border-soft);
+}
+
+.stop-preview__name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stop-preview__project {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 160px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stop-preview__project svg {
+  flex: none;
+}
+
+.stop-preview__agent {
+  grid-column: 4;
+}
+
+.stop-preview__empty,
+.stop-preview__queued {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.stop-preview__queued {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stop-preview__queued svg {
+  flex: none;
+  color: var(--faint);
+}
+
+/* ── Floating bar: agent usage ─────────────────────────────────────────── */
+
+/* Sits just below the top bar (and any shell notice at scroll top), sticking
+   beneath the top bar as content scrolls. The outer wrapper lets clicks and
+   scrolling content pass around the floating plate itself. */
+.usage-float {
+  position: sticky;
+  top: var(--topbar-height);
+  z-index: calc(var(--z-topbar) - 1);
+  display: flex;
+  justify-content: center;
+  padding: 8px 28px 0 34px;
+  pointer-events: none;
+}
+
+.usage-float:empty {
+  display: none;
+}
+
+.usage-float .usage-bar {
+  max-width: 100%;
+}
+
+.usage-float .usage-bar__trigger {
+  max-width: 100%;
+  padding: 0 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  backdrop-filter: blur(10px) saturate(1.1);
+  box-shadow: var(--plate-edge), var(--shadow-pop);
+  pointer-events: auto;
+}
+
+.usage-float .usage-bar__trigger::-webkit-scrollbar {
+  display: none;
+}
+
+.usage-float .usage-bar__trigger:hover,
+.usage-float .usage-bar__trigger[aria-expanded="true"] {
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--panel-raised) 96%, transparent);
+}
+
+.usage-float .usage-bar__full .usage-chip {
+  flex: none;
+}
+
+.usage-float > .usage-chip {
+  height: 38px;
+  max-width: 100%;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  backdrop-filter: blur(10px) saturate(1.1);
+  box-shadow: var(--plate-edge), var(--shadow-pop);
+  color: var(--text-secondary);
+  font-size: var(--fs-10);
+  pointer-events: auto;
+}
+
+.usage-bar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+}
+
+.usage-bar__trigger {
+  display: inline-flex;
+  align-items: center;
+  height: 38px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--plate-edge);
+  transition: border-color var(--motion), background var(--motion);
+}
+
+.usage-bar__trigger:hover,
+.usage-bar__trigger[aria-expanded="true"] {
+  border-color: var(--border-strong);
+  background: var(--panel-raised);
+}
+
+.usage-bar__trigger:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.usage-bar__full {
+  display: flex;
+  align-items: center;
+}
+
+.usage-bar__compact {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+}
+
+.usage-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 7px;
+  white-space: nowrap;
+}
+
+.usage-chip + .usage-chip {
+  border-left: 1px solid var(--border-soft);
+  margin-left: 2px;
+  padding-left: 10px;
+}
+
+.usage-chip__lamp {
+  width: 8px;
+  height: 8px;
+  flex: none;
+}
+
+.usage-chip__name {
+  color: var(--text-secondary);
+  font-size: var(--fs-10);
+  font-weight: 500;
+}
+
+.usage-chip__window {
+  color: var(--faint);
+  font-size: var(--fs-10);
+}
+
+.usage-chip__percent {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  font-weight: 500;
+}
+
+.usage-chip__percent--empty {
+  color: var(--faint);
+}
+
+/* The other accounts, folded into the popover. */
+.usage-chip__more {
+  padding-left: 7px;
+  border-left: 1px solid var(--border-soft);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  font-weight: 600;
+}
+
+/* The popover is portalled so sticky bars cannot clip it. */
+.usage-pop {
+  position: fixed;
+  z-index: 50;
+  width: min(380px, calc(100vw - 24px));
+  max-height: calc(100vh - 84px);
+  overflow-y: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow-pop);
+  outline: 0;
+}
+
+.usage-pop__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.usage-pop__title {
+  color: var(--text-secondary);
+  font-family: var(--font-label);
+  font-size: var(--label-size);
+  font-weight: 600;
+  letter-spacing: var(--label-track);
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.usage-pop__meta {
+  margin-top: 4px;
+  color: var(--faint);
+  font-size: var(--fs-10);
+}
+
+.usage-pop__actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 12px;
+}
+
+.usage-pop__body {
+  display: flex;
+  flex-direction: column;
+}
+
+.usage-pop__error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 18px 16px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+}
+
+.usage-pop__error svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--on-yellow);
+}
+
+.usage-pop__foot {
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--border-soft);
+  color: var(--faint);
+  font-size: var(--fs-10);
+}
+
+/* Detailed rows, shared by the popover. */
+.limit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.limit:first-child {
+  border-top: 0;
+}
+
+.limit__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.limit__lamp {
+  width: 9px;
+  height: 9px;
+  flex: none;
+}
+
+.limit__name {
+  color: var(--text);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.limit__plan {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: var(--fs-10);
+  line-height: 16px;
+}
+
+.limit__when {
+  margin-left: auto;
+  color: var(--faint);
+  font-size: var(--fs-10);
+  white-space: nowrap;
+}
+
+.limit__reason {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+}
+
+.limit__windows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.limit-resets {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+  font-size: var(--fs-11);
+}
+
+.limit-resets__summary {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.limit-resets__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.limit-resets__details {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.limit-resets__meta {
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+.limit-resets__row > button {
+  flex: none;
+}
+
+.limit-window {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.limit-window__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
+.limit-window__label {
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+.limit-window__value {
+  margin-left: auto;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+}
+
+.limit-window__reset {
+  color: var(--faint);
+  font-size: var(--fs-10);
+  white-space: nowrap;
+}
+
+.limit-window__track {
+  position: relative;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+}
+
+.limit-window__fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--text-secondary);
+  transition: width var(--motion);
+}
+
+.limit-window__track[data-severity="warning"] .limit-window__fill {
+  background: var(--lamp-yellow);
+}
+
+.limit-window__track[data-severity="critical"] .limit-window__fill {
+  background: var(--lamp-red);
+}
+
+@media (max-width: 1599px) {
+  .connection__mock {
+    display: none;
+  }
+}
+
+/* ── Phone tab bar ─────────────────────────────────────────────────────── */
+
+/* Navy in both themes, like the rail it replaces (.theme-dark scope). */
+.tabbar {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .tabbar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 35;
+    display: block;
+    height: var(--bottom-nav-height);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-top: 1px solid var(--border);
+    background: var(--bg-deep);
+    color: var(--text);
+  }
+}
+
+.tabbar__list {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  /* Four tabs and More, or fewer when modules are off: equal columns. */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  height: 100%;
+  padding: 0 4px;
+  background: var(--bg-deep);
+}
+
+.tabbar__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+  min-height: 48px;
+  padding: 4px 2px 3px;
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: var(--fs-10);
+  font-weight: 500;
+  line-height: 1.1;
+  transition: color var(--motion), background var(--motion);
+}
+
+.tabbar__item:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Where you are: the teal highlight, as in the rail. */
+.tabbar__item[data-active="true"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tabbar__item[data-active="true"] .tabbar__icon {
+  border-color: color-mix(in srgb, var(--action-edge) 75%, var(--border));
+  background: color-mix(in srgb, var(--action) 34%, var(--panel-raised));
+  color: var(--action-text);
+}
+
+.tabbar__icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 46px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+}
+
+.tabbar__badge {
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: var(--lamp-yellow);
+  color: var(--on-lamp);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* A count beside a More sheet item; the same attention fill. */
+.tabbar__sheet-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: var(--radius-sm);
+  background: var(--lamp-yellow);
+  color: var(--on-lamp);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Progress beside a More sheet item: news, not a call. */
+.tabbar__sheet-note {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+.tabbar__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The current section in the More sheet uses the tab bar's active face. */
+.tabbar .astryx-list-item:has([aria-current="page"]) {
+  background: color-mix(in srgb, var(--action) 34%, var(--panel-raised));
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tabbar__sheet-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 8px;
+  padding: 10px 6px 4px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.tabbar__sheet-foot .usage-bar__full {
+  display: none;
+}
+
+.tabbar__sheet-foot .usage-bar__compact {
+  display: flex;
+}
+
+.tabbar__sheet-foot .usage-bar__trigger {
+  height: 44px;
+  padding: 0 3px;
+}
+
+.tabbar__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+/* ── Responsive ────────────────────────────────────────────────────────── */
+
+/* Short screens (900px tall laptops): the sections, Settings and the footer
+   must fit without scrolling the rail, so the nav sits tighter. */
+@media (max-height: 960px) {
+  .rail__nav {
+    gap: 2px;
+    margin-top: 18px;
+  }
+
+  .rail__nav--foot {
+    margin-top: 0;
+  }
+
+  .rail__link {
+    height: 34px;
+  }
+
+  .rail__group-toggle.astryx-button {
+    height: 34px;
+    min-height: 34px;
+  }
+
+  .rail__children .rail__link {
+    height: 30px;
+  }
+
+  .rail__bake-off {
+    height: 28px;
+  }
+
+  /* Two fit; the section's page has them all. */
+  .rail__bake-offs > li:nth-child(n + 3) {
+    display: none;
+  }
+}
+
+@media (max-width: 1000px) {
+  :root {
+    --rail-width: 72px;
+  }
+
+  .rail {
+    align-items: stretch;
+    padding: 18px 10px 16px;
+  }
+
+  .rail__brand {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .rail__name,
+  .rail__label,
+  .rail__bake-off-title,
+  .rail__bake-off-count,
+  .rail__footer-text {
+    display: none;
+  }
+
+  .rail__bake-off {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .rail__link {
+    justify-content: center;
+    padding: 0;
+  }
+
+  /* The icon column has no room for a split row: every icon stays one tap
+     away, so a group renders its children as more icons and drops the
+     chevron. */
+  .rail__group-toggle.astryx-button {
+    display: none;
+  }
+
+  .rail__group[data-expanded="false"] > .rail__children {
+    display: flex;
+  }
+
+  .rail__children {
+    gap: 1px;
+    margin: 0;
+    padding: 0;
+    border-left: 0;
+  }
+
+  .rail__children .rail__link {
+    justify-content: center;
+    height: 44px;
+    padding: 0;
+    gap: 0;
+  }
+
+  .rail__children .rail__link svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .rail__badge[data-aggregated="true"] {
+    display: none;
+  }
+
+  .rail__badge {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    min-width: 20px;
+    height: 18px;
+    padding: 0 4px;
+    font-size: 12px;
+  }
+
+  .rail__update {
+    align-self: center;
+    justify-content: center;
+    width: 44px;
+    height: 30px;
+    margin: 0 0 8px;
+    padding: 0;
+  }
+
+  .rail__update span {
+    display: none;
+  }
+
+  .rail__footer {
+    justify-content: center;
+    padding: 14px 0 4px;
+  }
+
+  .topbar {
+    gap: 12px;
+    padding: 0 16px;
+  }
+
+  .usage-float {
+    padding: 8px 16px 0;
+  }
+
+  .topbar__right {
+    gap: 4px;
+  }
+
+  /* The lamp carries the connection; the word stays for screen readers. */
+  .connection__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .usage-bar__compact .usage-chip__name,
+  .usage-bar__compact .usage-chip__window {
+    display: none;
+  }
+
+  .topbar__new .key-hint {
+    display: none;
+  }
+
+  /* The plain Pause key gives up its word; "Paused" keeps it. */
+  .topbar__pause:not(.topbar__pause--held) .topbar__pause-label,
+  .topbar__pause:not(.topbar__pause--held) .topbar__pause-chevron {
+    display: none;
+  }
+
+  .pause-bar {
+    padding: 9px 16px;
+  }
+}
+
+/* Icon column on a short screen: the folded children match the other links. */
+@media (max-width: 1000px) and (max-height: 960px) {
+  .rail__children .rail__link {
+    height: 34px;
+  }
+}
+
+/* Phones: one top bar (project, search, New task) and the bottom tab bar. */
+@media (max-width: 720px) {
+  :root {
+    --topbar-height: 56px;
+    --entry-bar-height: 66px;
+    --bottom-nav-height: calc(60px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app-shell,
+  .entry-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rail {
+    display: none;
+  }
+
+  .topbar {
+    gap: 8px;
+    padding: 0 12px;
+  }
+
+  .topbar__project {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 44px;
+    max-width: 42%;
+  }
+
+  .usage-float,
+  .topbar__right > :not(.topbar__new):not(.topbar__pause-wrap):not(.viewer-badge) {
+    display: none;
+  }
+
+  .topbar .viewer-badge {
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-color: transparent;
+  }
+
+  .topbar .viewer-badge__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* The Pause key stays on the phone bar as a 44px square: the glyph, or
+     the lit lamp on its caution face while held. */
+  .topbar__pause {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .topbar__pause .topbar__pause-label,
+  .topbar__pause .topbar__pause-chevron {
+    display: none;
+  }
+
+  .pause-bar {
+    align-items: flex-start;
+    gap: 10px 12px;
+    padding: 10px 12px;
+  }
+
+  /* The demo bar stacks: the words, then the buttons under them. */
+  .demo-bar {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    padding: 10px 12px;
+  }
+
+  .demo-bar > svg {
+    margin-top: 3px;
+  }
+
+  .demo-bar__text {
+    flex-basis: calc(100% - 30px);
+  }
+
+  .demo-bar__actions {
+    flex-basis: 100%;
+  }
+
+  .demo-bar__actions .astryx-button {
+    min-height: 44px;
+  }
+
+  .agents-notice {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    padding: 10px 12px;
+  }
+
+  .agents-notice > svg {
+    margin-top: 3px;
+  }
+
+  .agents-notice__text {
+    flex-basis: calc(100% - 30px);
+  }
+
+  .agents-notice__actions {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+
+  .agents-notice__actions .astryx-button {
+    min-height: 44px;
+  }
+
+  .pause-bar__lamp {
+    margin-top: 4px;
+  }
+
+  .pause-bar__detail {
+    display: block;
+  }
+
+  .pause-bar__sep {
+    display: none;
+  }
+
+  .pause-bar__resume-long {
+    display: none;
+  }
+
+  .pause-bar__resume-short {
+    display: inline;
+  }
+
+  .pause-bar__resume.astryx-button {
+    min-height: 44px;
+  }
+
+  /* Phone rows: state and agent, then the title, then the project. */
+  .stop-preview__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .stop-preview__status {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .stop-preview__agent {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .stop-preview__name {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .stop-preview__project {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+
+  .topbar__search {
+    flex: 1 1 0;
+    min-width: 44px;
+    height: 44px;
+    justify-content: flex-start;
+    padding: 0 12px 0 13px;
+  }
+
+  .topbar__search-key {
+    display: none;
+  }
+
+  .topbar__right {
+    gap: 8px;
+  }
+
+  .topbar__new {
+    height: 44px;
+    min-width: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  .topbar__new-label {
+    display: none;
+  }
+
+  .topbar__new {
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+
+.platform-shell__nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-height: var(--entry-bar-height);
+  padding: 10px clamp(14px, 3vw, 44px);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-deep);
+}
+
+.cost-policy {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.cost-policy > .section__head {
+  margin-bottom: 0;
+}
+
+.cost-policy__form {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: start;
+  gap: 20px;
+}
+
+/* The project form's three groups: limits, restrictions, extra usage. Three
+   columns or one, never two, so no group is left alone on a second row. */
+.cost-policy__groups {
+  display: grid;
+  align-items: start;
+  gap: 20px 32px;
+}
+
+@media (min-width: 1200px) {
+  .cost-policy__groups {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.cost-policy__restrictions {
+  display: grid;
+  gap: 12px;
+}
+
+.cost-policy__allowlist {
+  display: grid;
+  gap: 12px;
+}
+
+.cost-policy__spend,
+.cost-policy__actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cost-policy__spend span {
+  color: var(--muted);
+}
+
+/* Spend against each platform budget: plain lettering; a caution adds the
+   yellow warning icon, never a lamp (DESIGN.md, the Lamp Rule). */
+.spend-budgets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 8px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spend-budget {
+  display: grid;
+  gap: 2px;
+}
+
+.spend-budget__label {
+  color: var(--muted);
+}
+
+.spend-budget__value {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.spend-budget__value > span {
+  color: var(--muted);
+}
+
+.spend-budget__value > svg {
+  align-self: center;
+  color: var(--on-yellow);
+}
+
+/* Mode links stay outside the project navigation, including during setup.
+   They sit under the rail's brand on every page, so switching modes never
+   moves them; the entry bars show their own copy only where there is no rail. */
+.mode-switch {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+}
+
+.mode-switch a {
+  flex: 1;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  text-align: center;
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.mode-switch a:hover {
+  background: var(--panel);
+}
+
+.mode-switch a[aria-current] {
+  background: color-mix(in srgb, var(--action) 34%, var(--panel-raised));
+  color: var(--text);
+}
+
+.waiting-count {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--lamp-yellow);
+  color: var(--on-lamp);
+  font-size: var(--fs-10);
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.rail .mode-switch {
+  flex: none;
+  margin-top: 12px;
+}
+
+.entry-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-height: var(--entry-bar-height);
+  padding: 10px clamp(14px, 3vw, 44px);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-deep);
+}
+
+.entry-bar .mode-switch {
+  margin-right: auto;
+}
+
+.entry-bar__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 10px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+@media (min-width: 721px) {
+  .entry-bar .mode-switch,
+  .platform-shell__nav .mode-switch {
+    display: none;
+  }
+}
+
+@media (min-width: 721px) and (max-width: 1000px) {
+  .rail .mode-switch {
+    flex-direction: column;
+    margin-inline: -6px;
+  }
+
+  .rail .mode-switch a {
+    padding-inline: 0;
+    font-size: var(--fs-10);
+  }
+}
+
+@media (max-width: 720px) {
+  .entry-bar {
+    gap: 2px;
+    flex-wrap: wrap;
+  }
+
+  .entry-bar__status {
+    display: none;
+  }
+}

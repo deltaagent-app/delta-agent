@@ -1,0 +1,29 @@
+[
+  {
+    "name": "a closing question with a short list, in any marks",
+    "reply": "Happy to help.\n\nWho is the page **for**?\n\n- Small teams\n- **Enterprise** buyers\n1. [Agencies](https://x.test)\n",
+    "options": ["Small teams", "Enterprise buyers", "Agencies"]
+  },
+  { "name": "the question after the list", "reply": "Pick one:\n- A\n- B\n\nWhich fits best?", "options": ["A", "B"] },
+  { "name": "a bold question", "reply": "**Shall I start it?**\n\n1. Yes\n2) No, later", "options": ["Yes", "No, later"] },
+  { "name": "a question that ends with a colon", "reply": "Which one?:\n* A\n* B", "options": ["A", "B"] },
+  { "name": "the same answer twice", "reply": "Which?\n- A\n- *A*\n- B", "options": ["A", "B"] },
+  { "name": "blank lines between the items", "reply": "Which?\n\n- A\n\n- B\n\n", "options": ["A", "B"] },
+  { "name": "marks inside words stay", "reply": "Which?\n- snake_case_name\n- a*b*c\n- _this_ and *that*\n- `code` and ~~old~~", "options": ["snake_case_name", "a*b*c", "this and that", "code and old"] },
+  { "name": "marks after each other", "reply": "Which?\n- *a* *b*\n- *a**b*\n- (_x_)", "options": ["a b", "*a**b*", "(x)"] },
+  { "name": "a bare link", "reply": "Which?\n- <https://a.test/x>\n- ![Logo](https://b.test/l.png)", "options": ["https://a.test/x", "Logo"] },
+  { "name": "code before the question", "reply": "```sh\n- not this\n```\n\nWhich?\n- A\n- B", "options": ["A", "B"] },
+  { "name": "a list that is the body of an answer", "reply": "Ideas?\n\n- A\n- B\n\nThose are my picks. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "options": [] },
+  { "name": "no question", "reply": "Here are the steps.\n- A\n- B", "options": [] },
+  { "name": "a question without answers", "reply": "What is it called?", "options": [] },
+  { "name": "a question far before the list", "reply": "Which?\n\nThese exist.\n\n- A\n- B", "options": [] },
+  { "name": "one item", "reply": "Which?\n- only one", "options": [] },
+  { "name": "seven items", "reply": "Which?\n- 1\n- 2\n- 3\n- 4\n- 5\n- 6\n- 7", "options": [] },
+  { "name": "a nested list", "reply": "Which?\n- A\n  - nested\n- B", "options": [] },
+  { "name": "an item over two lines", "reply": "Which?\n- A\n  goes on\n- B", "options": [] },
+  { "name": "a list in code", "reply": "Which?\n```\n- A\n- B\n```", "options": [] },
+  { "name": "code that never ends", "reply": "Which?\n- A\n- B\n```\nmore", "options": [] },
+  { "name": "a long item", "reply": "Which?\n- long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long\n- B", "options": [] },
+  { "name": "windows line ends", "reply": "Which?\r\n- A\r\n- B", "options": [] },
+  { "name": "nothing", "reply": "", "options": [] }
+]

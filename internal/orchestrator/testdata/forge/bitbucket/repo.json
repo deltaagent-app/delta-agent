@@ -1,0 +1,70 @@
+{
+  "type": "repository",
+  "full_name": "team/shop",
+  "links": {
+    "self": {
+      "href": "https://api.bitbucket.org/2.0/repositories/team/shop"
+    },
+    "html": {
+      "href": "https://bitbucket.org/team/shop"
+    },
+    "avatar": {
+      "href": "https://bytebucket.org/ravatar/%7B6a1c2f3e-4b5d-4e6f-8a7b-9c0d1e2f3a4b%7D?ts=default"
+    },
+    "pullrequests": {
+      "href": "https://api.bitbucket.org/2.0/repositories/team/shop/pullrequests"
+    },
+    "clone": [
+      {
+        "name": "https",
+        "href": "https://bitbucket.org/team/shop.git"
+      },
+      {
+        "name": "ssh",
+        "href": "git@bitbucket.org:team/shop.git"
+      }
+    ]
+  },
+  "name": "shop",
+  "slug": "shop",
+  "description": "",
+  "scm": "git",
+  "website": null,
+  "owner": {
+    "display_name": "Team",
+    "type": "team",
+    "uuid": "{1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9}",
+    "username": "team"
+  },
+  "workspace": {
+    "type": "workspace",
+    "uuid": "{1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9}",
+    "name": "Team",
+    "slug": "team"
+  },
+  "is_private": true,
+  "project": {
+    "type": "project",
+    "key": "SHOP",
+    "uuid": "{0a9b8c7d-6e5f-4a3b-2c1d-0e9f8a7b6c5d}",
+    "name": "Shop"
+  },
+  "fork_policy": "allow_forks",
+  "created_on": "2026-03-02T09:14:07.912345+00:00",
+  "updated_on": "2026-11-28T16:40:51.204118+00:00",
+  "size": 421888,
+  "language": "go",
+  "uuid": "{6a1c2f3e-4b5d-4e6f-8a7b-9c0d1e2f3a4b}",
+  "mainbranch": {
+    "name": "trunk",
+    "type": "branch"
+  },
+  "override_settings": {
+    "default_merge_strategy": true,
+    "branching_model": true
+  },
+  "parent": null,
+  "enforced_signed_commits": null,
+  "has_issues": false,
+  "has_wiki": false
+}

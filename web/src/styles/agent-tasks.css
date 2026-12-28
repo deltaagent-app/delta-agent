@@ -1,0 +1,261 @@
+/* Every task of a thread, beside its chat (pages/agent/TaskBar.tsx). The bar
+   takes its own width, so it lies over neither the messages nor the message
+   box; without room for it a button above the chat opens the same as a sheet. */
+
+.agent-pane__body[data-tasks="button"] {
+  flex-direction: column;
+}
+
+.agent-tasks {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-self: flex-start;
+  width: 316px;
+  max-height: calc(100% - 28px);
+  margin: 14px 16px 14px 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow-plate);
+}
+
+.agent-tasks[data-folded] {
+  width: auto;
+}
+
+.agent-tasks__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.agent-tasks__heading {
+  margin: 0;
+  font: 600 var(--fs-13) / 1.3 var(--font-display);
+}
+
+.agent-tasks__head > .agent-tasks__count {
+  margin-right: auto;
+}
+
+.agent-tasks__count {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+}
+
+/* Wears the lamp's fill, as every count of what waits for the person. */
+.agent-tasks__mark {
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--lamp-yellow);
+  color: var(--on-lamp);
+  font-size: var(--fs-11);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.agent-tasks__unfold {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  height: auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 12px 8px;
+  color: var(--text-secondary);
+}
+
+.agent-tasks__body {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  outline: 0;
+}
+
+.agent-tasks__list,
+.agent-tasks__detail {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.agent-tasks__list {
+  padding: 4px 0 8px;
+}
+
+.agent-tasks__list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-tasks__tier {
+  margin: 0;
+  padding: 10px 16px 4px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  font-weight: 600;
+}
+
+.agent-tasks__tier[data-tier="waiting"] {
+  color: var(--on-yellow);
+}
+
+.agent-tasks__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding: 7px 16px;
+  color: var(--text);
+  font-size: var(--fs-12);
+  font-weight: 400;
+  text-align: left;
+}
+
+.agent-tasks__row:focus-visible,
+.agent-tasks__unfold:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .agent-tasks__row:hover,
+  .agent-tasks__unfold:hover {
+    background: var(--panel-hover);
+  }
+}
+
+.agent-tasks__name {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.agent-tasks__status {
+  font-size: var(--fs-11);
+}
+
+.agent-tasks__about {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-tasks__more {
+  margin: 2px 8px 0;
+}
+
+.agent-tasks__nav {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 16px 6px 8px;
+  border-bottom: 1px solid var(--border-soft);
+  font-size: var(--fs-11);
+}
+
+.agent-tasks__detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px 16px;
+}
+
+.agent-tasks__detail > * {
+  flex: none;
+}
+
+.agent-tasks__title {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.agent-tasks__title:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.agent-tasks__issue {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-11);
+}
+
+.agent-tasks__issue > .agent-filed__link {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.agent-tasks__issue-state {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+/* What it asks lies on the same wash as above the message box. */
+.agent-tasks__request {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--amber-border);
+  border-radius: var(--radius);
+  background: var(--amber-dim);
+}
+
+/* A secret is asked for in a frame of its own. */
+.agent-tasks__request:has(> .secret-consent:only-child) {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* ── Without room beside the chat ────────────────────────────────────── */
+
+.agent-tasks-button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 6px 12px 0;
+  padding: 4px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--fs-12);
+}
+
+.agent-tasks-button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.agent-tasks-sheet .agent-tasks__body {
+  flex: 1;
+  height: 100%;
+}

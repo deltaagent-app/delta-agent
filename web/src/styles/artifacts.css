@@ -1,0 +1,1308 @@
+/* Project artifacts: a gallery of sandboxed HTML deliverables and images, and
+   the viewer. */
+
+.page--artifacts .page__header {
+  margin-bottom: 20px;
+}
+
+.artifact-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.artifact-grid--loading {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+
+.artifact-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 148px;
+  padding: 17px 18px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--plate-edge);
+  transition:
+    background var(--motion),
+    border-color var(--motion),
+    transform var(--motion);
+}
+
+.artifact-card:hover {
+  border-color: var(--border-strong);
+  background: var(--panel-raised);
+  transform: translateY(-1px);
+}
+
+/* The title link covers the plate; the focus ring is drawn on the plate. */
+.artifact-card__link {
+  display: block;
+  min-height: 24px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.artifact-card__link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.artifact-card__link:focus-visible {
+  outline: 0;
+}
+
+.artifact-card:has(.artifact-card__link:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .artifact-card:hover {
+    transform: none;
+  }
+}
+
+.artifact-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.artifact-type {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  line-height: 1;
+}
+
+/* An image card shows the picture; the title link above still covers it. */
+.artifact-card__thumb {
+  height: 132px;
+  margin: 12px 0 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+}
+
+.artifact-card__thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.artifact-card__version {
+  color: var(--faint);
+  font-size: var(--fs-11);
+}
+
+.artifact-card__title {
+  margin: 12px 0 5px;
+  color: var(--text);
+  font-size: var(--fs-15);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.artifact-card__description {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.artifact-card__description--none {
+  color: var(--faint);
+}
+
+.artifact-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 14px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.artifact-card__meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.artifact-card__from {
+  flex: none;
+}
+
+/* Sits above the stretched title link so it stays its own target. */
+.artifact-card__task {
+  position: relative;
+  z-index: 1;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 24px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  line-height: 24px;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-overflow: ellipsis;
+  text-underline-offset: 3px;
+}
+
+.artifact-card__task:hover {
+  color: var(--text);
+  text-decoration-color: currentColor;
+}
+
+.artifact-card__time {
+  flex: none;
+}
+
+/* ── Detail ─────────────────────────────────────────────────────────────── */
+
+.page--artifact {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.artifact-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.artifact-header__main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.artifact-header__eyebrow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.artifact-header__title {
+  margin: 7px 0 4px;
+  color: var(--text);
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+
+.artifact-header__description {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-13);
+  line-height: 1.5;
+}
+
+.artifact-header__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: none;
+}
+
+.artifact-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 12px 0;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.artifact-meta > span,
+.artifact-meta > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.artifact-meta svg {
+  flex: none;
+  color: var(--faint);
+}
+
+.artifact-meta a {
+  color: var(--text-secondary);
+}
+
+.artifact-meta a:hover {
+  color: var(--text);
+}
+
+.artifact-meta__task {
+  display: inline-block;
+  max-width: 48ch;
+  min-height: 24px;
+  overflow: hidden;
+  line-height: 24px;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-overflow: ellipsis;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.artifact-meta a.artifact-meta__task:hover {
+  text-decoration-color: currentColor;
+}
+
+.artifact-tab__count {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+}
+
+.artifact-viewer {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: 12px;
+}
+
+.artifact-frame {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 350px);
+  min-height: 420px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  /* An artifact is a standalone page that expects the browser's white canvas
+     in both themes. Component-scoped until tokens.css has a paper colour. */
+  --artifact-canvas: white;
+  background: var(--artifact-canvas);
+  box-shadow: var(--plate-edge);
+}
+
+/* An image artifact: fitted to the view, or at its own pixels in a scrolling
+   frame. The checkerboard shows through transparent pixels. */
+.artifact-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(100vh - 300px);
+  min-height: 420px;
+  padding: 16px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: var(--panel-sunken);
+  background-image:
+    linear-gradient(45deg, var(--border-soft) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--border-soft) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--border-soft) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--border-soft) 75%);
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  background-size: 16px 16px;
+  box-shadow: var(--plate-edge);
+}
+
+.artifact-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.artifact-image[data-actual="true"] {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.artifact-image[data-actual="true"] img {
+  max-width: none;
+  max-height: none;
+}
+
+.artifact-viewer__note--image {
+  justify-content: flex-end;
+}
+
+/* The picture field of the artifact dialog. */
+.artifact-image-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.artifact-image-field__preview,
+.artifact-image-field__empty {
+  flex: none;
+  width: 96px;
+  height: 64px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+}
+
+.artifact-image-field__preview {
+  object-fit: cover;
+}
+
+.artifact-image-field__empty {
+  display: grid;
+  place-items: center;
+  color: var(--faint);
+}
+
+.artifact-image-field__body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.artifact-image-field__name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artifact-viewer__note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 2px 0;
+  color: var(--faint);
+  font-size: var(--fs-11);
+}
+
+.artifact-viewer__note svg {
+  flex: none;
+}
+
+.artifact-source {
+  min-height: 0;
+  padding-top: 12px;
+}
+
+.artifact-source pre {
+  max-height: calc(100vh - 380px);
+  margin: 0;
+  padding: 16px 18px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.artifact-source-input textarea {
+  min-height: 360px;
+  line-height: 1.55;
+}
+
+.rail-artifact-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rail-artifact {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  text-decoration: none;
+}
+
+.rail-artifact:hover {
+  border-color: var(--border-soft);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.rail-artifact__type {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+}
+
+.rail-artifact__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-artifact__version {
+  color: var(--faint);
+  font-size: var(--fs-10);
+}
+
+.rail-artifact svg {
+  color: var(--faint);
+}
+
+@media (max-width: 900px) {
+  .artifact-header {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .artifact-header__actions {
+    position: relative;
+    justify-content: flex-start;
+  }
+
+
+  .artifact-frame,
+  .artifact-image {
+    height: 70vh;
+  }
+
+  .artifact-source pre {
+    max-height: 60vh;
+  }
+}
+
+@media (max-width: 560px) {
+  .artifact-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .artifact-card {
+    min-height: 136px;
+  }
+
+  .artifact-header__actions .astryx-button {
+    flex: 1 1 auto;
+  }
+
+  /* Seven nav items plus the brand fit a 390px strip without hiding Settings. */
+  .rail__link {
+    width: 40px;
+  }
+
+  .rail__brand {
+    width: 40px;
+  }
+}
+
+/* ── Referenced artifacts: chips and the picker ───────────────────────── */
+
+.artifact-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.artifact-ref {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  line-height: 1.45;
+  white-space: normal;
+}
+
+.artifact-ref__body {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.artifact-ref[data-removable="true"] .artifact-ref__body {
+  padding-right: 2px;
+}
+
+.artifact-ref__body > svg {
+  flex: none;
+  color: var(--faint);
+}
+
+.artifact-ref__body--link {
+  border-radius: inherit;
+  transition: background var(--motion), color var(--motion);
+}
+
+.artifact-ref__body--link:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+.artifact-ref__body--link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.artifact-ref__title {
+  min-width: 0;
+  max-width: 32ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artifact-ref__type {
+  flex: none;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+}
+
+.artifact-ref__remove {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-right: 2px;
+  border-radius: var(--radius-sm);
+  color: var(--faint);
+}
+
+.artifact-ref__remove:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+.artifact-ref__remove:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+
+/* Where the chips sit. The task composer places its own (task.css). */
+
+.message-text__refs {
+  margin-top: 10px;
+}
+
+.artifact-refs-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.new-task__refs {
+  margin-top: 8px;
+}
+
+/* The picker: a trigger and a search popover. */
+
+.artifact-picker {
+  position: relative;
+  flex: none;
+}
+
+.artifact-picker__trigger {
+  white-space: nowrap;
+}
+
+.artifact-picker__popover {
+  position: absolute;
+  left: 0;
+  z-index: 20;
+  display: grid;
+  gap: 4px;
+  width: min(380px, calc(100vw - 32px));
+  padding: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel-raised);
+  box-shadow: var(--plate-edge), var(--shadow-pop);
+}
+
+.artifact-picker__popover[data-placement="down"] {
+  top: calc(100% + 6px);
+}
+
+.artifact-picker__popover[data-placement="up"] {
+  bottom: calc(100% + 6px);
+}
+
+.artifact-picker__menu {
+  max-height: 264px;
+  overflow-y: auto;
+}
+
+.artifact-option {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.artifact-option[data-active="true"] {
+  background: var(--panel-hover);
+}
+
+.artifact-option__type {
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artifact-option__main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.artifact-option__title {
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artifact-option__meta {
+  color: var(--faint);
+  font-size: var(--fs-10);
+}
+
+/* ── Attached images: pending strip, sent thumbnails, drop targets ─────── */
+
+.image-strip {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.image-strip__list,
+.image-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.image-thumb {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+}
+
+.image-thumb__img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Waiting to be sent: small, square, removable. */
+
+.image-thumb--pending {
+  width: 64px;
+  height: 64px;
+}
+
+.image-thumb--pending .image-thumb__img {
+  width: 100%;
+}
+
+.image-thumb--pending[data-status="uploading"] .image-thumb__img {
+  opacity: 0.45;
+}
+
+.image-thumb--pending[data-status="failed"] {
+  border-color: var(--red-border);
+}
+
+.image-thumb--pending[data-status="failed"] .image-thumb__img {
+  opacity: 0.3;
+}
+
+.image-thumb__state {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 2px 4px;
+  background: color-mix(in srgb, var(--panel-sunken) 82%, transparent);
+  color: var(--text-secondary);
+  font-size: var(--fs-10);
+  line-height: 1.3;
+  text-align: center;
+}
+
+.image-thumb--pending[data-status="failed"] .image-thumb__state {
+  color: var(--on-red);
+}
+
+.image-thumb__remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--panel-sunken) 85%, transparent);
+  color: var(--text-secondary);
+}
+
+.image-thumb__remove:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+.image-thumb__remove:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.image-strip__notice {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+/* Sent: a row of fixed-height previews that open at full size. */
+
+.image-thumb__link {
+  display: block;
+  height: 120px;
+  border-radius: inherit;
+}
+
+.image-thumb__link .image-thumb__img {
+  max-width: 220px;
+}
+
+.image-thumb__link:hover .image-thumb__img {
+  opacity: 0.88;
+}
+
+.image-thumb__link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.message-text__images {
+  margin-top: 10px;
+  white-space: normal;
+}
+
+.rail-images .image-thumb__link {
+  height: 72px;
+}
+
+.rail-images .image-thumb__link .image-thumb__img {
+  max-width: 128px;
+}
+
+/* Where the strip sits. The task composer places its own (task.css). */
+
+.new-task__images {
+  margin-top: 8px;
+}
+
+/* A drop target lights its edge with the focus colour while files hover.
+   The task composer's drop state lives with the composer (task.css). */
+
+.new-task__prompt:has(textarea[data-dragging="true"]),
+.followup-form[data-dragging="true"] {
+  border-color: var(--focus);
+  box-shadow: var(--well-edge), 0 0 0 3px var(--focus-soft);
+}
+
+.followup-form[data-dragging="true"] {
+  border-radius: var(--radius);
+}
+
+@media (max-width: 520px) {
+  .image-thumb__link {
+    height: 96px;
+  }
+
+  .image-thumb__link .image-thumb__img {
+    max-width: 160px;
+  }
+}
+
+/* ── Artifact history: versions, an old version, a diff ─────────────────── */
+
+.artifact-history {
+  display: grid;
+  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  padding-top: 12px;
+}
+
+.artifact-history--empty {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.artifact-history__versions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.artifact-history__label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.artifact-history__count {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.artifact-history__list {
+  max-height: calc(100vh - 380px);
+  min-height: 120px;
+  margin: 0;
+  padding: 4px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+  list-style: none;
+}
+
+.artifact-history__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.artifact-history__item + .artifact-history__item {
+  margin-top: 2px;
+}
+
+.artifact-history__item:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.artifact-history__item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* The version on view: where you are, lit like the rail and the file tree. */
+.artifact-history__item[aria-selected="true"] {
+  background: color-mix(in srgb, var(--action) 26%, var(--panel));
+  color: var(--text);
+}
+
+.artifact-history__line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--fs-12);
+}
+
+.artifact-history__version {
+  flex: none;
+  min-width: 30px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.artifact-history__who {
+  flex: none;
+}
+
+.artifact-history__when {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A plain engraved tag, not a lamp: "current" is a position, not a state. */
+.artifact-history__tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  margin-left: 2px;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-family: var(--font-label);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: var(--label-track);
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.artifact-history__sub {
+  overflow: hidden;
+  padding-left: 38px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artifact-history__cap {
+  margin: 0 2px;
+  color: var(--faint);
+  font-size: var(--fs-11);
+}
+
+.artifact-history__detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.artifact-history__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.artifact-history__title {
+  min-width: 0;
+}
+
+.artifact-history__title h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-15);
+  font-weight: 600;
+}
+
+.artifact-history__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.artifact-history__task {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artifact-history__task-link {
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+
+.artifact-history__task-link:hover {
+  color: var(--text);
+  text-decoration-color: currentColor;
+}
+
+.artifact-history__then {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+}
+
+.artifact-history__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.artifact-history__hint {
+  color: var(--faint);
+  font-size: var(--fs-11);
+}
+
+.artifact-history__error {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  color: var(--on-red);
+  font-size: var(--fs-12);
+}
+
+.artifact-history .artifact-viewer {
+  padding-top: 0;
+}
+
+.artifact-history__frame,
+.artifact-history__image {
+  height: calc(100vh - 420px);
+  min-height: 360px;
+}
+
+.artifact-diff {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.artifact-diff__summary {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.artifact-diff__changes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--plate-edge);
+}
+
+.artifact-diff__change {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 8px;
+  font-size: var(--fs-12);
+}
+
+.artifact-diff__change dt {
+  color: var(--muted);
+}
+
+.artifact-diff__change dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.artifact-diff__change dd svg {
+  flex: none;
+  color: var(--faint);
+}
+
+.artifact-diff__old {
+  color: var(--on-red);
+  text-decoration: line-through;
+}
+
+.artifact-diff__new {
+  color: var(--on-green);
+}
+
+.artifact-diff__note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+}
+
+.artifact-diff__note svg {
+  flex: none;
+  color: var(--on-yellow);
+}
+
+.artifact-diff__code {
+  max-height: calc(100vh - 440px);
+  min-height: 200px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+  font-size: 12px;
+}
+
+.artifact-diff__images {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.artifact-diff__figure {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+
+.artifact-diff__figure figcaption {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.artifact-diff__image {
+  height: 280px;
+  min-height: 0;
+}
+
+.artifact-diff__doc {
+  display: grid;
+  place-items: center;
+  height: 280px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+@media (max-width: 900px) {
+  .artifact-history {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .artifact-history__list {
+    max-height: 232px;
+  }
+
+  .artifact-history__frame,
+  .artifact-history__image {
+    height: 60vh;
+  }
+
+  .artifact-diff__code {
+    max-height: 60vh;
+  }
+}
+
+@media (max-width: 560px) {
+  .artifact-history__head {
+    flex-direction: column;
+  }
+
+  .artifact-history__head .astryx-button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .artifact-diff__images {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .artifact-diff__change {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}

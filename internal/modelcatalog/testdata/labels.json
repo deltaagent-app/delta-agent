@@ -1,0 +1,21 @@
+{
+  "claude-opus,newest": "Opus (newest)",
+  "claude-agent/claude-opus,newest": "Opus (newest)",
+  "gpt-sol,newest": "GPT Sol (newest)",
+  "openai/gpt-astra,newest": "GPT Astra (newest)",
+  "opencode-go/glm,newest": "GLM (newest)",
+  "opencode-go/glm-flash,newest": "GLM Flash (newest)",
+  "opencode-go/deepseek-pro,newest": "DeepSeek Pro (newest)",
+  "opencode-go/minimax-m,newest": "MiniMax M (newest)",
+  "opencode-go/mimo-flash,newest": "MiMo Flash (newest)",
+  "opencode-go/longcat,newest": "LongCat (newest)",
+  "opencode-go/kimi-pro,newest": "Kimi Pro (newest)",
+  "opus": "opus",
+  "claude-opus-5-6": "claude-opus-5-6",
+  "claude-opus-5-6[1m]": "claude-opus-5-6[1m]",
+  "opencode-go/glm-5.4": "opencode-go/glm-5.4",
+  "claude-opus,latest": "claude-opus,latest",
+  ",newest": ",newest",
+  "a/b/c,newest": "a/b/c,newest",
+  "": ""
+}

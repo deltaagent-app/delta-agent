@@ -1,0 +1,537 @@
+/* ── First-run setup (components/SetupWizard.tsx) ────────────────
+ * One plate on the panel background, a step list down its left edge. Facts
+ * carry a check, a caution or an info glyph, never a lamp: lamps mean task
+ * state. The only lamps here are the lifecycle legend on the last step.
+ */
+
+.wizard {
+  display: grid;
+  place-items: start center;
+  min-height: 100vh;
+  min-height: calc(100dvh - var(--entry-bar-height));
+  padding: 40px 24px 56px;
+  background:
+    radial-gradient(
+      ellipse 900px 520px at 50% 0%,
+      color-mix(in srgb, var(--panel) 70%, transparent),
+      transparent 70%
+    ),
+    var(--bg);
+}
+
+.wizard__panel {
+  width: min(960px, 100%);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--plate-edge), var(--shadow-pop);
+}
+
+.wizard__head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.wizard__heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.wizard__label {
+  color: var(--faint);
+}
+
+.wizard__progress {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.wizard__body {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+}
+
+/* ── Step list ── */
+
+.wizard__steps {
+  padding: 18px 12px;
+  border-right: 1px solid var(--border-soft);
+}
+
+.wizard__steps ol {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wizard__step-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: var(--fs-12);
+  text-align: left;
+}
+
+.wizard__step-link:hover {
+  background: var(--panel-raised);
+  color: var(--text);
+}
+
+.wizard__step-link[aria-current="step"] {
+  background: color-mix(in srgb, var(--action) 34%, var(--panel-raised));
+  color: var(--text);
+  font-weight: 600;
+}
+
+.wizard__step-link[data-state="past"] {
+  color: var(--text-secondary);
+}
+
+.wizard__step-number {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: var(--fs-10);
+  font-variant-numeric: tabular-nums;
+}
+
+.wizard__step-link[aria-current="step"] .wizard__step-number {
+  border-color: var(--text-secondary);
+  color: var(--text);
+}
+
+.wizard__step-link[data-state="past"] .wizard__step-number {
+  border-color: var(--border-strong);
+  color: var(--text-secondary);
+}
+
+/* ── Step body ── */
+
+.wizard__step {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 26px 32px 24px;
+}
+
+.wizard__title {
+  color: var(--text);
+  font-size: var(--fs-20);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.wizard__title:focus {
+  outline: none;
+}
+
+.wizard__title:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.wizard__lede {
+  max-width: 68ch;
+  color: var(--text-secondary);
+  font-size: var(--fs-13);
+  line-height: 1.6;
+}
+
+.wizard__note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  max-width: 68ch;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+/* A sentence with a link in it flows as text. */
+.wizard__note--prose {
+  display: block;
+}
+
+.wizard__subhead {
+  margin-top: 6px;
+  color: var(--text);
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.wizard__how {
+  align-self: flex-start;
+  font-size: var(--fs-12);
+}
+
+.wizard__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.wizard__actions-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-left: auto;
+}
+
+/* ── Findings ── */
+
+.wizard-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wizard-fact {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.55;
+}
+
+.wizard-fact > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--muted);
+}
+
+.wizard-fact[data-tone="caution"] > svg {
+  color: var(--on-yellow);
+}
+
+.wizard-fact > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wizard-facts--lead .wizard-fact {
+  color: var(--text);
+  font-size: var(--fs-13);
+}
+
+.wizard-error-text {
+  font-size: var(--fs-11);
+}
+
+.wizard-command {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.wizard-command .code-inline {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.wizard-callout {
+  max-width: 76ch;
+}
+
+.wizard-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ── Agent CLIs ── */
+
+.wizard-agents {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wizard-agent {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+}
+
+.wizard-agent[data-chosen="true"] {
+  border-color: var(--border-strong);
+}
+
+.wizard-agent__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.wizard-agent__path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wizard-agent__use {
+  margin-left: auto;
+}
+
+/* ── Runtime ── */
+
+.wizard-option__label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── Project ── */
+
+.wizard-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 620px;
+}
+
+.wizard-project {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 620px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+}
+
+.wizard-project > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-secondary);
+}
+
+.wizard-project__name {
+  color: var(--text);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.wizard-project__path {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  overflow-wrap: anywhere;
+}
+
+.wizard-module__description {
+  color: var(--muted);
+}
+
+/* ── First task: what happens next ── */
+
+.wizard-lifecycle {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 72ch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.55;
+}
+
+.wizard-lifecycle li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.wizard-lifecycle__pill {
+  flex: none;
+  min-width: 118px;
+}
+
+@media (max-width: 860px) {
+  .wizard {
+    padding: 0;
+  }
+
+  .wizard__panel {
+    min-height: 100vh;
+    min-height: calc(100dvh - var(--entry-bar-height));
+    border: 0;
+    border-radius: 0;
+  }
+
+  .wizard__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The list becomes a row of numbered stops; the step title says where. */
+  .wizard__steps {
+    padding: 10px 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border-soft);
+  }
+
+  .wizard__steps ol {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .wizard__step-link {
+    justify-content: center;
+    width: auto;
+    min-width: 40px;
+    padding: 6px;
+  }
+
+  .wizard__step-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .wizard__head {
+    padding: 14px 16px;
+  }
+
+  .wizard__step {
+    padding: 20px 16px 24px;
+  }
+
+  .wizard__actions-end {
+    width: 100%;
+    margin-left: 0;
+  }
+}
+
+/* ── First task guide (components/FirstTaskGuide.tsx) ── */
+
+.first-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  width: 100%;
+  max-width: var(--col);
+  margin: 0 auto 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.first-guide__stages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.first-guide__stages li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.first-guide__stages li[aria-current="step"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.first-guide__text {
+  flex: 1 1 320px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.first-guide__hide {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+/* The dashboard's pointer to setup when no enabled agent CLI is installed. */
+.dashboard-setup-note {
+  align-items: center;
+  margin-bottom: 18px;
+}
+
+/* On a phone the project's three sources share the row: each label wraps
+   onto a second line instead of being cut short. */
+@media (max-width: 520px) {
+  .wizard-form .astryx-segmented-control {
+    width: 100%;
+  }
+
+  .wizard-form .astryx-segmented-control-item {
+    flex: 1 1 0;
+    height: auto;
+    white-space: normal;
+  }
+
+  .wizard-form .astryx-segmented-control-item > span {
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+    line-height: 1.25;
+    text-align: center;
+  }
+}

@@ -1,0 +1,119 @@
+# Updates deltaagent.app and demo.deltaagent.app from a release's own commit
+# once release.yml has published it as the latest release. A pre-release and an
+# older line's patch release leave the site alone. Run it by hand to publish a
+# given tag: the way back to an earlier release too. docs/development.md, "The
+# public website", has the setup it needs.
+#
+# It follows the Release workflow by name, since a release that a workflow
+# publishes with its own token starts no other workflow.
+name: Website
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release to publish (empty for the latest)
+        type: string
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: website
+  cancel-in-progress: false
+
+jobs:
+  # Builds with third-party code, so it holds no Cloudflare token.
+  build:
+    name: Build and check
+    # The owner sets SITE_DEPLOY once the site is live.
+    if: vars.SITE_DEPLOY == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - name: Find the release
+        id: release
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          tag=${REQUESTED:-$latest}
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ] && [ "$RELEASED" != "$latest" ]; then
+            echo "$RELEASED is not the latest release ($latest): nothing to do"
+            exit 0
+          fi
+          printf '%s\n' "$tag" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?' || {
+            echo "::error::not a release tag"
+            exit 1
+          }
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --silent
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.tag }}
+          RELEASED: ${{ github.event.workflow_run.head_branch }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.release.outputs.tag
+        with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.release.outputs.tag
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.release.outputs.tag
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Build and check
+        if: steps.release.outputs.tag
+        run: |
+          scripts/site.sh build "$TAG"
+          scripts/site.sh check
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          SITE_OPERATOR_NAME: ${{ vars.SITE_OPERATOR_NAME }}
+          SITE_OPERATOR_ADDRESS: ${{ vars.SITE_OPERATOR_ADDRESS }}
+          SITE_CONTACT_EMAIL: ${{ vars.SITE_CONTACT_EMAIL }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.release.outputs.tag
+        with:
+          name: website
+          path: deploy/site/out/
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    name: Deploy
+    needs: build
+    if: needs.build.outputs.tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: website
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.build.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: website
+          path: deploy/site/out/
+      - run: scripts/site.sh deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - run: scripts/site.sh verify

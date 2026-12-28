@@ -1,0 +1,1356 @@
+/* ── Agent chat ───────────────────────────────────────────────────────────
+ * Agent mode's conversation page (pages/AgentHome.tsx, pages/agent/): the
+ * thread list on the left (in the rail above 1000px), one conversation in a
+ * centred reading column with the composer docked under it (Astryx
+ * ChatLayout). Below 861px the list is the page, and a thread
+ * opens over it. Lamps here mean what they mean in Work:
+ * green a reply on its way, red a failure, grey stopped, yellow paused.
+ */
+
+/* The page fills the viewport beside the rail; only the conversation and
+   the thread list scroll. Astryx's theme wrapper between #root and the
+   page is display: contents, so the page is a flex item of #root. */
+#root:has(.agent-chat) {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+}
+
+.entry-shell:has(.agent-chat) {
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.entry-shell:has(.agent-chat) > .main {
+  min-height: 0;
+}
+
+.agent-chat {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 0;
+}
+
+.agent-chat__side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 12px;
+  border-right: 1px solid var(--border);
+  background: var(--bg-deep);
+}
+
+/* Navy in both themes, like the rail (.theme-dark scope). Astryx resolves
+   its colours at the theme root, so its button and field take ours here. */
+.agent-chat__side .astryx-button,
+.agent-chat__side .astryx-text-input {
+  border-color: var(--border-strong);
+  background-color: var(--panel-raised);
+  color: var(--text);
+}
+
+.agent-chat__side .astryx-text-input {
+  background-color: var(--panel-sunken);
+}
+
+.agent-chat__side .astryx-text-input input {
+  color: var(--text);
+}
+
+@media (hover: hover) {
+  .agent-chat__side .astryx-button:hover {
+    background-color: var(--panel-hover);
+  }
+}
+
+.agent-chat__shared {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+/* With the full-width rail, the list fills it under the mode switch (which
+   ends 120px down) instead of adding a second column. */
+@media (min-width: 1001px) {
+  .agent-chat {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .agent-chat__side {
+    position: fixed;
+    top: 124px;
+    bottom: 0;
+    left: 0;
+    z-index: 31;
+    width: calc(var(--rail-width) - 1px);
+    padding: 12px 14px 16px;
+    border-right: 0;
+  }
+}
+
+/* ── Thread list ─────────────────────────────────────────────────────── */
+
+.agent-threads {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.agent-threads__new {
+  width: 100%;
+  height: auto;
+  min-height: var(--size-element-md, 32px);
+  padding-block: 4px;
+}
+
+.agent-threads__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.agent-threads__head .section__title {
+  margin: 0;
+}
+
+.agent-threads__toggle {
+  min-height: 24px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-10);
+  cursor: pointer;
+}
+
+.agent-threads__toggle:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* The person's agents, below the inbox: the one it is filtered to takes the
+   thread list's selection. */
+.agent-agents {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.agent-agents__heading {
+  margin: 0;
+  font-size: inherit;
+}
+
+.agent-agents__heading .section__title {
+  margin: 0;
+}
+
+.agent-agents__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agent-agents__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.agent-chat__side .agent-agents__row .astryx-button:not(:hover) {
+  background-color: transparent;
+}
+
+.agent-agents__pick {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: start;
+  gap: 1px 6px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-agents__pick:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.agent-agents__pick[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--action) 34%, var(--panel-raised));
+  color: var(--text);
+}
+
+/* The agent's name, then its projects: beside it, or under it where less
+   than a readable stretch is left. Its count keeps the first line. */
+.agent-agents__line {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1;
+  align-items: baseline;
+  gap: 1px 6px;
+  min-width: 0;
+}
+
+.agent-agents__line > .agent-threads__name {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+.agent-agents__pick > .agent-agents__needs {
+  grid-row: 1;
+  grid-column: 2;
+  min-height: 1lh;
+}
+
+.agent-agents__projects {
+  position: relative;
+  flex: 1 1 6em;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+.agent-agents__projects > span:first-child {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A single project has no "more" to unfold, so it wraps instead. */
+.agent-agents__projects[data-single] > span:first-child {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.agent-agents__measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  white-space: nowrap;
+}
+
+.agent-agents__needs {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--text);
+  font-size: var(--fs-10);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-agents__more {
+  flex: none;
+  min-width: 24px;
+}
+
+.agent-agents__all {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0 10px 4px;
+  color: var(--text-secondary);
+  font-size: var(--fs-10);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.agent-agents__make {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.agent-agents__scope {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+.agent-agents__scope > span:last-child,
+.agent-pane__agent > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The groups scroll on their own, so that they take no more room than this
+   however many there are. The padding keeps focus rings whole. */
+.agent-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: min(46dvh, 420px);
+  margin: 0 -4px;
+  padding: 0 4px 4px;
+  overflow-y: auto;
+}
+
+.agent-groups__head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 28px;
+}
+
+.agent-groups__heading {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: inherit;
+}
+
+.agent-groups__toggle,
+.agent-groups__entry {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 26px;
+  padding: 3px 10px 3px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-11);
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-groups__toggle {
+  font-weight: 600;
+}
+
+.agent-groups__toggle:hover,
+.agent-groups__entry:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.agent-groups__toggle > svg,
+.agent-groups__entry > svg {
+  flex: none;
+}
+
+.agent-groups__toggle[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+
+/* Closed over the chosen agent: the heading takes its selection and names it. */
+.agent-groups__toggle[data-holds] {
+  background: color-mix(in srgb, var(--action) 34%, var(--panel-raised));
+  color: var(--text);
+}
+
+.agent-groups__name,
+.agent-groups__held,
+.agent-groups__entry > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-groups__held {
+  flex: 1 1 0;
+  min-width: 40%;
+  font-family: var(--font-sans);
+  font-weight: 400;
+}
+
+.agent-groups__toggle > .agent-agents__needs ~ .agent-groups__count {
+  margin-left: 6px;
+}
+
+.agent-groups__count {
+  margin-left: auto;
+  font-size: var(--fs-10);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-groups__group .agent-agents__pick,
+.agent-groups__entry {
+  padding-left: 21px;
+}
+
+.agent-groups__none {
+  padding: 3px 10px 3px 21px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.agent-chat__side .agent-groups__menu .astryx-button:not(:hover) {
+  background-color: transparent;
+}
+
+.agent-agents__links {
+  display: grid;
+  gap: 6px;
+}
+
+.agent-agents__links > * {
+  margin: 0;
+}
+
+.agent-agents__closed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-agents__label {
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.agent-agents__hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+/* Someone else's instructions: plain text as they wrote it. */
+.agent-agents__instructions {
+  max-height: 40vh;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.agent-threads__status {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.agent-threads__status > p {
+  margin: 0;
+}
+
+/* A long agent name takes a second line before it is cut. */
+.agent-threads__new-label {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* The inbox: every agent's threads in three sections, those that need the
+   person first. Only that heading and its rows take the yellow and lunar of
+   the task lists; the words beside each lamp say the same. */
+.agent-inbox {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Which agent the list is filtered to, and what that leaves out. */
+.agent-inbox__filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-11);
+}
+
+.agent-inbox__filter > p {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.agent-inbox__filter > .agent-inbox__others {
+  flex-basis: 100%;
+  color: var(--muted);
+}
+
+.agent-inbox[hidden] {
+  display: none;
+}
+
+.agent-inbox__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  padding: 0 10px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  font-weight: 600;
+}
+
+.agent-inbox__section[data-section="needs_you"] .agent-inbox__title {
+  padding-block: 5px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--lamp-yellow) 12%, var(--panel));
+  color: var(--on-yellow);
+}
+
+.agent-inbox__count {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--lamp-yellow);
+  color: var(--on-lamp);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.agent-inbox__row {
+  position: relative;
+}
+
+.agent-inbox__row .agent-threads__link {
+  padding-block: 5px;
+}
+
+/* The menu stands beside the title; the lines under it have the whole width. */
+.agent-inbox__row[data-menu] .agent-threads__name {
+  padding-right: 28px;
+}
+
+.agent-inbox__menu {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+}
+
+.agent-chat__side .agent-inbox__menu .astryx-button:not(:hover) {
+  background-color: transparent;
+}
+
+.agent-inbox__why {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 0 2px 2px;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+.agent-inbox__why .lamp,
+.agent-inbox__title .lamp {
+  width: 8px;
+  height: 8px;
+}
+
+.agent-inbox__why > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The agent gives way, the time never does. */
+.agent-inbox__about {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+.agent-inbox__agent {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-inbox__about .agent-threads__time {
+  flex: none;
+}
+
+.agent-inbox__more {
+  margin: 2px 0 0 6px;
+}
+
+/* Whose agent a new chat is with, and the way to its instructions. */
+.agent-start__shared {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 12px;
+  margin-bottom: 16px;
+  color: var(--muted);
+}
+
+.agent-threads__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-threads__link {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.agent-threads__link:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.agent-threads__link[aria-current] {
+  background: color-mix(in srgb, var(--action) 34%, var(--panel-raised));
+  color: var(--text);
+}
+
+.agent-threads__name {
+  overflow: hidden;
+  font-size: var(--fs-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-threads__link[data-unread] .agent-threads__name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.agent-threads__link[data-unread] .agent-threads__name::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+}
+
+.agent-threads__time {
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+/* ── Conversation pane ───────────────────────────────────────────────── */
+
+.agent-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.agent-pane__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 8px clamp(12px, 3vw, 32px);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.agent-pane__threads {
+  position: relative;
+  display: none;
+  flex: none;
+  margin-right: 4px;
+}
+
+/* On the arrow's corner, so the title keeps its room. */
+.agent-pane__threads .waiting-count {
+  position: absolute;
+  top: -5px;
+  right: -8px;
+  margin: 0;
+  pointer-events: none;
+}
+
+.agent-pane__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font: 600 var(--fs-15) / 1.3 var(--font-display);
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-pane__title:focus {
+  outline: 0;
+}
+
+.agent-pane__agent {
+  line-height: 1.4;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 220px;
+}
+
+.agent-pane__tools {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.agent-pane__rename {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.agent-pane__rename > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-pane__error {
+  margin: 12px clamp(12px, 3vw, 32px) 0;
+}
+
+/* The conversation, with the thread's tasks beside or above it
+   (agent-tasks.css). */
+.agent-pane__body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.agent-pane__layout {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The reading column: messages, the composer and the start screen share it. */
+.agent-pane__list,
+.agent-composer,
+.agent-start {
+  width: 100%;
+  max-width: 780px;
+  margin-inline: auto;
+}
+
+.agent-pane__list {
+  padding-inline: clamp(12px, 3vw, 24px);
+}
+
+.agent-pane__earlier {
+  display: flex;
+  justify-content: center;
+}
+
+.agent-pane__loading,
+.agent-pane__readonly {
+  margin: 0 auto;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  text-align: center;
+}
+
+/* ── Messages ────────────────────────────────────────────────────────── */
+
+.agent-msg__text {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.agent-msg__md {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A table takes the width its cells need, up to 20em a column, and
+   scrolls sideways past the reading column instead of squeezing its cells
+   into towers of one-word lines. */
+.agent-msg__md .md-table table {
+  width: max-content;
+  min-width: 100%;
+}
+
+.agent-msg__md .md-table th,
+.agent-msg__md .md-table td {
+  max-width: 20em;
+}
+
+.agent-msg__meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+.agent-msg__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* A question a schedule asked, and the report its run saved. */
+.agent-msg__schedule,
+.agent-msg__report {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.agent-msg__report {
+  margin-top: 8px;
+  font-size: var(--fs-11);
+}
+
+.agent-msg__status {
+  color: var(--text-secondary);
+}
+
+.agent-msg__stopped {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.agent-msg__thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--muted);
+}
+
+/* A long search query stays on one line. */
+.agent-msg__progress {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.agent-suggestion {
+  min-height: 32px;
+  max-width: 100%;
+  padding: 5px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-11);
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-suggestion:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.agent-suggestion:hover:not(:disabled) {
+  border-color: var(--text-secondary);
+  background: var(--panel-hover);
+}
+
+.agent-sources {
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.agent-sources__title {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: var(--fs-10);
+  font-weight: 600;
+}
+
+.agent-sources__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-sources__list li {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.agent-sources__host {
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+/* ── Notices: a stopped or failed turn, a pause, a lost connection ──── */
+
+.agent-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: var(--fs-11);
+}
+
+.agent-notice[data-tone="failed"] {
+  border-color: var(--red-border);
+  background: var(--red-dim);
+}
+
+.agent-notice[data-tone="paused"] {
+  border-color: var(--amber-border);
+  background: var(--amber-dim);
+}
+
+.agent-notice__text {
+  flex: 1 1 220px;
+  min-width: 0;
+  margin: 0;
+}
+
+.agent-notice__meta {
+  color: var(--muted);
+}
+
+.agent-notice__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* Agents that reach no project since links exist: under the pane's header. */
+.agent-links-notice {
+  margin: 10px clamp(12px, 3vw, 32px) 0;
+}
+
+.agent-links-notice p {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+}
+
+.agent-links-notice__title {
+  margin: 0;
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.agent-notice--quiet {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+/* ── Composer ────────────────────────────────────────────────────────── */
+
+.agent-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The conversation scrolls under the composer, and a tone is see-through. */
+.agent-composer > .agent-notice[data-tone="paused"] {
+  background: linear-gradient(var(--amber-dim), var(--amber-dim)) var(--bg);
+}
+
+/* The library lays the placeholder over a one-line input, so a wrapped one
+   ran into the footer. Sharing a grid cell, the input is as tall as the
+   placeholder. */
+.agent-composer .astryx-chat-composer-input {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.agent-composer .astryx-chat-composer-input > [aria-hidden="true"],
+.agent-composer .astryx-chat-composer-input > [contenteditable] {
+  grid-area: 1 / 1;
+}
+
+.agent-composer .astryx-chat-composer-input > [aria-hidden="true"] {
+  position: static;
+}
+
+.agent-composer__hint {
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+@media (pointer: coarse) {
+  .agent-composer__hint {
+    display: none;
+  }
+}
+
+/* ── Dictation ───────────────────────────────────────────────────────── */
+
+/* The recording's lamp, clock, Stop and Discard, in place of the hint. */
+.agent-dictation {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--fs-11);
+}
+
+.agent-dictation__clock {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.agent-dictation__max {
+  color: var(--muted);
+}
+
+@media (max-width: 480px) {
+  .agent-dictation__word,
+  .agent-dictation__max {
+    display: none;
+  }
+}
+
+.agent-consent__where {
+  margin: 0;
+}
+
+.agent-consent__list {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding-left: 20px;
+  list-style: disc;
+  color: var(--text-secondary);
+}
+
+/* ── Work sources: attached Work data, and what a reply read ────────── */
+
+.agent-worksources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.agent-worksources__chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: 26px;
+  padding-right: 1px;
+}
+
+.agent-worksources__name {
+  overflow: hidden;
+  max-width: 24ch;
+  text-overflow: ellipsis;
+}
+
+/* Lost access, archived or deleted: still listed, no longer read. */
+.agent-worksources__chip:not([data-access="ok"]) {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+}
+
+.agent-worksources__remove {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.agent-worksources__remove:hover:not(:disabled) {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+/* Web research: the switch reads as pressed while it is on. */
+.agent-research__switch[aria-pressed="true"] {
+  border-color: var(--border-strong);
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+  color: var(--text);
+}
+
+.agent-research__hint {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.agent-worksources__range {
+  min-height: 26px;
+  font: inherit;
+  font-size: var(--fs-10);
+}
+
+.agent-worksources__hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+.agent-worksources__days {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.agent-worksources-used {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+.agent-worksources-used__line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+}
+
+.agent-worksources-used__line + .agent-worksources-used__line {
+  margin-top: 4px;
+}
+
+.agent-worksources-used__flags {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.agent-cite {
+  white-space: nowrap;
+}
+
+/* ── New chat ────────────────────────────────────────────────────────── */
+
+.agent-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 640px;
+  padding: clamp(16px, 9vh, 96px) 16px 16px;
+  text-align: center;
+}
+
+.agent-start__title {
+  margin: 0;
+  font: 600 var(--fs-28) / 1.12 var(--font-display);
+  letter-spacing: -0.04em;
+}
+
+.agent-start__title:focus {
+  outline: 0;
+}
+
+.agent-start__lede {
+  max-width: 52ch;
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.agent-start__starters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  margin-top: 12px;
+}
+
+.agent-starter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-12);
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-starter:hover {
+  border-color: var(--border-strong);
+  background: var(--panel-hover);
+}
+
+.agent-starter svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.agent-start__privacy {
+  max-width: 56ch;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+@media (max-width: 860px) {
+  .agent-chat {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Rows, their menus and Show more are pressed with a thumb here. */
+  .agent-inbox__row .agent-threads__link {
+    padding-block: 8px;
+  }
+
+  .agent-inbox__row[data-menu] .agent-threads__name {
+    padding-right: 40px;
+  }
+
+  .agent-inbox__menu {
+    top: 0;
+    right: 0;
+  }
+
+  .agent-inbox__menu .astryx-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .agent-inbox__more {
+    min-height: 44px;
+  }
+
+  /* The inbox is the page. Under an open thread it stays laid out, so the way
+     back finds it where it was left. */
+  .agent-chat {
+    position: relative;
+  }
+
+  .agent-chat__side {
+    border-right: 0;
+  }
+
+  .agent-chat[data-open] .agent-chat__side {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+  }
+
+  .agent-pane__threads {
+    display: inline-flex;
+  }
+}
+
+/* An open thread fills a phone's screen. */
+@media (max-width: 720px) {
+  .entry-shell:has(.agent-chat[data-open]) .entry-bar {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  /* The agent goes under the title, which needs the row to itself. */
+  .agent-pane__head {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .agent-pane__agent {
+    flex: 0 0 100%;
+    order: 1;
+    max-width: none;
+    height: auto;
+    padding: 0 0 0 40px;
+    border: 0;
+    background: none;
+  }
+
+  .agent-start__title {
+    font-size: var(--fs-20);
+  }
+
+  .agent-start__starters {
+    gap: 6px;
+  }
+
+  .agent-starter {
+    padding: 8px 10px;
+    font-size: var(--fs-11);
+  }
+}

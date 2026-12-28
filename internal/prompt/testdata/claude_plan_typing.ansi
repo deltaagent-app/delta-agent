@@ -1,0 +1,40 @@
+
+[0m[38;2;153;153;153m  ⎿  /plan to preview[0m
+[0m[38;2;177;185;249m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔[0m
+
+  [0m[38;2;72;150;140m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+   [0m[1m[38;2;177;185;249mReady to code?[0m
+
+   Here is Claude's plan:
+  [0m[38;2;80;80;80m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[0m
+   [0m[1m[3m[4mPlan: add a line 'world' to notes.txt[0m
+
+   [0m[1mContext[0m
+
+   The user wants the word [0m[38;2;177;185;249mworld [0madded as a new line in [0m[38;2;177;185;249mnotes.txt[0m, which sits untracked in the repository root (per
+   the git status at session start). The change is a single appended line. No exploration was done for this plan, so
+   the file's current contents and trailing-newline state are unverified.
+
+   [0m[1mApproach[0m
+
+   Append one line containing [0m[38;2;177;185;249mworld[0m to the end of [0m[38;2;177;185;249mnotes.txt[0m, on its own line, after any existing content. Ensure the
+   existing final line is terminated with a newline before appending, so [0m[38;2;177;185;249mworld [0mdoes not join the previous line.
+
+   [0m[1mCritical file[0m
+
+   - [0m[38;2;177;185;249mnotes.txt[0m (repository root)
+
+   [0m[1mVerification[0m
+
+   - Read [0m[38;2;177;185;249mnotes.txt [0mback and confirm [0m[38;2;177;185;249mworld [0mis present as its own line at the end.
+   - Confirm no other lines changed (compare against the pre-change content).
+  [0m[38;2;80;80;80m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[0m
+  [0m[38;2;72;150;140m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+   [0m[38;2;153;153;153mClaude has written up a plan and is ready to execute. Would you like to proceed?[0m
+
+     [0m[38;2;153;153;153m1. [0mYes, and use auto mode
+     [0m[38;2;153;153;153m2. [0mYes, manually approve edits
+   [0m[38;2;177;185;249m❯ [0m[38;2;153;153;153m3. [0mUse printf instead of echo
+        [0m[38;2;153;153;153mshift+tab to approve with this feedback[0m
+
+   [0m[38;2;153;153;153mctrl+g to edit in nano · ~/.claude/plans/plan-add-a-line-cozy-noodle.md[0m

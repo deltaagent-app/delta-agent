@@ -1,0 +1,307 @@
+/* ── Pull requests page ────────────────────────────────────────────────────
+ * The pull and merge requests the project's tasks opened. Rows are plain
+ * plates like the branches page. Review and CI wear task-state lamps the way
+ * check results do (passed and approved hollow green, running lit green,
+ * failed lit red, waiting hollow grey); anything that needs the author's
+ * attention (changes requested, unresolved threads, conflicts) is plain text
+ * with a yellow caution icon, never a lamp.
+ */
+
+.pr-filterbar {
+  gap: 10px 16px;
+}
+
+.pr-summary {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+}
+
+.pr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pr-row {
+  display: grid;
+  /* One width for every row, so the signal strips line up whatever the
+     provider's name in the open button. */
+  grid-template-columns: minmax(0, 1fr) 186px;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--plate-edge);
+}
+
+.pr-row__main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pr-row__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.pr-row__head > svg {
+  flex: none;
+  color: var(--faint);
+}
+
+.pr-row__title {
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--fs-14);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.pr-row__title:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+
+.pr-row[data-done="true"] .pr-row__title {
+  color: var(--text-secondary);
+}
+
+.pr-row__ref {
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.pr-row__meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  min-width: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.pr-row__repo {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pr-row__branches {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.pr-row__branches svg {
+  flex: none;
+  color: var(--faint);
+}
+
+.pr-row__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.pr-row__note--failed {
+  color: var(--on-red);
+}
+
+.pr-row__error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+}
+
+.pr-row__error svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--lamp-yellow);
+}
+
+.pr-row__error strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.pr-row__error-detail {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* Review · Comments · CI: labelled cells on a sunken strip. */
+
+.pr-signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+
+.pr-signals--loading {
+  align-items: center;
+  min-height: 46px;
+  gap: 10px;
+}
+
+.pr-signal {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+}
+
+.pr-signal dt {
+  color: var(--faint);
+  font-family: var(--font-label, inherit);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pr-signal dd {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 7px;
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-13);
+}
+
+.pr-signal dd > svg,
+.pr-signal__value > svg {
+  flex: none;
+  color: var(--faint);
+}
+
+.pr-signal__value {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.pr-signal__value > .lamp {
+  flex: none;
+  margin: 0 2px;
+}
+
+.pr-signal__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pr-signal__value > svg.pr-signal__caution,
+.pr-signal__flag svg.pr-signal__caution {
+  color: var(--lamp-yellow);
+}
+
+.pr-signal__detail {
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.pr-signal__muted {
+  color: var(--muted);
+}
+
+.pr-signal__flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+}
+
+.pr-signal__link {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+
+.pr-signal__link:hover {
+  text-decoration-color: currentColor;
+}
+
+.pr-row__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pr-row__actions .astryx-button {
+  justify-content: flex-start;
+}
+
+.pr-row__checked {
+  color: var(--muted);
+  font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+@media (max-width: 760px) {
+  .pr-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .pr-row__actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .pr-row__actions .astryx-button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .pr-row__checked {
+    flex: 1 1 100%;
+    text-align: left;
+  }
+
+  .pr-signal {
+    flex: 1 1 140px;
+  }
+}

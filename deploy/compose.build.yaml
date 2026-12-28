@@ -1,0 +1,17 @@
+# Build the image from this checkout instead of pulling the published one:
+# add this file after the compose file you run.
+#
+#   docker compose -f compose.yaml -f compose.build.yaml up -d
+#   docker compose -f compose.proxy.yaml -f compose.build.yaml up -d
+#   docker compose -f compose.tailscale.yaml -f compose.build.yaml up -d
+#
+# or name both once in .env: COMPOSE_FILE=compose.yaml:compose.build.yaml
+# Every `up` then rebuilds (from cache when nothing changed); update with
+# `git pull` and `up -d`. Building needs BuildKit: Docker's buildx plugin
+# (`docker buildx version`), or Podman.
+services:
+  platform:
+    image: delta-agent:local
+    pull_policy: build
+    build:
+      context: ..

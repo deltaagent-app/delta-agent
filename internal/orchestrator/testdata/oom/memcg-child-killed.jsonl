@@ -1,0 +1,27 @@
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "python3 invoked oom-killer: gfp_mask=0xcc0(GFP_KERNEL), order=0, oom_score_adj=500"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "memory: usage 786432kB, limit 786432kB, failcnt 2123"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "swap: usage 0kB, limit 0kB, failcnt 0"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "Memory cgroup stats for /user.slice/user-1000.slice/user@1000.service/deltaagent.slice/deltaagent-tasks.slice/delta-agent-task-tsk_demo2-run_demo2.scope:"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "Tasks state (memory values in pages):"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "[   6388]  1000  6388  1450672    68476    50196    18280         0  1708032        0             0 claude"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "[   6625]  1000  6625   253490    17153    16302      851         0   622592        0           500 uv"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "[   6673]  1000  6673    70341     5917     3869     2048         0   176128        0           500 python"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "[   7250]  1000  7250     2264     1155      125     1030         0    65536        0           500 zsh"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "[   7251]  1000  7251    43361    41606    39795     1811         0   389120        0           500 python3"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "[   7255]  1000  7255     6415     4599     2876     1723         0    98304        0           500 python3"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "[   7442]  1000  7442   183567    83065    81422     1643         0   724992        0           500 python3"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=user.slice,mems_allowed=0,oom_memcg=/user.slice/user-1000.slice/user@1000.service/deltaagent.slice/deltaagent-tasks.slice/delta-agent-task-tsk_demo2-run_demo2.scope,task_memcg=/user.slice/user-1000.slice/user@1000.service/deltaagent.slice/deltaagent-tasks.slice/delta-agent-task-tsk_demo2-run_demo2.scope,task=python3,pid=7442,uid=1000"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "Memory cgroup out of memory: Killed process 7442 (python3) total-vm:734268kB, anon-rss:325688kB, file-rss:6572kB, shmem-rss:0kB, UID:1000 pgtables:708kB oom_score_adj:500"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "claude invoked oom-killer: gfp_mask=0x100cca(GFP_HIGHUSER_MOVABLE), order=0, oom_score_adj=0"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "memory: usage 786432kB, limit 786432kB, failcnt 2164"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "swap: usage 0kB, limit 0kB, failcnt 0"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "Memory cgroup stats for /user.slice/user-1000.slice/user@1000.service/deltaagent.slice/deltaagent-tasks.slice/delta-agent-task-tsk_demo2-run_demo2.scope:"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "Tasks state (memory values in pages):"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "[   6388]  1000  6388  1450672    68476    50196    18280         0  1708032        0             0 claude"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "[   6625]  1000  6625   253490    17153    16302      851         0   622592        0           500 uv"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "[   6673]  1000  6673    70341     5917     3869     2048         0   176128        0           500 python"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "[   7250]  1000  7250     2264     1155      125     1030         0    65536        0           500 zsh"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "[   7251]  1000  7251    43361    41606    39795     1811         0   389120        0           500 python3"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "[   7255]  1000  7255     6415     4599     2876     1723         0    98304        0           500 python3"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=user.slice,mems_allowed=0,oom_memcg=/user.slice/user-1000.slice/user@1000.service/deltaagent.slice/deltaagent-tasks.slice/delta-agent-task-tsk_demo2-run_demo2.scope,task_memcg=/user.slice/user-1000.slice/user@1000.service/deltaagent.slice/deltaagent-tasks.slice/delta-agent-task-tsk_demo2-run_demo2.scope,task=python3,pid=7251,uid=1000"}
+{"__REALTIME_TIMESTAMP": "1796151870000000", "MESSAGE": "Memory cgroup out of memory: Killed process 7251 (python3) total-vm:173444kB, anon-rss:159180kB, file-rss:7244kB, shmem-rss:0kB, UID:1000 pgtables:380kB oom_score_adj:500"}

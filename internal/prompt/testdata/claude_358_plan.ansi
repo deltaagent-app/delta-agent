@@ -1,0 +1,38 @@
+[0m[38;2;177;185;249m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔[0m
+   [0m[1m[38;2;177;185;249mReady to code?[0m
+   [0m[38;2;168;168;168mHere is Claude's plan:[0m
+
+  [0m[38;2;80;80;80m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[0m
+   [0m[1m[3m[4mAdd a README line[0m
+
+   1. Add one line to the project README (no [0m[38;2;177;185;249mREADME.md[0m exists at the worktree root, so first confirm the intended
+      file and location with the user).
+   2. Commit it on branch [0m[38;2;177;185;249mreadme-line[0m and verify by reading the diff; no code or tests affected.
+  [0m[38;2;80;80;80m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  [0m[38;2;177;185;249m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+   Would you like to proceed?
+
+   [0m[38;2;177;185;249m❯[0m [0m[38;2;168;168;168m1. [0m[38;2;177;185;249mYes, and use auto mode[0m
+     [0m[38;2;168;168;168m2. [0mYes, manually approve edits
+     [0m[38;2;168;168;168m3. Tell Claude what to change[0m
+        [0m[38;2;168;168;168mshift+tab to approve with this feedback[0m
+
+   [0m[38;2;168;168;168mctrl+g to edit in nano · ~/.claude/plans/readme-line.md · esc to cancel[0m

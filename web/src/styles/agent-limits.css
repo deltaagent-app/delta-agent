@@ -1,0 +1,110 @@
+/* ── What an agent may do by itself, and what it did
+      (pages/agent/AgentLimits.tsx, AgentActivity.tsx) ── */
+
+.agent-limits {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+/* At the top of an agent's settings, whether it is paused or not. */
+.agent-pause {
+  min-height: 48px;
+}
+
+.agent-undo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0 0 15px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-11);
+}
+
+.agent-undo > p {
+  margin: 0;
+}
+
+.agent-limits__section {
+  border-radius: var(--radius-sm);
+}
+
+/* The number of automatic turns with the choice to have none beside it. */
+.agent-limits__turns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  align-items: start;
+  margin-top: 4px;
+  border-radius: var(--radius-sm);
+  /* Room for the longer text once No limit is on. */
+  scroll-margin-bottom: 48px;
+}
+
+.agent-limits__turns:focus-visible,
+.agent-limits__section:focus-visible,
+.agent-undo:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.agent-activity {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-activity__entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.agent-activity__entry p {
+  margin: 0;
+}
+
+.agent-activity__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 10px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.agent-activity__kind {
+  color: var(--text);
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.agent-activity__why {
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  overflow-wrap: anywhere;
+}
+
+.agent-activity__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+@media (max-width: 640px) {
+  .agent-limits,
+  .agent-limits__turns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

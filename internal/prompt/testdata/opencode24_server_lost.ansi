@@ -1,0 +1,48 @@
+  ┃  - A short document may go inline instead of file: after the header, a line
+  ┃    containing only ---, then the HTML. An image is always a file: PNG, JPEG,        Check the nightly report
+  ┃    GIF or WebP, at most 10 MiB, e.g. .platform-artifacts/<key>.png.
+  ┃  - Platform removes the block from your visible reply. Name the artifact by
+  ┃    its title in your summary.                                                       Context
+  ┃                                                                                     49,041 tokens
+  ┃  The document stands alone: <!doctype html>, charset and viewport meta tags,        5% used
+  ┃  CSS and JavaScript inline, local assets only, under 1.5 MB. It runs offline
+  ┃  in                                                                                 MCP
+  ┃  a sandbox with no access to Platform's API.                                        • context7                  Connected
+  ┃                                                                                     • github                    Connected
+  ┃  ## Referenced artifacts
+  ┃
+  ┃  A brief or message may end with a "Referenced artifacts" list. Platform wrote
+  ┃  each one's current HTML to .platform-artifacts/<id>.html, and an image to
+  ┃  .platform-artifacts/<id>.png (or .jpg, .gif, .webp).
+  ┃
+  ┃  - When the human wants its content used, read the file; open an image with
+  ┃    your image or file-reading tool.
+  ┃  - When the human asks to change it, edit or replace that file and publish it
+  ┃    by id. That makes a new version; Platform keeps the earlier ones, which the
+  ┃    human can compare and restore:
+  ┃
+  ┃  ````platform:artifact
+  ┃  id: art_…
+  ┃  file: .platform-artifacts/art_….htm
+  ┃  ````                                 ⠸ Connection lost…
+  ┃
+  ┃  type, title and description are opt  Reconnecting to the server automatically.
+  ┃  unless you give new ones. An id wor
+  ┃
+  ┃  ---
+  ┃
+  ┃  ## Task
+  ┃  Read the nightly report in docs/report.md and list the failed checks.
+  ┃  Do not change any file. End with a two-line summary.
+  ┃
+
+     I'll start by reading the report and the checks it names.
+
+     ⠋ 8 commands, 4 thoughts, 2 reads
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · DeepSeek V4.1 Flash 1017 OpenCode Go · max
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ■■■■■■⬝⬝ esc interrupt                                49.0K (5%)  ctrl+p commands    ~/src/example:main

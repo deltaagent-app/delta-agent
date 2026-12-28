@@ -1,0 +1,16 @@
+[0m[38;2;177;185;249m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [0m[1m[38;2;177;185;249mBash command[0m
+ [0m[38;2;168;168;168mCreate hello.txt, make made/, move hello.txt into it[0m
+
+[0m[38;2;80;80;80m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[0m
+ touch hello.txt && mkdir made && mv hello.txt made/
+[0m[38;2;80;80;80m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[0m
+
+ Do you want to proceed?
+ [0m[38;2;177;185;249m❯[0m [0m[38;2;168;168;168m1. [0m[38;2;177;185;249mYes[0m
+   [0m[38;2;168;168;168m2. [0mYes, and don't ask again for [0m[1mtouch hello.txt, mkdir made *[0m, and [0m[1mmv hello.txt made/[0m commands in
+      [0m[1m/home/dev/worktrees/word-counter[0m
+   [0m[38;2;168;168;168m3. [0mYes, and switch to auto mode[0m[38;2;168;168;168m · auto mode handles these prompts for you[0m
+   [0m[38;2;168;168;168m4. [0mNo
+
+ [0m[38;2;168;168;168mtab to amend · ctrl+x r to report unwanted prompt · esc to cancel[0m

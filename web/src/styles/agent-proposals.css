@@ -1,0 +1,1270 @@
+/* ── Filing from an Agent reply (pages/agent/ProposalDrafts.tsx) ─────── */
+
+/* What a reply filed, as it is now in Work. */
+.agent-filed {
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.agent-filed__title {
+  margin: 0 0 6px;
+  letter-spacing: normal;
+  color: var(--muted);
+  font-size: var(--fs-10);
+  font-weight: 600;
+}
+
+.agent-filed__title:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.agent-filed__list,
+.agent-file__dupes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-filed__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  font-size: var(--fs-11);
+}
+
+.agent-filed__main {
+  display: flex;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.agent-filed__link,
+.agent-file__dupe {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.agent-filed__link:not([data-archived]):hover .agent-filed__name,
+.agent-file__dupe:not([data-archived]):hover .agent-filed__name {
+  text-decoration: underline;
+}
+
+/* An archived project's issue cannot be opened: text, not a link. */
+.agent-filed__link[data-archived],
+.agent-file__dupe[data-archived] {
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+.agent-filed__id {
+  flex: none;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+}
+
+.agent-filed__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-filed__name--gone {
+  color: var(--muted);
+}
+
+.agent-filed__state {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-10);
+}
+
+.agent-filed__item[data-state="dismissed"] .agent-filed__name,
+.agent-filed__item[data-state="cancelled"] .agent-filed__name,
+.agent-filed__item[data-state="deleted"] .agent-filed__name {
+  color: var(--muted);
+}
+
+/* A recommendation the thread already filed: which issue, and its state. */
+.agent-already {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  font-size: var(--fs-11);
+}
+
+.agent-already .agent-filed__link:not([data-archived]):hover {
+  text-decoration: underline;
+}
+
+/* A reply's drafts. */
+.agent-file {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.agent-file__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.agent-file__title {
+  margin: 0;
+  letter-spacing: normal;
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.agent-file__title:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.agent-file__none,
+.agent-file__hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+.agent-file__choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.agent-file__legend {
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+.agent-file__shared {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agent-file__shared-lead,
+.agent-file__dupes-lead {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+.agent-file__shared-body {
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.agent-file__shared-title {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.agent-file__shared-text {
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  overflow-wrap: anywhere;
+}
+
+.agent-file__shared-text > :first-child {
+  margin-top: 0;
+}
+
+.agent-file__shared-text > :last-child {
+  margin-bottom: 0;
+}
+
+.agent-file__dupes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--fs-11);
+}
+
+.agent-file__actions,
+.agent-file__buttons,
+.agent-file__hold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-file__hold-text {
+  color: var(--text);
+  font-size: var(--fs-11);
+}
+
+/* What a turn's agent changed in Work, and the changes that wait. */
+.agent-actions {
+  min-width: 0;
+}
+
+.agent-actions__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-actions__list > li {
+  min-width: 0;
+  border-radius: var(--radius);
+}
+
+.agent-actions__list > li:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.agent-actions .agent-filed__item {
+  margin: 0;
+}
+
+.agent-action {
+  margin-top: 0;
+  border-color: var(--amber-border);
+}
+
+.agent-action__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.agent-action__project {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  overflow-wrap: anywhere;
+}
+
+.agent-action__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+.agent-action__input {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 0;
+  font-size: var(--fs-11);
+}
+
+.agent-action__input dt {
+  color: var(--muted);
+}
+
+.agent-action__input dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.agent-action__effects {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-action__error {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-11);
+}
+
+.agent-action__description {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* A clone under way, and what follows a project the built-in Agent made. */
+.agent-action__clone {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.agent-action__clone .clone-progress__detail {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.agent-action__next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+.agent-action__line {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.agent-action__tracker {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-11);
+}
+
+.agent-action__tracker svg {
+  flex: none;
+  transform: translateY(1px);
+}
+
+/* A change to an issue (IssueChange.tsx). */
+.agent-change__target {
+  margin: 0;
+}
+
+.agent-change__target .agent-filed__link,
+.agent-change__issue .agent-filed__link {
+  max-width: 100%;
+}
+
+/* The task's status stands beside its title at every width: a link does not
+   wrap, so a state on a row of its own would leave the title no width. */
+.agent-change__target .agent-filed__state,
+.agent-filed__link .agent-filed__state {
+  flex: none;
+  padding-left: 0;
+}
+
+.agent-change__fields + .agent-file__buttons,
+.agent-change__fields + .agent-file__hint {
+  margin-top: 6px;
+}
+
+/* What someone approves shows whole, on a phone too. */
+.agent-action .agent-filed__name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.agent-change__fields .agent-filed__link .lamp {
+  margin-left: 2px;
+}
+
+.agent-change__fields > div {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 2px 8px;
+}
+
+/* Names of settings are longer than those of an issue's fields. */
+.agent-access > div {
+  grid-template-columns: 136px minmax(0, 1fr);
+}
+
+.agent-change__fields dd {
+  white-space: normal;
+}
+
+.agent-change__fields .agent-file__shared-text,
+.agent-file__shared-body > .agent-change__fields:first-child {
+  margin-top: 0;
+}
+
+.agent-change__fields .tag-chip:not(:last-child) {
+  margin-right: 4px;
+}
+
+/* The options of a task an agent asks to start (StartOptions.tsx). */
+.agent-start-options > .agent-file__hint {
+  margin: 6px 0 0;
+}
+
+.agent-start-options__change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 8px 0 10px;
+}
+
+.agent-change__now {
+  color: var(--muted);
+}
+
+.agent-change__next {
+  color: var(--text);
+}
+
+.agent-change__issue {
+  display: block;
+}
+
+.agent-change__subs-title {
+  margin: 10px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+.agent-change__subs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding-left: 22px;
+  list-style: decimal;
+  overflow-wrap: anywhere;
+}
+
+.agent-change__subs .agent-action__facts {
+  margin-top: 2px;
+}
+
+/* The branches and worktrees that a clean-up removes (CheckoutAction.tsx). */
+.agent-cleanup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.agent-cleanup__fact {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+/* When a schedule runs next, and what it asks for (AutomationAction.tsx). */
+.agent-automation__runs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-automation__zone {
+  color: var(--text-secondary);
+}
+
+.agent-automation__prompt {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* The command of a check: whole, never behind a scroll bar (CheckAction.tsx). */
+.agent-check__command {
+  margin-top: 8px;
+}
+
+.agent-check__label {
+  margin: 0 0 2px;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+.agent-check__command pre {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: max(12px, var(--fs-11));
+  background: var(--panel);
+  /* As typed: no ligature may hide a character. */
+  font-variant-ligatures: none;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.agent-check__command[data-old] pre {
+  color: var(--muted);
+}
+
+.agent-change__more > summary {
+  width: fit-content;
+  max-width: 100%;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.agent-change__more > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.agent-change__fields .agent-change__more,
+.agent-change__done {
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+.agent-change__done > .agent-file__shared-body {
+  margin-top: 6px;
+}
+
+.agent-change__done > .agent-file__shared-body > :first-child {
+  margin-top: 0;
+}
+
+@media (max-width: 640px) {
+  .agent-change__fields > div,
+  .agent-access > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The editable preview. */
+.agent-preview__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.agent-preview__item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.agent-preview__item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.agent-preview__legend {
+  float: left;
+  padding: 0;
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.agent-preview__item-tools {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.agent-preview__grid {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+@media (max-width: 520px) {
+  .agent-file {
+    padding: 10px;
+  }
+
+  .agent-preview__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .agent-filed__state {
+    flex-basis: 100%;
+    padding-left: 18px;
+  }
+}
+
+/* A task the thread's agent started, live (TaskCard.tsx). Its border is only
+   lit while the task waits for a person: colour means state. */
+.agent-task {
+  margin-top: 0;
+}
+
+.agent-task[data-status="needs_input"] {
+  border-color: var(--amber-border);
+}
+
+.agent-task[data-status="failed"] {
+  border-color: var(--red-border);
+}
+
+.agent-task:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.agent-task__title {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.agent-task__title .agent-filed__name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.agent-task__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+.agent-task__status {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.agent-task__note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  overflow-wrap: anywhere;
+}
+
+.agent-task__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.agent-task__note--failed {
+  color: var(--on-red);
+}
+
+/* The request of a task's branch: its address wraps on a phone. */
+.agent-request {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  max-width: 100%;
+  color: var(--text);
+}
+
+.agent-request__url {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.agent-request__means {
+  margin-top: 8px;
+}
+
+.agent-request__commits {
+  max-height: 180px;
+  margin: 4px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.agent-task__label {
+  margin: 0 0 6px;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+/* Another agent's words, in a well of their own: not the chat's reply. */
+.agent-task__words {
+  max-height: 260px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+  font-size: var(--fs-12);
+  overflow-wrap: anywhere;
+}
+
+.agent-task__words:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.agent-task__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  list-style: none;
+}
+
+.agent-task__facts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Its request on the Git host: the link, then the state beside it. */
+.agent-task__request {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: var(--fs-11);
+}
+
+.agent-task__request .request-status {
+  margin-top: 0;
+}
+
+.agent-task__request .branch-flag {
+  font-size: inherit;
+}
+
+.agent-task__form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+:is(.agent-task, .agent-tasks__detail) .rubric--bar {
+  max-height: none;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: none;
+}
+
+:is(.agent-task, .agent-tasks__detail) .rubric__toggle,
+:is(.agent-task, .agent-tasks__detail) .rubric__body {
+  max-width: none;
+  padding-right: 12px;
+  padding-left: 12px;
+}
+
+/* ── Waiting requests, above the message box (WaitingRequests.tsx) ─────── */
+
+.agent-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 780px;
+  margin-inline: auto;
+}
+
+/* The conversation scrolls under it, so the wash lies on a solid ground. It
+   leaves room for the thread and the message box: the open request scrolls,
+   so the other tasks stay in view, and with many of them all of it does. */
+.agent-waiting {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-height: min(60vh, 540px, max(180px, var(--agent-room, 100vh) - 40px));
+  max-height: min(60dvh, 540px, max(180px, var(--agent-room, 100dvh) - 40px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--amber-border);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(var(--amber-dim), var(--amber-dim)) var(--panel);
+}
+
+.agent-waiting[hidden] {
+  display: none;
+}
+
+.agent-waiting__head {
+  margin: 0;
+  padding: 10px 14px 0;
+  color: var(--on-yellow);
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.agent-waiting__list {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-waiting__item {
+  flex: none;
+}
+
+.agent-waiting__item[data-open] {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 150px;
+  min-height: calc-size(fit-content, min(size, 230px));
+}
+
+.agent-waiting__item + .agent-waiting__item {
+  border-top: 1px solid var(--amber-border);
+}
+
+.agent-waiting__row {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  padding-right: 14px;
+  font-size: var(--fs-11);
+}
+
+.agent-waiting__row > .agent-filed__link {
+  flex: none;
+}
+
+.agent-waiting__toggle {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 5px 6px 5px 14px;
+  border-radius: var(--radius);
+  color: inherit;
+  text-align: left;
+}
+
+.agent-waiting__toggle > svg {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.agent-waiting__toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.agent-waiting__about {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.agent-waiting__title {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.agent-waiting__title > span:last-child,
+.agent-waiting__meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-waiting__meta {
+  color: var(--text-secondary);
+}
+
+.agent-waiting__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 14px 12px;
+}
+
+.agent-waiting__body > * {
+  flex: none;
+}
+
+.agent-waiting__unread {
+  margin: 0;
+  font-size: var(--fs-12);
+}
+
+.agent-waiting__unread a {
+  text-decoration: underline;
+}
+
+/* The agent's words about the request above them: quieter than the request, and
+   apart from it, so neither is taken for the other. */
+.agent-advice {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: var(--fs-12);
+}
+
+.agent-advice q,
+.agent-advice dd {
+  overflow-wrap: anywhere;
+}
+
+.agent-advice p {
+  margin: 0;
+}
+
+.agent-advice__lines {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  overflow-wrap: anywhere;
+}
+
+/* Only limits that the person waits out: nothing asks for attention. */
+.agent-waiting[data-quiet] {
+  border-color: var(--border);
+  background: var(--panel);
+}
+
+/* Tasks that a usage limit stopped (LimitStops.tsx). */
+.agent-limit__tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-limit__task {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.agent-limit__tasks[data-several] > .agent-limit__task:first-child,
+.agent-limit__task + .agent-limit__task {
+  padding-top: 12px;
+  border-top: 1px solid var(--amber-border);
+}
+
+.agent-limit__name,
+.agent-limit__best {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0;
+  font-size: var(--fs-12);
+  overflow-wrap: anywhere;
+}
+
+.agent-limit__best {
+  color: var(--text);
+}
+
+.agent-limit__state,
+.agent-limit__facts,
+.agent-limit__note {
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+.agent-limit__facts[data-costs] {
+  color: var(--on-yellow);
+  font-weight: 600;
+}
+
+.agent-limit__note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The panel is the frame, and it names the state: what is inside needs
+   neither of its own, and scrolls with it. */
+:is(.agent-waiting, .agent-tasks__request) .composer-shell,
+:is(.agent-waiting, .agent-tasks__request) .approval,
+:is(.agent-waiting, .agent-tasks__request) .secret-consent {
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+:is(.agent-waiting, .agent-tasks__request) .approval__lamp {
+  display: none;
+}
+
+:is(.agent-waiting, .agent-tasks__request) .approval__title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:is(.agent-waiting, .agent-tasks__request) .approval__body {
+  overflow-y: visible;
+}
+
+:is(.agent-waiting, .agent-tasks__request) .approval__body > .approval__question {
+  min-height: 0;
+  max-height: 150px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.agent-waiting__item[data-open] .agent-waiting__title > span:last-child {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* The title needs the row on a phone; an opened request has the link. */
+@media (max-width: 520px) {
+  .agent-waiting__item:not([data-open]) .agent-waiting__row > .agent-filed__link {
+    display: none;
+  }
+
+  .agent-waiting__item[data-open] {
+    min-height: 200px;
+    min-height: calc-size(fit-content, min(size, 260px));
+  }
+
+  .agent-waiting .approval__body > .approval__question {
+    max-height: 96px;
+  }
+}
+
+/* With the room for it, a closed request is one line. */
+@media (min-width: 900px) {
+  .agent-waiting__item:not([data-open]) .agent-waiting__about {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .agent-waiting__item:not([data-open]) .agent-waiting__title {
+    flex: 0 1 auto;
+    max-width: 65%;
+  }
+
+  .agent-waiting__item:not([data-open]) .agent-waiting__meta {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+/* A turn nobody typed: what set it off (ChatTurn.tsx, FollowUpMark). */
+.agent-auto__body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.agent-auto__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 8px;
+}
+
+.agent-auto__news {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-auto__task {
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.agent-auto__task:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.agent-auto__task:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* ── A library change: the whole text, and an edit's difference ───────────── */
+
+.agent-library__diff {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+}
+
+.agent-library__line {
+  display: grid;
+  grid-template-columns: 1.5ch minmax(0, 1fr);
+  min-height: 1.4em;
+}
+
+.agent-library__line[data-op="add"] {
+  background: color-mix(in srgb, var(--git-added) 16%, transparent);
+}
+
+.agent-library__line[data-op="del"] {
+  background: color-mix(in srgb, var(--git-deleted) 16%, transparent);
+}
+
+.agent-library__mark {
+  color: var(--muted);
+}
+
+/* The cards of a secret and a connection (CredentialActions.tsx). */
+.agent-credential__command {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.agent-credential__command code {
+  white-space: pre-wrap;
+}
+
+.agent-credential__typed {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* What a card deletes: each item with what goes and what stays of it. */
+.agent-delete,
+.agent-delete__facts {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  white-space: normal;
+}
+
+.agent-delete {
+  gap: 8px;
+}
+
+.agent-delete__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.agent-delete__name {
+  overflow-wrap: anywhere;
+}
+
+.agent-delete__status {
+  flex-basis: 100%;
+  color: var(--text-secondary);
+}
+
+.agent-delete__item > .agent-delete__facts {
+  flex-basis: 100%;
+}
+
+.agent-delete__facts {
+  gap: 2px;
+  color: var(--text-secondary);
+}
+
+.agent-delete__fact {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.agent-delete__fact[data-warns] {
+  color: var(--text);
+}
+
+.agent-delete__fact > svg {
+  flex: none;
+  color: var(--amber);
+}

@@ -1,0 +1,1730 @@
+/* ── Issues: board, backlog and triage ─────────────────────────────────────
+ * The issue workflow on the same lamps as tasks. Triage waits on you (steady
+ * yellow: a proposal, not a held agent), backlog and deferred are unlit, todo a hollow grey
+ * signal, in progress green, in review lunar, done a hollow green, cancelled
+ * unlit with muted lettering. Priority is a lettering mark, never a lamp
+ * colour; labels are plain text with a seam border.
+ */
+
+.lamp[data-issue="triage"] {
+  --lamp: var(--lamp-yellow);
+}
+
+.lamp[data-issue="backlog"],
+.lamp[data-issue="deferred"],
+.lamp[data-issue="cancelled"] {
+  --lamp: var(--lamp-off);
+}
+
+.lamp[data-issue="todo"] {
+  --lamp: var(--lamp-grey);
+}
+
+.lamp[data-issue="in_progress"],
+.lamp[data-issue="done"] {
+  --lamp: var(--lamp-green);
+}
+
+.lamp[data-issue="in_review"] {
+  --lamp: var(--lamp-lunar);
+}
+
+.issue-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 24px;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.issue-status > .lamp {
+  margin: 0 1px;
+}
+
+.issue-status[data-issue="triage"] {
+  color: var(--on-yellow);
+}
+
+.issue-status[data-issue="in_progress"] {
+  color: var(--on-green);
+}
+
+.issue-status[data-issue="in_review"] {
+  color: var(--on-lunar);
+}
+
+.issue-status[data-issue="deferred"],
+.issue-status[data-issue="cancelled"] {
+  color: var(--muted);
+}
+
+/* Priority: lettering colour only. Urgent is the one filled mark. */
+.priority-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.priority-mark[data-priority="1"] {
+  color: var(--text);
+}
+
+.priority-mark[data-priority="2"] {
+  color: var(--text-secondary);
+}
+
+.priority-mark[data-priority="0"] {
+  color: var(--faint);
+}
+
+.priority-mark__label {
+  color: var(--text-secondary);
+}
+
+.issue-id {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* Labels: plain words on a seam, no colour. */
+.issue-labels {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.issue-label {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  max-width: 18ch;
+  height: 22px;
+  padding: 0 7px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--fs-10);
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issue-label--more {
+  color: var(--faint);
+}
+
+button.issue-label {
+  cursor: pointer;
+  transition: background var(--motion), border-color var(--motion);
+}
+
+button.issue-label:hover {
+  border-color: var(--border-strong);
+  background: var(--panel-hover);
+}
+
+.issue-label--removable svg {
+  color: var(--faint);
+}
+
+.issue-label--suggest {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+/* Assignee: an agent's avatar, "You", or an empty ring for nobody. */
+.assignee-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+}
+
+.assignee-mark__you {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--panel-raised);
+  color: var(--text-secondary);
+  font-size: var(--fs-10);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.assignee-mark__none {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 50%;
+}
+
+.assignee-mark__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.assignee-mark[data-assignee="none"] .assignee-mark__name {
+  color: var(--faint);
+}
+
+.sub-progress {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  line-height: 1;
+}
+
+.sub-progress__track {
+  position: relative;
+  width: 28px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.sub-progress__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 2px;
+  background: var(--text-secondary);
+}
+
+/* Blocked is a caution, not a held agent: a plain plate. */
+.blocked-marker {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--fs-10);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.blocked-marker svg {
+  color: var(--muted);
+}
+
+/* The issue a task is filed under, in the task header. */
+.issue-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(44ch, 100%);
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  text-decoration: none;
+  transition: border-color var(--motion), background var(--motion);
+}
+
+.issue-chip:hover {
+  border-color: var(--border-strong);
+  background: var(--panel-hover);
+}
+
+.issue-chip__id {
+  flex: none;
+  color: var(--text);
+  font-size: var(--fs-10);
+}
+
+.issue-chip__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Pickers ──────────────────────────────────────────────────────────── */
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: var(--fs-12);
+  text-align: left;
+  transition: background var(--motion), border-color var(--motion);
+}
+
+.choice:hover,
+.choice:focus-visible {
+  background: var(--panel-hover);
+}
+
+.choice:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.choice[data-current="true"] {
+  border-color: var(--border);
+  background: var(--panel-sunken);
+}
+
+.choice__key {
+  flex: none;
+  min-width: 22px;
+}
+
+.choice__mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 20px;
+}
+
+.choice__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.choice__label {
+  font-weight: 500;
+}
+
+.choice__hint {
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.choice__check {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.labels-editor__list {
+  max-height: 280px;
+  padding: 2px 6px;
+  overflow-y: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+}
+
+.labels-editor__count {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+}
+
+/* ── New issue and start dialogs ───────────────────────────────────────── */
+
+.new-issue__title input {
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.new-issue__description {
+  min-height: 132px;
+  resize: vertical;
+}
+
+.new-issue__grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.new-issue__labels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+}
+
+.new-issue__labels:focus-within {
+  border-color: var(--focus);
+}
+
+/* The draft field is bare inside the well; the well shows focus. */
+.new-issue__label-field {
+  flex: 1 1 140px;
+  min-width: 120px;
+}
+
+.new-issue__label-input {
+  height: 32px;
+  min-height: 0;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.new-issue__suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.checkbox-row.new-issue__more {
+  align-items: center;
+  margin-right: auto;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+}
+
+.start-issue__brief {
+  min-height: 168px;
+  resize: vertical;
+}
+
+.start-issue__toggles {
+  display: grid;
+  gap: 10px;
+}
+
+/* ── Issues page ───────────────────────────────────────────────────────── */
+
+.issues-filterbar {
+  margin-bottom: 14px;
+}
+
+.issues-filterbar__right {
+  flex: 1 1 320px;
+  justify-content: flex-end;
+}
+
+.checkbox-row.issues-closed-toggle {
+  align-items: center;
+  height: 40px;
+  padding: 0 12px;
+}
+
+.issue-filter {
+  position: relative;
+}
+
+.issue-filter__count {
+  min-width: 10px;
+  margin-left: 2px;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: right;
+}
+
+.issue-filter__pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(150px, auto));
+  gap: 6px 22px;
+  width: max-content;
+  max-width: min(760px, calc(100vw - 32px));
+  max-height: min(70vh, 480px);
+  padding: 14px 16px;
+  overflow: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-pop);
+}
+
+.issue-filter__set {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* A field label, not a panel section: sentence case. */
+.issue-filter__legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  font-weight: 600;
+}
+
+/* The label of a filter checkbox: a lamp or priority mark, then the name. */
+.issue-filter__option {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.issue-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: -2px 0 14px;
+}
+
+.issue-filter-chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* List rows: priority, id, title, then who and when. */
+.issue-table .task-group__head {
+  gap: 10px;
+}
+
+.issue-group__add {
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+}
+
+.issue-rows > li + li {
+  border-top: 1px solid var(--border-soft);
+}
+
+.issue-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 8px 18px;
+  color: inherit;
+  text-decoration: none;
+  transition: background var(--motion);
+}
+
+.issue-row:hover {
+  background: var(--panel-raised);
+}
+
+/* An issue waiting on you to close it keeps a faint lunar wash. */
+.issue-row[data-status="in_review"] {
+  background: color-mix(in srgb, var(--lamp-lunar) 6%, var(--panel));
+}
+
+.issue-row[data-status="in_review"]:hover {
+  background: color-mix(in srgb, var(--lamp-lunar) 11%, var(--panel-raised));
+}
+
+.issue-row[data-active="true"] {
+  background: var(--panel-hover);
+  box-shadow: inset 2px 0 0 var(--focus);
+}
+
+.issue-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.issue-row__id {
+  flex: none;
+  min-width: 66px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.issue-row__lamp {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+}
+
+.issue-row__main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.issue-row__title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issue-row[data-status="done"] .issue-row__title,
+.issue-row[data-status="cancelled"] .issue-row__title {
+  color: var(--muted);
+}
+
+.issue-row__meta {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.issue-row__meta .issue-labels {
+  flex-wrap: nowrap;
+}
+
+/* The linked tracker issue ("#12", "ENG-7"): neutral, since colour means state. */
+.issue-external-key {
+  flex: none;
+  color: var(--faint);
+  font-size: var(--fs-10);
+  white-space: nowrap;
+}
+
+.issue-tracker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* The "Link existing" form: the reference field takes the free width. */
+form.issue-tracker-actions > :first-child {
+  flex: 1 1 12ch;
+  min-width: 0;
+}
+
+.issue-row__task {
+  display: inline-flex;
+  flex: none;
+  justify-content: flex-start;
+  width: 118px;
+}
+
+.issue-row__assignee {
+  justify-content: center;
+  width: 44px;
+}
+
+.issue-row__time {
+  flex: none;
+  width: 60px;
+  color: var(--faint);
+  font-size: var(--fs-11);
+  text-align: right;
+}
+
+.issues-footnote .key-hint {
+  margin: 0 1px;
+}
+
+/* ── Board ─────────────────────────────────────────────────────────────── */
+
+/* Positioned, so the visually hidden text in off-screen cards stays inside
+   the board's scroll box instead of widening the page. */
+.issue-board {
+  position: relative;
+  display: grid;
+  grid-auto-columns: minmax(216px, 1fr);
+  grid-auto-flow: column;
+  align-items: start;
+  gap: 12px;
+  max-width: 100%;
+  padding-bottom: 6px;
+  overflow-x: auto;
+}
+
+.issue-board__column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-height: calc(100dvh - var(--topbar-height) - 260px);
+  min-height: 240px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+  transition: border-color var(--motion), background var(--motion);
+}
+
+.issue-board__column[data-drop="true"] {
+  border-color: var(--focus);
+  background: color-mix(in srgb, var(--focus) 5%, var(--panel-sunken));
+}
+
+.issue-board__column-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 0 6px 0 14px;
+  border-bottom: 1px solid var(--border-soft);
+  outline-offset: -2px;
+}
+
+.issue-board__column-head[data-active="true"] {
+  box-shadow: inset 0 -2px 0 var(--focus);
+}
+
+.issue-board__column-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--font-label);
+  font-size: var(--label-size);
+  font-weight: 600;
+  letter-spacing: var(--label-track);
+  line-height: 1;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.issue-board__column-count {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.issue-board__column-add {
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+}
+
+.issue-board__column-cards {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 72px;
+  padding: 10px;
+  overflow-y: auto;
+}
+
+.issue-board__card-link {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--plate-edge);
+  color: inherit;
+  text-decoration: none;
+  cursor: grab;
+  transition: background var(--motion), border-color var(--motion), opacity var(--motion);
+}
+
+.issue-board__card-link:hover {
+  border-color: var(--border-strong);
+  background: var(--panel-raised);
+}
+
+.issue-board__card[data-status="in_review"] .issue-board__card-link {
+  background: color-mix(in srgb, var(--lamp-lunar) 6%, var(--panel));
+}
+
+.issue-board__card-link[data-active="true"] {
+  border-color: var(--focus);
+  box-shadow: var(--plate-edge), 0 0 0 1px var(--focus);
+}
+
+.issue-board__card-link:focus-visible {
+  outline-offset: 2px;
+}
+
+.issue-board__card[data-dragging="true"] .issue-board__card-link {
+  opacity: 0.45;
+  cursor: grabbing;
+}
+
+.issue-board__card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.issue-board__card-assignee {
+  margin-left: auto;
+}
+
+.issue-board__card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.issue-board__card[data-status="done"] .issue-board__card-title,
+.issue-board__card[data-status="cancelled"] .issue-board__card-title {
+  color: var(--muted);
+}
+
+.issue-board__card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.issue-board__drop {
+  flex: none;
+  height: 3px;
+  margin: -3px 2px;
+  border-radius: 2px;
+  background: var(--focus);
+}
+
+.issue-board__column-empty {
+  padding: 18px 8px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  color: var(--faint);
+  font-size: var(--fs-11);
+  text-align: center;
+}
+
+/* ── Triage inbox ──────────────────────────────────────────────────────── */
+
+.triage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Proposals wait on you: the faint yellow wash of a waiting row. */
+.triage-row {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--lamp-yellow) 6%, var(--panel));
+  box-shadow: var(--plate-edge);
+}
+
+/* Deferred work waits on nobody: a plain plate. */
+.triage-row[data-kind="deferred"] {
+  background: var(--panel);
+}
+
+.triage-row[data-active="true"] {
+  border-color: var(--focus);
+}
+
+.triage-row__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.triage-row__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-14);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.triage-row__link {
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.triage-row__link:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+
+.triage-row__time {
+  flex: none;
+  color: var(--faint);
+  font-size: var(--fs-11);
+}
+
+.triage-row__preview {
+  display: -webkit-box;
+  margin: 8px 0 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.triage-row__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 12px;
+}
+
+.triage-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.triage-row__source {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 24px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.triage-row__source svg {
+  flex: none;
+}
+
+.triage-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ── Issue page ────────────────────────────────────────────────────────── */
+
+.issue-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.issue-head__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  min-width: 0;
+}
+
+.issue-head__crumb {
+  display: flex;
+  flex: 1 1 200px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--faint);
+}
+
+.issue-head__parent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.issue-head__parent-title {
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issue-head__id {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+}
+
+.issue-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.issue-head__meta {
+  margin-top: 0;
+}
+
+.issue-head__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.issue-title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-20);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.issue-title__button {
+  display: inline;
+  margin: -2px -6px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: text;
+  transition: background var(--motion);
+}
+
+.issue-title__button:hover {
+  background: var(--panel-hover);
+}
+
+.issue-title__pen {
+  display: inline-block;
+  margin-left: 10px;
+  color: var(--faint);
+  vertical-align: 1px;
+  opacity: 0;
+  transition: opacity var(--motion);
+}
+
+.issue-title__button:hover .issue-title__pen,
+.issue-title__button:focus-visible .issue-title__pen {
+  opacity: 1;
+}
+
+.issue-title-input {
+  min-height: 46px;
+}
+
+.issue-title-input input {
+  font-size: var(--fs-16);
+  font-weight: 600;
+}
+
+.issue-prop-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 32px;
+  margin: -4px -8px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--motion), border-color var(--motion);
+}
+
+.issue-prop-button:hover {
+  border-color: var(--border-soft);
+  background: var(--panel-hover);
+}
+
+.issue-prop-button .key-hint {
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity var(--motion);
+}
+
+.issue-prop-button:hover .key-hint,
+.issue-prop-button:focus-visible .key-hint {
+  opacity: 1;
+}
+
+.detail-meta .issue-prop-button {
+  margin: -4px 0;
+}
+
+.issue-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  align-items: start;
+  gap: 18px;
+}
+
+.issue-detail-main,
+.issue-detail-side {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.issue-panel {
+  padding: 16px 18px 18px;
+}
+
+.issue-panel__head {
+  margin-bottom: 12px;
+}
+
+.issue-panel__empty {
+  margin: 0;
+  color: var(--faint);
+  font-size: var(--fs-12);
+  line-height: 1.6;
+}
+
+.issue-description {
+  max-width: 76ch;
+  color: var(--text-secondary);
+  font-size: var(--fs-13);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.issue-description-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.issue-description-input textarea {
+  min-height: 220px;
+}
+
+.issue-description-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.issue-description-form__actions .form-hint {
+  margin-right: auto;
+}
+
+.issue-ref-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 10px;
+}
+
+.issue-ref-list--compact {
+  gap: 4px;
+  margin-bottom: 0;
+}
+
+.issue-ref-list--compact .priority-mark {
+  display: none;
+}
+
+.issue-ref {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.issue-ref__link {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 36px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  text-decoration: none;
+  transition: background var(--motion);
+}
+
+.issue-ref-list--compact .issue-ref__link {
+  min-height: 30px;
+  margin: 0;
+  padding: 0 6px 0 2px;
+}
+
+.issue-ref__link:hover {
+  background: var(--panel-hover);
+}
+
+.issue-ref__id {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.issue-ref__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issue-ref[data-status="done"] .issue-ref__title,
+.issue-ref[data-status="cancelled"] .issue-ref__title {
+  color: var(--muted);
+}
+
+.issue-ref__remove {
+  flex: none;
+  width: 30px;
+  height: 30px;
+}
+
+.issue-inline-add {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.issue-inline-add__field {
+  flex: 1;
+  min-width: 0;
+}
+
+.issue-task-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.issue-task {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  margin: 0 -8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+}
+
+.issue-task + .issue-task {
+  border-top: 1px solid var(--border-soft);
+}
+
+.issue-task[data-status="needs_input"] {
+  background: color-mix(in srgb, var(--lamp-yellow) 6%, var(--panel));
+}
+
+.issue-task[data-status="review"] {
+  background: color-mix(in srgb, var(--lamp-lunar) 6%, var(--panel));
+}
+
+.issue-task > .status-pill {
+  flex: none;
+  min-width: 104px;
+}
+
+.issue-task__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issue-task__agent {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  max-width: 150px;
+}
+
+.issue-task__profile {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.issue-task__profile-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.issue-task__time {
+  flex: none;
+  width: 64px;
+  color: var(--faint);
+  font-size: var(--fs-11);
+  text-align: right;
+}
+
+.issue-task__unlink {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+
+.issue-link-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.issue-link-form__select {
+  flex: 1 1 240px;
+}
+
+.issue-link-form__hint {
+  flex-basis: 100%;
+}
+
+/* Activity: oldest first, on a seam. */
+.issue-activity {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.issue-activity::before {
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  left: 3px;
+  width: 1px;
+  background: var(--border);
+  content: "";
+}
+
+.issue-activity__item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.issue-activity__dot {
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--panel);
+  transform: translateY(-1px);
+}
+
+.issue-activity__text {
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.issue-activity__text strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.issue-activity__link {
+  color: var(--text);
+}
+
+.issue-activity__time {
+  color: var(--faint);
+  font-size: var(--fs-11);
+  white-space: nowrap;
+}
+
+.issue-props {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.issue-props__row {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  padding: 6px 0;
+}
+
+.issue-props__row + .issue-props__row {
+  border-top: 1px solid var(--border-soft);
+}
+
+.issue-props__row--wrap {
+  align-items: start;
+}
+
+.issue-props__row--wrap > dt {
+  padding-top: 6px;
+}
+
+/* Field labels, not panel sections: sentence case, no engraving. */
+.issue-props__row dt {
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 500;
+}
+
+.issue-props__row dd {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  overflow-wrap: anywhere;
+}
+
+.issue-props__row dd > .issue-prop-button {
+  margin: -4px -8px;
+}
+
+.issue-props__row dd > .issue-ref,
+.issue-props__row dd > .issue-ref-list,
+.issue-props__select {
+  width: 100%;
+}
+
+.issue-props__muted {
+  color: var(--faint);
+}
+
+.issue-props__relate {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.issue-detail-keys {
+  margin: 0;
+  color: var(--faint);
+  font-size: var(--fs-11);
+  line-height: 2.1;
+}
+
+/* ── Narrower panes ────────────────────────────────────────────────────── */
+
+@media (max-width: 1180px) {
+  .issue-row__task {
+    display: none;
+  }
+}
+
+@media (max-width: 1100px) {
+  .issue-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 860px) {
+  .issue-row__meta .issue-labels {
+    display: none;
+  }
+
+  .issue-filter__pop {
+    grid-template-columns: repeat(2, minmax(140px, 1fr));
+  }
+
+  .issue-detail-keys,
+  .issues-footnote {
+    display: none;
+  }
+}
+
+/* ── Phone ─────────────────────────────────────────────────────────────── */
+
+@media (max-width: 720px) {
+  :is(.page--issues, .page--issue) :is(.astryx-button, .astryx-button[data-size="sm"], .astryx-text-input[data-size="sm"]) {
+    min-height: 44px;
+  }
+
+  :is(.page--issues, .page--issue) :is(.astryx-button, .issue-ref__remove, .issue-task__unlink) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .issues-filterbar,
+  .issues-filterbar .filterbar__controls {
+    width: 100%;
+  }
+
+  .checkbox-row.issues-closed-toggle {
+    height: 44px;
+  }
+
+  .issues-filterbar__right {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+
+  .issues-filterbar__right .filter-search {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  /* The filter menu becomes a sheet above the tab bar. */
+  .issue-filter__pop {
+    position: fixed;
+    top: auto;
+    right: 16px;
+    bottom: calc(var(--bottom-nav-height) + 16px);
+    left: 16px;
+    width: auto;
+    max-width: none;
+    max-height: 62dvh;
+  }
+
+  .issue-row {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 10px 14px;
+  }
+
+  .issue-row__id {
+    min-width: 0;
+  }
+
+  .issue-row__main {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    order: 5;
+  }
+
+  .issue-row__title {
+    display: -webkit-box;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .issue-row__assignee {
+    width: auto;
+    margin-left: auto;
+  }
+
+  .issue-row__time {
+    width: auto;
+  }
+
+  .issue-board {
+    grid-auto-columns: 84vw;
+    scroll-snap-type: x mandatory;
+  }
+
+  .issue-board__column {
+    max-height: none;
+    scroll-snap-align: start;
+  }
+
+  .triage-row {
+    padding: 12px 14px;
+  }
+
+  .triage-row__actions {
+    width: 100%;
+  }
+
+  .issue-head__actions {
+    justify-content: flex-start;
+    width: 100%;
+  }
+
+  .issue-title {
+    font-size: var(--fs-16);
+  }
+
+  .issue-task {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+
+  .issue-task__title {
+    flex-basis: 100%;
+    order: -1;
+    white-space: normal;
+  }
+
+  .issue-task__time {
+    width: auto;
+    margin-left: auto;
+  }
+
+  .new-issue__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Comments sit on the activity seam, their text below the line. */
+.issue-activity__item--comment .issue-comment__body {
+  grid-column: 2 / -1;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: var(--fs-13);
+  overflow-wrap: anywhere;
+}
+
+.issue-activity__actor {
+  margin-left: 4px;
+}
+
+/* What an agent's change replaced. */
+.issue-was {
+  grid-column: 2 / -1;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+.issue-was > summary {
+  width: fit-content;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.issue-was > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.issue-was__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.issue-was__fields dt {
+  color: var(--muted);
+}
+
+.issue-was__fields dt::first-letter {
+  text-transform: uppercase;
+}
+
+.issue-was__fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.issue-comment__pending {
+  color: var(--amber-strong);
+}
+
+.issue-comment-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.issue-comment-form__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.issue-comment-form__actions .form-hint {
+  margin-right: auto;
+}
+
+/* Another person assigned to an issue: their initials in the "You" pill. */
+.assignee-mark__person {
+  font-variant-caps: normal;
+  letter-spacing: 0.02em;
+}
+
+/* An issue filed from an Agent chat: a neutral word, since colour means state. */
+.issue-origin {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: var(--fs-10);
+  line-height: 16px;
+  white-space: nowrap;
+}

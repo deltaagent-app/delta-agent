@@ -1,0 +1,53 @@
+{
+  "name": "delta-agent-web",
+  "private": true,
+  "version": "0.1.0",
+  "license": "EUPL-1.2",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:mock": "VITE_MOCK=1 vite",
+    "build": "tsc --noEmit && node scripts/i18n-check.mjs && vite build && node scripts/compress.mjs",
+    "build:demo": "tsc --noEmit && VITE_MOCK=1 VITE_DEMO=1 vite build --outDir dist-demo --emptyOutDir",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test scripts/*.test.mjs",
+    "i18n:check": "node scripts/i18n-check.mjs",
+    "theme:build": "astryx theme build src/themes/signal-box/signalBoxTheme.ts",
+    "theme:check": "astryx theme build src/themes/signal-box/signalBoxTheme.ts --check",
+    "astryx": "astryx"
+  },
+  "dependencies": {
+    "@astryxdesign/core": "0.7.19",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@fontsource/inter": "5.3.1",
+    "@fontsource/outfit": "5.3.1",
+    "@stylexjs/stylex": "0.19.2",
+    "intl-messageformat": "11.2.15",
+    "mermaid": "^12.4.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-markdown": "^10.1.0",
+    "recharts": "3.11.3",
+    "rehype-highlight": "^7.0.2",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@astryxdesign/build": "0.7.19",
+    "@astryxdesign/cli": "0.7.19",
+    "@babel/core": "7.29.17",
+    "@stylexjs/babel-plugin": "0.19.2",
+    "@stylexjs/unplugin": "0.19.2",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "5.2.0",
+    "jsdom": "27.4.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.6"
+  },
+  "overrides": {
+    "linkedom": {
+      "htmlparser2": "^11.0.0"
+    }
+  }
+}

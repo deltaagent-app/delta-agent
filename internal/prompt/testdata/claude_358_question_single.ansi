@@ -1,0 +1,11 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [0m[1mAsk[0m[38;2;168;168;168m · [0mWord rule
+
+  Does 'well-known' count as one word or two for wc.py's word count?
+  [0m[38;2;177;185;249m❯[0m [0m[38;2;168;168;168m1.[0m [0m[38;2;177;185;249mTwo words (Recommended)[0m
+       [0m[38;2;168;168;168mHyphen splits the word: 'well-known' counts as 2. Matches the common wc-style split on hyphens.[0m
+    [0m[38;2;168;168;168m2.[0m One word
+       [0m[38;2;168;168;168mHyphenated compounds count as 1: 'well-known' counts as 1.[0m
+    [0m[38;2;168;168;168m3. Type something else[0m
+
+  [0m[38;2;168;168;168m↑/↓ to navigate · enter to select · esc to cancel[0m

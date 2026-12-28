@@ -1,0 +1,3 @@
+{"__REALTIME_TIMESTAMP": "1796205361000000", "MESSAGE": "browser invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=300"}
+{"__REALTIME_TIMESTAMP": "1796205361000000", "MESSAGE": "oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=user.slice,mems_allowed=0,global_oom,task_memcg=/user.slice/user-1000.slice/user@1000.service/deltaagent.slice/deltaagent-tasks.slice/delta-agent-task-tsk_demo3-run_demo3.scope,task=opencode,pid=20010,uid=1000"}
+{"__REALTIME_TIMESTAMP": "1796205361000000", "MESSAGE": "Out of memory: Killed process 20010 (opencode) total-vm:7382964kB, anon-rss:236992kB, file-rss:7992kB, shmem-rss:1248kB, UID:1000 pgtables:1532kB oom_score_adj:500"}

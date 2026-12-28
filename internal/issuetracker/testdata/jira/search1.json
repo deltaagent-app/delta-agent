@@ -1,0 +1,75 @@
+{
+  "isLast": false,
+  "nextPageToken": "cursor/2=",
+  "issues": [
+    {
+      "id": "10000",
+      "key": "ED-24",
+      "fields": {
+        "project": {
+          "id": "12000",
+          "key": "ED"
+        },
+        "summary": "Demo sync",
+        "description": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Review "
+                },
+                {
+                  "type": "mention",
+                  "attrs": {
+                    "text": "@Team"
+                  }
+                },
+                {
+                  "type": "hardBreak"
+                },
+                {
+                  "type": "text",
+                  "text": "line two"
+                }
+              ]
+            },
+            {
+              "type": "bulletList",
+              "content": [
+                {
+                  "type": "listItem",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Check logs"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "labels": [
+          "bug",
+          "docs"
+        ],
+        "updated": "2026-03-14T12:31:00.250+0100",
+        "status": {
+          "name": "In progress",
+          "statusCategory": {
+            "key": "indeterminate"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+# Delta Agent on a server with its own HTTPS: a Let's Encrypt certificate for a
+# public host name. docs/guides/remote.md walks through it, and the other
+# ways to put Delta Agent online (a plain reverse proxy, SSH tunnel, Cloudflare
+# Tunnel, Tailscale): compose.proxy.yaml serves plain HTTP on loopback for a
+# proxy or tunnel, and compose.tailscale.yaml runs a Tailscale sidecar.
+#
+#   echo DELTA_AGENT_PUBLIC_URL=https://platform.example.com > .env
+#   docker compose up -d
+#   docker compose logs platform        # the sign-in link, printed once
+#   docker compose pull && docker compose up -d     # update
+#
+# Compose reads .env (next to this file) for every command, logs and exec
+# included; the other DELTA_AGENT_* settings below go there too. It pulls the
+# published image; DELTA_AGENT_IMAGE pins a version (...delta-agent:1.4.2), and
+# compose.build.yaml builds from a checkout instead.
+#
+# The host name's DNS record must point at this server, and ports 80 and 443
+# must be open: Let's Encrypt checks the name there before it issues.
+services:
+  platform:
+    image: ${DELTA_AGENT_IMAGE:-ghcr.io/deltaagent-app/delta-agent:latest}
+    restart: unless-stopped
+    environment:
+      DELTA_AGENT_PUBLIC_URL: ${DELTA_AGENT_PUBLIC_URL:?set DELTA_AGENT_PUBLIC_URL=https://your-host-name in deploy/.env}
+      DELTA_AGENT_TLS: acme
+      DELTA_AGENT_ACME_EMAIL: ${DELTA_AGENT_ACME_EMAIL:-}
+      # Let's Encrypt's staging directory suits a first try; its
+      # certificates are not trusted by browsers:
+      # https://acme-staging-v02.api.letsencrypt.org/directory
+      DELTA_AGENT_ACME_CA: ${DELTA_AGENT_ACME_CA:-}
+      DELTA_AGENT_AGENTS: ${DELTA_AGENT_AGENTS:-}
+    ports:
+      - "443:8443"
+      - "80:8080"
+    # A memory limit for the container, which every task shares:
+    # deploy:
+    #   resources:
+    #     limits:
+    #       memory: 16g
+    # Each task capped at [task_scope] memory_max in a cgroup of its own
+    # (docs/guides/remote.md, Task memory). Docker:
+    # privileged: true
+    # user: "0"        # then: docker compose exec -u platform platform …
+    # Podman (rootless) instead:
+    # security_opt:
+    #   - unmask=/sys/fs/cgroup
+    # userns_mode: keep-id:uid=1000,gid=1000
+    volumes:
+      # config.toml, the database, certificates and the agents' sign-ins.
+      - home:/home/platform
+      # The repositories tasks work in.
+      - projects:/home/platform/projects
+
+volumes:
+  home:
+  projects:

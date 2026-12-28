@@ -1,0 +1,19 @@
+{"timestamp":"2026-02-10T09:00:00.000Z","ordinal":0,"type":"session_meta","payload":{"id":"0199f0c1-aaaa-bbbb-cccc-1234567890ab","session_id":"0199f0c1-aaaa-bbbb-cccc-1234567890ab","cwd":"/tmp/demo","source":"cli"}}
+{"timestamp":"2026-02-10T09:00:01.000Z","ordinal":1,"type":"response_item","payload":{"type":"message","id":"msg-developer","role":"developer","content":[{"type":"input_text","text":"bulk instructions that must not be shown"}]}}
+{"timestamp":"2026-02-10T09:00:02.000Z","ordinal":2,"type":"response_item","payload":{"type":"message","id":"msg-user","role":"user","content":[{"type":"input_text","text":"Fix the flaky test."}]}}
+{"timestamp":"2026-02-10T09:00:02.100Z","ordinal":3,"type":"event_msg","payload":{"type":"user_message","message":"Fix the flaky test."}}
+{"timestamp":"2026-02-10T09:00:03.000Z","ordinal":4,"type":"response_item","payload":{"type":"reasoning","id":"rs-1","summary":[{"type":"summary_text","text":"Look at the retry logic."},{"type":"summary_text","text":"Then run the test."}],"encrypted_content":"opaque"}}
+{"timestamp":"2026-02-10T09:00:03.500Z","ordinal":5,"type":"response_item","payload":{"type":"reasoning","id":"rs-2","summary":[],"encrypted_content":"opaque-only"}}
+{"timestamp":"2026-02-10T09:00:04.000Z","ordinal":6,"type":"response_item","payload":{"type":"function_call","id":"fc-1","name":"shell","call_id":"call-1","arguments":"{\"command\":[\"go\",\"test\",\"./...\"],\"timeout_ms\":120000}"}}
+{"timestamp":"2026-02-10T09:00:05.000Z","ordinal":7,"type":"response_item","payload":{"type":"function_call_output","call_id":"call-1","output":[{"type":"input_text","text":"--- FAIL: TestRetry"},{"type":"input_text","text":"retry_test.go:42"}]}}
+{"timestamp":"2026-02-10T09:00:06.000Z","ordinal":8,"type":"response_item","payload":{"type":"message","id":"msg-assistant","role":"assistant","content":[{"type":"output_text","text":"Found the race."},{"type":"output_text","text":"Patching it now."}]}}
+{"timestamp":"2026-02-10T09:00:06.000Z","ordinal":8,"type":"response_item","payload":{"type":"message","id":"msg-assistant","role":"assistant","content":[{"type":"output_text","text":"Found the race."},{"type":"output_text","text":"Patching it now."}]}}
+{"timestamp":"2026-02-10T09:00:06.500Z","ordinal":9,"type":"event_msg","payload":{"type":"agent_message","message":"Found the race.","phase":"final"}}
+{"timestamp":"2026-02-10T09:00:07.000Z","ordinal":10,"type":"response_item","payload":{"type":"custom_tool_call","id":"ctc-1","status":"completed","call_id":"call-2","name":"apply_patch","input":"*** Begin Patch\n*** End Patch"}}
+{"timestamp":"2026-02-10T09:00:08.000Z","ordinal":11,"type":"response_item","payload":{"type":"custom_tool_call_output","id":"ctco-1","call_id":"call-2","output":[{"type":"input_text","text":"Success"}]}}
+{"timestamp":"2026-02-10T09:00:09.000Z","ordinal":12,"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":1200,"cached_input_tokens":800,"cache_write_input_tokens":10,"output_tokens":120,"reasoning_output_tokens":30,"total_tokens":1320},"last_token_usage":{"input_tokens":400,"cached_input_tokens":300,"output_tokens":40,"reasoning_output_tokens":10,"total_tokens":440},"model_context_window":200000}}}
+{"timestamp":"2026-02-10T09:00:09.100Z","ordinal":13,"type":"turn_context","payload":{"cwd":"/tmp/demo","model":"gpt-test"}}
+{"timestamp":"2026-02-10T09:00:09.200Z","ordinal":14,"type":"world_state","payload":{"state":{}}}
+{"timestamp":"2026-02-10T09:00:09.300Z","ordinal":15,"type":"task_started","payload":{"turn_id":"turn-1"}}
+{"timestamp":"2026-02-10T09:00:09.400Z","ordinal":16,"type":"unknown_record","payload":{"type":"mystery","text":"ignored"}}
+not valid json at all

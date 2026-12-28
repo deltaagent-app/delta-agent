@@ -1,0 +1,1029 @@
+/* ── Connections and secrets ───────────────────────────────────────────────
+ * Instance-wide connections, the selected project's secrets and the shared
+ * secrets, as settings panels holding library rows, on the Connections page
+ * and in Settings. Credentials appear by name only. Nothing here
+ * wears a lamp: a disabled connection reads as an "off" badge, ask-first is a
+ * plain tag, and stored values that cannot be opened are a caution callout.
+ */
+
+.connections-stack {
+  margin-top: 4px;
+}
+
+.connections-panel__head {
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.connections-panel__action {
+  margin-left: auto;
+}
+
+.connections-panel__line {
+  max-width: 78ch;
+  margin: 12px 0 16px;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  line-height: 1.55;
+}
+
+.connections-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.connections-empty {
+  margin: 4px 0 0;
+}
+
+.connection-row__target {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.connection-row__side {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.connection-row__switches {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.connection-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.connections-unreadable {
+  max-width: 80ch;
+}
+
+/* ── Credential editor (connection dialog) ─────────────────────────────── */
+
+.credential-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 2px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.credential-list:empty {
+  display: none;
+}
+
+.credential-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.credential-row__key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.credential-row__name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.credential-row__stored {
+  flex: none;
+  margin-left: auto;
+  color: var(--faint);
+  font-size: var(--fs-11);
+}
+
+.credential-row[data-removed] .credential-row__name {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+
+.credential-row__state {
+  color: var(--faint);
+  font-size: var(--fs-12);
+}
+
+/* ── Consent card (task page, above the composer) ──────────────────────────
+ * An agent waiting on the human for a secret is held like a dialog, so the
+ * card takes the waiting yellow seam and wash. The reason is the agent's own
+ * text: plain, in a well, never rendered as markdown.
+ */
+
+.secret-consent {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 40vh;
+  max-height: 40dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px var(--gutter-x);
+  border-top: 1px solid color-mix(in srgb, var(--lamp-yellow) 28%, var(--border));
+  background: color-mix(in srgb, var(--lamp-yellow) 3%, var(--bg));
+}
+
+.secret-request {
+  width: 100%;
+  max-width: var(--col);
+  margin: 0 auto;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--lamp-yellow) 58%, var(--border-strong));
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--lamp-yellow) 6%, var(--panel));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--lamp-yellow) 38%, transparent),
+    var(--shadow-plate);
+}
+
+.secret-request + .secret-request {
+  margin-top: 8px;
+}
+
+.secret-request__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.secret-request__head > svg {
+  flex: none;
+  color: var(--on-yellow);
+}
+
+.secret-request__title {
+  flex: 1 1 200px;
+  min-width: 0;
+  color: var(--on-yellow);
+  font-size: var(--fs-14);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.secret-request__name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.secret-request__when {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.secret-request__reason {
+  max-height: 120px;
+  margin: 10px 0 0;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--lamp-yellow) 20%, var(--border));
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+  color: var(--text);
+  /* Mono with no ligatures: the agent's text shows exactly as written. */
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  font-variant-ligatures: none;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.secret-request__reason:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.secret-request__reason--empty {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.secret-request__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.secret-request__note {
+  flex: 1 1 220px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  line-height: 1.45;
+}
+
+/* ── Secret requests (task rail) ───────────────────────────────────────── */
+
+.secret-requests__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.secret-requests__item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 9px 0;
+}
+
+.secret-requests__item + .secret-requests__item {
+  border-top: 1px solid var(--border-soft);
+}
+
+.secret-requests__line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.secret-requests__name {
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--fs-12);
+  overflow-wrap: anywhere;
+}
+
+.secret-requests__status {
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+}
+
+.secret-requests__item[data-status="pending"] .secret-requests__status {
+  color: var(--on-yellow);
+  font-weight: 600;
+}
+
+.secret-requests__when {
+  margin-left: auto;
+  color: var(--faint);
+  font-size: var(--fs-11);
+}
+
+.secret-requests__reason {
+  max-width: 100%;
+  max-height: 84px;
+  overflow: auto;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  font-variant-ligatures: none;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.secret-requests__actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* Denied and revoked requests are history. */
+.secret-requests__item[data-status="denied"] .secret-requests__name,
+.secret-requests__item[data-status="revoked"] .secret-requests__name,
+.secret-requests__item[data-status="denied"] .secret-requests__status,
+.secret-requests__item[data-status="revoked"] .secret-requests__status {
+  color: var(--faint);
+}
+
+/* ── Narrow screens ────────────────────────────────────────────────────── */
+
+@media (max-width: 720px) {
+  .connection-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .connection-row__side {
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  /* The library rows lift their actions above the title on a phone; here
+     they stay beside the switches. */
+  .connection-row .library-row__actions {
+    order: 0;
+    margin: 0;
+  }
+
+  .credential-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .credential-row > :nth-child(2) {
+    grid-column: 1;
+  }
+
+  .credential-row > :nth-child(3) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .secret-request__when {
+    margin-left: 0;
+  }
+}
+
+/* ── Sharing with projects ─────────────────────────────────────────────────
+ * The "Shared with" choice in the connection and shared-secret dialogs: two
+ * radio rows in the checkbox-row look, then a checklist of projects. No
+ * colour: who gets a credential is configuration, not state.
+ */
+
+/* A rendered legend sits outside the fieldset's flex box, so the field gap
+   does not reach it. */
+/* The project checklist: a scrolling grid of CheckboxListItem rows. */
+.share-field__projects {
+  max-height: 220px;
+  padding: 6px 12px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.share-field__projects .astryx-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
+  gap: 2px 14px;
+}
+
+.share-field__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── A user's projects ──────────────────────────────────────────
+ * The user dialog's "Only these projects": one row per project, its name and
+ * a role selector. The same frame as the share checklist above; no colour.
+ */
+.project-access__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 260px;
+  margin: 0;
+  padding: 6px 12px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.project-access__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 160px);
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+}
+
+.project-access__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The shared secrets a project gets, below its own. */
+.secrets-shared {
+  margin-top: 8px;
+}
+
+.secrets-shared .settings-subhead {
+  margin-top: 20px;
+}
+
+/* The admin's password under a locked secrets key notice. It
+   borrows the account form's row: the field grows, the button keeps its
+   size, and both wrap on a phone. */
+.secrets-key-unlock {
+  max-width: 560px;
+  margin-top: 12px;
+}
+
+.secrets-key-unlock:not(.account-form) > .secrets-key-unlock__error {
+  margin-top: 10px;
+}
+
+/* ── Connection catalogue ──────────────────────────────────────────────────
+ * "Add a connection": a grid of standard services with a guided setup, then
+ * the chosen service's wizard. Services wear a plain monogram tile, never a
+ * brand colour (the Lamp Rule). The current wizard step is "where you are",
+ * so it takes the teal wash of the active rail link; nothing else here is
+ * tinted.
+ */
+
+.connector-browser {
+  gap: 14px;
+}
+
+.connector-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.connector-filter {
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: var(--fs-11);
+  transition:
+    background var(--motion),
+    border-color var(--motion),
+    color var(--motion);
+}
+
+.connector-filter:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.connector-filter[aria-pressed="true"] {
+  border-color: var(--border-strong);
+  background: var(--panel-raised);
+  box-shadow: var(--plate-edge);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.connector-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.connector-grid > li {
+  display: flex;
+  min-width: 0;
+}
+
+.connector-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel-raised);
+  box-shadow: var(--plate-edge);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--motion),
+    border-color var(--motion);
+}
+
+.connector-card:hover {
+  border-color: var(--border-strong);
+  background: var(--panel-hover);
+}
+
+.connector-card:active {
+  transform: translateY(1px);
+}
+
+.connector-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.connector-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.connector-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 24px;
+}
+
+.connector-card__name {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.connector-card__summary {
+  color: var(--muted);
+  font-size: var(--fs-11);
+  line-height: 1.45;
+}
+
+.connector-card__kinds {
+  margin-top: 2px;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+}
+
+.connector-browser__none {
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+/* ── Setup wizard ──────────────────────────────────────────────────────── */
+
+.connector-wizard__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+/* The wizard draws its step buttons into this footer slot; its children
+   line up as the footer's own. */
+.connector-dialog__actions {
+  display: contents;
+}
+
+.connector-wizard__spacer {
+  flex: 1;
+}
+
+.connector-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.connector-steps__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 0 10px 0 5px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--faint);
+  font-size: var(--fs-11);
+  transition:
+    background var(--motion),
+    border-color var(--motion);
+}
+
+.connector-steps__step[data-state="current"] {
+  border-color: color-mix(in srgb, var(--action-edge) 70%, var(--border));
+  background: color-mix(in srgb, var(--action) 34%, var(--panel-raised));
+  color: var(--text);
+  font-weight: 600;
+}
+
+.connector-steps__step[data-state="done"] {
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.connector-steps__step[data-state="done"]:hover {
+  border-color: var(--border);
+  background: var(--panel-hover);
+}
+
+.connector-steps__step[aria-disabled="true"] {
+  cursor: default;
+}
+
+.connector-steps__number {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.connector-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.connector-intro .connector-mark {
+  width: 44px;
+  height: 44px;
+  font-size: var(--fs-13);
+}
+
+/* Service logos and glyphs take the ink colour, never a brand colour. */
+.connector-mark .service-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.connector-intro .connector-mark .service-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.connector-mark .service-icon--letters {
+  width: auto;
+  height: auto;
+}
+
+.connector-card:hover .connector-mark {
+  color: var(--text);
+}
+
+.connector-intro__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.connector-intro__about {
+  max-width: 66ch;
+  color: var(--text-secondary);
+  font-size: var(--fs-13);
+  line-height: 1.55;
+}
+
+.connector-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  min-height: 24px;
+  color: var(--text);
+  font-size: var(--fs-12);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.connector-link:hover {
+  text-decoration-color: currentColor;
+}
+
+.connector-methods {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.connector-method {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+/* A method to choose is a RadioListItem row dressed as the same card. */
+.connector-method.astryx-radio-list-item {
+  cursor: pointer;
+  transition:
+    background var(--motion),
+    border-color var(--motion);
+}
+
+.connector-method.astryx-radio-list-item:hover {
+  border-color: var(--border-strong);
+}
+
+.connector-method[data-selected] {
+  border-color: var(--border-strong);
+  background: var(--panel-raised);
+  box-shadow: var(--plate-edge);
+}
+
+.connector-method__body,
+.connector-method__details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.connector-method__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.connector-method__label {
+  color: var(--text);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.connector-method__summary {
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.connector-method__meta {
+  color: var(--faint);
+  font-size: var(--fs-11);
+  line-height: 1.45;
+}
+
+.connector-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: guide;
+}
+
+.connector-guide li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+  counter-increment: guide;
+}
+
+.connector-guide li::before {
+  content: counter(guide);
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.connector-guide li > span {
+  padding-top: 1px;
+}
+
+.connector-signin > svg {
+  color: var(--muted);
+}
+
+.connector-signin code,
+.connector-review code {
+  font-family: var(--font-mono);
+}
+
+.connector-review {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.connector-review > div {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.connector-review > div:first-child {
+  border-top: 0;
+}
+
+.connector-review dt {
+  color: var(--muted);
+  font-size: var(--fs-11);
+  line-height: 1.6;
+}
+
+.connector-review dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.connector-review__code {
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  word-break: break-all;
+}
+
+.connector-review__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.connector-review__aside {
+  color: var(--faint);
+  font-size: var(--fs-11);
+}
+
+.connector-review__needs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.connector-review__needs > svg {
+  flex: none;
+}
+
+@media (max-width: 520px) {
+  .connector-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .connector-review > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .connector-guide li {
+    grid-template-columns: 22px minmax(0, 1fr);
+  }
+
+  .connector-guide li > .connector-link {
+    grid-column: 2;
+  }
+}
+
+/* ── Remote runners (Settings › Remote runners) ─────────────────────────────
+ * A runner row says whether the machine is connected with the task lamp
+ * vocabulary (lit while connected, unlit while away), then what it reported
+ * about itself. The token dialog shows the token and start command once. */
+
+.runner-state {
+  gap: 7px;
+}
+
+.runner-state .lamp {
+  width: 8px;
+  height: 8px;
+}
+
+.runner-row__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 6px 0 0;
+  font-size: var(--fs-12);
+}
+
+/* The labels a runner pool picks the runner by: plain tags, not state. */
+.runner-row__labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Each connected runner's plan usage: the top bar's usage chips, with the
+   reset time, wrapping under the label on a narrow screen. */
+.runner-usage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  margin: 8px 0 0;
+  font-size: var(--fs-12);
+}
+
+.runner-usage__label {
+  color: var(--muted);
+}
+
+.runner-usage__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  min-width: 0;
+}
+
+/* Spaced rather than ruled apart, so a wrapped chip starts its line clean. */
+.runner-usage__chips .usage-chip,
+.runner-usage__chips .usage-chip + .usage-chip {
+  margin-left: 0;
+  padding: 0;
+  border-left: 0;
+}
+
+.runner-token__label {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.runner-token__value {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.runner-token__value code {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-sunken);
+  font-size: var(--fs-12);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.runner-token__note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  line-height: 1.55;
+}

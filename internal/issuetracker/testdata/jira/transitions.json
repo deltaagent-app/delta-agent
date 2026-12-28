@@ -1,0 +1,22 @@
+{
+  "transitions": [
+    {
+      "id": "1",
+      "to": {
+        "name": "In progress",
+        "statusCategory": {
+          "key": "indeterminate"
+        }
+      }
+    },
+    {
+      "id": "2",
+      "to": {
+        "name": "Resolved",
+        "statusCategory": {
+          "key": "done"
+        }
+      }
+    }
+  ]
+}

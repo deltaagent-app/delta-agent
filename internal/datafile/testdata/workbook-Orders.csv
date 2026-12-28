@@ -1,0 +1,6 @@
+Order,Date,Customer,Amount,Paid,Total,Share,Start,Note
+1001,2026-03-01,Acme Shipping,12.5,TRUE,15.125,0.15,09:15:00,"first
+line  two"
+1002,2026-03-02,,0.1,FALSE,0.3,,,=not a formula
+1003,2026-03-15 10:30:00,Globex,7,TRUE,#DIV/0!,,,
+1004,,"Initech, Ltd",1234567.891,FALSE,2469135.782,,,"  leading ""quoted"""

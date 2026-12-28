@@ -1,0 +1,556 @@
+/* Rubrics and the learning inbox.
+   Rubrics are a review surface: a checklist the human signs, never an agent's
+   self-report. Learnings are library rows waiting for a human decision. */
+
+/* ── Definition of done: first plate of the task rail, or a one-line bar
+   above the composer in narrow windows ─────────────────────────────────── */
+
+.rubric__count {
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.rubric__count[data-complete] {
+  color: var(--on-green);
+}
+
+.rubric__list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  margin-top: 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.rubric__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rubric__check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-13);
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--motion),
+    border-color var(--motion),
+    color var(--motion);
+}
+
+.rubric__check:hover:not([aria-disabled="true"]) {
+  border-color: var(--border-soft);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.rubric__check:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.rubric__check[aria-disabled="true"] {
+  cursor: default;
+}
+
+.rubric__item[data-passed="true"] .rubric__check {
+  color: var(--text-secondary);
+}
+
+.rubric__box {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+  color: var(--face-ink);
+}
+
+.rubric__check[data-passed="true"] .rubric__box {
+  border-color: var(--face);
+  background: var(--face);
+}
+
+.rubric__criterion {
+  min-width: 0;
+}
+
+.rubric__note {
+  flex: none;
+  max-width: 44%;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--fs-10);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rubric__hint {
+  margin-top: 6px;
+  color: var(--faint);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+}
+
+.rubric__hint--ready {
+  color: var(--text-secondary);
+}
+
+/* Rail plate: narrow, so notes sit under their criterion. */
+
+.rubric--panel .rubric__count {
+  padding-top: 6px;
+}
+
+.rubric--panel .rubric__check {
+  padding: 5px 4px;
+  font-size: var(--fs-12);
+}
+
+.rubric--panel .rubric__item {
+  display: block;
+}
+
+.rubric--panel .rubric__note {
+  display: block;
+  max-width: none;
+  margin: 0 0 2px 30px;
+  white-space: normal;
+}
+
+/* Bar: one line, collapsed until opened, then at most half the viewport with
+   its own scroll. */
+
+.rubric--bar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  max-height: 50vh;
+  max-height: 50dvh;
+  border-top: 1px solid var(--border-soft);
+  background: var(--bg);
+}
+
+.rubric__toggle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: calc(var(--col) + 2 * var(--gutter-x));
+  min-height: 44px;
+  margin: 0 auto;
+  padding: 0 var(--gutter-x);
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-12);
+  text-align: left;
+  cursor: pointer;
+}
+
+.rubric__toggle:hover {
+  color: var(--text);
+}
+
+.rubric__toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.rubric__toggle-icon,
+.rubric__chevron {
+  flex: none;
+  color: var(--faint);
+}
+
+.rubric__toggle-label {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rubric--bar .rubric__count {
+  flex: none;
+  margin-left: auto;
+}
+
+.rubric__chevron {
+  transition: transform var(--motion);
+}
+
+.rubric--bar[data-open="true"] .rubric__chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rubric__chevron {
+    transition: none;
+  }
+}
+
+.rubric__body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--gutter-x) 12px;
+}
+
+.rubric__body > * {
+  max-width: var(--col);
+  margin-inline: auto;
+}
+
+/* ── Learning rows (task rail and library inbox) ───────────────────────── */
+
+.learning-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.learning-row {
+  padding: 11px 13px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  box-shadow: var(--plate-edge);
+}
+
+.learning-row[data-status="accepted"],
+.learning-row[data-status="dismissed"] {
+  opacity: 0.74;
+}
+
+.learning-row__head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.learning-row__kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  line-height: 1.3;
+}
+
+.learning-row__kind svg {
+  color: var(--faint);
+}
+
+.learning-row__title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.learning-row__status {
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.learning-row__time {
+  margin-left: auto;
+  color: var(--faint);
+  font-size: var(--fs-11);
+  white-space: nowrap;
+}
+
+.learning-row__content {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.learning-row__details {
+  margin-top: 6px;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.learning-row__details summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+.learning-row__details pre {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.learning-row__when {
+  margin: 5px 0 0;
+  color: var(--faint);
+  font-size: var(--fs-11);
+  line-height: 1.45;
+}
+
+.learning-row__foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 9px;
+}
+
+.learning-row__tags {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.learning-row__importance {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+}
+
+.learning-row__source {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 2px;
+}
+
+.learning-row__source:hover {
+  color: var(--text-secondary);
+}
+
+.learning-row__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.learning-row__group-field {
+  width: 168px;
+}
+
+.learning-row__group-name {
+  margin-left: auto;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+}
+
+.learning-row__actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.learning-row__actions .astryx-button {
+  padding: 0 9px;
+  font-size: var(--fs-11);
+}
+
+.learning-row__accepted {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 2px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.learning-row__accepted:hover {
+  color: var(--text);
+}
+
+.rail-panel__count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--panel-raised);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ── Rubric editor and library rows ────────────────────────────────────── */
+
+.rubric-editor {
+  display: grid;
+  gap: 7px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rubric-editor__row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.rubric-editor__index {
+  color: var(--faint);
+  font-size: var(--fs-11);
+  text-align: right;
+}
+
+.rubric-editor__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.rubric-editor__add {
+  margin-top: 8px;
+}
+
+.rubric-row__meta {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+}
+
+.builtin-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  line-height: 1;
+}
+
+.rubric-row__criteria {
+  display: grid;
+  gap: 3px;
+  margin: 7px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.45;
+}
+
+.rubric-row__criteria li {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.rubric-row__mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  color: var(--faint);
+}
+
+@media (max-width: 720px) {
+  /* The strip scrolls; dropping the icons fits more tabs in view. */
+  .library-tabs .astryx-tab > span:has(> svg) {
+    display: none;
+  }
+
+  .rubric__item {
+    display: block;
+  }
+
+  .rubric__check {
+    min-height: 44px;
+    align-items: center;
+  }
+
+  .rubric__note {
+    display: block;
+    max-width: none;
+    margin: 0 0 4px 34px;
+    white-space: normal;
+  }
+
+  .learning-row__time {
+    margin-left: 0;
+  }
+
+  .learning-row__group {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .learning-row__group-field {
+    flex: 1;
+    width: auto;
+  }
+
+  .learning-row__actions {
+    width: 100%;
+  }
+}
+

@@ -1,0 +1,23 @@
+{"__REALTIME_TIMESTAMP": "1796146110853107", "MESSAGE": "python3 invoked oom-killer: gfp_mask=0xcc0(GFP_KERNEL), order=0, oom_score_adj=500"}
+{"__REALTIME_TIMESTAMP": "1796146110857919", "MESSAGE": "memory: usage 1572864kB, limit 1572864kB, failcnt 1950"}
+{"__REALTIME_TIMESTAMP": "1796146110858010", "MESSAGE": "swap: usage 0kB, limit 0kB, failcnt 0"}
+{"__REALTIME_TIMESTAMP": "1796146110858019", "MESSAGE": "Memory cgroup stats for /user.slice/user-1000.slice/user@1000.service/deltaagent.slice/deltaagent-tasks.slice/delta-agent-task-tsk_demo1-run_demo1.scope:"}
+{"__REALTIME_TIMESTAMP": "1796146110865078", "MESSAGE": "Tasks state (memory values in pages):"}
+{"__REALTIME_TIMESTAMP": "1796146110865199", "MESSAGE": "[  10001]  1000 10001  1450801    74522    51412    23110         0  1753088        0           500 claude"}
+{"__REALTIME_TIMESTAMP": "1796146110865268", "MESSAGE": "[  10002]  1000 10002   246005     7913     7060      853         0   581632        0           500 uv"}
+{"__REALTIME_TIMESTAMP": "1796146110865331", "MESSAGE": "[  10003]  1000 10003    89280     7915     4620     3295         0   192512        0           500 python"}
+{"__REALTIME_TIMESTAMP": "1796146110865485", "MESSAGE": "[  10004]  1000 10004     2231     1132      124     1008         0    61440        0           500 zsh"}
+{"__REALTIME_TIMESTAMP": "1796146110865497", "MESSAGE": "[  10005]  1000 10005   332086   327810   326362     1448         0  2699264        0           500 python3"}
+{"__REALTIME_TIMESTAMP": "1796146110865697", "MESSAGE": "oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=user.slice,mems_allowed=0,oom_memcg=/user.slice/user-1000.slice/user@1000.service/deltaagent.slice/deltaagent-tasks.slice/delta-agent-task-tsk_demo1-run_demo1.scope,task_memcg=/user.slice/user-1000.slice/user@1000.service/deltaagent.slice/deltaagent-tasks.slice/delta-agent-task-tsk_demo1-run_demo1.scope,task=python3,pid=10005,uid=1000"}
+{"__REALTIME_TIMESTAMP": "1796146110865710", "MESSAGE": "Memory cgroup out of memory: Killed process 10005 (python3) total-vm:1328344kB, anon-rss:1305448kB, file-rss:5792kB, shmem-rss:0kB, UID:1000 pgtables:2636kB oom_score_adj:500"}
+{"__REALTIME_TIMESTAMP": "1796146110865858", "MESSAGE": "JITWorker invoked oom-killer: gfp_mask=0xcc0(GFP_KERNEL), order=0, oom_score_adj=500"}
+{"__REALTIME_TIMESTAMP": "1796146110868621", "MESSAGE": "memory: usage 1572864kB, limit 1572864kB, failcnt 1992"}
+{"__REALTIME_TIMESTAMP": "1796146110868857", "MESSAGE": "swap: usage 0kB, limit 0kB, failcnt 0"}
+{"__REALTIME_TIMESTAMP": "1796146110868873", "MESSAGE": "Memory cgroup stats for /user.slice/user-1000.slice/user@1000.service/deltaagent.slice/deltaagent-tasks.slice/delta-agent-task-tsk_demo1-run_demo1.scope:"}
+{"__REALTIME_TIMESTAMP": "1796146110873546", "MESSAGE": "Tasks state (memory values in pages):"}
+{"__REALTIME_TIMESTAMP": "1796146110873682", "MESSAGE": "[  10001]  1000 10001  1450801    74522    51412    23110         0  1753088        0           500 claude"}
+{"__REALTIME_TIMESTAMP": "1796146110873771", "MESSAGE": "[  10002]  1000 10002   246005     7913     7060      853         0   581632        0           500 uv"}
+{"__REALTIME_TIMESTAMP": "1796146110873782", "MESSAGE": "[  10003]  1000 10003    89280     7915     4620     3295         0   192512        0           500 python"}
+{"__REALTIME_TIMESTAMP": "1796146110873814", "MESSAGE": "[  10004]  1000 10004     2231     1132      124     1008         0    61440        0           500 zsh"}
+{"__REALTIME_TIMESTAMP": "1796146110873821", "MESSAGE": "oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=user.slice,mems_allowed=0,oom_memcg=/user.slice/user-1000.slice/user@1000.service/deltaagent.slice/deltaagent-tasks.slice/delta-agent-task-tsk_demo1-run_demo1.scope,task_memcg=/user.slice/user-1000.slice/user@1000.service/deltaagent.slice/deltaagent-tasks.slice/delta-agent-task-tsk_demo1-run_demo1.scope,task=claude,pid=10001,uid=1000"}
+{"__REALTIME_TIMESTAMP": "1796146110873917", "MESSAGE": "Memory cgroup out of memory: Killed process 10001 (claude) total-vm:5803204kB, anon-rss:205648kB, file-rss:92440kB, shmem-rss:0kB, UID:1000 pgtables:1712kB oom_score_adj:500"}

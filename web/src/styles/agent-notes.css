@@ -1,0 +1,143 @@
+/* ── What an agent remembers for a person (pages/agent/AgentNotes.tsx) ── */
+
+.agent-notes__field {
+  margin-top: 20px;
+}
+
+.agent-notes__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.agent-notes__head h3 {
+  margin: 0;
+}
+
+.agent-notes__head h3:focus-visible,
+.agent-notes__note:focus-visible,
+.agent-notes__saved:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.agent-notes__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-notes__note {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.agent-notes__text {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.agent-notes__quote {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.agent-notes__foot,
+.agent-notes__meta,
+.agent-notes__tools,
+.agent-notes__buttons,
+.agent-notes__project {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.agent-notes__foot {
+  justify-content: space-between;
+  margin-top: 6px;
+}
+
+.agent-notes__meta {
+  flex: 1 1 200px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.agent-notes__tools {
+  gap: 2px;
+}
+
+.agent-notes__project {
+  flex-wrap: nowrap;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  overflow-wrap: anywhere;
+}
+
+.agent-notes__project svg {
+  flex: none;
+}
+
+/* Notes with agents out of reach, below the agents in the sidebar. */
+.agent-notes__lost {
+  margin-top: 12px;
+}
+
+/* A note below the reply that saved it. */
+.agent-notes__saved {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: var(--radius-sm);
+}
+
+.agent-notes__saved > .agent-notes__text,
+.agent-notes__saved > .agent-notes__buttons {
+  margin-left: 15px;
+}
+
+.agent-notes__used {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+.agent-notes__link {
+  min-height: 24px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.agent-notes__link:hover {
+  color: var(--text);
+}
+
+.agent-notes__link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}

@@ -1,0 +1,58 @@
+{
+  "comments": [
+    {
+      "author": {
+        "displayName": "Demo reviewer"
+      },
+      "body": {
+        "type": "doc",
+        "version": 1,
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Restricted comment"
+              }
+            ]
+          }
+        ]
+      },
+      "created": "2021-01-17T12:34:00.000+0000",
+      "id": "10000",
+      "updated": "2021-01-18T23:45:00.000+0000",
+      "visibility": {
+        "identifier": "Administrators",
+        "type": "role",
+        "value": "Administrators"
+      }
+    },
+    {
+      "author": {
+        "displayName": "Demo reviewer"
+      },
+      "body": {
+        "type": "doc",
+        "version": 1,
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Edited note"
+              }
+            ]
+          }
+        ]
+      },
+      "created": "2021-01-17T12:34:00.000+0000",
+      "id": "10001",
+      "updated": "2026-03-14T12:31:00.250+0100"
+    }
+  ],
+  "maxResults": 2,
+  "startAt": 0,
+  "total": 3
+}

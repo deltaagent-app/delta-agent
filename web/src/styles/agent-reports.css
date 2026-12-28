@@ -1,0 +1,480 @@
+/* ── Agent reports ───────────────────────────────────────────────────────
+ * A thread's private report (pages/agent/ReportPane.tsx) in the
+ * conversation's reading column, and the thread's list of reports
+ * (ReportList.tsx). Colour means state as in the chat: green a model call
+ * writing, red a failure, yellow a source that is gone, cut or out of reach.
+ */
+
+.agent-report__back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+}
+
+.agent-report__back:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+.agent-report__back:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.agent-report__heading {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.agent-report__kicker {
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-10);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-report__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.agent-report__column {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 780px;
+  margin-inline: auto;
+  padding: 16px clamp(12px, 3vw, 24px) 48px;
+}
+
+.agent-report__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+.agent-report__meta > :not(:first-child, .agent-report__private)::before {
+  margin-right: 12px;
+  content: "·";
+}
+
+.agent-report__private {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.agent-report__draft {
+  padding: 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  opacity: 0.85;
+}
+
+.agent-report__empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.agent-report__empty p {
+  margin: 0;
+}
+
+/* What the revision rests on; a gap turns the frame yellow. */
+.agent-report__basis {
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: var(--fs-11);
+}
+
+.agent-report__basis[data-gaps="true"] {
+  border-color: var(--amber-border);
+}
+
+.agent-report__basis-title {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: var(--fs-10);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.agent-report__basis-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-report__basis-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.agent-report__basis-list svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.agent-report__basis-list li[data-gap="true"] {
+  border-radius: var(--radius-sm);
+  background: var(--amber-dim);
+}
+
+.agent-report__basis-list li[data-gap="true"] svg {
+  color: var(--lamp-yellow);
+}
+
+.agent-report__basis .agent-worksources-used {
+  margin-top: 8px;
+}
+
+.agent-report__section {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.agent-report__section[data-refining="true"] {
+  opacity: 0.7;
+}
+
+.agent-report__section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.agent-report__section-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: 600 var(--fs-13) / 1.3 var(--font-display);
+}
+
+.agent-report__section-tools {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+
+.agent-report__blank {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.agent-report__form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.agent-report__form textarea {
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+}
+
+.agent-report__form-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* The recommended actions to file, one at a time. */
+.agent-report__picks {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+}
+
+.agent-report__picks-title {
+  margin: 0;
+  font-size: var(--fs-11);
+  font-weight: 600;
+}
+
+.agent-report__picks-hint {
+  margin: 2px 0 8px;
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+.agent-report__picks ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-report__picks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-report__pick-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-11);
+  overflow-wrap: anywhere;
+}
+
+.agent-report__history {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-report__history li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+}
+
+.agent-report__history li[aria-current="true"] {
+  background: var(--panel-hover);
+}
+
+.agent-report__history-what {
+  display: flex;
+  flex: 1 1 260px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+  font-size: var(--fs-11);
+}
+
+.agent-report__history-what time,
+.agent-report__history-what span {
+  color: var(--muted);
+}
+
+.agent-report__latest {
+  font-size: var(--fs-10);
+  font-weight: 600;
+}
+
+.agent-report__history-actions {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* ── The thread's reports ────────────────────────────────────────────── */
+
+.agent-report__none {
+  margin: 0;
+  color: var(--muted);
+}
+
+.agent-report-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-report-list__link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.agent-report-list__link:hover {
+  background: var(--panel-hover);
+}
+
+.agent-report-list__link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.agent-report-list__title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.agent-report-list__meta,
+.agent-report-list__state {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+.agent-report-list__state {
+  gap: 6px;
+}
+
+@media (max-width: 520px) {
+  /* The title shares the first row with the menu and back buttons, up to
+     two lines; Copy, Download, History and Delete take the row under it. */
+  .agent-report .agent-pane__head {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  /* Wrapped, a dot would start the next line. */
+  .agent-report__meta > :not(:first-child, .agent-report__private)::before {
+    content: none;
+  }
+
+  .agent-report__heading .agent-pane__title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+  }
+
+  .agent-report .agent-pane__tools {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .agent-report__column {
+    gap: 12px;
+    padding-top: 12px;
+  }
+
+  .agent-report__picks li {
+    flex-wrap: wrap;
+  }
+
+  /* An action already filed: its title on a line of its own, the issue and
+     File again below it. */
+  .agent-report__pick-title:has(+ .agent-already) {
+    flex-basis: 100%;
+  }
+
+  .agent-report__picks .agent-already {
+    flex: 1;
+  }
+}
+
+/* ── Agent schedules ─────────────────────────────────────────────────────
+ * Schedules of a thread (pages/agent/Schedules.tsx), in the conversation's
+ * dialog and in Settings. A paused one sinks to the ground tone with a
+ * dashed seam, as a paused Work schedule does.
+ */
+
+.agent-schedule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-panel .agent-schedule-list {
+  margin-top: 14px;
+}
+
+.agent-schedule {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.agent-schedule[data-off="true"] {
+  border-style: dashed;
+  background: transparent;
+}
+
+.agent-schedule p {
+  margin: 0;
+}
+
+.agent-schedule__question {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.agent-schedule__cadence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  overflow-wrap: anywhere;
+}
+
+.agent-schedule__state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-schedule__last {
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.agent-schedule__last[data-tone="failed"] {
+  color: var(--on-red);
+}
+
+.agent-schedule__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}

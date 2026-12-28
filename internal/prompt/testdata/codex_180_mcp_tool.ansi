@@ -1,0 +1,40 @@
+  [0m[38;2;99;168;248m>_ [0m[1mOpenAI Codex[0m[2m (v0.180.0)[0m
+     [0m[2m/home/me/project[0m
+
+[0m[38;2;255;255;255m[48;2;40;40;40m                                                                                                                        [0m
+[0m[1m[2m[38;2;255;255;255m[48;2;40;40;40m› [0m[38;2;255;255;255m[48;2;40;40;40mjscmd                                                                                                                 [0m
+[0m[38;2;255;255;255m[48;2;40;40;40m                                                                                                                        [0m
+
+[0m[38;5;1m✗ [0mYou [0m[1mcanceled[0m the request to run [0m[2mtouch /etc/probe[0m
+[0m[2m    ▸ Ran touch /etc/probe (exit 1)                                                                                     [0m
+
+[0m[38;2;153;153;153m■ Conversation interrupted - use /feedback if something went wrong[0m
+
+[0m[38;2;255;255;255m[48;2;40;40;40m                                                                                                                        [0m
+[0m[1m[2m[38;2;255;255;255m[48;2;40;40;40m› [0m[38;2;255;255;255m[48;2;40;40;40mjsedit                                                                                                                [0m
+[0m[38;2;255;255;255m[48;2;40;40;40m                                                                                                                        [0m
+
+[0m[2m• [0m[1mAdded[0m /etc/probe ([0m[38;5;2m+1[0m [0m[38;5;1m-0[0m)
+[0m[48;2;33;58;43m    [0m[2m[48;2;33;58;43m1 [0m[38;5;2m[48;2;33;58;43m+hello[0m[48;2;33;58;43m                                                                                                            [0m
+[0m[2m    + Show details                                                                                                      [0m
+
+[0m[38;2;153;153;153m■ Conversation interrupted - use /feedback if something went wrong[0m
+
+[0m[38;2;255;255;255m[48;2;40;40;40m                                                                                                                        [0m
+[0m[1m[2m[38;2;255;255;255m[48;2;40;40;40m› [0m[38;2;255;255;255m[48;2;40;40;40mjsmcp                                                                                                                 [0m
+[0m[38;2;255;255;255m[48;2;40;40;40m                                                                                                                        [0m
+
+[0m[2m    ▸ Calling probe.echo                                                                                                [0m
+
+[0m[48;2;30;30;30m                                                                                                                        [0m
+[0m[48;2;30;30;30m  [0m[2m[48;2;30;30;30mField 1/1[0m[48;2;30;30;30m                                                                                                             [0m
+[0m[48;2;30;30;30m  Allow the probe MCP server to run tool "echo"?                                                                        [0m
+[0m[48;2;30;30;30m                                                                                                                        [0m
+[0m[48;2;30;30;30m  text: hello                                                                                                           [0m
+[0m[48;2;30;30;30m                                                                                                                        [0m
+[0m[48;2;30;30;30m  [0m[1m[38;2;0;0;46m[48;2;99;168;248m› 1. Allow                   [0m[38;2;0;0;46m[48;2;99;168;248mRun the tool and continue[0m[1m[38;2;0;0;46m[48;2;99;168;248m                                                              [0m[48;2;30;30;30m  [0m
+[0m[48;2;30;30;30m    2. Allow for this session  [0m[2m[48;2;30;30;30mRun the tool and remember this choice for this session[0m[48;2;30;30;30m                                   [0m
+[0m[48;2;30;30;30m    3. Always allow            [0m[2m[48;2;30;30;30mRun the tool and remember this choice for future tool calls[0m[48;2;30;30;30m                              [0m
+[0m[48;2;30;30;30m    4. Cancel                  [0m[2m[48;2;30;30;30mCancel this tool call[0m[48;2;30;30;30m                                                                    [0m
+[0m[48;2;30;30;30m  [0m[1m[38;2;255;255;255m[48;2;30;30;30menter[0m[38;2;153;153;153m[48;2;30;30;30m to submit[0m[2m[48;2;30;30;30m | [0m[1m[38;2;255;255;255m[48;2;30;30;30mesc[0m[38;2;153;153;153m[48;2;30;30;30m to cancel[0m[48;2;30;30;30m                                                                                       [0m
+[0m[48;2;30;30;30m                                                                                                                        [0m

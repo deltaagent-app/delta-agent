@@ -1,0 +1,195 @@
+# Permissions
+
+## Permission modes
+
+Every task runs its agent in one **permission mode**: what the agent may do
+before a person has to approve it. The task page shows the mode next to the
+agent, each run records the one it launched with, and the conversation says
+so when it is anything other than the agent's own settings. On the dashboard
+(call cards, running rows, the queue) and in the Tasks list, a yellow-lettered
+**Full auto** chip marks the tasks that run unconfined; the other modes stay
+on the task page, so those rows stay quiet. Delta Agent maps the
+mode onto each CLI's own flags at launch, and the CLI enforces it:
+
+| Mode | Claude Code | Codex | OpenCode | Antigravity CLI |
+| --- | --- | --- | --- | --- |
+| **Agent's own settings** (`cli`) | nothing added | nothing added | nothing added | nothing added |
+| **Read only** | `--permission-mode dontAsk`, edits denied | `-s read-only -a never` | edits, shell and web denied | `--mode plan`, file writes, shell, web and MCP denied through `--settings` |
+| **Ask first** | `--permission-mode default` | `-s read-only -a on-request` | edits, shell and web ask | `agentMode` cleared, `toolPermission: request-review` through `--settings` |
+| **Auto-edit** | `--permission-mode acceptEdits` | `-s workspace-write -a on-request` | edits allowed; shell and web ask | `--mode accept-edits`, `toolPermission: request-review` through `--settings` |
+| **Sandboxed** | `--permission-mode dontAsk` with Claude's Bash sandbox on, no network, edits in the folder allowed | `-s workspace-write -a never`, no network | edits allowed; shell and web denied | `--sandbox --mode auto`: edits allowed, commands in its terminal sandbox without network, web and MCP denied through `--settings` |
+| **Full auto** | `--permission-mode bypassPermissions` | `-s danger-full-access -a never` | `--auto`, everything allowed | `--dangerously-skip-permissions --mode auto`, everything allowed through `--settings` |
+
+`GET /api/permission-modes` returns this table as data. Your own allow and
+deny rules in each CLI's configuration still apply on top of a mode; Delta Agent
+adds flags and never rewrites that configuration. OpenCode gets its rules
+through `OPENCODE_CONFIG_CONTENT` and is started `--standalone` so its server
+reads them. Antigravity CLI is started with `--mode auto` on every run (before its mode
+flags, so Read only's `--mode plan` and Auto-edit's `--mode accept-edits`
+still follow it, while Sandboxed and Full auto do not repeat `--mode auto`)
+and gets its mode settings as a `--settings` JSON value. Custom agents always
+run with their own settings.
+
+Where a mode comes from, most specific first: the task (New task, Edit task,
+Start issue), its template, the task it follows up or was
+delegated from, and finally the project. A project has two defaults (project
+settings): one for tasks people start (new projects: **Agent's own settings**,
+the behaviour before modes existed) and one for new schedules and triggers
+(new projects: **Sandboxed**, which never stops on a dialog nobody is there
+to answer). A schedule or trigger stores its mode, shown on its card, and
+every task it starts runs in it. Schedules and triggers that existed before
+this feature keep running with the agent's own settings until you change them.
+One that used a named agent keeps its mode too: archiving the agent never
+gives a run more permissions.
+
+An agent cannot raise its own mode: a task, subtask, schedule, trigger
+or template it creates runs at most in its own task's mode, it cannot
+change one (or a queued task) that runs with more, it cannot rotate such
+a trigger's secret, and it cannot message a running task whose mode is above
+its own (a Sandboxed agent cannot have a Full auto one act for it). A waiting
+task that you or another agent created does not get more freedom from it
+either, only one that its own task created. Nor can
+it write the library text later tasks read without asking for it (Delta
+Agent's guides, a pinned or important memory, a repository's memories, the
+skills and memories a schedule or trigger keeps from an archived agent) while
+anything in the project, its defaults or a template, schedule or trigger, runs
+above its own mode: tasks started later take whatever the project
+configures. It proposes such a fact or method as a learning instead, which
+you accept from the inbox. Under the same condition it cannot change or
+delete a template, whatever mode the template has itself. It tells you what to
+change instead.
+
+Limits worth knowing:
+- Claude's sandbox needs `bubblewrap` and `socat` on Linux; Sandboxed fails
+  the start rather than run unconfined without them. Inside it `git commit` is
+  refused in a task worktree (the repository's git folder is outside the
+  workspace), so a sandboxed Claude task leaves its changes uncommitted for
+  review.
+- With [container isolation](/docs/user/guides/container-isolation.md#container-isolation) on, every mode means the
+  same as on the host: Claude's and Codex's own sandboxes run inside the
+  container, which is started so they can (see there). `GET
+  /api/permission-modes` then names the engine and lists the container
+  options per agent and mode.
+- **Full auto** on Claude shows Claude's one-time "Bypass Permissions mode"
+  warning for each account. Delta Agent relays it to you like any dialog; it does
+  not accept it for you.
+- OpenCode has no command sandbox, so its Read only and Sandboxed modes deny
+  the shell outright.
+- Antigravity CLI's Read only mode is Plan mode, an instruction to the agent,
+  so Delta Agent also denies file writes, shell commands, web access and MCP
+  tools through `--settings`. In Sandboxed, edits are approved automatically
+  and commands run in its terminal sandbox without network; an action that
+  needs the unsandboxed host asks instead of being refused, and if the
+  terminal sandbox is unavailable commands ask too.
+- Ask first stops before every edit and every command that could change
+  anything (Codex runs commands that only read without asking), so it is a
+  poor fit for an automation nobody watches; the dialogs land in **Needs
+  you**, unless an approval rule answers them.
+
+### Approval rules
+
+A project can let Delta Agent answer some approvals for you: **Project
+settings → Approval rules**, or straight from a waiting approval. A rule
+allows one of:
+
+- **This command, exactly**: `go test ./...` allows that text and nothing else.
+  A rule is one line, so a command that spans several lines is never
+  allowed (see below).
+- **Commands starting with**: `go test` allows `go test` alone or with
+  arguments (`go test ./internal/... -count=1`). A command that chains, pipes,
+  redirects, substitutes or escapes (any of `` ; & | ` $ < > ( ) \ `` or a
+  newline) never matches a prefix, so `go test && rm -rf ~` still asks.
+- **Edits to files matching**: a glob relative to the task's working folder
+  (`*` within a folder, `**` across folders, a trailing `/` for everything
+  under it): `docs/` allows edits under `docs`, `**/*.md` any Markdown file.
+  Every file of the edit must match. A file outside the working folder, under
+  `.git`, or reached through a symlink that leads outside never does.
+- **Web fetches from**: a host (`docs.python.org`) or every host under a
+  domain (`*.python.org`, not `python.org` itself). Only the URL's host
+  counts; a URL with a user name or password, or an IP address, never
+  matches.
+- **MCP tools of**: a server (`github`) for all its tools, or a server and a
+  tool pattern (`github/get_*`). Claude's approval shows only a title for
+  the tool, and OpenCode's joins the server and the tool, so Delta Agent names
+  the tool from the agent's own record of the call (see below).
+
+When a task's agent blocks on an approval and an enabled rule of its project
+allows all of it, Delta Agent chooses the dialog's "allow once"
+option (Claude "Yes", Codex "Yes, proceed", OpenCode "Allow once") through
+the same verified path as your own answer. Nobody is notified. The
+conversation shows a **Rule** line (`Answered by rule: run go test ./... (commands
+starting with go test). Chose “Yes”.`), the timeline records `dialog.answer`
+with `by: rule`, and the rule counts its uses. If the answer does not land,
+the dialog stays with you and you are notified as usual.
+
+From a waiting approval: when the task's approval bar shows an approval
+Delta Agent read, **Always allow in this project…** opens a short form filled
+in from it: the exact command (switch to **Commands starting with** for a
+prefix it suggests, such as `go test`), a glob for the edited files
+(`docs/guide.md`, `docs/*.md` for several files of one folder, else their
+shared folder), the fetched URL's host, or the MCP server (with the tool,
+when the dialog names one; for OpenCode's `server_tool` only when one `_`
+leaves no doubt, otherwise you type `server` or `server/tool`). A command drawn on several lines starts on a
+prefix from its first line, as only the agent's log names its exact text. Change the pattern or the note, then **Save rule**. As
+you type, the form says whether the pattern covers the waiting request. Once
+saved, the rule answers that dialog at once, and any other task of the
+project waiting on a request it allows. Turning a rule on in Project settings
+does the same. A request that shows a masked secret is marked: a rule
+written from that text would never match, so a command's form starts on the
+prefix.
+
+Delta Agent answers only what it can read with certainty: Claude Code's Bash
+command, Edit, Create and Overwrite file, Fetch and MCP Tool use approvals,
+Codex's run-command, make-edits and MCP tool approvals, and OpenCode's shell,
+edit, web fetch and MCP tool permissions, each drawn exactly as Delta Agent
+knows it. A
+command the agent wraps or spreads over several lines counts only when the
+agent's own log names it: Delta Agent reads the shell calls the agent has open
+(Claude's session log, Codex's rollout, OpenCode's database) and takes the
+one command the screen's lines show. When the log cannot name exactly one
+(two commands fit, a script builds its command, a subagent is at work), or a
+rule already answered that call, the dialog waits for you. A rule matches
+the logged command.
+
+MCP tool rules name a server (`github`, every tool of it) or a server and a
+tool glob (`github/get_*`). Claude Code's approval names the server and only
+a title made from the tool's name ("Get Issue Tool:"), and Claude logs the
+call only after you answer. So each Claude task that may ask (Ask first,
+Edit files and CLI settings) starts with a small hook that Claude runs
+before every MCP call, before it asks: it copies the call's id, tool and
+server to a private file of the run. A rule for some of a server's tools
+answers Claude's approval when every call of that server still open is the
+one tool the rule covers; with two of its tools open at once, or without
+the records (hooks turned off in Claude's own settings, Windows), the dialog
+waits for you, and a rule for the whole server still answers it. If the
+hook cannot write its record, Claude does not make the call and tells the
+agent why. OpenCode's approval names the tool `server_tool`, and
+both names may hold `_`, so Delta Agent splits it with OpenCode's database: the
+`execute` script OpenCode runs for an MCP server in Code Mode (its default)
+names the server and the tool apart. A server set to `"codemode": false`
+logs its calls under the same joined name, so Delta Agent asks the run's own
+OpenCode server which MCP servers it has configured and splits the name only
+when exactly one of them starts it (`my_probe_read_note` with `my` and
+`my_probe` both configured stays with you). The split counts only when every
+open call of that name agrees on it and the script calls its tools plainly
+(`tools.github.get_issue(…)`); a script that picks a tool at run time, or a
+direct call Delta Agent cannot split for certain (a run in a container or as the
+agent user, or one whose server it cannot reach), leaves the dialog with you.
+
+A command that spans several lines (a heredoc, inline Python, a shell loop)
+always waits for you: no rule allows a command with a line break in it, and
+a rule's pattern cannot hold one. Such a script is rarely run twice alike;
+the dialog cannot show where a line ends and a wrap begins, so a rule copied
+from it would silently never match; and each rule should read on one line
+in the list. A script an agent runs often belongs in a file in the
+repository, where it is reviewed like other code: a rule then allows the
+command that runs it (`sh scripts/check.sh`), and edits to the file still
+ask unless an edit rule covers them. Both rule forms refuse a pasted text of
+several lines instead of joining it into a command nobody runs.
+
+Any other dialog (questions, plans, folder trust) and
+every approval of a task paused at its spend limit wait for a person. Rules
+are the human's: a task's agent can read them (`GET /api/dialog-rules`) but never
+create, change or delete one. An agent in Agent mode can
+[propose one](/docs/user/concepts/agent-mode.md#change-what-agents-may-do-without-asking),
+which an admin accepts.

@@ -1,0 +1,11 @@
+-- When the tool output trim last finished with a task.
+--
+-- Additive, in-place upgrade: one new nullable column.
+--
+-- [storage] trim_tool_output_days cuts the tool output of tasks that finished
+-- more than that many days ago down to its first and last kilobyte. The pass
+-- sets output_trimmed_at once it has been through a task, so later passes
+-- skip it instead of reading its conversation again. A task that runs again
+-- and finishes later has a newer finished_at than its mark and is trimmed
+-- again. NULL: never trimmed.
+ALTER TABLE task ADD COLUMN output_trimmed_at INTEGER;

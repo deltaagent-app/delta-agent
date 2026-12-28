@@ -1,0 +1,521 @@
+/* ── Branches page ─────────────────────────────────────────────────────────
+ * Local branches and worktrees of the project, compared with a base branch,
+ * with the tasks that worked on them. Rows are plain plates: lamp colour
+ * appears only in the owning tasks' status pills. A caution (uncommitted
+ * changes, a missing folder) is a plain flag with a yellow icon.
+ */
+
+.branches-filterbar {
+  gap: 12px 16px;
+}
+
+.branches-base {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.branches-base__label {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.branches-base__select {
+  width: 220px;
+  max-width: 100%;
+}
+
+.branch-repo {
+  margin-top: 28px;
+}
+
+.branch-repo:first-of-type {
+  margin-top: 8px;
+}
+
+.branch-repo .section__head {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.branch-repo .section__title {
+  min-width: 0;
+}
+
+.branch-repo__path {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+/* The remote runner the repository is on: where its git runs. */
+.branch-repo__runner {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.branch-repo__meta {
+  flex-wrap: wrap;
+  font-size: var(--fs-12);
+}
+
+.branch-repo__meta .mono {
+  color: var(--text-secondary);
+}
+
+.branch-repo__sha {
+  color: var(--faint);
+}
+
+.branch-repo__note {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.branch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.branch-list--loading {
+  margin-top: 8px;
+}
+
+.branch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--plate-edge);
+}
+
+.branch-row__main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.branch-row__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+/* The icon, name and copy button stay on one line: a long name wraps inside
+   its own column, and only the flags move to the next line. */
+.branch-row__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.branch-row__title > svg,
+.branch-row__title > .copy-button {
+  flex: none;
+}
+
+.branch-row__title > svg {
+  color: var(--faint);
+}
+
+.branch-row__name {
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--fs-14);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.branch-row__name .mono {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.branch-row__flags {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: 4px;
+}
+
+.branch-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.branch-flag svg {
+  color: var(--faint);
+}
+
+.branch-flag--counts {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.branch-flag--counts span[aria-hidden] {
+  color: var(--faint);
+}
+
+.branch-flag--caution svg {
+  color: var(--lamp-yellow);
+}
+
+.branch-row__commit {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-13);
+}
+
+.branch-row__sha {
+  flex: none;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.branch-row__subject {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch-row__when {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.branch-row__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0;
+  font-size: var(--fs-12);
+}
+
+.branch-row__facts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.branch-row__facts dt {
+  flex: none;
+  color: var(--faint);
+  font-weight: 600;
+}
+
+.branch-row__facts dd {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.branch-row__kind {
+  flex: none;
+  white-space: nowrap;
+}
+
+.branch-row__path {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch-row__pr {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+.branch-row__pr:hover {
+  color: var(--text);
+}
+
+.branch-row__pr svg {
+  flex: none;
+  color: var(--faint);
+}
+
+.branch-row__tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.branch-task {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+  color: var(--text);
+  font-size: var(--fs-13);
+  transition: border-color var(--motion), background var(--motion);
+}
+
+.branch-task:hover {
+  border-color: var(--border-strong);
+  background: var(--panel-hover);
+}
+
+.branch-task .status-pill {
+  flex: none;
+}
+
+.branch-task__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch-task__mode {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.branch-row__orphan {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.branch-row__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 118px;
+}
+
+.branch-row__actions .astryx-button {
+  justify-content: flex-start;
+}
+
+/* Cleanup dialog */
+
+.branch-cleanup__choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.branch-cleanup__ack {
+  border-color: var(--amber-border);
+}
+
+/* Task page: merged or ahead/behind under the Worktree / Branch panel. */
+
+.branch-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 10px;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+}
+
+.branch-state__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.branch-state__item svg {
+  color: var(--faint);
+}
+
+.branch-state__item--caution svg {
+  color: var(--lamp-yellow);
+}
+
+.worktree-panel__note a {
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.worktree-panel__note a:hover {
+  color: var(--text);
+}
+
+@media (max-width: 760px) {
+  .branch-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .branch-row__actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .branch-row__actions .astryx-button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .branches-filterbar {
+    align-items: stretch;
+  }
+
+  .branches-base {
+    width: 100%;
+  }
+
+  .branches-base__select {
+    flex: 1 1 auto;
+    width: auto;
+  }
+
+  .branch-row__commit {
+    flex-wrap: wrap;
+  }
+
+  .branch-row__facts dd {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .branch-row__path {
+    max-width: 100%;
+  }
+
+  .branch-row__subject {
+    flex: 1 1 100%;
+    order: 3;
+    white-space: normal;
+  }
+}
+
+/* Branches page: "Clean up all" on the merged tab, and its dialog. */
+
+.branches-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: -6px 0 20px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.branches-bulk__text {
+  flex: 1 1 260px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.bulk-cleanup__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.bulk-cleanup__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bulk-cleanup__name {
+  overflow-wrap: anywhere;
+}
+
+.bulk-cleanup__kept {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bulk-cleanup__kept li {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-12);
+}
+
+.bulk-cleanup__reason {
+  color: var(--muted);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+}

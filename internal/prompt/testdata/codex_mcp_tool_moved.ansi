@@ -1,0 +1,48 @@
+ 
+  [0m[38;2;99;168;248m>_ [0m[1mOpenAI Codex[0m[2m (v0.172.0)[0m
+     [0m[2m/home/dev/sandbox2[0m
+ 
+[0m[48;2;40;40;40m                                                                                                                                                                  [0m
+[0m[1m[2m[48;2;40;40;40m› [0m[48;2;40;40;40mprobe the tools                                                                                                                                                 [0m
+[0m[48;2;40;40;40m                                                                                                                                                                  [0m
+ 
+[0m[1m[38;2;211;215;207m•[0m [0m[1mCalling[0m [0m[38;2;99;168;248mprobe-stdio.stdio_echo[0m
+[0m[2m    + Show details                                                                                                                                                [0m
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+[0m[48;2;30;30;30m                                                                                                                                                                  [0m
+[0m[48;2;30;30;30m  [0m[2m[48;2;30;30;30mField 1/1 (1 required unanswered)[0m[48;2;30;30;30m                                                                                                                               [0m
+[0m[48;2;30;30;30m  [0m[38;2;99;168;248m[48;2;30;30;30mAllow the probe-stdio MCP server to run tool "stdio_echo"?[0m[48;2;30;30;30m                                                                                                      [0m
+[0m[48;2;30;30;30m                                                                                                                                                                  [0m
+[0m[48;2;30;30;30m  [0m[38;2;99;168;248m[48;2;30;30;30mtext: hello stdio_echo[0m[48;2;30;30;30m                                                                                                                                          [0m
+[0m[48;2;30;30;30m                                                                                                                                                                  [0m
+[0m[48;2;30;30;30m    1. Allow                   [0m[2m[48;2;30;30;30mRun the tool and continue[0m[48;2;30;30;30m                                                                                                          [0m
+[0m[48;2;30;30;30m  [0m[1m[38;2;0;0;46m[48;2;99;168;248m› 2. Allow for this session  [0m[38;2;0;0;46m[48;2;99;168;248mRun the tool and remember this choice for this session[0m[1m[38;2;0;0;46m[48;2;99;168;248m                                                                           [0m[48;2;30;30;30m  [0m
+[0m[48;2;30;30;30m    3. Always allow            [0m[2m[48;2;30;30;30mRun the tool and remember this choice for future tool calls[0m[48;2;30;30;30m                                                                        [0m
+[0m[48;2;30;30;30m    4. Cancel                  [0m[2m[48;2;30;30;30mCancel this tool call[0m[48;2;30;30;30m                                                                                                              [0m
+[0m[48;2;30;30;30m  [0m[1m[38;2;211;215;207m[48;2;30;30;30menter[0m[38;2;126;129;124m[48;2;30;30;30m to submit[0m[2m[48;2;30;30;30m | [0m[1m[38;2;211;215;207m[48;2;30;30;30mesc[0m[38;2;126;129;124m[48;2;30;30;30m to cancel[0m[48;2;30;30;30m                                                                                                                                 [0m
+[0m[48;2;30;30;30m                                                                                                                                                                  [0m

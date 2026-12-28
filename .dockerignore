@@ -1,0 +1,13 @@
+# The image builds the UI and the binary itself.
+.git
+bin/
+web/node_modules/
+web/dist/
+internal/api/dist/
+.delta-agent-artifacts/
+.impeccable/
+web/.playwright-cli/
+*.db
+*.db-shm
+*.db-wal
+data/

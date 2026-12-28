@@ -1,0 +1,76 @@
+/* ── A task an agent finished by itself, or could not
+      (components/AgentFinishNote.tsx, pages/agent/AutopilotRules.tsx) ── */
+
+.agent-finish {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  overflow-wrap: anywhere;
+}
+
+.agent-finish:not([data-tone]) {
+  flex-direction: column;
+  gap: 2px;
+}
+
+.agent-finish p {
+  margin: 0;
+}
+
+.agent-finish .lamp {
+  flex: none;
+  margin-top: 5px;
+}
+
+.agent-finish[data-tone="waits"] {
+  padding: 8px 12px;
+  border: 1px solid var(--amber-border);
+  border-radius: var(--radius);
+  background: var(--amber-dim);
+  color: var(--text);
+}
+
+.agent-finish__more {
+  color: var(--text-secondary);
+}
+
+/* Above the composer, as wide as the conversation. */
+.task-dock > .agent-finish {
+  width: calc(100% - 2 * var(--gutter-x));
+  max-width: var(--col);
+  margin: 8px auto;
+}
+
+.autopilot-rules__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
+  font-size: var(--fs-11);
+  overflow-wrap: anywhere;
+}
+
+/* Marking tasks done after their merge, in Project settings
+   (components/CloseMergedField.tsx): what it means for the tasks in review
+   now, set in under the setting. */
+.close-merged,
+.close-merged__now {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.close-merged__now {
+  padding-left: 25px;
+  overflow-wrap: anywhere;
+}
+
+.close-merged__now p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}

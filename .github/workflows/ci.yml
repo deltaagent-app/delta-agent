@@ -1,0 +1,91 @@
+# Tests for pull requests and main in the public repository. It uses no
+# secrets and only reads the repository, so a pull request from a fork runs
+# with nothing to take. Releases: release.yml.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # A newer push to a pull request replaces its run; every commit of main
+  # keeps its own result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Formatting
+        run: test -z "$(gofmt -l internal cmd | tee /dev/stderr)"
+      - run: make verify
+      - name: Type check the UI
+        run: npm run typecheck
+        working-directory: web
+
+  race:
+    name: Race subset
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *go
+      - run: >-
+          go test -race -trimpath -gcflags='modernc.org/...=-d=checkptr=0'
+          -timeout 20m -p 1 ./internal/events ./internal/herdr ./internal/termhost
+
+  cross:
+    name: Windows and macOS builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *go
+      - run: make cross
+
+  # Native PTYs, foreground groups, BSD ps and Bash 3.2 need a Mac.
+  macos:
+    name: macOS
+    runs-on: macos-26
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      # Keep temporary Unix socket paths below Darwin's 104-byte sun_path.
+      TMPDIR: /private/tmp
+    steps:
+      - *checkout
+      - *go
+      - *node
+      - run: make vet test
+        env:
+          DELTA_AGENT_TEST_KEYCHAIN: "1"
+      - run: make build
+      - run: npm test
+        working-directory: web
+      - run: python3 scripts/smoke-attach.py

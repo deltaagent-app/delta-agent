@@ -1,0 +1,30 @@
+{
+  "comments": [
+    {
+      "author": {
+        "displayName": "Demo reviewer"
+      },
+      "body": {
+        "type": "doc",
+        "version": 1,
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Earlier update"
+              }
+            ]
+          }
+        ]
+      },
+      "created": "2026-03-12T12:00:00.000+0000",
+      "id": "10002",
+      "updated": "2026-03-12T12:00:00.000+0000"
+    }
+  ],
+  "maxResults": 2,
+  "startAt": 2,
+  "total": 3
+}

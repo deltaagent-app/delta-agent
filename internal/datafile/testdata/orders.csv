@@ -1,0 +1,6 @@
+region,units,revenue,shipped,closed_on
+North,10,100.50,yes,2026-01-05
+South,,250.25,no,2026-02-10
+East,7,,yes,
+West,3,49.25,,2026-03-01
+North,5,0.00,no,2026-01-20

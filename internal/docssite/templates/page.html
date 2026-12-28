@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" data-root="{{.Root}}">
+<head>
+{{template "head" .}}
+</head>
+<body class="page">
+<a class="skip-link" href="#main">Skip to content</a>
+{{template "topbar" .}}
+<div class="shell">
+{{template "sidebar" .}}
+<div class="main-column">
+<main id="main" class="main" tabindex="-1">
+<div class="page-layout{{if not .TOC}} no-toc{{end}}">
+<article class="prose">
+  <header class="page-head">
+    <p class="eyebrow">{{.Page.SectionTitle}}</p>
+    <h1>{{.Page.Title}}</h1>
+    {{if .Page.Summary}}<p class="lead">{{.Page.Summary}}</p>{{end}}
+  </header>
+  {{if .TOC}}
+  <details class="toc-mobile">
+    <summary>On this page</summary>
+    <ol class="toc-list">
+      {{range .TOC}}<li class="toc-level-{{.Level}}"><a href="#{{.ID}}">{{.Title}}</a></li>{{end}}
+    </ol>
+  </details>
+  {{end}}
+  {{.Page.Body}}
+  <nav class="pager" aria-label="Previous and next pages">
+    {{if .Prev}}<a class="pager-link prev" href="{{.Root}}{{.Prev.OutRel}}"><span>Previous</span><strong>{{.Prev.Title}}</strong></a>{{else}}<span></span>{{end}}
+    {{if .Next}}<a class="pager-link next" href="{{.Root}}{{.Next.OutRel}}"><span>Next</span><strong>{{.Next.Title}}</strong></a>{{end}}
+  </nav>
+</article>
+{{if .TOC}}
+<aside class="toc" aria-label="On this page">
+  <p class="toc-title">On this page</p>
+  <ol class="toc-list">
+    {{range .TOC}}<li class="toc-level-{{.Level}}"><a href="#{{.ID}}">{{.Title}}</a></li>{{end}}
+  </ol>
+</aside>
+{{end}}
+</div>
+{{template "footer" .}}
+</main>
+</div>
+</div>
+{{template "search" .}}
+<script src="{{.Root}}assets/search-index.js" defer></script>
+</body>
+</html>

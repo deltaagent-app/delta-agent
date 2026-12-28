@@ -1,0 +1,742 @@
+/* ── Insights: a project's history in charts and tables ────────────────────
+   Waits wear needs-input yellow and review lunar; outcomes wear done, failed
+   and stopped. The spend chart stacks its series in each agent's or project's
+   identity colour and names every one in the legend, so colour is a second
+   cue, never the only one. Tinted fills stay well below a lit lamp so the
+   held agent remains the brightest thing on screen. Nothing here animates. */
+
+.insights-header {
+  flex-wrap: wrap;
+}
+
+.insights-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.insights-section > .section__head {
+  margin-bottom: 0;
+}
+
+.insights-section__head {
+  flex-wrap: wrap;
+  row-gap: 10px;
+}
+
+.insights-section__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.insights-lede {
+  max-width: 76ch;
+  color: var(--text-secondary);
+  font-size: var(--fs-13);
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+
+.insights-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.insights-facts li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.insights-facts .insights-legend__swatch {
+  flex: none;
+  align-self: center;
+}
+
+.insights-facts__key {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.insights-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 84ch;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+}
+
+.insights-note svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--faint);
+}
+
+.insights-subhead {
+  margin-top: var(--space-2);
+  color: var(--text);
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.insights-muted {
+  color: var(--faint);
+}
+
+/* ── Agent and schedule names ──────────────────────────────────────────── */
+
+.insights-agent,
+.insights-schedule {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.insights-agent__name,
+.insights-schedule__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.insights-agent__note {
+  flex: none;
+  color: var(--faint);
+  font-size: var(--fs-11);
+  font-weight: 400;
+}
+
+.insights-agent__model {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.insights-agent[data-deleted="true"] .insights-agent__name {
+  color: var(--muted);
+}
+
+/* ── Project names ─────────────────────────────────────────────────────── */
+
+.insights-project {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.insights-project__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.insights-project__name a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: var(--radius-sm);
+}
+
+.insights-project__name a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.insights-project__path {
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--fs-10);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Spend: a stacked weekly bar chart ──────────────────────────────── */
+
+.insights-chart-panel {
+  padding: 14px 16px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--plate-edge);
+}
+
+.insights-chart-panel__plot {
+  width: 100%;
+  height: 248px;
+}
+
+/* Recharts paints its own SVG; these rules only keep the browser's default
+   focus ring and selection out of the plot. */
+.insights-chart-panel__plot .recharts-wrapper,
+.insights-chart-panel__plot .recharts-surface {
+  outline: none;
+}
+
+.insights-series {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 5px 20px;
+  margin: 12px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--border-soft);
+  list-style: none;
+}
+
+.insights-series__item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--fs-11);
+}
+
+.insights-series__swatch {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lamp-bezel) 40%, transparent);
+}
+
+.insights-series__name {
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.insights-series__value {
+  margin-left: auto;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.insights-series__runs {
+  flex: none;
+  color: var(--faint);
+  font-size: var(--fs-10);
+  white-space: nowrap;
+}
+
+/* Subscription work: hatched in its series colour, or neutral where
+   an amount has no series. Billed spend stays solid, so the solid part of a
+   column is what was paid per token. */
+.insights-hatch {
+  --hatch-color: var(--muted);
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background:
+    repeating-linear-gradient(135deg, var(--hatch-color) 0 1.5px, transparent 1.5px 3.5px),
+    color-mix(in srgb, var(--hatch-color) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hatch-color) 55%, transparent);
+}
+
+/* An amount split by billing: API key, then the hatched subscription value. */
+.cost-split {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 0 8px;
+}
+
+.cost-split__sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-secondary);
+}
+
+/* In a narrow week column the subscription value goes on a second line. */
+.cost-split--stacked {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+.cost-split--stacked .cost-split__sub {
+  color: var(--muted);
+  font-size: var(--fs-10);
+  font-weight: 400;
+}
+
+.insights-split-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 10px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+.insights-split-key__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.insights-split-key__item .mono {
+  color: var(--text);
+}
+
+.insights-split-key__solid {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--muted);
+}
+
+.insights-tooltip {
+  min-width: 200px;
+  max-width: min(340px, calc(100vw - 48px));
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  font-size: var(--fs-12);
+}
+
+.insights-tooltip__title {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.insights-tooltip__total {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--border-soft);
+  color: var(--text);
+}
+
+/* The run count; an amount split by billing is a span too. */
+.insights-tooltip__total > span:last-child {
+  color: var(--faint);
+  font-family: var(--font-sans);
+  font-size: var(--fs-10);
+}
+
+.insights-tooltip__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 7px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.insights-tooltip__rows li {
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.insights-tooltip__swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+
+.insights-tooltip__name {
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.insights-tooltip__runs {
+  grid-column: 2 / -1;
+  color: var(--faint);
+  font-size: var(--fs-10);
+}
+
+.insights-tooltip__empty {
+  margin-top: 7px;
+  color: var(--faint);
+}
+
+.insights-axis {
+  display: grid;
+  gap: 3px;
+}
+
+.insights-axis__label {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.insights-axis__label:last-child {
+  justify-content: flex-end;
+}
+
+/* ── Column charts: waits and outcomes per week ─────────────────────── */
+
+.insights-chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 6px;
+  padding: 16px 16px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--plate-edge);
+}
+
+.insights-chart__scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 168px;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  line-height: 1;
+  text-align: right;
+}
+
+.insights-columns {
+  display: grid;
+  align-items: end;
+  gap: 6px;
+  height: 168px;
+  border-top: 1px dashed var(--border-soft);
+  border-bottom: 1px solid var(--border);
+}
+
+.insights-columns__col {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  height: 100%;
+  min-width: 0;
+}
+
+.insights-columns__bar {
+  flex: 1 1 0;
+  max-width: 18px;
+  border-radius: 2px 2px 0 0;
+}
+
+.insights-columns__bar[data-state="needs_input"],
+.insights-legend__swatch[data-state="needs_input"] {
+  background: color-mix(in srgb, var(--lamp-yellow) 52%, transparent);
+  box-shadow: inset 0 1px 0 var(--lamp-yellow);
+}
+
+.insights-columns__bar[data-state="review"],
+.insights-legend__swatch[data-state="review"] {
+  background: color-mix(in srgb, var(--lamp-lunar) 52%, transparent);
+  box-shadow: inset 0 1px 0 var(--lamp-lunar);
+}
+
+.insights-columns__bar[data-partial="true"] {
+  opacity: 0.55;
+}
+
+.insights-stack {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 1px;
+  width: min(100%, 28px);
+}
+
+.insights-stack__part,
+.insights-mix__part {
+  flex-basis: 0;
+  min-height: 2px;
+}
+
+.page--insights [data-outcome="done"] {
+  background: color-mix(in srgb, var(--lamp-green) 50%, transparent);
+}
+
+.page--insights [data-outcome="failed"] {
+  background: color-mix(in srgb, var(--lamp-red) 62%, transparent);
+}
+
+.page--insights [data-outcome="stopped"] {
+  background: var(--lamp-off);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.page--insights [data-outcome="open"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.insights-stack__part:last-child {
+  border-radius: 2px 2px 0 0;
+}
+
+.insights-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.insights-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.insights-legend__swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+
+/* ── Tables ─────────────────────────────────────────────────────────── */
+
+.insights-table-wrap {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--plate-edge);
+}
+
+/* Positioned so the cost cells' sr-only labels scroll and clip with the
+   table; otherwise they widen the whole page. */
+.insights-table-wrap .astryx-table-scroll-wrapper {
+  position: relative;
+}
+
+/* Astryx Table, compact; the theme gives it the sunken heading strip and
+   the soft row seams. Numbers right-align under their headings. */
+/* Separate borders: a collapsed seam belongs to the table, and the sticky
+   row label paints over it once the table scrolls sideways. */
+.insights-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--fs-12);
+}
+
+.insights-table__caption {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-soft);
+  color: var(--muted);
+  font-size: var(--fs-11);
+  text-align: left;
+}
+
+.insights-table th,
+.insights-table td {
+  padding: 8px 12px;
+  white-space: nowrap;
+}
+
+.insights-table thead th {
+  text-align: right;
+  vertical-align: bottom;
+}
+
+.insights-table thead th:first-child,
+.insights-table thead th.insights-table__mix,
+.insights-table thead th[scope="colgroup"] {
+  text-align: left;
+}
+
+/* A row's label is a header cell in the body: body lettering on the plate,
+   split by the same soft seam as its row. */
+.insights-table tbody th {
+  max-width: 260px;
+  border-bottom-color: var(--border-soft);
+  color: var(--text);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  text-align: left;
+}
+
+.insights-table tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+/* The row label stays put while a wide table scrolls. */
+.insights-table th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--panel);
+}
+
+.insights-table thead th:first-child {
+  background: var(--panel-sunken);
+}
+
+.insights-table td {
+  text-align: right;
+}
+
+.insights-table td[data-zero="true"] {
+  color: var(--faint);
+}
+
+.insights-table__total {
+  color: var(--text);
+}
+
+/* The all-rows total is a line, not another data row. */
+.insights-table tbody tr[data-total="true"] th,
+.insights-table tbody tr[data-total="true"] td {
+  border-top: 1px solid var(--border-strong);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.insights-table__sub {
+  display: block;
+  color: var(--faint);
+  font-size: var(--fs-10);
+  font-weight: 400;
+}
+
+.insights-table__mix {
+  width: 128px;
+}
+
+.insights-mix {
+  display: flex;
+  gap: 1px;
+  width: 120px;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--panel-sunken);
+}
+
+.insights-table td:last-child:not(.mono),
+.insights-table--schedules thead th:last-child {
+  text-align: left;
+}
+
+.insights-table--schedules tr[data-enabled="false"] th,
+.insights-table--schedules tr[data-enabled="false"] td {
+  color: var(--muted);
+}
+
+.insights-last {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.insights-occurrence {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.insights-occurrence--failed {
+  color: var(--on-red);
+}
+
+.insights-occurrence-link {
+  border-radius: var(--radius-sm);
+}
+
+.insights-occurrence-link:hover .status-pill__label {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ── Narrow screens ─────────────────────────────────────────────────── */
+
+@media (max-width: 720px) {
+  .insights-header .page__actions {
+    width: 100%;
+  }
+
+  .insights-chart-panel {
+    padding: 12px 10px 10px;
+  }
+
+  .insights-chart-panel__plot {
+    height: 220px;
+  }
+
+  .insights-series {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .insights-chart {
+    padding: 12px 12px 10px;
+  }
+
+  .insights-columns {
+    gap: 3px;
+  }
+
+  .insights-columns__col {
+    gap: 1px;
+  }
+}
+
+/* ── Context: the runs that stand out ──────────────────────────────────── */
+
+/* A run is its task, a link, over the attempt and the day it started. */
+.insights-run {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: 260px;
+}
+
+.insights-run__title {
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.insights-table--context .insights-table__agent {
+  text-align: left;
+}
+
+/* A peak past the long-context line weighs more; weight, not colour, since
+   colour on this page means state. */
+.insights-table--context td[data-long="true"] {
+  color: var(--text);
+  font-weight: 600;
+}

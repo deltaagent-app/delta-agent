@@ -1,0 +1,1 @@
+ALTER TABLE project ADD COLUMN cost_policy_revision INTEGER NOT NULL DEFAULT 1;

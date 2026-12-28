@@ -1,0 +1,1032 @@
+/* ── Projects: the working directory that scopes the panel ─────────────── */
+
+/* The switcher sits under the brand, because the project is the panel's
+   second identity after its own name. */
+
+.rail__project {
+  position: relative;
+  margin-top: 14px;
+}
+
+.rail__project-button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 9px 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--plate-edge);
+  color: var(--text);
+  text-align: left;
+  transition: background var(--motion), border-color var(--motion);
+}
+
+.rail__project-button:hover {
+  border-color: var(--border-strong);
+  background: var(--panel-raised);
+}
+
+.rail__project-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+  color: var(--text-secondary);
+}
+
+.rail__project-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rail__project-name {
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail__project-path {
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--fs-10);
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail__project-count {
+  flex: none;
+  min-width: 21px;
+  padding: 2px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--lamp-yellow);
+  color: var(--on-lamp);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  font-weight: 700;
+  text-align: center;
+}
+
+.project-menu__label {
+  padding: 4px 8px;
+  color: var(--faint);
+}
+
+/* Collapsed rail: the switcher becomes a folder key. */
+
+@media (max-width: 1000px) {
+  .rail__project-text,
+  .rail__project-count,
+  .rail__project-chevron {
+    display: none;
+  }
+
+  .rail__project-button {
+    justify-content: center;
+    padding: 6px;
+  }
+
+  .rail__project-icon {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+/* Phones: the switcher sits in the top bar as an icon and the project name;
+   the path is in its tooltip and in the menu. */
+.rail__project[data-variant="bar"] {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.rail__project[data-variant="bar"] .rail__project-button {
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  height: 44px;
+  padding: 0 8px 0 8px;
+}
+
+.rail__project[data-variant="bar"] .rail__project-text {
+  display: flex;
+}
+
+.rail__project[data-variant="bar"] .rail__project-path {
+  display: none;
+}
+
+.rail__project[data-variant="bar"] .rail__project-chevron {
+  display: block;
+  flex: none;
+}
+
+.rail__project[data-variant="bar"] .rail__project-icon {
+  width: 28px;
+  height: 28px;
+}
+
+/* ── Project form ──────────────────────────────────────────────────────── */
+
+.project-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* Names a field for a link to it (lib/settingLinks.ts) without a box. */
+.setting-anchor {
+  display: contents;
+}
+
+.project-form__path {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+  color: var(--text);
+  text-align: left;
+  transition: border-color var(--motion);
+}
+
+.project-form__path:hover {
+  border-color: var(--border-strong);
+}
+
+.project-form__path svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.project-form__path .mono {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-form__path--empty {
+  color: var(--faint);
+}
+
+.project-form__browse {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+
+/* New project › Clone a repository (CloneRepository.tsx): the sign-in hint
+   sits under its selector, and a running clone shows git's phase. */
+.clone-form__hint {
+  margin-top: -10px;
+}
+
+.clone-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.clone-progress__detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* In a dialog's footer, beside Stop clone. */
+.clone-progress--compact {
+  width: 300px;
+  max-width: 100%;
+}
+
+@media (max-width: 520px) {
+  .clone-progress--compact {
+    width: 100%;
+  }
+}
+
+/* On a phone the two folder sources share the row, each label wrapping. */
+@media (max-width: 520px) {
+  .project-form .astryx-segmented-control {
+    width: 100%;
+  }
+
+  .project-form .astryx-segmented-control-item {
+    flex: 1 1 0;
+    height: auto;
+    white-space: normal;
+  }
+
+  .project-form .astryx-segmented-control-item > span {
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+    line-height: 1.25;
+    text-align: center;
+  }
+}
+
+/* A project's auto-answer rules (DialogRulesField), below its form. */
+.dialog-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.dialog-rules__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dialog-rules__title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.dialog-rules__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  list-style: none;
+}
+
+.dialog-rules__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 8px 7px 10px;
+}
+
+.dialog-rules__row + .dialog-rules__row {
+  border-top: 1px solid var(--border-soft);
+}
+
+.dialog-rules__row[data-disabled="true"] .dialog-rules__main {
+  opacity: 0.6;
+}
+
+.dialog-rules__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dialog-rules__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.dialog-rules__verb {
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+.dialog-rules__pattern {
+  min-width: 0;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  overflow-wrap: anywhere;
+}
+
+/* The rule made from a waiting dialog (AllowRuleDialog). */
+.allow-rule__files {
+  display: grid;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+}
+
+.allow-rule__files ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.allow-rule__files code {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  overflow-wrap: anywhere;
+}
+
+.dialog-rules__meta {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+.dialog-rules__actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.dialog-rules__add {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+}
+
+.dialog-rules__submit {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* The image a project's task containers run in (ContainerImageField). */
+.container-image-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.container-image-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+}
+
+.container-image-status__image {
+  color: var(--text);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.container-image-status__notes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding-left: 16px;
+}
+
+.container-image-status__features {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.container-image-status__feature-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ── Folder browser ────────────────────────────────────────────────────── */
+
+.folder-browser__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.folder-browser__path {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+
+.folder-browser__path-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.folder-browser__crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  color: var(--faint);
+  font-size: var(--fs-11);
+}
+
+.folder-browser__crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.folder-browser__crumb-button {
+  padding: 2px 4px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.folder-browser__crumb-button:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+.folder-browser__git {
+  margin-left: 8px;
+  padding: 2px 7px;
+  border: 1px solid var(--amber-border);
+  border-radius: var(--radius-sm);
+  background: var(--amber-dim);
+  color: var(--on-yellow);
+  font-size: var(--fs-10);
+  font-weight: 600;
+}
+
+.folder-browser__list {
+  min-height: 300px;
+  max-height: min(420px, 48vh);
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+}
+
+.folder-browser__loading {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+}
+
+.folder-browser__error,
+.folder-browser__empty {
+  padding: 18px 12px;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.folder-browser__error {
+  color: var(--on-red);
+}
+
+.folder-browser__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--radius-sm);
+}
+
+.folder-browser__row:hover {
+  background: var(--panel-hover);
+}
+
+.folder-browser__open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px 10px;
+  color: var(--text-secondary);
+  text-align: left;
+}
+
+.folder-browser__open svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.folder-browser__name {
+  overflow: hidden;
+  font-size: var(--fs-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-browser__row:hover .folder-browser__name {
+  color: var(--text);
+}
+
+.folder-browser__pick {
+  flex: none;
+  margin-right: 6px;
+  opacity: 0;
+}
+
+.folder-browser__row:hover .folder-browser__pick,
+.folder-browser__pick:focus-visible {
+  opacity: 1;
+}
+
+/* The footer's note: the hidden-folders switch and where the list is. */
+.folder-browser__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+}
+
+.folder-browser__toggle {
+  flex: none;
+  white-space: nowrap;
+}
+
+.folder-browser__current {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--fs-10);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Projects list (manage) ────────────────────────────────────────────── */
+
+.project-list__empty {
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.project-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+}
+
+.project-row[data-current="true"] {
+  border-color: color-mix(in srgb, var(--lamp-green) 45%, var(--border-strong));
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--lamp-green) 7%, var(--panel)) 0,
+      var(--panel-sunken) 100px
+    );
+}
+
+.project-row__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.project-row__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.project-row__archived,
+.project-row__sample {
+  padding: 1px 6px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--faint);
+  font-size: var(--fs-10);
+  font-weight: 500;
+}
+
+.project-row__path {
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--faint);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-row__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.project-row__attention {
+  color: var(--on-yellow);
+  font-weight: 600;
+}
+
+.project-row__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.project-row__current {
+  margin-right: 4px;
+  color: var(--action-text);
+  font-family: var(--font-label);
+  font-size: var(--fs-10);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* On a phone the row's actions take a line of their own under the name, so
+   the name, path and counts keep the full width. */
+@media (max-width: 520px) {
+  .project-row {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .project-row__main {
+    flex-basis: 100%;
+  }
+
+  .project-row__actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+/* ── Import dialog ─────────────────────────────────────────────────────── */
+
+.import-dialog__note {
+  padding: 20px 4px;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+/* The dialog body is a height-capped flex column that scrolls. overflow:
+   hidden zeroes a flex item's automatic minimum height, so without flex: none
+   a group shrinks to the cap and clips its own rows, and the body never has
+   anything to scroll. */
+.import-group {
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+  overflow: hidden;
+}
+
+.import-group__head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-soft);
+  background: color-mix(in srgb, var(--panel-sunken) 55%, var(--panel));
+}
+
+.import-group__project {
+  color: var(--text-secondary);
+  font-family: var(--font-label);
+  font-size: var(--label-size);
+  font-weight: 600;
+  letter-spacing: var(--label-track);
+  text-transform: uppercase;
+}
+
+.import-group__path {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--fs-10);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.import-group__rows > li + li {
+  border-top: 1px solid var(--border-soft);
+}
+
+/* An import row's label inside its CheckboxListItem: avatar or icon, then
+   the name over its meta line. */
+.import-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.import-group__list {
+  padding: 4px 6px;
+}
+
+.import-row__icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+  color: var(--text-secondary);
+}
+
+.import-row__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.import-row__name {
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.import-row__meta {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.import-row__note {
+  flex: none;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+}
+
+/* ── Load skills from GitHub ───────────────────────────────────────────── */
+
+.github-skills__form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.github-skills__row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.github-skills__url {
+  flex: 1;
+  min-width: 0;
+}
+
+.github-skills__row .astryx-button {
+  flex: none;
+}
+
+.github-skills__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.github-skills__repo {
+  color: var(--text);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.github-skills__path,
+.github-skills__commit {
+  color: var(--faint);
+  font-size: var(--fs-11);
+  overflow-wrap: anywhere;
+}
+
+.github-skills__open {
+  gap: 4px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.github-skills__trust {
+  margin: 0;
+}
+
+.github-skills__head {
+  justify-content: space-between;
+}
+
+.github-skills__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 14px;
+}
+
+/* The description and the preview line up with the checkbox's label. */
+.github-skills__item .github-skills__description,
+.github-skills__item .github-skills__preview {
+  padding-left: 28px;
+}
+
+.github-skills__description {
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.45;
+}
+
+.github-skills__preview {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.github-skills__preview summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.github-skills__preview pre {
+  max-height: 180px;
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  white-space: pre-wrap;
+}
+
+.github-skills__notes {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+@media (max-width: 640px) {
+  .github-skills__item {
+    flex-wrap: wrap;
+  }
+
+  .github-skills__notes {
+    flex-direction: row;
+    flex-basis: 100%;
+    padding-left: 28px;
+    justify-content: flex-start;
+  }
+}
+
+/* ── New task: where it runs ───────────────────────────────────────────── */
+
+.task-where {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+}
+
+.task-where > svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.task-where__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.task-where__project {
+  color: var(--text);
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.task-where__path {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-where__note {
+  flex: none;
+  color: var(--faint);
+  font-size: var(--fs-10);
+}
+
+/* ── First run ─────────────────────────────────────────────────────────── */
+
+.onboarding {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 48px 24px;
+  background:
+    radial-gradient(
+      ellipse 900px 520px at 50% 0%,
+      color-mix(in srgb, var(--panel) 70%, transparent),
+      transparent 70%
+    ),
+    var(--bg);
+}
+
+.onboarding__panel {
+  width: min(560px, 100%);
+  padding: 40px 44px 36px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--plate-edge), var(--shadow-pop);
+}
+
+.onboarding__label {
+  margin-top: 18px;
+  color: var(--faint);
+}
+
+.onboarding__title {
+  margin-top: 10px;
+  color: var(--text);
+  font-size: var(--fs-28);
+  font-weight: 600;
+  letter-spacing: -0.014em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.onboarding__body {
+  max-width: 46ch;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: var(--fs-13);
+  line-height: 1.6;
+}
+
+@media (max-width: 720px) {
+  .onboarding__panel {
+    padding: 28px 24px 26px;
+  }
+
+  .onboarding__title {
+    font-size: var(--fs-20);
+  }
+}

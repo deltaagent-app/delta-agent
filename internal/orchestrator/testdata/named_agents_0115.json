@@ -1,0 +1,906 @@
+{
+	"sch_archived": {
+		"refused": "invalid input: profile prf_archived is archived",
+		"worktree": false
+	},
+	"sch_codex": {
+		"agent_kind": "codex",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "read_only",
+		"context": [
+			"Agent role\nYou are Reviewer, Reviews diffs.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_codex follow-up": {
+		"agent_kind": "codex",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "read_only",
+		"context": [
+			"Agent role\nYou are Reviewer, Reviews diffs.",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_core": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "edit",
+		"context": [
+			"Agent role\nYou are Core user, Uses the core.\n\nWork from the core.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project."
+		],
+		"core": [
+			"# Delta Agent",
+			"Replies",
+			"Learnings"
+		]
+	},
+	"sch_core follow-up": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "edit",
+		"context": [
+			"Agent role\nYou are Core user, Uses the core.\n\nWork from the core.",
+			"Memories\n\n- [project] Atlas is a Go project."
+		],
+		"core": [
+			"# Delta Agent",
+			"Replies",
+			"Learnings"
+		]
+	},
+	"sch_elsewhere": {
+		"refused": "invalid input: profile prf_borealis belongs to another project",
+		"worktree": false
+	},
+	"sch_full": {
+		"agent_kind": "claude",
+		"agent_account": "cacct_work",
+		"agent_config_dir": "{account}",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "ask",
+		"autocompact_tokens": 150000,
+		"rubric_id": "rbc_ship",
+		"rubric": [
+			"Tests pass",
+			"Docs updated"
+		],
+		"context": [
+			"Agent role\nYou are Release engineer, Ships Atlas.\n\nCut releases from main.\nNever skip the checks.",
+			"Definition of done\nBefore you finish, check the work against every criterion and say how it was met.\n- [ ] Tests pass\n- [ ] Docs updated",
+			"Unattended run",
+			"Skills\n\n### Go style\nWhen to use: when writing Go\nKeep functions small.\n\n### Ship it\nWhen to use: before a release\nRun the release checks.",
+			"Memories\n\n- [project] Atlas is a Go project.\n\n- [project] Never tag on a Friday.\n\n- [project] The changelog is written by hand.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_full follow-up": {
+		"agent_kind": "claude",
+		"agent_account": "cacct_work",
+		"agent_config_dir": "{account}",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "ask",
+		"autocompact_tokens": 150000,
+		"rubric_id": "rbc_ship",
+		"rubric": [
+			"Tests pass",
+			"Docs updated"
+		],
+		"context": [
+			"Agent role\nYou are Release engineer, Ships Atlas.\n\nCut releases from main.\nNever skip the checks.",
+			"Definition of done\nBefore you finish, check the work against every criterion and say how it was met.\n- [ ] Tests pass\n- [ ] Docs updated",
+			"Skills\n\n### Go style\nWhen to use: when writing Go\nKeep functions small.\n\n### Ship it\nWhen to use: before a release\nRun the release checks.",
+			"Memories\n\n- [project] Atlas is a Go project.\n\n- [project] Never tag on a Friday.\n\n- [project] The changelog is written by hand.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_minimal": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "full",
+		"context": [
+			"Agent role\nYou are Minimal.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_minimal follow-up": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "full",
+		"context": [
+			"Agent role\nYou are Minimal.",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_missing": {
+		"refused": "invalid input: profile prf_gone not found",
+		"worktree": false
+	},
+	"sch_mode_ask": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "ask",
+		"context": [
+			"Agent role\nYou are Mode ask, Runs ask.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_mode_ask follow-up": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "ask",
+		"context": [
+			"Agent role\nYou are Mode ask, Runs ask.",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_mode_cli": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "cli",
+		"context": [
+			"Agent role\nYou are Mode cli, Runs cli.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_mode_cli follow-up": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "cli",
+		"context": [
+			"Agent role\nYou are Mode cli, Runs cli.",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_mode_edit": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "edit",
+		"context": [
+			"Agent role\nYou are Mode edit, Runs edit.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_mode_edit follow-up": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "edit",
+		"context": [
+			"Agent role\nYou are Mode edit, Runs edit.",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_mode_full": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "full",
+		"context": [
+			"Agent role\nYou are Mode full, Runs full.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_mode_full follow-up": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "full",
+		"context": [
+			"Agent role\nYou are Mode full, Runs full.",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_mode_inherit": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "full",
+		"context": [
+			"Agent role\nYou are Mode inherit, Runs inherit.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_mode_inherit follow-up": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "full",
+		"context": [
+			"Agent role\nYou are Mode inherit, Runs inherit.",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_mode_read_only": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "read_only",
+		"context": [
+			"Agent role\nYou are Mode read_only, Runs read_only.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_mode_read_only follow-up": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "read_only",
+		"context": [
+			"Agent role\nYou are Mode read_only, Runs read_only.",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_mode_sandbox": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "sandbox",
+		"context": [
+			"Agent role\nYou are Mode sandbox, Runs sandbox.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_mode_sandbox follow-up": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "sandbox",
+		"context": [
+			"Agent role\nYou are Mode sandbox, Runs sandbox.",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_other_kind": {
+		"agent_kind": "codex",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "edit",
+		"autocompact_tokens": 150000,
+		"rubric_id": "rbc_ship",
+		"rubric": [
+			"Tests pass",
+			"Docs updated"
+		],
+		"context": [
+			"Agent role\nYou are Release engineer, Ships Atlas.\n\nCut releases from main.\nNever skip the checks.",
+			"Definition of done\nBefore you finish, check the work against every criterion and say how it was met.\n- [ ] Tests pass\n- [ ] Docs updated",
+			"Unattended run",
+			"Skills\n\n### Go style\nWhen to use: when writing Go\nKeep functions small.\n\n### Ship it\nWhen to use: before a release\nRun the release checks.",
+			"Memories\n\n- [project] Atlas is a Go project.\n\n- [project] Never tag on a Friday.\n\n- [project] The changelog is written by hand.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_other_kind follow-up": {
+		"agent_kind": "codex",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "edit",
+		"autocompact_tokens": 150000,
+		"rubric_id": "rbc_ship",
+		"rubric": [
+			"Tests pass",
+			"Docs updated"
+		],
+		"context": [
+			"Agent role\nYou are Release engineer, Ships Atlas.\n\nCut releases from main.\nNever skip the checks.",
+			"Definition of done\nBefore you finish, check the work against every criterion and say how it was met.\n- [ ] Tests pass\n- [ ] Docs updated",
+			"Skills\n\n### Go style\nWhen to use: when writing Go\nKeep functions small.\n\n### Ship it\nWhen to use: before a release\nRun the release checks.",
+			"Memories\n\n- [project] Atlas is a Go project.\n\n- [project] Never tag on a Friday.\n\n- [project] The changelog is written by hand.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_plain": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "full",
+		"context": [
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Replies"
+		]
+	},
+	"sch_plain follow-up": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "full",
+		"context": [
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Replies"
+		]
+	},
+	"sch_stored": {
+		"agent_kind": "claude",
+		"agent_model": "claude-opus,newest",
+		"agent_effort": "high",
+		"agent_account": "cacct_work",
+		"agent_config_dir": "{account}",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "read_only",
+		"autocompact_tokens": 150000,
+		"rubric_id": "rbc_ship",
+		"rubric": [
+			"Tests pass",
+			"Docs updated"
+		],
+		"context": [
+			"Agent role\nYou are Release engineer, Ships Atlas.\n\nCut releases from main.\nNever skip the checks.",
+			"Definition of done\nBefore you finish, check the work against every criterion and say how it was met.\n- [ ] Tests pass\n- [ ] Docs updated",
+			"Unattended run",
+			"Skills\n\n### Go style\nWhen to use: when writing Go\nKeep functions small.\n\n### Ship it\nWhen to use: before a release\nRun the release checks.",
+			"Memories\n\n- [project] Atlas is a Go project.\n\n- [project] Never tag on a Friday.\n\n- [project] The changelog is written by hand.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_stored follow-up": {
+		"agent_kind": "claude",
+		"agent_model": "claude-opus,newest",
+		"agent_effort": "high",
+		"agent_account": "cacct_work",
+		"agent_config_dir": "{account}",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "read_only",
+		"autocompact_tokens": 150000,
+		"rubric_id": "rbc_ship",
+		"rubric": [
+			"Tests pass",
+			"Docs updated"
+		],
+		"context": [
+			"Agent role\nYou are Release engineer, Ships Atlas.\n\nCut releases from main.\nNever skip the checks.",
+			"Definition of done\nBefore you finish, check the work against every criterion and say how it was met.\n- [ ] Tests pass\n- [ ] Docs updated",
+			"Skills\n\n### Go style\nWhen to use: when writing Go\nKeep functions small.\n\n### Ship it\nWhen to use: before a release\nRun the release checks.",
+			"Memories\n\n- [project] Atlas is a Go project.\n\n- [project] Never tag on a Friday.\n\n- [project] The changelog is written by hand.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_template": {
+		"agent_kind": "codex",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "sandbox",
+		"autocompact_tokens": 150000,
+		"rubric_id": "rbc_ship",
+		"rubric": [
+			"Tests pass",
+			"Docs updated"
+		],
+		"context": [
+			"Agent role\nYou are Release engineer, Ships Atlas.\n\nCut releases from main.\nNever skip the checks.",
+			"Definition of done\nBefore you finish, check the work against every criterion and say how it was met.\n- [ ] Tests pass\n- [ ] Docs updated",
+			"Unattended run",
+			"Skills\n\n### Go style\nWhen to use: when writing Go\nKeep functions small.\n\n### Ship it\nWhen to use: before a release\nRun the release checks.",
+			"Memories\n\n- [project] Atlas is a Go project.\n\n- [project] Never tag on a Friday.\n\n- [project] The changelog is written by hand.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_template follow-up": {
+		"agent_kind": "codex",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "sandbox",
+		"autocompact_tokens": 150000,
+		"rubric_id": "rbc_ship",
+		"rubric": [
+			"Tests pass",
+			"Docs updated"
+		],
+		"context": [
+			"Agent role\nYou are Release engineer, Ships Atlas.\n\nCut releases from main.\nNever skip the checks.",
+			"Definition of done\nBefore you finish, check the work against every criterion and say how it was met.\n- [ ] Tests pass\n- [ ] Docs updated",
+			"Skills\n\n### Go style\nWhen to use: when writing Go\nKeep functions small.\n\n### Ship it\nWhen to use: before a release\nRun the release checks.",
+			"Memories\n\n- [project] Atlas is a Go project.\n\n- [project] Never tag on a Friday.\n\n- [project] The changelog is written by hand.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_template_plain": {
+		"agent_kind": "claude",
+		"agent_account": "cacct_work",
+		"agent_config_dir": "{account}",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "ask",
+		"autocompact_tokens": 150000,
+		"rubric_id": "rbc_ship",
+		"rubric": [
+			"Tests pass",
+			"Docs updated"
+		],
+		"context": [
+			"Agent role\nYou are Release engineer, Ships Atlas.\n\nCut releases from main.\nNever skip the checks.",
+			"Definition of done\nBefore you finish, check the work against every criterion and say how it was met.\n- [ ] Tests pass\n- [ ] Docs updated",
+			"Unattended run",
+			"Skills\n\n### Go style\nWhen to use: when writing Go\nKeep functions small.\n\n### Ship it\nWhen to use: before a release\nRun the release checks.",
+			"Memories\n\n- [project] Atlas is a Go project.\n\n- [project] Never tag on a Friday.\n\n- [project] The changelog is written by hand.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"sch_template_plain follow-up": {
+		"agent_kind": "claude",
+		"agent_account": "cacct_work",
+		"agent_config_dir": "{account}",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "ask",
+		"autocompact_tokens": 150000,
+		"rubric_id": "rbc_ship",
+		"rubric": [
+			"Tests pass",
+			"Docs updated"
+		],
+		"context": [
+			"Agent role\nYou are Release engineer, Ships Atlas.\n\nCut releases from main.\nNever skip the checks.",
+			"Definition of done\nBefore you finish, check the work against every criterion and say how it was met.\n- [ ] Tests pass\n- [ ] Docs updated",
+			"Skills\n\n### Go style\nWhen to use: when writing Go\nKeep functions small.\n\n### Ship it\nWhen to use: before a release\nRun the release checks.",
+			"Memories\n\n- [project] Atlas is a Go project.\n\n- [project] Never tag on a Friday.\n\n- [project] The changelog is written by hand.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"trg_archived": {
+		"refused": "invalid input: profile prf_archived is archived",
+		"worktree": false
+	},
+	"trg_codex": {
+		"agent_kind": "codex",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "read_only",
+		"context": [
+			"Agent role\nYou are Reviewer, Reviews diffs.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"trg_core": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "edit",
+		"context": [
+			"Agent role\nYou are Core user, Uses the core.\n\nWork from the core.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project."
+		],
+		"core": [
+			"# Delta Agent",
+			"Replies",
+			"Learnings"
+		]
+	},
+	"trg_elsewhere": {
+		"refused": "invalid input: profile prf_borealis belongs to another project",
+		"worktree": false
+	},
+	"trg_full": {
+		"agent_kind": "claude",
+		"agent_account": "cacct_work",
+		"agent_config_dir": "{account}",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "ask",
+		"autocompact_tokens": 150000,
+		"rubric_id": "rbc_ship",
+		"rubric": [
+			"Tests pass",
+			"Docs updated"
+		],
+		"context": [
+			"Agent role\nYou are Release engineer, Ships Atlas.\n\nCut releases from main.\nNever skip the checks.",
+			"Definition of done\nBefore you finish, check the work against every criterion and say how it was met.\n- [ ] Tests pass\n- [ ] Docs updated",
+			"Unattended run",
+			"Skills\n\n### Go style\nWhen to use: when writing Go\nKeep functions small.\n\n### Ship it\nWhen to use: before a release\nRun the release checks.",
+			"Memories\n\n- [project] Atlas is a Go project.\n\n- [project] Never tag on a Friday.\n\n- [project] The changelog is written by hand.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"trg_issue": {
+		"worktree": false
+	},
+	"trg_minimal": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "full",
+		"context": [
+			"Agent role\nYou are Minimal.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"trg_missing": {
+		"refused": "invalid input: profile prf_gone not found",
+		"worktree": false
+	},
+	"trg_mode_ask": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "ask",
+		"context": [
+			"Agent role\nYou are Mode ask, Runs ask.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"trg_mode_cli": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "cli",
+		"context": [
+			"Agent role\nYou are Mode cli, Runs cli.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"trg_mode_edit": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "edit",
+		"context": [
+			"Agent role\nYou are Mode edit, Runs edit.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"trg_mode_full": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "full",
+		"context": [
+			"Agent role\nYou are Mode full, Runs full.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"trg_mode_inherit": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "full",
+		"context": [
+			"Agent role\nYou are Mode inherit, Runs inherit.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"trg_mode_read_only": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "read_only",
+		"context": [
+			"Agent role\nYou are Mode read_only, Runs read_only.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"trg_mode_sandbox": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "sandbox",
+		"context": [
+			"Agent role\nYou are Mode sandbox, Runs sandbox.",
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"trg_other_kind": {
+		"agent_kind": "codex",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "edit",
+		"autocompact_tokens": 150000,
+		"rubric_id": "rbc_ship",
+		"rubric": [
+			"Tests pass",
+			"Docs updated"
+		],
+		"context": [
+			"Agent role\nYou are Release engineer, Ships Atlas.\n\nCut releases from main.\nNever skip the checks.",
+			"Definition of done\nBefore you finish, check the work against every criterion and say how it was met.\n- [ ] Tests pass\n- [ ] Docs updated",
+			"Unattended run",
+			"Skills\n\n### Go style\nWhen to use: when writing Go\nKeep functions small.\n\n### Ship it\nWhen to use: before a release\nRun the release checks.",
+			"Memories\n\n- [project] Atlas is a Go project.\n\n- [project] Never tag on a Friday.\n\n- [project] The changelog is written by hand.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"trg_plain": {
+		"agent_kind": "claude",
+		"agent_config_dir": "{home}/.claude",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "full",
+		"context": [
+			"Unattended run",
+			"Memories\n\n- [project] Atlas is a Go project.",
+			"Replies"
+		]
+	},
+	"trg_stored": {
+		"agent_kind": "claude",
+		"agent_model": "claude-opus,newest",
+		"agent_effort": "high",
+		"agent_account": "cacct_work",
+		"agent_config_dir": "{account}",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "read_only",
+		"autocompact_tokens": 150000,
+		"rubric_id": "rbc_ship",
+		"rubric": [
+			"Tests pass",
+			"Docs updated"
+		],
+		"context": [
+			"Agent role\nYou are Release engineer, Ships Atlas.\n\nCut releases from main.\nNever skip the checks.",
+			"Definition of done\nBefore you finish, check the work against every criterion and say how it was met.\n- [ ] Tests pass\n- [ ] Docs updated",
+			"Unattended run",
+			"Skills\n\n### Go style\nWhen to use: when writing Go\nKeep functions small.\n\n### Ship it\nWhen to use: before a release\nRun the release checks.",
+			"Memories\n\n- [project] Atlas is a Go project.\n\n- [project] Never tag on a Friday.\n\n- [project] The changelog is written by hand.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"trg_template": {
+		"agent_kind": "codex",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "sandbox",
+		"autocompact_tokens": 150000,
+		"rubric_id": "rbc_ship",
+		"rubric": [
+			"Tests pass",
+			"Docs updated"
+		],
+		"context": [
+			"Agent role\nYou are Release engineer, Ships Atlas.\n\nCut releases from main.\nNever skip the checks.",
+			"Definition of done\nBefore you finish, check the work against every criterion and say how it was met.\n- [ ] Tests pass\n- [ ] Docs updated",
+			"Unattended run",
+			"Skills\n\n### Go style\nWhen to use: when writing Go\nKeep functions small.\n\n### Ship it\nWhen to use: before a release\nRun the release checks.",
+			"Memories\n\n- [project] Atlas is a Go project.\n\n- [project] Never tag on a Friday.\n\n- [project] The changelog is written by hand.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"trg_template_plain": {
+		"agent_kind": "claude",
+		"agent_account": "cacct_work",
+		"agent_config_dir": "{account}",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "ask",
+		"autocompact_tokens": 150000,
+		"rubric_id": "rbc_ship",
+		"rubric": [
+			"Tests pass",
+			"Docs updated"
+		],
+		"context": [
+			"Agent role\nYou are Release engineer, Ships Atlas.\n\nCut releases from main.\nNever skip the checks.",
+			"Definition of done\nBefore you finish, check the work against every criterion and say how it was met.\n- [ ] Tests pass\n- [ ] Docs updated",
+			"Unattended run",
+			"Skills\n\n### Go style\nWhen to use: when writing Go\nKeep functions small.\n\n### Ship it\nWhen to use: before a release\nRun the release checks.",
+			"Memories\n\n- [project] Atlas is a Go project.\n\n- [project] Never tag on a Friday.\n\n- [project] The changelog is written by hand.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"tsk_done follow-up": {
+		"agent_kind": "claude",
+		"agent_model": "claude-opus,newest",
+		"agent_effort": "high",
+		"agent_account": "cacct_work",
+		"agent_config_dir": "{account}",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "ask",
+		"autocompact_tokens": 150000,
+		"rubric_id": "rbc_ship",
+		"rubric": [
+			"Tests pass",
+			"Docs updated"
+		],
+		"context": [
+			"Agent role\nYou are Release engineer, Ships Atlas.\n\nCut releases from main.\nNever skip the checks.",
+			"Definition of done\nBefore you finish, check the work against every criterion and say how it was met.\n- [ ] Tests pass\n- [ ] Docs updated",
+			"Skills\n\n### Go style\nWhen to use: when writing Go\nKeep functions small.\n\n### Ship it\nWhen to use: before a release\nRun the release checks.",
+			"Memories\n\n- [project] Atlas is a Go project.\n\n- [project] Never tag on a Friday.\n\n- [project] The changelog is written by hand.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"tsk_queued back on claude": {
+		"agent_kind": "claude",
+		"agent_model": "claude-opus,newest",
+		"agent_effort": "high",
+		"agent_account": "cacct_work",
+		"agent_config_dir": "{account}",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "ask",
+		"autocompact_tokens": 150000,
+		"rubric_id": "rbc_ship",
+		"rubric": [
+			"Tests pass",
+			"Docs updated"
+		],
+		"context": [
+			"Agent role\nYou are Release engineer, Ships Atlas.\n\nCut releases from main.\nNever skip the checks.",
+			"Definition of done\nBefore you finish, check the work against every criterion and say how it was met.\n- [ ] Tests pass\n- [ ] Docs updated",
+			"Skills\n\n### Ship it\nWhen to use: before a release\nRun the release checks.\n\n### Go style\nWhen to use: when writing Go\nKeep functions small.",
+			"Memories\n\n- [project] Atlas is a Go project.\n\n- [project] Never tag on a Friday.\n\n- [project] The changelog is written by hand.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"tsk_queued on codex": {
+		"agent_kind": "codex",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "ask",
+		"autocompact_tokens": 150000,
+		"rubric_id": "rbc_ship",
+		"rubric": [
+			"Tests pass",
+			"Docs updated"
+		],
+		"context": [
+			"Agent role\nYou are Release engineer, Ships Atlas.\n\nCut releases from main.\nNever skip the checks.",
+			"Definition of done\nBefore you finish, check the work against every criterion and say how it was met.\n- [ ] Tests pass\n- [ ] Docs updated",
+			"Skills\n\n### Ship it\nWhen to use: before a release\nRun the release checks.\n\n### Go style\nWhen to use: when writing Go\nKeep functions small.",
+			"Memories\n\n- [project] Atlas is a Go project.\n\n- [project] Never tag on a Friday.\n\n- [project] The changelog is written by hand.",
+			"Learning capture",
+			"Replies"
+		]
+	},
+	"tsk_queued other skill": {
+		"agent_kind": "claude",
+		"agent_model": "claude-opus,newest",
+		"agent_effort": "high",
+		"agent_account": "cacct_work",
+		"agent_config_dir": "{account}",
+		"repo_path": "{repo}",
+		"worktree": false,
+		"permission_mode": "ask",
+		"autocompact_tokens": 150000,
+		"rubric_id": "rbc_ship",
+		"rubric": [
+			"Tests pass",
+			"Docs updated"
+		],
+		"context": [
+			"Agent role\nYou are Release engineer, Ships Atlas.\n\nCut releases from main.\nNever skip the checks.",
+			"Definition of done\nBefore you finish, check the work against every criterion and say how it was met.\n- [ ] Tests pass\n- [ ] Docs updated",
+			"Skills\n\n### Ship it\nWhen to use: before a release\nRun the release checks.\n\n### Go style\nWhen to use: when writing Go\nKeep functions small.",
+			"Memories\n\n- [project] Atlas is a Go project.\n\n- [project] Never tag on a Friday.\n\n- [project] The changelog is written by hand.",
+			"Learning capture",
+			"Replies"
+		]
+	}
+}

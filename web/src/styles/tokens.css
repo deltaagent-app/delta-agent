@@ -1,0 +1,274 @@
+/*
+ * Delta Agent. Both themes share the signal-box state colours. Teal marks
+ * the workflow, current location, focus and primary action. Keep the Astryx
+ * pairs in signalBoxTheme.ts and the first paint in index.html in sync.
+ */
+
+/* ── Colour: dark (night panel) ─────────────────────────────────────────
+   Also re-applied to the rail and to `.theme-dark` scopes under the light
+   theme, so those regions keep the night palette. */
+:root,
+.theme-dark,
+:root[data-theme="light"] .rail {
+  color-scheme: dark;
+
+  /* Enamel: navy, never black. Lifted so the panel reads in a lit room. */
+  --bg: #0b1d3a;
+  --page-ground: var(--bg);
+  --bg-deep: #081831;
+  --panel: #112846;
+  --panel-raised: #183250;
+  --panel-hover: #203c59;
+  --panel-sunken: #07162c;
+  --border: #314966;
+  --border-strong: #55728e;
+  --border-soft: #243d59;
+
+  /* Lettering: cool white on navy. Every token clears 4.5:1
+     on --panel-hover, the lightest plate it sits on. */
+  --text: #f6f9fc;
+  --text-secondary: #d9e3ed;
+  --muted: #b3c3d4;
+  --faint: #a2b4c7;
+
+  /* Lamps: signal aspects. Colour means state, nothing else. */
+  --lamp-green: #5be09a;
+  --lamp-yellow: #ffc845;
+  --lamp-red: #ff7c6b;
+  --lamp-lunar: #9fcdff;
+  --lamp-grey: #98a5be;
+  --lamp-off: #34466e;
+  --lamp-bezel: #050b1a;
+  /* The glass of a hollow (cleared) lamp. */
+  --lamp-hollow: var(--lamp-bezel);
+  /* The filament: the hot centre of a lit lamp, mixed into its gradient. */
+  --lamp-hot: #fffbf2;
+  /* Glass glint on a lamp's upper edge (inset highlight), unlit and lit. */
+  --lamp-glint: color-mix(in srgb, var(--lamp-hot) 8%, transparent);
+  --lamp-glint-lit: color-mix(in srgb, var(--lamp-hot) 12%, transparent);
+
+  /* State lettering: text that names a state, readable on the plates and
+     on a 12% lamp tint. */
+  --on-yellow: #ffdf9e;
+  --on-green: #b2f1cd;
+  --on-red: #ffc2b6;
+  --on-lunar: #d3e7ff;
+  --on-yellow-strong: #ffeac0;
+  /* Ink on a lamp-filled face (attention counts). */
+  --on-lamp: #241a03;
+
+  /* Proceed: teal push buttons. One per view. */
+  --action: #0a8080;
+  --action-hover: #097373;
+  --action-edge: #0fa3a3;
+  --action-ink: #ffffff;
+  --action-soft: color-mix(in srgb, #0a8080 26%, transparent);
+  --action-text: #73dedd;
+  /* Outline the keycap to keep the white letters on teal. */
+  --action-key-ink: var(--action-ink);
+  --action-key-edge: color-mix(in srgb, var(--action-ink) 38%, transparent);
+
+  /* Focus: a light teal ring, distinct from every lamp at a glance. */
+  --focus: #73dedd;
+  --focus-soft: rgba(115, 222, 221, 0.24);
+
+  /* Browser surfaces. */
+  --caret: var(--lamp-yellow);
+  --selection-bg: rgba(255, 200, 69, 0.3);
+  --selection-ink: #fffaf0;
+  --scrim: rgba(4, 9, 22, 0.74);
+
+  /* Identity colours: agent kinds and profile accents. Data, not state. */
+  --id-claude: #e6b48c;
+  --id-codex: #a9d8bb;
+  --id-opencode: #b8c9e8;
+  --id-agy: #e2a6c8;
+  --id-amber: #e9b55a;
+  --id-blue: #9cc0ea;
+  --id-green: #74c999;
+  --id-violet: #c0a3ec;
+  --id-red: #ec8a78;
+  --id-slate: #b5bfd0;
+
+  /* Git file status in the file tree: VS Code's editor convention, as
+     lettering only (never a lamp). All clear 4.5:1 on the pane, a hovered
+     row and the selected row. */
+  --git-modified: #e2c08d;
+  --git-added: #73c991;
+  --git-deleted: #f0806e;
+  --git-conflicted: #f2838f;
+  --git-ignored: var(--faint);
+
+  /* Depth. A pressed-steel plate catches light on its top edge. */
+  --plate-edge: inset 0 1px 0 rgba(246, 249, 252, 0.06);
+  --well-edge: inset 0 1px 2px rgba(2, 6, 16, 0.5);
+  --shadow-btn: 0 1px 1px rgba(2, 6, 16, 0.35);
+  --shadow-plate: 0 1px 2px rgba(2, 6, 16, 0.35);
+  --shadow-pop: 0 18px 40px -14px rgba(2, 6, 16, 0.8), 0 3px 10px rgba(2, 6, 16, 0.4);
+  --shadow-dialog: 0 30px 70px -24px rgba(2, 6, 16, 0.9), 0 6px 18px rgba(2, 6, 16, 0.45);
+  --shadow-drawer: 0 -18px 48px -16px rgba(2, 6, 16, 0.85);
+  --shadow-sheet: -18px 0 48px -16px rgba(2, 6, 16, 0.85);
+
+  /* Legacy semantic names, remapped onto the lamps. */
+  --amber: var(--lamp-yellow);
+  --amber-strong: var(--on-yellow-strong);
+  --amber-dim: color-mix(in srgb, var(--lamp-yellow) 12%, transparent);
+  --amber-border: color-mix(in srgb, var(--lamp-yellow) 44%, transparent);
+  --green: var(--lamp-green);
+  --green-dim: color-mix(in srgb, var(--lamp-green) 12%, transparent);
+  --blue: var(--lamp-lunar);
+  --blue-dim: color-mix(in srgb, var(--lamp-lunar) 12%, transparent);
+  --red: var(--lamp-red);
+  --red-dim: color-mix(in srgb, var(--lamp-red) 12%, transparent);
+  --red-border: color-mix(in srgb, var(--lamp-red) 42%, transparent);
+  --slate: var(--lamp-grey);
+  --slate-dim: color-mix(in srgb, var(--lamp-grey) 12%, transparent);
+
+  /* Push-button faces (legacy names): the proceed face. */
+  --face: var(--action);
+  --face-hover: var(--action-hover);
+  --face-ink: var(--action-ink);
+}
+
+/* ── Colour: light (day panel) ──────────────────────────────────────────
+   Navy lettering on pale enamel. Lamps keep a dark bezel so they still read
+   as signal heads; state lettering is deepened to clear 4.5:1. */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #e6ebf1;
+  --page-ground: radial-gradient(ellipse 90% 640px at 30% 0%, #ffffffcc, transparent), var(--bg);
+  --bg-deep: #dce4ed;
+  --panel: #fdfefe;
+  --panel-raised: #ffffff;
+  --panel-hover: #e8f1f4;
+  --panel-sunken: #f4f7fa;
+  --border: #cad3df;
+  --border-strong: #8698ad;
+  --border-soft: #dce3ec;
+
+  --text: #0b1d3a;
+  --text-secondary: #293e56;
+  --muted: #4d5862;
+  /* At least 4.5:1 on --bg-deep, the darkest ground it sits on. */
+  --faint: #546170;
+
+  --lamp-green: #22a55b;
+  --lamp-yellow: #f3b707;
+  --lamp-red: #e0473d;
+  --lamp-lunar: #4d8ff0;
+  --lamp-grey: #8a97ae;
+  --lamp-off: #b4bfd0;
+  --lamp-bezel: #1a2644;
+  --lamp-hollow: var(--panel-raised);
+  --lamp-hot: #fffbf2;
+  --lamp-glint: color-mix(in srgb, var(--lamp-hot) 8%, transparent);
+  --lamp-glint-lit: color-mix(in srgb, var(--lamp-hot) 12%, transparent);
+
+  --on-yellow: #7a4f00;
+  --on-green: #11673a;
+  --on-red: #a3352b;
+  --on-lunar: #1d52ad;
+  --on-yellow-strong: #5a3a00;
+  --on-lamp: #241a03;
+
+  --action: #0a8080;
+  --action-hover: #097373;
+  --action-edge: #0a6e6e;
+  --action-ink: #ffffff;
+  --action-soft: color-mix(in srgb, #0a8080 12%, transparent);
+  --action-text: #0a6e6e;
+  --action-key-ink: var(--action-ink);
+  --action-key-edge: color-mix(in srgb, var(--action-ink) 38%, transparent);
+
+  --focus: #0a6e6e;
+  --focus-soft: rgba(10, 110, 110, 0.2);
+
+  --caret: #0a6e6e;
+  --selection-bg: rgba(243, 183, 7, 0.32);
+  --selection-ink: #0b1d3a;
+  --scrim: rgba(11, 29, 58, 0.42);
+
+  /* CLI marks clear 5:1 on their own 14% tint over --panel-sunken. */
+  --id-claude: #814b25;
+  --id-codex: #296345;
+  --id-opencode: #3a5791;
+  --id-agy: #8a3b68;
+  --id-amber: #8f620d;
+  --id-blue: #2f5f9e;
+  --id-green: #2b7a4f;
+  --id-violet: #6a48a8;
+  --id-red: #b0412f;
+  --id-slate: #56637f;
+
+  --git-modified: #774a00;
+  --git-added: #125f34;
+  --git-deleted: #a0261a;
+  --git-conflicted: #a31d4c;
+  --git-ignored: var(--faint);
+
+  --plate-edge: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --well-edge: inset 0 1px 2px rgba(11, 29, 58, 0.08);
+  --shadow-btn: 0 1px 2px rgba(11, 29, 58, 0.08);
+  --shadow-plate: 0 8px 26px rgba(11, 29, 58, 0.065);
+  --shadow-pop: 0 18px 40px -16px rgba(11, 29, 58, 0.15), 0 3px 10px rgba(11, 29, 58, 0.08);
+  --shadow-dialog: 0 30px 70px -24px rgba(11, 29, 58, 0.18), 0 6px 18px rgba(11, 29, 58, 0.1);
+  --shadow-drawer: 0 -18px 48px -16px rgba(11, 29, 58, 0.18);
+  --shadow-sheet: -18px 0 48px -16px rgba(11, 29, 58, 0.18);
+}
+
+:root {
+  /* Type — set for reading at arm's length. 12px is the floor. */
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Outfit", var(--font-sans);
+  --font-label: var(--font-sans);
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --fs-10: 12px;
+  --fs-11: 13px;
+  --fs-12: 14px;
+  --fs-13: 15px;
+  --fs-14: 16px;
+  --fs-15: 17px;
+  --fs-16: 19px;
+  --fs-20: 24px;
+  --fs-28: 36px;
+
+  /* Engraved label: the panel's one typographic signature. */
+  --label-size: 12.5px;
+  --label-track: 0.085em;
+
+  /* Space: 4px grid */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+
+  --route: #0fa3a3;
+  --shadow-action: 0 6px 16px rgba(10, 110, 110, 0.18);
+
+  /* Compact tags, rows, fields and panels. */
+  --radius-sm: 5px;
+  --radius: 10px;
+  --radius-md: 14px;
+  --radius-lg: 16px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur: 160ms;
+  --motion: 160ms cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Layout */
+  --rail-width: 248px;
+  --topbar-height: 60px;
+  --files-width: 320px;
+
+  /* Layers */
+  --z-topbar: 20;
+  --z-drawer: 40;
+  --z-dialog: 60;
+  --z-toast: 80;
+}

@@ -1,0 +1,17 @@
+{"type":"user","uuid":"u-100","timestamp":"2026-02-10T09:15:00.500Z","message":{"role":"user","content":"Please fix the failing parser test."}}
+{"type":"assistant","uuid":"a-100","timestamp":"2026-02-10T09:15:01.000Z","message":{"role":"assistant","model":"claude-sonnet-4-5-20250929","content":[{"type":"thinking","thinking":"The failure is in the parser."},{"type":"text","text":"I'll read the parser first."},{"type":"tool_use","id":"toolu_01","name":"Read","input":{"file_path": "/home/user/dev/demo/internal/parse/parse.go"}}]}}
+{"type":"user","uuid":"u-101","timestamp":"2026-02-10T09:15:02.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01","content":"package parse\n","is_error":false}]}}
+{"type":"assistant","uuid":"a-101","timestamp":"2026-02-10T09:15:03.000Z","message":{"role":"assistant","content":[{"type":"text","text":"The parser ignores blank lines."},{"type":"tool_use","id":"toolu_02","name":"Bash","input":{"command":"go test ./...","timeout":120000}}]}}
+{"type":"user","uuid":"u-102","timestamp":"2026-02-10T09:15:04.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_02","content":"--- FAIL: TestParse (0.00s)\n","is_error":true},{"type":"tool_result","tool_use_id":"toolu_03","content":[{"type":"text","text":"structured payload"}],"is_error":false}]}}
+{"type":"assistant","uuid":"a-102","timestamp":"2026-02-10T09:15:05.000Z","message":{"role":"assistant","content":[{"type":"text","text":""},{"type":"thinking","thinking":""},{"type":"text","text":"Found it: the test expected a trailing newline."}]}}
+{"type":"attachment","uuid":"x-attachment","timestamp":"2026-02-10T09:15:05.100Z","message":{"role":"user","content":"ignored attachment"}}
+{"type":"api-request","uuid":"x-api-request","timestamp":"2026-02-10T09:15:05.200Z","message":{"role":"user","content":"ignored api request"}}
+{"type":"api-request-blob","uuid":"x-api-request-blob","timestamp":"2026-02-10T09:15:05.300Z","message":{"role":"user","content":"ignored api request blob"}}
+{"type":"last-prompt","uuid":"x-last-prompt","timestamp":"2026-02-10T09:15:05.400Z","message":{"role":"user","content":"ignored last prompt"}}
+{"type":"mode","uuid":"x-mode","timestamp":"2026-02-10T09:15:05.500Z","mode":"default"}
+{"type":"permission-mode","uuid":"x-permission-mode","timestamp":"2026-02-10T09:15:05.600Z","permission_mode":"acceptEdits"}
+{"type":"session-owner","uuid":"x-session-owner","timestamp":"2026-02-10T09:15:05.700Z","message":{"role":"user","content":"ignored session owner"}}
+{"type":"ai-title","uuid":"x-ai-title","timestamp":"2026-02-10T09:15:05.800Z","title":"ignored title"}
+{"type":"system","uuid":"x-system","timestamp":"2026-02-10T09:15:05.900Z","message":{"role":"system","content":"ignored system note"}}
+{"type":"atis-latch","uuid":"x-atis-latch","timestamp":"2026-02-10T09:15:06.000Z","message":{"role":"user","content":"ignored latch"}}
+{"type":"assistant","uuid":"a-103","timestamp":"2026-02-10T09:15:06.500Z","message":{"role":"assistant","content":"Fixed the trailing newline handling."}}

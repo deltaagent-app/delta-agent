@@ -1,0 +1,39 @@
+bin/
+*.test
+*.out
+# Terminal captures the emulator tests replay (script(1) output).
+!internal/vt/testdata/*.out
+.DS_Store
+
+web/node_modules/
+web/dist/
+web/dist-demo/
+internal/api/dist/*
+!internal/api/dist/.gitkeep
+
+*.db
+*.db-shm
+*.db-wal
+data/
+
+/delta-agent
+web/.playwright-cli/
+.impeccable/
+# compose settings for deploy/ (docs/guides/remote.md); may hold a key
+deploy/.env
+
+# scripts/agent-compat.sh (make agent-compat)
+agent-compat-report.md
+agent-compat-smoke/
+
+# scripts/release.sh build (make release)
+/release/
+
+# make docs
+docs/site-dist/
+
+# scripts/site.sh (the public website)
+deploy/site/out/
+deploy/site/node_modules/
+deploy/site/**/.cloudflare/
+.wrangler/

@@ -1,0 +1,1 @@
+ALTER TABLE project ADD COLUMN cost_policy TEXT NOT NULL DEFAULT '{}';

@@ -1,0 +1,52 @@
+# Delta Agent on a server behind a reverse proxy or tunnel: plain HTTP on the
+# host's loopback at 127.0.0.1:8789, with no certificate of its own.
+# docs/guides/remote.md walks through the reverse-proxy, SSH-tunnel,
+# Cloudflare-Tunnel and other tunnel recipes; compose.yaml serves HTTPS
+# itself with Let's Encrypt instead, and compose.tailscale.yaml runs a
+# Tailscale sidecar.
+#
+#   echo DELTA_AGENT_PUBLIC_URL=https://platform.example.com > .env
+#   echo COMPOSE_FILE=compose.proxy.yaml >> .env
+#   docker compose up -d
+#   docker compose logs platform        # the sign-in link, printed once
+#   docker compose pull && docker compose up -d     # update
+#
+# Compose reads .env for every command, logs and exec included, and reads
+# COMPOSE_FILE from it so later commands use this file. The other DELTA_AGENT_*
+# settings in [Container settings] go there too. DELTA_AGENT_PUBLIC_URL is the
+# https:// address the proxy or tunnel serves for Delta Agent.
+services:
+  platform:
+    image: ${DELTA_AGENT_IMAGE:-ghcr.io/deltaagent-app/delta-agent:latest}
+    restart: unless-stopped
+    environment:
+      DELTA_AGENT_PUBLIC_URL: ${DELTA_AGENT_PUBLIC_URL:?set DELTA_AGENT_PUBLIC_URL=https://your-host-name in deploy/.env}
+      DELTA_AGENT_TLS: ""
+      # Every address inside the container, which the published port needs;
+      # ports below keeps it on the host's loopback.
+      DELTA_AGENT_ADDR: 0.0.0.0:8789
+      DELTA_AGENT_AGENTS: ${DELTA_AGENT_AGENTS:-}
+    ports:
+      - "127.0.0.1:8789:8789"
+    # A memory limit for the container, which every task shares:
+    # deploy:
+    #   resources:
+    #     limits:
+    #       memory: 16g
+    # Each task capped at [task_scope] memory_max in a cgroup of its own
+    # (docs/guides/remote.md, Task memory). Docker:
+    # privileged: true
+    # user: "0"        # then: docker compose exec -u platform platform …
+    # Podman (rootless) instead:
+    # security_opt:
+    #   - unmask=/sys/fs/cgroup
+    # userns_mode: keep-id:uid=1000,gid=1000
+    volumes:
+      # config.toml, the database, certificates and the agents' sign-ins.
+      - home:/home/platform
+      # The repositories tasks work in.
+      - projects:/home/platform/projects
+
+volumes:
+  home:
+  projects:

@@ -1,0 +1,490 @@
+/*
+ * Bake-off comparison: one brief, two or three contenders side by side.
+ * Nothing here is coloured by "who is better": lamps still mean only state,
+ * and the one proceed button per column is the human's Keep. Closing without a
+ * winner is a separate danger action in the decision plate.
+ */
+
+.page--bake-off .bake-off__header {
+  align-items: flex-start;
+}
+
+.bake-off__decision {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.bake-off__decision > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--faint);
+}
+
+.bake-off__decision strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.bake-off__decision-copy {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.bake-off__close {
+  flex: none;
+  margin-left: auto;
+}
+
+.bake-off__brief {
+  margin-bottom: 20px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+}
+
+.bake-off__brief summary {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bake-off__brief summary:hover {
+  color: var(--text);
+}
+
+.bake-off__brief-chevron {
+  flex: none;
+  margin-right: 8px;
+  color: var(--faint);
+  transition: transform var(--motion);
+}
+
+.bake-off__brief[open] .bake-off__brief-chevron {
+  transform: rotate(90deg);
+}
+
+.bake-off__prompt {
+  margin: 0;
+  padding: 0 14px 14px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Tabs only on narrow screens; wide screens show every column. */
+.bake-off__tabs {
+  display: none;
+  margin-bottom: 14px;
+}
+
+.bake-off__grid {
+  display: grid;
+  grid-template-columns: repeat(var(--bake-off-cols, 2), minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.bake-off__col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bake-off__col[data-kept="true"] {
+  border-color: var(--border-strong);
+}
+
+/* A discarded contender: a dashed seam, like other things set aside. */
+.bake-off__col[data-discarded="true"] {
+  border-style: dashed;
+}
+
+.bake-off__col-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.bake-off__col-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.bake-off__open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  transition: color var(--motion);
+}
+
+.bake-off__open:hover {
+  color: var(--text);
+}
+
+.bake-off__tag {
+  padding: 3px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-family: var(--font-label);
+  font-size: var(--fs-10);
+  font-weight: 600;
+  letter-spacing: var(--label-track);
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.bake-off__tag--muted {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.bake-off__note,
+.bake-off__deleted {
+  color: var(--muted);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+}
+
+.bake-off__metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--border-soft);
+}
+
+.bake-off__metrics > div {
+  min-width: 0;
+  padding: 10px 16px;
+  background: var(--panel);
+}
+
+.bake-off__metrics dt {
+  color: var(--faint);
+  font-family: var(--font-label);
+  font-size: var(--fs-10);
+  font-weight: 600;
+  letter-spacing: var(--label-track);
+  text-transform: uppercase;
+}
+
+.bake-off__metrics dd {
+  margin: 4px 0 0;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-13);
+}
+
+.bake-off__block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.bake-off__block-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-family: var(--font-label);
+  font-size: var(--label-size);
+  font-weight: 600;
+  letter-spacing: var(--label-track);
+  text-transform: uppercase;
+}
+
+.bake-off__diffstat {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.bake-off__files {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+}
+
+.bake-off__files .change-file {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 10px;
+}
+
+/* Narrow windows: status above, path and counts below, as on the task page. */
+@media (max-width: 720px) {
+  .bake-off__files .change-file {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 2px;
+    min-height: 0;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+}
+
+.bake-off__diff-toggle {
+  align-self: flex-start;
+}
+
+.bake-off__reply {
+  max-height: 420px;
+  overflow: auto;
+  font-size: var(--fs-12);
+}
+
+.bake-off__checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bake-off__checks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-12);
+}
+
+.bake-off__checks .lamp {
+  width: 8px;
+  height: 8px;
+}
+
+.bake-off__check-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bake-off__empty {
+  color: var(--muted);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.bake-off__col > .bake-off__empty {
+  padding: 16px;
+}
+
+.bake-off__error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--on-red);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.bake-off__col > .bake-off__error {
+  padding: 12px 16px 0;
+}
+
+.bake-off__error > svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.bake-off__col-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+  padding: 14px 16px;
+}
+
+/* Decision dialogs. */
+.bake-off__keep-choice {
+  margin: 0 0 14px;
+}
+
+.bake-off__discard-effects {
+  margin-bottom: 12px;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.bake-off__discard-effects ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.bake-off__discard-effects strong {
+  color: var(--text);
+}
+
+.bake-off__discard-effects code,
+.bake-off__keep-choice code {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+/* Too narrow for columns: one contender at a time behind tabs. */
+@media (max-width: 860px) {
+  .bake-off__tabs {
+    display: flex;
+  }
+
+  .bake-off__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bake-off__col:not([data-active="true"]) {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .bake-off__close {
+    width: 100%;
+    margin-left: 0;
+    justify-content: center;
+  }
+
+  .bake-off__col-foot .astryx-button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* New task dialog: the bake-off picks. */
+.bake-off-pick {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.bake-off-pick__rival {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  min-width: 0;
+}
+
+.bake-off-pick__legend {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: 0 var(--space-1);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.bake-off-pick__add {
+  justify-self: start;
+}
+
+/* ── A bake-off as a row: the list, the dashboard, Waiting on me ─────────
+ * The shared run row (dashboard.css) with one lamp per contender. */
+
+.bake-off-run__state {
+  flex-wrap: wrap;
+}
+
+.bake-off-run__progress {
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  font-weight: 500;
+}
+
+.bake-off-run__contenders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  min-width: 0;
+  padding-top: 3px;
+}
+
+.bake-off-run__contender {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+}
+
+.bake-off-run__lamp {
+  flex: none;
+  width: 7px;
+  height: 7px;
+}
+
+.bake-off-run__name {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bake-off-run__status {
+  flex: none;
+  color: var(--faint);
+  font-size: var(--fs-11);
+}
+
+.bake-off-run__contender[data-kept] .bake-off-run__name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.bake-off-run__contender[data-kept] .bake-off-run__status {
+  color: var(--text-secondary);
+}
+
+.page--bake-off .bake-off__heading {
+  flex: 1;
+  min-width: 0;
+}

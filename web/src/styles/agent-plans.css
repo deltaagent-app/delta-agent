@@ -1,0 +1,123 @@
+/* ── The outline of a plan (pages/agent/PlanOutline.tsx, PlanEditors.tsx,
+      PlanProgress.tsx) ── */
+
+.agent-plan > * {
+  min-width: 0;
+}
+
+.agent-plan p {
+  margin: 0;
+}
+
+.agent-plan .agent-filed__title {
+  margin: 0;
+}
+
+.agent-plan__part {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agent-plan__part .agent-action__facts,
+.agent-plan__more .agent-action__facts {
+  margin-top: 0;
+}
+
+.agent-plan__part-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.agent-plan__items {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border-soft);
+  list-style: none;
+}
+
+.agent-plan__item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.agent-plan__name {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+
+.agent-plan__name .agent-file__shared-title {
+  min-width: 0;
+}
+
+.agent-plan__number {
+  flex: none;
+  min-width: 18px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  line-height: inherit;
+}
+
+/* Under the title, past its number. */
+.agent-plan__more {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-left: 26px;
+}
+
+.agent-plan__more > .agent-change__done {
+  margin-top: 0;
+}
+
+/* The whole title, on a phone too, and its state under it. */
+.agent-plan .agent-filed__name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.agent-plan__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.agent-plan__blockers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.agent-plan__starts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .agent-plan__item > .agent-plan__part-head {
+    flex-direction: column;
+  }
+
+  .agent-plan__item .agent-preview__item-tools {
+    padding-left: 22px;
+  }
+
+  .agent-plan__item > .agent-filed__item .agent-filed__state {
+    padding-left: 44px;
+  }
+}

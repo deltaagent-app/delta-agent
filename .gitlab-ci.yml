@@ -1,0 +1,205 @@
+# The private project's pipeline: tests, and the container image of a branch.
+# Public releases (the binaries, their signature, latest.json, the installer
+# and the public image) come from GitHub Actions only
+# (.github/workflows/release.yml; docs/development.md, "Releasing Delta
+# Agent"), so a version tag here runs nothing.
+#
+# Merge requests and pushes to the default branch run the verification and
+# macOS checks. A pipeline someone runs by hand on a branch (Build ›
+# Pipelines › Run pipeline, or `glab ci run` through the API) builds the image
+# for linux/amd64 and linux/arm64 and pushes it to this project's container
+# registry as the branch's own tag, main for instance. Other branch pushes
+# run nothing. A schedule tries the latest release of each agent CLI ("Agent
+# CLI compatibility job") and audits the dependencies; a pipeline run by hand
+# with the variable AGENT_COMPAT=1 only does the first.
+workflow:
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages:
+  - build
+  - publish
+  - compat
+
+.verification-rules:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $AGENT_COMPAT == "1"
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+verify:
+  stage: build
+  extends: .verification-rules
+  image: docker.io/library/node:24-bookworm
+  before_script:
+    - GO_VERSION="$(awk '/^go /{print $2}' go.mod)"
+    - curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-$(dpkg --print-architecture).tar.gz" | tar -C /usr/local -xz
+    - export PATH="/usr/local/go/bin:${PATH}"
+  script:
+    - test -z "$(gofmt -l internal cmd)"
+    - make docs
+    - make verify
+    - cd web && npm run typecheck
+  timeout: 1h
+
+cross:
+  stage: build
+  extends: .verification-rules
+  image: docker.io/library/golang:1.27-bookworm
+  script:
+    - make cross
+  timeout: 1h
+
+race-subset:
+  stage: build
+  extends: .verification-rules
+  image: docker.io/library/golang:1.27-bookworm
+  script:
+    - go test -race -trimpath -gcflags='modernc.org/...=-d=checkptr=0' -timeout 20m -p 1 ./internal/events ./internal/herdr ./internal/termhost
+  timeout: 1h
+
+# Known vulnerabilities in the Go and npm dependencies (make audit), on
+# changes and in every scheduled pipeline, so a new advisory shows up
+# without a code change. .github/workflows/dependencies.yml is its twin.
+.audit-rules:
+  stage: build
+  needs: []
+  rules:
+    - if: $AGENT_COMPAT == "1"
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - !reference [.verification-rules, rules]
+  timeout: 15m
+
+audit-go:
+  extends: .audit-rules
+  image: docker.io/library/golang:1.27-bookworm
+  script:
+    - make audit-go
+
+audit-web:
+  extends: .audit-rules
+  image: docker.io/library/node:24-bookworm
+  script:
+    - make audit-web
+
+# GitLab Free has Linux runners. Vet the Darwin tests, build both binaries
+# and run the portable runtime tests on the runner itself.
+macos-cross:
+  stage: build
+  image: docker.io/library/golang:1.27-bookworm
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $AGENT_COMPAT == "1" || $MACOS_RUNNER_TAG
+      when: never
+    - when: on_success
+  script:
+    - go test -trimpath ./internal/limits ./internal/herdr ./internal/runtimebackend ./internal/termhost
+    - |
+      set -e
+      for arch in arm64 amd64; do
+        # GOGC as in the Makefile's BUILD_GOGC: less memory for the compiler.
+        export GOARCH="$arch" GOOS=darwin CGO_ENABLED=0 GOGC=25
+        go build -trimpath -o /dev/null ./cmd/delta-agent
+        go vet ./...
+      done
+  timeout: 1h
+
+# Native PTYs, foreground groups, BSD ps and Bash 3.2 need a Mac. Set the
+# runner tag only when this project has access to a macOS arm64 runner.
+macos:
+  stage: build
+  tags: [$MACOS_RUNNER_TAG]
+  image: macos-26-xcode-26
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $AGENT_COMPAT == "1"
+      when: never
+    - if: $MACOS_RUNNER_TAG
+  before_script:
+    - test "$(uname -s)" = Darwin
+    - GO_VERSION="$(awk '/^go /{print $2}' go.mod)"
+    - tools="$(mktemp -d /tmp/delta-agent-tools.XXXXXX)"
+    - curl -fsSL "https://go.dev/dl/go${GO_VERSION}.darwin-arm64.tar.gz" | tar -C "$tools" -xz
+    - curl -fsSL https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt > "$tools/node-sha256"
+    - node_file="$(awk '/darwin-arm64.tar.gz$/ { print $2 }' "$tools/node-sha256")"
+    - curl -fsSL "https://nodejs.org/dist/latest-v24.x/$node_file" -o "$tools/$node_file"
+    - (cd "$tools" && grep -F "$node_file" node-sha256 | shasum -a 256 -c - && tar -xzf "$node_file")
+    - export PATH="$tools/go/bin:$tools/${node_file%.tar.gz}/bin:$PATH"
+    # Keep temporary Unix socket paths below Darwin's 104-byte sun_path.
+    - export TMPDIR=/private/tmp
+  script:
+    - DELTA_AGENT_TEST_KEYCHAIN=1 make vet test
+    - make build
+    - (cd web && npm test)
+    - python3 scripts/smoke-attach.py
+  artifacts:
+    name: delta-agent-darwin-arm64
+    paths: [bin/delta-agent]
+    expire_in: 30 days
+  timeout: 1h
+
+# Docker-in-Docker needs a privileged runner. The project's own runner takes
+# untagged jobs and is unprivileged on purpose, so this job names GitLab's
+# hosted runner, which uses CI minutes.
+publish-image:
+  stage: publish
+  rules:
+    - if: $AGENT_COMPAT == "1"
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"
+  needs: []
+  tags: [saas-linux-small-amd64]
+  image: docker.io/library/docker:29-cli
+  services:
+    - name: docker.io/library/docker:29-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: /certs
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: /certs/client
+    # The tags and history git describe names a branch build by.
+    GIT_DEPTH: "0"
+    GIT_FETCH_EXTRA_FLAGS: --prune --quiet --tags
+    # The arm64 image's last stage (apt, the agent CLIs) runs under QEMU.
+    BINFMT: "1"
+  before_script:
+    - apk add --no-cache curl git
+    - for i in $(seq 30); do docker info >/dev/null 2>&1 && break; sleep 2; done
+    - printf '%s' "$CI_REGISTRY_PASSWORD" | docker login --username "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    - scripts/publish-image.sh
+  timeout: 1h
+
+# Installs the latest Claude Code, Codex and OpenCode and runs
+# scripts/agent-compat.sh: the recorded-screen and parser tests, each CLI's
+# version and sign-in output, and the smoke test for the agents named in
+# AGENT_COMPAT_SMOKE (CI/CD variables give their API keys). It files an issue
+# through AGENT_COMPAT_ISSUE_TOKEN when a step fails or a release is newer
+# than Delta Agent was tested with.
+agent-compat:
+  stage: compat
+  image: docker.io/library/node:24-bookworm
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $AGENT_COMPAT == "1"
+  variables:
+    GOTOOLCHAIN: local
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git python3 ca-certificates curl >/dev/null
+    - GO_VERSION="$(awk '/^go /{print $2}' go.mod)"
+    - curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-$(dpkg --print-architecture).tar.gz" | tar -C /usr/local -xz
+    - export PATH="/usr/local/go/bin:${PATH}"
+  script:
+    - scripts/agent-compat.sh
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - agent-compat-report.md
+      - agent-compat-smoke/
+  timeout: 1h

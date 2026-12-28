@@ -1,0 +1,160 @@
+/* ── Agents for a project ────────────────────────────────────────────────
+ * The questions, the proposal and the approval in Agent mode's dialog
+ * (pages/agent/AgentSetup.tsx, AgentSetupReview.tsx).
+ */
+
+.agent-setup__intro {
+  display: grid;
+  gap: 6px;
+}
+
+.agent-setup__intro > p {
+  margin: 0;
+}
+
+.agent-setup__heading {
+  margin: 0;
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+
+.agent-setup__heading:focus {
+  outline: none;
+}
+
+.agent-setup__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  overflow-wrap: anywhere;
+}
+
+/* Two columns of short questions, one on a phone. */
+.agent-setup__choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 20px 16px;
+}
+
+.agent-setup__private {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.agent-setup__writing {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.agent-setup__asked {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.agent-setup__agents {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-setup__agent {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: var(--fs-12);
+}
+
+.agent-setup__agent > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.agent-setup__agent[data-state="created"],
+.agent-setup__agent[data-state="deleted"] {
+  background: none;
+}
+
+.agent-setup__agent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  font-weight: 600;
+}
+
+.agent-setup__agent-head > :first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The name leads the card, not what unfolds in it. */
+.agent-setup__agent-head label {
+  font-weight: 600;
+}
+
+.agent-setup__toggle {
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  font-weight: 500;
+}
+
+.agent-setup__made {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-setup__reason {
+  color: var(--text-secondary);
+}
+
+.agent-setup__failure {
+  color: var(--red);
+}
+
+/* What the model or the person wrote: plain text. */
+.agent-setup__instructions {
+  max-height: 40vh;
+  margin: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: var(--text-secondary);
+}
+
+/* The ways on after a failure. */
+.agent-setup__ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.agent-setup__change {
+  display: grid;
+  gap: 10px;
+  justify-items: end;
+}
+
+.agent-setup__change > :first-child {
+  width: 100%;
+}

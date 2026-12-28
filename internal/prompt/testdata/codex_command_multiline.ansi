@@ -1,0 +1,45 @@
+[0m[2m│ [0m[1m[38;2;99;168;248m✨ Update available![0m [0m[1m0.174.0 -> 0.175.0[0m[2m                       │[0m
+[0m[2m│ [0mSee [0m[4m[38;2;99;168;248mhttps://github.com/openai/codex[0m for installation options.[0m[2m │[0m
+[0m[2m│                                                               │[0m
+[0m[2m│ [0mSee full release notes:[0m[2m                                       │[0m
+[0m[2m│ [0m[4m[38;2;99;168;248mhttps://github.com/openai/codex/releases/latest[0m[2m               │[0m
+[0m[2m╰───────────────────────────────────────────────────────────────╯[0m
+
+
+  [0m[38;2;99;168;248m>_ [0m[1mOpenAI Codex[0m[2m (v0.174.0)[0m
+     [0m[2m/home/dev/sandbox2[0m
+
+
+[0m[1m[2m[38;2;238;238;238m[48;2;68;68;68m› [0m[38;2;238;238;238m[48;2;68;68;68mCall the echo tool of the probe MCP server with text: hello from the probe. Do nothing else.[0m
+
+
+[0m[2m• [0mI’ll call the probe echo tool.
+[0m[2m    ▸ Failed probe.echo[0m
+
+
+[0m[1m[2m[38;2;238;238;238m[48;2;68;68;68m› [0m[38;2;238;238;238m[48;2;68;68;68mRun exactly this three-line shell script as one command (keep the two newlines), requesting escalated permissions so[0m
+[0m[38;2;238;238;238m[48;2;68;68;68m  I can approve it: touch m1.txt<NEWLINE>echo two words<NEWLINE>touch m2.txt — replace each <NEWLINE> with a real[0m
+[0m[38;2;238;238;238m[48;2;68;68;68m  newline character.[0m
+
+
+[0m[2m• [0mI’ll request approval for the three-line command.
+
+[0m[2m    ▸ Running touch m1.txt …[0m
+
+
+  [0m[1mWould you like to run the following command?[0m
+
+  Environment: [0m[1mlocal[0m
+
+  Reason: [0m[3mDo you want to run the three-line script that creates m1.txt and m2.txt and prints “two words”?[0m
+
+  $ [0m[38;2;137;180;250mtouch[0m[38;2;205;214;244m m1.txt[0m
+  [0m[38;2;137;180;250mecho[0m[38;2;205;214;244m two words[0m
+  [0m[38;2;137;180;250mtouch[0m[38;2;205;214;244m m2.txt[0m
+
+
+[0m[1m[7m› 1. Yes, proceed (y)[0m
+  2. Yes, and don't ask again for commands that start with `touch m1.txt` ([0m[1mp[0m)
+  3. No, and tell Codex what to do differently ([0m[1mesc[0m)
+
+  [0m[2mPress [0m[1menter[0m[2m to confirm or [0m[1mesc[0m[2m to cancel[0m

@@ -1,0 +1,52 @@
+# Delta Agent on a server, reached over your tailnet: a Tailscale container
+# gives it its own machine name and HTTPS certificate, and nothing listens
+# on the server's public addresses. docs/guides/remote.md walks through it
+# beside the other recipes (Delta Agent's own HTTPS, a plain reverse proxy, SSH
+# tunnel and Cloudflare Tunnel).
+#
+#   printf 'TS_AUTHKEY=tskey-auth-…\nTS_TAILNET=tail1234.ts.net\n' > .env
+#   chmod 600 .env
+#   docker compose -f compose.tailscale.yaml up -d
+#   docker compose -f compose.tailscale.yaml logs platform   # the sign-in link
+#
+# Compose reads .env (next to this file) for every command, logs and exec
+# included. DELTA_AGENT_IMAGE and compose.build.yaml work as in compose.yaml.
+#
+# TS_TAILNET is your tailnet's DNS name (the admin console's DNS page).
+# HTTPS certificates must be on for the tailnet (same page).
+services:
+  tailscale:
+    image: docker.io/tailscale/tailscale:stable
+    hostname: ${TS_HOSTNAME:-platform}
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:?set TS_AUTHKEY to a Tailscale auth key in deploy/.env}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+    volumes:
+      - tailscale:/var/lib/tailscale
+      - ./tailscale-serve.json:/config/serve.json:ro
+
+  platform:
+    image: ${DELTA_AGENT_IMAGE:-ghcr.io/deltaagent-app/delta-agent:latest}
+    restart: unless-stopped
+    # Shares the Tailscale container's network: tailscale serve reaches
+    # Delta Agent on loopback, and Delta Agent has no port of its own outside.
+    network_mode: service:tailscale
+    depends_on:
+      - tailscale
+    environment:
+      DELTA_AGENT_PUBLIC_URL: https://${TS_HOSTNAME:-platform}.${TS_TAILNET:?set TS_TAILNET to your tailnet name, such as tail1234.ts.net, in deploy/.env}
+      DELTA_AGENT_ADDR: 127.0.0.1:8789
+      DELTA_AGENT_AGENTS: ${DELTA_AGENT_AGENTS:-}
+    # A memory limit, and each task capped in a cgroup of its own: see
+    # compose.yaml and docs/guides/remote.md, Task memory.
+    volumes:
+      - home:/home/platform
+      - projects:/home/platform/projects
+
+volumes:
+  tailscale:
+  home:
+  projects:

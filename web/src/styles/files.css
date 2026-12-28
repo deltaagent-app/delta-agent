@@ -1,0 +1,996 @@
+/* ── Files pane: the project's working directory, right of the main column ── */
+
+/* Docked when there is room for it beside the main column; below that it
+   floats over the page as a sheet from the right edge. */
+@media (min-width: 1360px) {
+  .app-shell[data-files="open"] {
+    grid-template-columns: var(--rail-width) minmax(0, 1fr) var(--files-width);
+  }
+}
+
+.files-pane {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100vh;
+  height: 100dvh;
+  border-left: 1px solid var(--border);
+  background: var(--bg-deep);
+}
+
+.files-pane[hidden] {
+  display: none;
+}
+
+.files-pane:focus {
+  outline: 0;
+}
+
+.files-pane__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: var(--topbar-height);
+  padding: 0 8px 0 18px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.files-pane__heading {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.files-pane__title {
+  margin: 0;
+}
+
+.files-pane__root {
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--fs-10);
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.files-pane__scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 8px 8px 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.files-pane__loading {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 12px;
+}
+
+.files-pane__state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 14px 12px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+}
+
+.files-pane__state p {
+  margin: 0;
+}
+
+/* ── Tree ── */
+
+.file-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: max-content;
+}
+
+.file-tree__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding-right: 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.25;
+  cursor: pointer;
+  user-select: none;
+  transition: background var(--motion), color var(--motion);
+}
+
+.file-tree__row:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.file-tree__row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* The file last opened in the viewer: where you are, lit like the rail. */
+.file-tree__row[aria-selected="true"] {
+  background: color-mix(in srgb, var(--action) 26%, var(--panel));
+  color: var(--text);
+}
+
+.file-tree__row[data-hidden="true"] {
+  color: var(--faint);
+}
+
+.file-tree__row[data-hidden="true"]:hover,
+.file-tree__row[data-hidden="true"][aria-selected="true"] {
+  color: var(--text-secondary);
+}
+
+.file-tree__twisty {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  color: var(--faint);
+}
+
+.file-tree__icon {
+  flex: none;
+  color: var(--faint);
+}
+
+.file-tree__row[data-kind="dir"] .file-tree__icon {
+  color: var(--muted);
+}
+
+.file-tree__name {
+  white-space: nowrap;
+}
+
+/* Git status: VS Code's explorer convention. The name and a right-aligned
+   letter take the status colour (a dot on a folder holding changes); ignored
+   paths are dimmed and carry no letter. The colour sits on the name, not the
+   row, so hover and selection keep it. */
+.file-tree__row[data-git="modified"] {
+  --git-tone: var(--git-modified);
+}
+
+.file-tree__row[data-git="added"],
+.file-tree__row[data-git="renamed"],
+.file-tree__row[data-git="untracked"] {
+  --git-tone: var(--git-added);
+}
+
+.file-tree__row[data-git="deleted"] {
+  --git-tone: var(--git-deleted);
+}
+
+.file-tree__row[data-git="conflicted"] {
+  --git-tone: var(--git-conflicted);
+}
+
+.file-tree__row[data-git="ignored"] {
+  --git-tone: var(--git-ignored);
+}
+
+.file-tree__row[data-git] .file-tree__name {
+  color: var(--git-tone);
+}
+
+.file-tree__git {
+  flex: none;
+  min-width: 1ch;
+  margin-left: auto;
+  padding-left: 14px;
+  color: var(--git-tone);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  font-weight: 600;
+  text-align: center;
+}
+
+.file-tree__busy {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  margin-left: 4px;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--text-secondary);
+  border-radius: 50%;
+  animation: spin 700ms linear infinite;
+}
+
+.file-tree__note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  padding-right: 12px;
+  color: var(--faint);
+  font-size: var(--fs-10);
+  white-space: nowrap;
+}
+
+.file-tree__note[data-tone="error"] {
+  color: var(--on-red);
+}
+
+.file-tree__note[data-tone="truncated"] {
+  padding-left: 30px;
+}
+
+/* ── Notice: why a clicked file did not open ── */
+
+.files-pane__status {
+  flex: none;
+}
+
+.files-pane__status:empty {
+  display: none;
+}
+
+.files-pane__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0 8px 10px;
+  padding: 10px 6px 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--plate-edge);
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.files-pane__notice > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+.files-pane__notice[data-tone="error"] > svg {
+  color: var(--on-yellow);
+}
+
+.files-pane__notice > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.files-pane__notice-close {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -3px;
+}
+
+/* ── Branch bar: the checked-out branch and its switcher ── */
+
+.files-pane__bar {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+/* The branch keeps room for its name; longer Fetch and Pull labels (a
+   translation) wrap onto a second row instead of squeezing it. */
+.files-branch {
+  flex: 1 1 5rem;
+  min-width: 5rem;
+}
+
+/* Fetch: update the remote-tracking branch so the pull count is current.
+   Auto-fetch is a pressed/unpressed toggle beside it. */
+.files-fetch,
+.files-autofetch,
+.files-pull {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  transition: background var(--motion), color var(--motion), border-color var(--motion);
+}
+
+.files-fetch svg,
+.files-autofetch svg,
+.files-pull svg {
+  color: var(--faint);
+}
+
+.files-fetch:hover:not([aria-disabled="true"]),
+.files-autofetch:hover:not([aria-disabled="true"]),
+.files-pull:hover:not([aria-disabled="true"]) {
+  border-color: var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.files-fetch:focus-visible,
+.files-autofetch:focus-visible,
+.files-pull:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.files-fetch[aria-disabled="true"],
+.files-autofetch[aria-disabled="true"],
+.files-pull[aria-disabled="true"] {
+  color: var(--faint);
+  cursor: not-allowed;
+}
+
+.files-fetch[aria-busy="true"],
+.files-pull[aria-busy="true"] {
+  cursor: progress;
+}
+
+.files-autofetch {
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+}
+
+.files-autofetch[aria-pressed="true"] {
+  border-color: var(--border-strong);
+  background: var(--panel-raised);
+  box-shadow: var(--plate-edge);
+}
+
+.files-autofetch[aria-pressed="true"] svg {
+  color: var(--text);
+}
+
+/* A failed auto-fetch: amber, as a warning that needs no action now. */
+.files-autofetch[data-failed="true"] svg {
+  color: var(--amber);
+}
+
+.files-pull__count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--panel-hover);
+  color: var(--text-secondary);
+  font-size: var(--fs-10);
+  line-height: 18px;
+  text-align: center;
+}
+
+.files-branch__button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  text-align: left;
+  transition: background var(--motion), color var(--motion), border-color var(--motion);
+}
+
+.files-branch__button:hover,
+.files-branch__button[aria-expanded="true"] {
+  border-color: var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.files-branch__button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.files-branch__icon,
+.files-branch__chevron {
+  flex: none;
+  color: var(--faint);
+}
+
+.files-branch__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.files-branch__name[data-detached="true"] {
+  color: var(--muted);
+}
+
+/* The panel floats over the tree, so it takes the pop shadow. */
+.files-branch__panel {
+  position: absolute;
+  top: calc(100% - 2px);
+  right: 8px;
+  left: 8px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(440px, 64dvh);
+  padding: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-pop);
+}
+
+.files-branch__panel:focus {
+  outline: 0;
+}
+
+.files-branch__panel:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.files-branch__loading {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 6px;
+}
+
+.files-branch__state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+}
+
+.files-branch__state p {
+  margin: 0;
+}
+
+.files-branch__filter {
+  flex: none;
+}
+
+/* Branch names read in the mono face; the placeholder stays in the UI face. */
+.files-branch__filter input {
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+}
+
+.files-branch__filter input::placeholder {
+  font-family: var(--font-sans);
+}
+
+.files-branch__list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 0;
+  margin: 0 -4px;
+  padding: 0 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.files-branch__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px 7px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--motion), color var(--motion);
+}
+
+.files-branch__option[data-active="true"] {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+.files-branch__option[data-current="true"] {
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.files-branch__option[aria-disabled="true"] {
+  color: var(--faint);
+  cursor: not-allowed;
+}
+
+.files-branch__mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--action-text);
+}
+
+.files-branch__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.files-branch__option-name,
+.files-branch__meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.files-branch__option-name {
+  font-size: var(--fs-12);
+}
+
+.files-branch__meta {
+  color: var(--faint);
+  font-size: var(--fs-10);
+}
+
+.files-branch__spinner {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--text-secondary);
+  border-radius: 50%;
+  animation: spin 700ms linear infinite;
+}
+
+.files-branch__empty {
+  padding: 10px 8px;
+  color: var(--faint);
+  font-size: var(--fs-11);
+}
+
+.files-branch__note,
+.files-branch__failure {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.files-branch__failure {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text-secondary);
+}
+
+.files-branch__failure > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--on-yellow);
+}
+
+/* Busy: a plain plate, not a caution. Nothing here waits on the human. */
+.files-branch__busy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.files-branch__busy-lead {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 4px 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+}
+
+.files-branch__busy-lead > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+.files-branch__tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.files-branch__task {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  text-decoration: none;
+  transition: background var(--motion), color var(--motion);
+}
+
+.files-branch__task:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+.files-branch__task:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.files-branch__task-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.files-branch__task .status-pill {
+  flex: none;
+}
+
+/* ── Top bar toggle ── */
+
+.topbar__files[aria-expanded="true"] {
+  border-color: var(--border-strong);
+  background: var(--panel-raised);
+  box-shadow: var(--plate-edge);
+  color: var(--text);
+}
+
+/* ── Viewer overlay ── */
+
+.file-viewer {
+  height: 89vh;
+  height: 89dvh;
+}
+
+.file-viewer .astryx-dialog-header h2 {
+  overflow-wrap: anywhere;
+}
+
+.file-viewer__bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 10px 16px 10px 22px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.file-viewer__meta {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.file-viewer__path {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-viewer__facts {
+  color: var(--faint);
+  font-size: var(--fs-10);
+}
+
+.file-viewer__tools {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.file-viewer__wrap[aria-pressed="true"] {
+  border-color: var(--border-strong);
+  background: var(--panel-raised);
+  box-shadow: var(--plate-edge);
+  color: var(--text);
+}
+
+.file-viewer__notice {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0;
+  padding: 10px 22px;
+  border-bottom: 1px solid var(--border-soft);
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.file-viewer__notice > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+.file-viewer__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.file-viewer__body[aria-busy="true"] {
+  cursor: progress;
+}
+
+.file-viewer__empty {
+  margin: 0;
+  padding: 28px 22px;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.file-viewer__doc {
+  flex: 1;
+  min-height: 0;
+  padding: 24px 28px 40px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.file-viewer__doc > .md {
+  max-width: 80ch;
+  margin: 0 auto;
+}
+
+/* Plain text: a well with a sticky line-number gutter. */
+.file-viewer__code {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.file-viewer__code:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.file-viewer__gutter,
+.file-viewer__text {
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.file-viewer__gutter {
+  position: sticky;
+  left: 0;
+  flex: none;
+  min-height: 100%;
+  height: max-content;
+  padding: 14px 12px 14px 16px;
+  border-right: 1px solid var(--border-soft);
+  background: var(--panel-sunken);
+  color: var(--faint);
+  text-align: right;
+  user-select: none;
+}
+
+.file-viewer__text {
+  flex: 1 0 auto;
+  padding: 14px 24px 14px 16px;
+  color: var(--text);
+  tab-size: 4;
+  white-space: pre;
+}
+
+.file-viewer__text code {
+  font-size: inherit;
+}
+
+.file-viewer__code[data-wrap="true"] .file-viewer__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-left: 22px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ── Floating sheet below the docking width ── */
+
+@media (max-width: 1359px) {
+  .files-pane {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-drawer);
+    width: min(var(--files-width), 100vw);
+    height: auto;
+    border-left: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-sheet);
+  }
+}
+
+@media (max-width: 720px) {
+  .files-pane {
+    width: 100vw;
+    border-left: 0;
+  }
+
+  .file-tree__row {
+    min-height: 40px;
+  }
+
+  .file-viewer {
+    height: auto;
+    max-height: 92dvh;
+  }
+
+  .file-viewer__bar {
+    padding: 10px 12px 10px 16px;
+  }
+
+  .file-viewer__doc {
+    padding: 18px 16px 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .file-tree__busy,
+  .files-branch__spinner {
+    animation: none;
+  }
+}
+
+/* ── A GitHub skill's supporting files (skill dialog) ────────────────────
+   A read-only well of rows: path, an "executable" note and the size. A row
+   opens the file viewer; nothing here edits. */
+
+.skill-files__list {
+  display: flex;
+  flex-direction: column;
+  max-height: 248px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+  list-style: none;
+}
+
+.skill-files__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-12);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--motion), color var(--motion);
+}
+
+.skill-files__row:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.skill-files__row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.skill-files__row[aria-busy="true"] {
+  cursor: progress;
+}
+
+.skill-files__icon {
+  flex: none;
+  color: var(--faint);
+}
+
+.skill-files__path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skill-files__exec {
+  flex: none;
+  color: var(--faint);
+  font-size: var(--fs-10);
+}
+
+.skill-files__size {
+  flex: none;
+  min-width: 56px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.skill-files__banner {
+  margin-bottom: 0;
+}
+
+@media (max-width: 480px) {
+  /* The bit is in the viewer's facts too; keep the path readable. */
+  .skill-files__exec {
+    display: none;
+  }
+}

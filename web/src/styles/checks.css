@@ -1,0 +1,250 @@
+/* Project checks: the latest result of each command beside the rubric.
+   A check informs the review; its lamp uses the task-state aspects (queued
+   hollow grey, running lit green, passed hollow green, failing lit red,
+   cancelled unlit). Output tails are machine text in a sunken well. */
+
+.checks-panel__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+.checks-panel__summary {
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.checks-panel__summary[data-failing] {
+  color: var(--on-red);
+}
+
+.checks-panel__list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check-result {
+  padding: 8px 0 10px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.check-result:first-child {
+  border-top: 0;
+}
+
+.check-result__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.check-result__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.check-result__state {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.check-result__state[data-failing] {
+  color: var(--on-red);
+}
+
+.check-result__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin: 3px 0 0 20px;
+  min-width: 0;
+}
+
+.check-result__command {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: max(12px, var(--fs-10));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.check-result__when {
+  color: var(--faint);
+  font-size: var(--fs-10);
+}
+
+.check-result__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 7px 0 0 20px;
+}
+
+.check-result__actions .astryx-button {
+  height: 32px;
+  padding: 0 9px;
+  gap: 5px;
+}
+
+.check-result__output {
+  margin: 8px 0 0 20px;
+}
+
+.check-result__reason {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+}
+
+.check-result__pre {
+  max-height: 320px;
+  overflow: auto;
+  margin: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+  box-shadow: var(--well-edge);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.check-result__pre:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* A rubric criterion bound to a check shows its latest result inline. */
+.rubric__bound {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 2px 30px;
+  color: var(--faint);
+  font-size: var(--fs-10);
+}
+
+.rubric__bound[data-failing] {
+  color: var(--on-red);
+}
+
+.rubric__bound .lamp {
+  width: 8px;
+  height: 8px;
+}
+
+/* Library: check rows. */
+.check-def__command {
+  display: block;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: max(12px, var(--fs-10));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .check-result__meta,
+  .check-result__actions,
+  .check-result__output {
+    margin-left: 0;
+  }
+}
+
+/* Done confirmations list checks with their lamp; no bullet. */
+.force-done__checks {
+  padding-left: 0;
+  list-style: none;
+}
+
+.force-done__checks .lamp {
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+.rubric--bar .rubric__item:has(.rubric__bound) {
+  flex-wrap: wrap;
+}
+
+.rubric--bar .rubric__bound {
+  flex-basis: 100%;
+}
+
+/* Rubric editor: a criterion and the check it names, side by side. */
+.rubric-editor__fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+}
+
+.rubric-editor__fields[data-bound] {
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 32%);
+}
+
+@media (max-width: 560px) {
+  .rubric-editor__fields[data-bound] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Library: the project's checks, beside its rubrics. */
+.library-checks {
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.library-checks__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.library-checks__title {
+  margin-bottom: 4px;
+  color: var(--faint);
+  font-family: var(--font-label);
+  font-size: var(--label-size);
+  font-weight: 600;
+  letter-spacing: var(--label-track);
+  text-transform: uppercase;
+}
+
+.library-checks__empty {
+  color: var(--muted);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+@media (max-width: 560px) {
+  .library-checks__head {
+    flex-direction: column;
+  }
+}

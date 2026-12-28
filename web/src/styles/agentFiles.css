@@ -1,0 +1,311 @@
+/* ── Agent chat: private file inputs (FileInputs.tsx) ───────────────── */
+
+.agent-composer[data-dropping="true"] {
+  border-radius: var(--radius);
+  outline: 2px dashed var(--focus);
+  outline-offset: 4px;
+}
+
+.agent-uploads {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-upload {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.agent-upload > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.agent-upload[data-problems="true"] {
+  border-color: var(--amber-border);
+}
+
+.agent-upload[data-state="reading"] {
+  padding-right: 10px;
+}
+
+.agent-upload__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.agent-upload__name {
+  overflow: hidden;
+  max-width: 24ch;
+  font-size: var(--fs-11);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-upload__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+.agent-upload__problems {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--amber-strong);
+  font-weight: 600;
+}
+
+.agent-upload__actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.agent-uploads__note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+.agent-uploads__note-short {
+  display: none;
+}
+
+/* Under the Work data drawer: one gap between the two, not both paddings. */
+.astryx-chat-composer-drawer + .agent-uploads__drawer {
+  padding-top: 0;
+}
+
+/* ── Cited files under a reply ── */
+
+.agent-upload-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-10);
+  text-align: left;
+}
+
+.agent-upload-source span {
+  overflow-wrap: anywhere;
+}
+
+button.agent-upload-source {
+  cursor: pointer;
+}
+
+button.agent-upload-source:hover {
+  border-color: var(--border-strong);
+  background: var(--panel-hover);
+}
+
+button.agent-upload-source:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.agent-upload-source[data-gone="true"] {
+  color: var(--muted);
+}
+
+/* ── Inspect ── */
+
+.agent-inspect {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.agent-inspect__heading {
+  margin: 0 0 6px;
+  font-size: var(--fs-11);
+  font-weight: 600;
+}
+
+.agent-inspect__problems {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--amber-border);
+  border-radius: var(--radius);
+  background: var(--amber-dim);
+  list-style: none;
+  font-size: var(--fs-11);
+}
+
+.agent-inspect__problems li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.agent-inspect__problems svg {
+  flex: none;
+  position: relative;
+  top: 2px;
+  color: var(--amber-strong);
+}
+
+.agent-inspect__ok {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--fs-11);
+}
+
+.agent-inspect__read,
+.agent-inspect__note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+.agent-inspect__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.agent-inspect__pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.agent-inspect__scroll {
+  overflow: auto;
+  max-height: 46vh;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+}
+
+.agent-inspect__scroll:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Tables keep their content's width and scroll sideways on a phone. */
+.agent-inspect__scroll table {
+  width: max-content;
+  min-width: 100%;
+}
+
+.agent-inspect__scroll th {
+  white-space: nowrap;
+}
+
+.agent-inspect__cell {
+  min-width: 8ch;
+  max-width: 28ch;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.agent-inspect__line {
+  max-width: none;
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+}
+
+.agent-inspect__num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.agent-inspect__num[data-missing="true"] {
+  color: var(--amber-strong);
+  font-weight: 600;
+}
+
+.agent-inspect__row[data-cited="true"] td {
+  background: var(--focus-soft);
+}
+
+.agent-inspect__error {
+  margin: 0;
+}
+
+/* The sheet picker of a workbook. */
+.agent-sheets {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.agent-sheets p {
+  margin: 0;
+  font-size: var(--fs-11);
+}
+
+@media (max-width: 640px) {
+  /* One row that scrolls sideways keeps the drawer two rows tall. The
+     containment stops the row from widening the drawer, the padding keeps
+     focus rings inside the scroll box; a focused button scrolls into view. */
+  .agent-uploads {
+    contain: inline-size;
+    flex-basis: calc(100% + 6px);
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    margin: -3px;
+    padding: 3px;
+    scrollbar-width: thin;
+  }
+
+  .agent-upload {
+    flex: none;
+    max-width: 85%;
+  }
+
+  .agent-upload__meta {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+
+  .agent-upload__name {
+    max-width: 16ch;
+  }
+
+  .agent-uploads__note-long {
+    display: none;
+  }
+
+  .agent-uploads__note-short {
+    display: inline;
+  }
+
+  .agent-inspect__scroll {
+    max-height: 40vh;
+  }
+}

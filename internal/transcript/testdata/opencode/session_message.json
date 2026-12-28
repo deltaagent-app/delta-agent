@@ -1,0 +1,5 @@
+[
+  {"type":"assistant","time_created":1797514356802,"data":{"time":{"created":1797514356802,"firstToken":1797514358810,"streamed":1797514370589,"completed":1797514370719},"agent":"build","finish":"tool-calls","cost":0,"tokens":{"input":4707,"output":139,"reasoning":879,"cache":{"read":841600,"write":0}}}},
+  {"type":"compaction","time_created":1797514370750,"data":{"time":{"created":1797514370750},"status":"completed","reason":"auto","summary":"Summary omitted","cost":0,"tokens":{"input":17608,"output":1518,"reasoning":638,"cache":{"read":847232,"write":0}}}},
+  {"type":"assistant","time_created":1797514397874,"data":{"time":{"created":1797514397874,"firstToken":1797514399851,"streamed":1797514403930,"completed":1797514404020},"agent":"build","finish":"tool-calls","cost":0,"tokens":{"input":41990,"output":182,"reasoning":241,"cache":{"read":19328,"write":0}}}}
+]

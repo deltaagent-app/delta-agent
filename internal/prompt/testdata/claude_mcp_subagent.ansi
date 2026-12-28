@@ -1,0 +1,31 @@
+[0m[38;5;174m ▐[0m[38;5;174m[48;5;16m▛███▛█[0m   [0m[1mClaude[0m [0m[1mCode[0m [0m[38;5;246mv2.1.346[0m
+[0m[38;5;174m▝▜[0m[38;5;174m[48;5;16m█████[0m[38;5;174m█▀[0m  [0m[38;5;246mHaiku[0m [0m[38;5;246m5.5[0m [0m[38;5;246m·[0m [0m[38;5;246mClaude[0m [0m[38;5;246mTeam[0m
+[0m[38;5;174m ▝▝[0m   [0m[38;5;174m▝▝[0m   [0m[38;5;246m/home/dev/sandbox[0m
+
+
+[0m[38;5;246m[48;5;237m❯ [0m[38;5;231m[48;5;237mStart one general-purpose subagent with the Agent tool and have it call the read_thing tool of the demo_probe MCP server with x=sub, and wait for it. After it[0m
+[0m[48;5;237m  [0m[38;5;231m[48;5;237mreturns, call the write_thing tool of the demo.dot MCP server yourself with x=main. Then reply done.[0m
+
+[0m[38;5;114m●[0m [0m[1mAgent[0m(Call demo_probe read_thing with x=sub)
+[0m[38;5;246m  ⎿  [0mBackgrounded agent[0m[38;5;246m (↓ to manage · ctrl+o to expand)[0m
+
+[0m[38;5;231m●[0m The write schema is loaded ([0m[38;5;153mmcp__demo_dot__write_thing[0m takes a string [0m[38;5;153mx[0m). I'm holding the write until the subagent's [0m[38;5;153mread_thing[0m call returns, since you asked
+  me to wait for it. I'll call [0m[38;5;153mwrite_thing[0m with [0m[38;5;153mx=main[0m once it reports back.
+
+[0m[38;5;246m✻[0m [0m[38;5;246mWaiting for [0m[1m[38;5;246m1[0m[38;5;246m background agent to finish[0m
+
+[0m[38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [0m[1m[38;5;153mTool use[0m [0m[38;5;246m· [0mfrom the general-purpose agent                                                                                   [0m[38;5;246mctrl+x r to report unwanted prompt[0m
+ [0m[1mdemo_probe — Read Thing Tool:[0m[38;5;246m (MCP)[0m
+[0m[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[0m
+ [0m[38;5;246mx: [0m"sub"
+[0m[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[0m
+ [0m[3mAbout the [0m[1m[3mdemo_probe — Read Thing[0m[3m Tool:[0m
+ [0m[2m│[0m [0m[3m[38;5;246mReads a thing.[0m
+
+ Do you want to proceed?
+ [0m[38;5;153m❯[0m [0m[38;5;246m1. [0m[38;5;153mYes[0m
+   [0m[38;5;246m2. [0mYes, and don't ask again for demo_probe — Read Thing commands in /home/dev/sandbox
+   [0m[38;5;246m3. [0mNo
+
+ [0m[38;5;246mtab[0m [0m[38;5;246mto[0m [0m[38;5;246mamend[0m [0m[38;5;246m·[0m [0m[38;5;246mctrl+x[0m [0m[38;5;246mctrl+k[0m [0m[38;5;246mtwice[0m [0m[38;5;246mto[0m [0m[38;5;246mstop[0m [0m[38;5;246mbackground[0m [0m[38;5;246magents[0m [0m[38;5;246m·[0m [0m[38;5;246mesc[0m [0m[38;5;246mto[0m [0m[38;5;246mcancel[0m
