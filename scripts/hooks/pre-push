@@ -1,0 +1,62 @@
+#!/bin/sh
+# Refuses a push that would make something private public: the commits that
+# origin does not have yet are matched (names and emails, messages, paths and
+# added lines), with the branch's name, against the deny file that
+# scripts/check-private.sh reads. It prints the commit, never the text.
+# A commit of an unrelated history is refused too.
+#
+#   git config core.hooksPath scripts/hooks      turns it on in a clone
+#
+# Without a deny file it passes, as in any other clone.
+set -eu
+
+deny="${PUBLISH_DENY_FILE:-$(git rev-parse --path-format=absolute --git-common-dir)/info/publish-deny}"
+[ -f "$deny" ] || exit 0
+
+die() {
+	echo "pre-push: $*" >&2
+	exit 1
+}
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM
+tr -d '\r' <"$deny" | awk '!/^[[:space:]]*(#|$)/' >"$work/patterns"
+[ -s "$work/patterns" ] || exit 0
+
+# check WHAT: refuses when the text in $work/text matches.
+check() {
+	rc=0
+	grep -a -q -i -E -f "$work/patterns" "$work/text" || rc=$?
+	case $rc in
+	0) die "$1 matches a deny pattern: nothing was pushed" ;;
+	1) ;;
+	*) die "matching failed: check the deny file for invalid extended regular expressions" ;;
+	esac
+}
+
+while read -r _ sha remote_ref _; do
+	case $sha in *[!0]*) ;; *) continue ;; esac # a deletion
+	printf '%s\n' "$remote_ref" >"$work/text"
+	check "the branch or tag name"
+	if [ "$(git cat-file -t "$sha")" = tag ]; then
+		git cat-file tag "$sha" >"$work/text"
+		check "the tag"
+	fi
+	git rev-list --max-parents=0 "$sha" --not --remotes=origin >"$work/roots"
+	[ ! -s "$work/roots" ] || die "$remote_ref holds a history that origin does not have: nothing was pushed"
+	git rev-list "$sha" --not --remotes=origin >"$work/commits"
+	while read -r c; do
+		# A GitHub no-reply address names an account that is public already.
+		git log -1 --format='%an%x09%ae%n%cn%x09%ce' "$c" |
+			awk -F '\t' '{ own = "+" $1 "@users.noreply.github.com"; n = length($2) - length(own)
+				if (n < 0 || substr($2, n + 1) != own) print }' >"$work/text"
+		git log -1 --format=%B "$c" >>"$work/text"
+		check "the author or message of commit $c"
+		git show --format= --name-only --diff-merges=first-parent "$c" >"$work/text"
+		check "a path in commit $c"
+		git show --format= --text --no-textconv --no-ext-diff --no-color --diff-merges=first-parent "$c" >"$work/diff"
+		LC_ALL=C sed -n 's/^+//p' "$work/diff" >"$work/text"
+		check "a change in commit $c"
+	done <"$work/commits"
+done

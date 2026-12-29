@@ -1711,10 +1711,10 @@ renders `docs/compatibility.md`.
   offers **Capture screen**: `GET /api/tasks/{id}/screen-capture` returns
   the styled screen, masked, with the agent's version, the runtime and what
   the parser read, as a file for a bug report.
-- A scheduled pipeline job (`agent-compat`, `scripts/agent-compat.sh`)
+- A daily workflow (`agent-compat.yml`, `scripts/agent-compat.sh`)
   installs the latest of each CLI, runs the fixture and parser tests, asks
   each CLI for its version and sign-in, optionally runs the smoke test, and
-  files an issue when something breaks or a release is newer than tested.
+  fails when something breaks; its report names a release newer than tested.
 
 ### Auto-answer rules
 

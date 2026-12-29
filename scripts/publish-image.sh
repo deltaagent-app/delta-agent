@@ -1,8 +1,7 @@
 #!/bin/sh
 # Builds Delta Agent's container image for linux/amd64 and linux/arm64 and
-# pushes it. The public repository's release workflow
-# (.github/workflows/release.yml) runs it for every version tag, and the
-# private project's pipeline (.gitlab-ci.yml) for a branch, by hand. It also
+# pushes it. The release workflow (.github/workflows/release.yml) runs it for
+# every version tag. It also
 # runs wherever Docker has the buildx plugin, after a `docker login` to the
 # registry. docs/development.md, "Releasing the
 # container image", has the whole procedure.

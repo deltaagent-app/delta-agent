@@ -320,7 +320,7 @@ func renderCompat(m compatManifest, readers map[string][]string) string {
 	w("  major.minor, raise `Verified` in `internal/agentcheck`; `make compat`\n")
 	w("  rewrites this page and `go test ./internal/prompt` fails until it is\n")
 	w("  (docs/development.md, \"Support a new agent CLI release\").\n")
-	w("- The scheduled pipeline job `agent-compat` (`scripts/agent-compat.sh`)\n")
+	w("- The daily workflow `agent-compat.yml` (`scripts/agent-compat.sh`)\n")
 	w("  installs the latest release of each CLI, runs the fixture and parser tests,\n")
 	w("  asks each CLI for its version and sign-in, and, where an agent's\n")
 	w("  credentials are configured, runs `scripts/smoke.sh` against it. It files an\n")

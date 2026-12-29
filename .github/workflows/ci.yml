@@ -1,13 +1,16 @@
-# Tests for pull requests and main in the public repository. It uses no
+# Tests for pull requests, the merge queue and main. It uses no
 # secrets and only reads the repository, so a pull request from a fork runs
 # with nothing to take. Releases: release.yml.
 name: CI
 
 on:
   pull_request:
+  # The merge queue tests a change on top of those ahead of it.
+  merge_group:
   push:
     branches: [main]
 
+# The ruleset of main requires these jobs by name: rename them there too.
 permissions: {}
 
 concurrency:

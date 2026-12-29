@@ -3,7 +3,7 @@
 #
 # Delta Agent reads the screens and private files of Claude Code, Codex,
 # OpenCode and Antigravity CLI (docs/compatibility.md). This script is what
-# the scheduled pipeline job `agent-compat` runs, so a release that breaks
+# .github/workflows/agent-compat.yml runs every day, so a release that breaks
 # Delta Agent is found here before a user meets it:
 #
 #   1. installs the latest release of each CLI into a private prefix (npm
@@ -16,9 +16,7 @@
 #      no longer read, and notes a version outside the tested range;
 #   4. runs scripts/smoke.sh on the built-in terminal host for each agent in
 #      AGENT_COMPAT_SMOKE whose sign-in the environment provides;
-#   5. writes a report, and when a step failed or a release is newer than
-#      tested, files a GitLab issue (or adds a note to the open one with the
-#      same title).
+#   5. writes a report, which names a release newer than tested.
 #
 # Usage: scripts/agent-compat.sh [claude] [codex] [opencode] [agy]   (default: all)
 #
@@ -38,12 +36,6 @@
 #                               sign-in kept in its own home.
 #   AGENT_COMPAT_REPORT=<file>  where to write the report (default
 #                               agent-compat-report.md in the checkout).
-#   AGENT_COMPAT_ISSUE_TOKEN    a GitLab token with the api scope (a project
-#                               access token, Reporter or above) that files
-#                               the issue. Without it the issue is only
-#                               printed. The project and API come from GitLab
-#                               CI's CI_API_V4_URL and CI_PROJECT_ID.
-#   AGENT_COMPAT_LABELS         the issue's labels (default "agent-compat").
 #
 # Exit status: 0 when every step passed (a newer release that passed is
 # reported, not failed), 1 when a step failed.
@@ -55,7 +47,6 @@ cd "${ROOT}"
 AGENTS=("$@")
 [[ ${#AGENTS[@]} -eq 0 ]] && AGENTS=(claude codex opencode agy)
 REPORT="${AGENT_COMPAT_REPORT:-${ROOT}/agent-compat-report.md}"
-LABELS="${AGENT_COMPAT_LABELS:-agent-compat}"
 WORK="$(mktemp -d /tmp/platform-agent-compat-XXXXXX)"
 trap 'rm -rf "${WORK}"' EXIT
 
@@ -192,7 +183,6 @@ done <"${VERSIONS}"
   printf '# Agent CLI compatibility run\n\n'
   printf -- '- Delta Agent: %s\n' "$(git describe --tags --always --dirty 2>/dev/null || echo unknown)"
   printf -- '- When: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  [[ -n "${CI_PIPELINE_URL:-}" ]] && printf -- '- Pipeline: %s\n' "${CI_PIPELINE_URL}"
   printf '\n## Versions\n\n| Agent | Version | Against the tested range |\n| --- | --- | --- |\n'
   while IFS=$'\t' read -r kind version compat; do
     printf '| %s | %s | %s |\n' "${kind}" "${version}" "${compat}"
@@ -209,48 +199,7 @@ done <"${VERSIONS}"
 say "report (${REPORT})"
 cat "${REPORT}"
 
-if [[ "${failed}" -eq 0 && ${#new_versions[@]} -eq 0 ]]; then
-  exit 0
-fi
-
-if [[ "${failed}" -ne 0 ]]; then
-  failing="$(awk -F'\t' '$1=="fail"{print $2}' "${RESULTS}" | paste -sd, - | sed 's/,/, /g')"
-  title="Agent CLI compatibility broke: ${failing}"
-else
-  title="Agent CLI release newer than tested: $(printf '%s, ' "${new_versions[@]}" | sed 's/, $//')"
-fi
-# A title names what failed and the versions, so the next run of the same
-# release adds a note to the same issue rather than filing another.
-versions_line="$(awk -F'\t' '{printf "%s %s, ", $1, $2}' "${VERSIONS}" | sed 's/, $//')"
-[[ -n "${versions_line}" && "${failed}" -ne 0 ]] && title="${title} (${versions_line})"
-title="${title:0:250}"
-
-if [[ -z "${AGENT_COMPAT_ISSUE_TOKEN:-}" || -z "${CI_API_V4_URL:-}" || -z "${CI_PROJECT_ID:-}" ]]; then
-  say "issue (not filed: AGENT_COMPAT_ISSUE_TOKEN, CI_API_V4_URL and CI_PROJECT_ID are needed)"
-  printf '%s\n' "${title}"
-  exit "${failed}"
-fi
-
-api="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}"
-existing="$(curl -fsS --get -H "PRIVATE-TOKEN: ${AGENT_COMPAT_ISSUE_TOKEN}" \
-  --data-urlencode "state=opened" --data-urlencode "labels=${LABELS}" \
-  --data-urlencode "in=title" --data-urlencode "search=${title}" "${api}/issues" |
-  python3 -I -c 'import json,sys
-want=sys.argv[1]
-for issue in json.load(sys.stdin):
-    if issue.get("title")==want:
-        print(issue["iid"]); break' "${title}")" || existing=""
-
-if [[ -n "${existing}" ]]; then
-  say "adding a note to issue #${existing}"
-  curl -fsS -o /dev/null -H "PRIVATE-TOKEN: ${AGENT_COMPAT_ISSUE_TOKEN}" \
-    --data-urlencode "body@${REPORT}" "${api}/issues/${existing}/notes" \
-    || warn "could not add the note"
-else
-  say "filing: ${title}"
-  curl -fsS -o /dev/null -H "PRIVATE-TOKEN: ${AGENT_COMPAT_ISSUE_TOKEN}" \
-    --data-urlencode "title=${title}" --data-urlencode "labels=${LABELS}" \
-    --data-urlencode "description@${REPORT}" "${api}/issues" \
-    || warn "could not file the issue"
+if [[ "${#new_versions[@]}" -gt 0 && -n "${GITHUB_ACTIONS:-}" ]]; then
+  printf '::warning title=Outside the tested range::%s\n' "${new_versions[*]}"
 fi
 exit "${failed}"
