@@ -371,7 +371,7 @@ func configSections() []SectionDef {
 					withNotes(
 						"# Run task agents as this separate OS user (not in docker or sudo, no WSL",
 						"# interop) instead of the server's own. Set it up first with",
-						"# scripts/agent-user-setup.sh; `delta-agent doctor` checks the result. Empty runs",
+						"# `delta-agent agent-user setup`; `delta-agent doctor` checks the result. Empty runs",
 						"# agents as the server's user.",
 					).restart(19),
 				field("home_view", `""`, "absolute path; empty uses <data dir>/agent-home", ApplyRestart,

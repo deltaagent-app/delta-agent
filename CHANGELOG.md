@@ -26,6 +26,22 @@ refuses a tag that has none. `scripts/release.sh changes` lists the
 migrations, configuration and API changes since the last release, to write
 the upgrade notes from (docs/development.md, "Releasing Delta Agent").
 
+## Unreleased
+
+### Added
+
+- `delta-agent agent-user setup` and `delta-agent agent-user remove` set up and
+  remove the separate account agents can run as. They replace
+  `sudo scripts/agent-user-setup.sh`, which a release did not contain.
+
+### Fixed
+
+- `delta-agent doctor` and `delta-agent uninstall` print agent-user commands that
+  run on an installed release. Uninstall names the program's own removal last,
+  because the agent-user step needs it.
+- Setting up the agent user works on Fedora, and its last step no longer asks for
+  a second `[agent_user]` section, which made `config.toml` invalid.
+
 ## 0.1.0-alpha.1 - 2026-12-29
 
 **This is an alpha: a first public build to try, not one to rely on.** Expect

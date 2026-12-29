@@ -328,7 +328,7 @@ keeps the short invariants; this is the full text they summarise.
   original's runs), and never while this server, the runner or the terminal
   runtime runs in it.
 - **Agent user.** With `[agent_user] name` set the same wrapper starts the
-  agent through `sudo -n -u <agent>` (a rule `scripts/agent-user-setup.sh`
+  agent through `sudo -n -u <agent>` (a rule `delta-agent agent-user setup`
   installs), after granting that account ACLs on the workspace and git dir
   only; the server reads its transcripts through a bindfs view of its home
   (`home_view`). Any failure fails the start, never falls back to the

@@ -525,7 +525,7 @@ func TestUninstallFullRemoval(t *testing.T) {
 		"Delta Agent uninstalled.",
 		"herdr session stop delta-agent",
 		"herdr session delete delta-agent",
-		"sudo scripts/agent-user-setup.sh --remove",
+		"delta-agent agent-user remove --agent ",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q:\n%s", want, out)
@@ -717,7 +717,7 @@ func TestUninstallKeepData(t *testing.T) {
 		"Delta Agent uninstalled.",
 		"Kept data in " + w.dataDir,
 		"herdr session stop delta-agent",
-		"sudo scripts/agent-user-setup.sh --remove",
+		"delta-agent agent-user remove --agent ",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q:\n%s", want, out)
@@ -1641,29 +1641,31 @@ func TestUninstallManualSteps(t *testing.T) {
 		for _, want := range []string{
 			"herdr session stop my-session",
 			"herdr session delete my-session",
-			"sudo scripts/agent-user-setup.sh --remove --agent custom-agent --view " + shellArg(customView),
+			"delta-agent agent-user remove --agent custom-agent --view " + shellArg(customView),
 		} {
 			if !strings.Contains(out, want) {
 				t.Errorf("output missing %q:\n%s", want, out)
 			}
 		}
 	})
-	t.Run("default agent user needs no flags", func(t *testing.T) {
+	t.Run("the agent user goes before the program it needs", func(t *testing.T) {
 		w := newUninstallWorld(t)
 		w.goos = "darwin"
 		w.cfgPath = w.writeConfigFile()
 		w.cfg.AgentUser = config.AgentUserConfig{
 			Name: "delta-agent-runner", HomeView: filepath.Join(w.dataDir, "agent-home"),
 		}
-		if code := w.run("--yes"); code != 0 {
+		c := w.cli()
+		c.exe = filepath.Join(w.root, "bin", "delta-agent")
+		if code := c.run(context.Background(), []string{"--yes"}); code != 0 {
 			t.Fatalf("uninstall = %d:\n%s\n%s", code, w.out.String(), w.errOut.String())
 		}
 		out := w.out.String()
-		if !strings.Contains(out, "sudo scripts/agent-user-setup.sh --remove\n") {
-			t.Errorf("output missing plain agent-user removal command:\n%s", out)
-		}
-		if strings.Contains(out, "--agent platform-agent") || strings.Contains(out, "--view ") {
-			t.Errorf("default agent user printed extra flags:\n%s", out)
+		remove := strings.Index(out, "delta-agent agent-user remove --agent delta-agent-runner --view "+
+			shellArg(filepath.Join(w.dataDir, "agent-home"))+"\n")
+		program := strings.Index(out, "rm "+shellArg(c.exe)+"\n")
+		if remove < 0 || program < 0 || remove > program {
+			t.Errorf("want the agent user's removal, then the program's:\n%s", out)
 		}
 	})
 	t.Run("built-in terminal host names the program and no herdr", func(t *testing.T) {
@@ -1703,7 +1705,7 @@ func TestUninstallManualSteps(t *testing.T) {
 			t.Fatalf("uninstall = %d:\n%s\n%s", code, w.out.String(), w.errOut.String())
 		}
 		out := w.out.String()
-		if strings.Contains(out, "agent-user-setup.sh") {
+		if strings.Contains(out, "agent-user remove") {
 			t.Errorf("agent-user step printed when disabled:\n%s", out)
 		}
 		if !strings.Contains(out, "herdr session stop delta-agent") {

@@ -115,6 +115,9 @@ func main() {
 		case "container":
 			runContainer(args[1:])
 			return
+		case "agent-user":
+			runAgentUser(args[1:])
+			return
 		case "service":
 			runService(args[1:])
 			return
@@ -183,6 +186,9 @@ Usage:
                                 data and config (--keep-data keeps the database, backups,
                                 secrets key and worktrees); refuses while tasks are live,
                                 prints the herdr and agent-user steps to do by hand
+  delta-agent agent-user setup     create the separate account agents run as ([agent_user]) and
+                                its sudo rule, through sudo (Linux; --dry-run previews);
+                                agent-user remove undoes it
   delta-agent container build      build the agent image for [container] (--pull: newest agents)
   delta-agent container login [AGENT]
                                 sign an agent in inside a container (default claude)

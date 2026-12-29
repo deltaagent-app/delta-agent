@@ -243,7 +243,7 @@ func (c TaskScopeConfig) TaskScopeEnabled() bool {
 // become root and read anything, including the server's opened secrets key.
 // A separate user that holds none of those rights confines an agent to the
 // worktrees and projects Delta Agent grants it. The account, its sudo rule and
-// the view of its home are set up once by scripts/agent-user-setup.sh.
+// the view of its home are set up once by `delta-agent agent-user setup`.
 type AgentUserConfig struct {
 	// Name is the account agents run as. Empty (the default) runs them as the
 	// server's own user, exactly as before.

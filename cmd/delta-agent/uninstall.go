@@ -56,8 +56,8 @@ running, waiting or needs input.
 
 The delta-agent program itself stays: the command prints how to remove it. Delta
 Agent never stops herdr: where that runs the agents, it prints the herdr session
-stop/delete commands, and with an agent user the scripts/agent-user-setup.sh
---remove command, to run yourself.
+stop/delete commands, and with an agent user the delta-agent agent-user remove
+command, to run yourself.
 `
 
 // uninstallCLI is what uninstall needs from its surroundings, so tests can
@@ -450,17 +450,6 @@ func (p *uninstallPlan) printManualSteps(w io.Writer, exe string) {
 		return
 	}
 	fmt.Fprintln(w, "\nManual cleanup still needed:")
-	if exe != "" {
-		fmt.Fprintln(w, "  the delta-agent program itself is still installed; remove it with:")
-		switch kind, dir := detectInstall(exe, debug.ReadBuildInfo, sha256File); kind {
-		case installScript:
-			fmt.Fprintf(w, "    rm %s %s\n", shellArg(filepath.Join(dir, "delta-agent")), shellArg(filepath.Join(dir, installStampName)))
-		case installHomebrew:
-			fmt.Fprintln(w, "    brew uninstall delta-agent")
-		default:
-			fmt.Fprintf(w, "    rm %s\n", shellArg(exe))
-		}
-	}
 	// An install that only used the built-in terminal host has no herdr.
 	if !p.cfg.Runtime.Direct() {
 		session := strings.TrimSpace(p.cfg.Herdr.Session)
@@ -472,20 +461,22 @@ func (p *uninstallPlan) printManualSteps(w io.Writer, exe string) {
 		fmt.Fprintf(w, "    herdr session delete %s   # optional: also delete the session\n", shellArg(session))
 	}
 	if p.cfg.AgentUser.Enabled() {
-		args := ""
-		if p.cfg.AgentUser.Name != "delta-agent-runner" {
-			args += " --agent " + shellArg(p.cfg.AgentUser.Name)
-		}
-		defaultView := filepath.Join(p.cfg.Storage.DataDir, "agent-home")
-		view := strings.TrimSpace(p.cfg.AgentUser.HomeView)
-		if view == "" {
-			view = defaultView
-		}
-		if absClean(view) != absClean(defaultView) {
-			args += " --view " + shellArg(view)
-		}
+		// config.toml is gone by now, so the command names both.
 		fmt.Fprintf(w, "  remove the agent user %s, its sudo rule and bindfs home view:\n", p.cfg.AgentUser.Name)
-		fmt.Fprintf(w, "    sudo scripts/agent-user-setup.sh --remove%s\n", args)
+		fmt.Fprintf(w, "    delta-agent agent-user remove --agent %s --view %s\n",
+			shellArg(p.cfg.AgentUser.Name), shellArg(absClean(agentUserView(p.cfg))))
+	}
+	// Last: the step above needs the program.
+	if exe != "" {
+		fmt.Fprintln(w, "  the delta-agent program itself is still installed; remove it with:")
+		switch kind, dir := detectInstall(exe, debug.ReadBuildInfo, sha256File); kind {
+		case installScript:
+			fmt.Fprintf(w, "    rm %s %s\n", shellArg(filepath.Join(dir, "delta-agent")), shellArg(filepath.Join(dir, installStampName)))
+		case installHomebrew:
+			fmt.Fprintln(w, "    brew uninstall delta-agent")
+		default:
+			fmt.Fprintf(w, "    rm %s\n", shellArg(exe))
+		}
 	}
 }
 
