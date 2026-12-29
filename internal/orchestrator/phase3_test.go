@@ -458,6 +458,9 @@ func newGitRepo(t *testing.T) string {
 		}
 		gitRun(t, dir, "config", "user.email", "test@example.com")
 		gitRun(t, dir, "config", "user.name", "Delta Agent Test")
+		// A commit starts maintenance in the background, whose lock file can
+		// vanish while the template, or a copy, is being copied or removed.
+		gitRun(t, dir, "config", "maintenance.auto", "false")
 		writeTestFile(t, filepath.Join(dir, "a.txt"), "one\n")
 		gitRun(t, dir, "add", ".")
 		gitRun(t, dir, "commit", "-m", "init")
