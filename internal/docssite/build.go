@@ -51,7 +51,13 @@ type Manifest struct {
 	DemoImage    string      `json:"demo_image"`
 	DemoAlt      string      `json:"demo_alt"`
 	DemoCaption  string      `json:"demo_caption"`
-	Sections     []Section   `json:"sections"`
+	// Video, when set, takes the place of the demo image on the home page.
+	// Poster is what shows before it plays, or instead of it.
+	Video        string    `json:"video"`
+	VideoPoster  string    `json:"video_poster"`
+	VideoLabel   string    `json:"video_label"`
+	VideoCaption string    `json:"video_caption"`
+	Sections     []Section `json:"sections"`
 }
 
 // Highlight is one thing the product does, on the home page, with the page
@@ -257,19 +263,27 @@ func Build(opts Options) error {
 			}
 		}
 	}
-	if m.DemoImage != "" {
+	for _, asset := range []struct{ field, name string }{
+		{"demo_image", m.DemoImage}, {"video", m.Video}, {"video_poster", m.VideoPoster},
+	} {
+		if asset.name == "" {
+			continue
+		}
 		if assetsRoot == "" {
-			addf("demo_image %q needs an assets directory", m.DemoImage)
-		} else if rel, ok := repoRel(path.Join(assetsRoot, m.DemoImage)); !ok {
-			addf("demo_image %q must stay inside %s", m.DemoImage, assetsRoot)
+			addf("%s %q needs an assets directory", asset.field, asset.name)
+		} else if rel, ok := repoRel(path.Join(assetsRoot, asset.name)); !ok {
+			addf("%s %q must stay inside %s", asset.field, asset.name, assetsRoot)
 		} else {
 			info, err := os.Stat(filepath.Join(rootAbs, filepath.FromSlash(rel)))
 			if err != nil {
-				addf("demo_image %s does not exist", rel)
+				addf("%s %s does not exist", asset.field, rel)
 			} else if info.IsDir() {
-				addf("demo_image %s is a directory", rel)
+				addf("%s %s is a directory", asset.field, rel)
 			}
 		}
+	}
+	if m.Video != "" && (m.VideoPoster == "" || m.VideoLabel == "") {
+		addf("video needs video_poster and video_label")
 	}
 
 	// Parse each page once. IDs are generated before links are checked so a
@@ -592,10 +606,13 @@ func Build(opts Options) error {
 		}
 		return canonicalURL(m.SiteURL, outRel)
 	}
-	shareImage := ""
-	if m.DemoImage != "" {
-		shareImage = "assets/" + strings.TrimPrefix(path.Clean(m.DemoImage), "/")
+	assetURL := func(name string) string {
+		if name == "" {
+			return ""
+		}
+		return "assets/" + strings.TrimPrefix(path.Clean(name), "/")
 	}
+	shareImage := assetURL(m.DemoImage)
 	pages := ordered
 	if privacy != nil {
 		pages = append(pages[:len(pages):len(pages)], privacy)
@@ -663,13 +680,17 @@ func Build(opts Options) error {
 		Primary:     primary,
 		Secondary:   secondary,
 		Home: &homeView{
-			Body:        homeParsed.html,
-			Install:     m.Install,
-			Eyebrow:     m.Eyebrow,
-			Requires:    m.Requirements,
-			Highlights:  highlights,
-			DemoAlt:     m.DemoAlt,
-			DemoCaption: m.DemoCaption,
+			Body:         homeParsed.html,
+			Install:      m.Install,
+			Eyebrow:      m.Eyebrow,
+			Requires:     m.Requirements,
+			Highlights:   highlights,
+			DemoAlt:      m.DemoAlt,
+			DemoCaption:  m.DemoCaption,
+			VideoURL:     assetURL(m.Video),
+			PosterURL:    assetURL(m.VideoPoster),
+			VideoLabel:   m.VideoLabel,
+			VideoCaption: m.VideoCaption,
 		},
 	}
 	homeData.Home.DemoURL = shareImage
@@ -774,14 +795,18 @@ type searchHeading struct {
 }
 
 type homeView struct {
-	Body        template.HTML
-	Install     string
-	Eyebrow     string
-	Requires    string
-	Highlights  []highlightView
-	DemoURL     string
-	DemoAlt     string
-	DemoCaption string
+	Body         template.HTML
+	Install      string
+	Eyebrow      string
+	Requires     string
+	Highlights   []highlightView
+	DemoURL      string
+	DemoAlt      string
+	DemoCaption  string
+	VideoURL     string
+	PosterURL    string
+	VideoLabel   string
+	VideoCaption string
 }
 
 type pageData struct {

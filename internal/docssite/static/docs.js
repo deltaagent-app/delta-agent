@@ -1,5 +1,6 @@
 /* Delta Agent documentation: theme, navigation, copy buttons, TOC and search.
-   No dependencies and no network requests; everything runs from file:// too. */
+   No dependencies, and no network requests but for the home page's film;
+   everything runs from file:// too. */
 (function () {
   "use strict";
 
@@ -120,6 +121,83 @@
     button._copyTimer = window.setTimeout(function () {
       button.textContent = original;
     }, 1600);
+  }
+
+  // The film on the home page plays by itself, silently, with a button to
+  // pause it. With reduced motion or data saving it waits for that button.
+  // Without this script the browser's own controls stay.
+  function initHeroVideo() {
+    var video = document.querySelector("[data-hero-video]");
+    var button = document.querySelector("[data-hero-video-toggle]");
+    if (!video || !button) return;
+    var wanted = false;
+    var loading = null;
+
+    function update() {
+      button.textContent = wanted ? "Pause" : "Play";
+      button.setAttribute("aria-label", wanted ? "Pause the video" : "Play the video");
+    }
+
+    // Safari asks for a film in byte ranges, which the site's host does not
+    // serve, so the whole file is fetched first. From disk it plays as it is.
+    function load() {
+      if (loading) return loading;
+      loading =
+        location.protocol === "file:"
+          ? Promise.resolve()
+          : fetch(video.src)
+              .then(function (response) {
+                if (!response.ok) throw new Error("film: " + response.status);
+                return response.blob();
+              })
+              .then(function (film) {
+                video.src = URL.createObjectURL(film);
+              })
+              .catch(function () {
+                // The browser may still manage with the plain address.
+              });
+      return loading;
+    }
+
+    function setPlaying(on) {
+      wanted = on;
+      update();
+      if (!on) {
+        video.pause();
+        return;
+      }
+      load()
+        .then(function () {
+          if (wanted) return video.play();
+        })
+        .catch(function () {
+          // Refused, for example in low power mode, or paused before it began.
+          if (video.paused) {
+            wanted = false;
+            update();
+          }
+        });
+    }
+
+    video.controls = false;
+    video.muted = true;
+    button.hidden = false;
+    button.addEventListener("click", function () {
+      setPlaying(!wanted);
+    });
+    // The browser or a media key can pause and resume it as well.
+    video.addEventListener("pause", function () {
+      wanted = false;
+      update();
+    });
+    video.addEventListener("play", function () {
+      wanted = true;
+      update();
+    });
+    update();
+    var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var saving = navigator.connection && navigator.connection.saveData;
+    if (!still && !saving) setPlaying(true);
   }
 
   function initCopyButtons() {
@@ -493,6 +571,7 @@
     initTheme();
     initNav();
     initCopyButtons();
+    initHeroVideo();
     initHeadingAnchors();
     initTOC();
     initSearch();

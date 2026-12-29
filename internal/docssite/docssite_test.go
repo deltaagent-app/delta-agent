@@ -554,7 +554,7 @@ func TestBuildHostedSite(t *testing.T) {
 		"404.html":                  {`data-root="/"`, `href="/assets/docs.css"`, `href="/concepts/tasks/"`},
 		"sitemap.xml":               {"<loc>https://site.example/</loc>", "<loc>https://site.example/concepts/tasks/</loc>"},
 		"robots.txt":                {"Sitemap: https://site.example/sitemap.xml"},
-		"_headers":                  {"script-src 'self' 'sha256-", "connect-src 'self'"},
+		"_headers":                  {"script-src 'self' 'sha256-", "media-src 'self' blob:", "connect-src 'self'"},
 		"_redirects":                {"/docs/* /:splat 302", "/demo https://demo.site.example/ 302"},
 		"assets/search-index.js":    {`"url":"concepts/tasks/"`},
 	} {
@@ -567,6 +567,46 @@ func TestBuildHostedSite(t *testing.T) {
 		if strings.Contains(got, "index.html") {
 			t.Errorf("%s names an index.html, which the host redirects", rel)
 		}
+	}
+}
+
+// The film replaces the picture on the home page, which stays the share image.
+func TestHomeVideo(t *testing.T) {
+	root, name := writeTestRepo(t)
+	data, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	with := func(fields string) {
+		t.Helper()
+		out := strings.Replace(string(data), `"demo_image"`, fields+`"demo_image"`, 1)
+		if err := os.WriteFile(name, []byte(out), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	outDir := filepath.Join(root, "out")
+	opts := Options{Root: root, OutDir: outDir, Version: "9.9.9"}
+
+	with(`"video": "film.mp4", `)
+	err = Build(opts)
+	if err == nil || !strings.Contains(err.Error(), "film.mp4 does not exist") || !strings.Contains(err.Error(), "video needs video_poster and video_label") {
+		t.Fatalf("a missing film gave %v", err)
+	}
+
+	writeTestFile(t, root, "docs/user/assets/film.mp4", "MP4")
+	writeTestFile(t, root, "docs/user/assets/film.webp", "WEBP")
+	with(`"video": "film.mp4", "video_poster": "film.webp", "video_label": "What it shows", `)
+	if err := Build(opts); err != nil {
+		t.Fatal(err)
+	}
+	home := readOutput(t, outDir, "index.html")
+	for _, want := range []string{`src="assets/film.mp4"`, `poster="assets/film.webp"`, `aria-label="What it shows"`, "data-hero-video-toggle"} {
+		if !strings.Contains(home, want) {
+			t.Errorf("home lacks %s", want)
+		}
+	}
+	if strings.Contains(home, `alt="The demo board"`) {
+		t.Error("home shows the picture next to the film")
 	}
 }
 

@@ -46,6 +46,10 @@
   "demo_image": "demo.png",
   "demo_alt": "Delta Agent's demo board showing tasks, a waiting approval, changed files and an artifact",
   "demo_caption": "The built-in demo runs in your browser on made-up projects: the board, an approval, a diff review, branches, an artifact, issues and automations. No agent or repository is touched.",
+  "video": "app-home.mp4",
+  "video_poster": "app-home.webp",
+  "video_label": "Silent film of Delta Agent: four agents run at once and one waits for an answer; the board shows which; a person approves its command from a phone; two agents do the same brief and one result is kept; a person comments on the diff, merges it and marks the task done; an approved plan runs step by step on Autopilot; all of it runs on your own machine.",
+  "video_caption": "Forty seconds without sound, on the made-up projects of the built-in demo.",
   "sections": [
     {
       "slug": "getting-started",
