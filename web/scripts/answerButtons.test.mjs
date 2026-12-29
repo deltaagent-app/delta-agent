@@ -44,6 +44,8 @@ before(async () => {
   };
   server = await createServer({
     root: fileURLToPath(new URL("..", import.meta.url)),
+    // Test files run at the same time: a shared cache folder makes them collide.
+    cacheDir: "node_modules/.vite-test/answerButtons",
     server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     optimizeDeps: { noDiscovery: true, include: [] },
     appType: "custom",
