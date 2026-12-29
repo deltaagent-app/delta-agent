@@ -20,16 +20,16 @@ var (
 	msgSudoPtyUnread = i18n.Define("server.health.security.sudoPty.unread", "sudo use_pty for {user}: could not list sudo defaults",
 		"Settings › Health: a check's finding, in lower case like the other findings. {user} is an account name.")
 	msgSudoPtyUnreadFix = i18n.Define("server.health.security.sudoPty.unread.fix",
-		"The agent user setup script sets !use_pty for the agent user",
-		"Settings › Health: a fix; the script's path is shown beside it. The agent user is the separate account agents run as.")
+		"Setting up the agent user sets !use_pty for the agent user",
+		"Settings › Health: a fix; the command is shown beside it. The agent user is the separate account agents run as.")
 	msgSudoPtyOn = i18n.Define("server.health.security.sudoPty.on", "sudo runs {user} on a pty of its own (use_pty)",
 		"Settings › Health: a check's finding. A pty is a pseudo-terminal.")
 	msgSudoPtyOnExplain = i18n.Define("server.health.security.sudoPty.on.explain",
 		"The runtime then sees only sudo in the pane, never detects the agent, and every start times out.",
 		"Settings › Health: what sudo's own terminal means for agents.")
 	msgSudoPtyOnFix = i18n.Define("server.health.security.sudoPty.on.fix",
-		"Rerun the agent user setup script, which sets !use_pty for the agent user",
-		"Settings › Health: a fix; the script's path is shown beside it.")
+		"Set up the agent user again, which sets !use_pty for the agent user",
+		"Settings › Health: a fix; the command is shown beside it.")
 	msgSudoPtyOff = i18n.Define("server.health.security.sudoPty.off", "sudo keeps {user} on the pane's terminal (!use_pty)",
 		"Settings › Health: a check's finding. {user} is an account name.")
 )
@@ -37,7 +37,7 @@ var (
 // checkSudoPty warns when sudo would run the agent user's processes on a
 // pseudo-terminal of its own (use_pty). herdr then sees only "sudo" in the
 // pane's foreground process group, never detects the agent, and every start
-// times out. scripts/agent-user-setup.sh sets "Defaults>agent !use_pty".
+// times out. `delta-agent agent-user setup` sets "Defaults>agent !use_pty".
 func checkSudoPty(ctx context.Context, sudo, agent string) health.Check {
 	c := health.Check{ID: "security.sudo_pty", Group: health.GroupSecurity}
 	c.Title, c.TitleMsg = msgSudoPtyTitle.Say(nil)
@@ -49,7 +49,7 @@ func checkSudoPty(ctx context.Context, sudo, agent string) health.Check {
 		c.Status = health.Warn
 		c.Summary, c.SummaryMsg = msgSudoPtyUnread.Say(args)
 		c.Detail = err.Error()
-		c.Fix = health.NewFix(msgSudoPtyUnreadFix, nil).WithCommand(setupScript.Command)
+		c.Fix = health.NewFix(msgSudoPtyUnreadFix, nil).WithCommand(agentUserSetup.Command)
 		return c
 	}
 	ver, _ := exec.CommandContext(ctx, sudo, "-V").Output()
@@ -57,7 +57,7 @@ func checkSudoPty(ctx context.Context, sudo, agent string) health.Check {
 		c.Status = health.Fail
 		c.Summary, c.SummaryMsg = msgSudoPtyOn.Say(args)
 		c.Explain, c.ExplainMsg = msgSudoPtyOnExplain.Say(nil)
-		c.Fix = health.NewFix(msgSudoPtyOnFix, nil).WithCommand(setupScript.Command)
+		c.Fix = health.NewFix(msgSudoPtyOnFix, nil).WithCommand(agentUserSetup.Command)
 		return c
 	}
 	c.Status = health.OK

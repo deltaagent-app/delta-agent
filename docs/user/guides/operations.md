@@ -82,9 +82,9 @@ The `delta-agent` program itself stays, and the end of the run prints the comman
 that removes it: `rm` for an install by `install.sh`, `brew uninstall delta-agent`
 for Homebrew. Delta Agent never stops herdr: where herdr runs the agents, the end
 of the run also prints `herdr session stop <session>` and optionally `herdr session delete <session>`, and with
-`[agent_user]` set `sudo scripts/agent-user-setup.sh --remove` (with
-`--agent`/`--view` when they are not the defaults) to remove the account,
-sudo rule and bindfs view. An error removing repositories stops before data
+`[agent_user]` set `delta-agent agent-user remove` with its `--agent` and `--view`,
+to remove the account, sudo rule and bindfs view; run that one before you
+remove the program. An error removing repositories stops before data
 is deleted, so fixing the cause and running it again finishes the removal;
 with nothing left to remove it is a no-op.
 

@@ -121,11 +121,11 @@ type isolationTarget struct {
 	root bool // passing means the account can become root
 }
 
-// setupScript is the fix for an agent user that is not set up.
-var setupScript = health.NewFix(i18n.Define("server.health.security.agentUser.setup",
-	"Run the agent user setup script from Delta Agent's repository, then restart the server",
-	"Settings › Health: a fix; the script's path is shown beside it. The agent user is the separate account agents run as."),
-	nil).WithCommand("scripts/agent-user-setup.sh")
+// agentUserSetup is the fix for an agent user that is not set up.
+var agentUserSetup = health.NewFix(i18n.Define("server.health.security.agentUser.setup",
+	"Set up the agent user, then restart the server",
+	"Settings › Health: a fix; the command is shown beside it. The agent user is the separate account agents run as."),
+	nil).WithCommand(agentUserSetupCommand)
 
 // The agent user and agent isolation checks. The agent user is the separate
 // account agents run as ([agent_user]); {user} is its name, {who} the
@@ -141,7 +141,7 @@ var (
 	msgAgentUserNoSudo = i18n.Define("server.health.security.agentUser.noSudo", "agent user {user}: sudo not found",
 		"Settings › Health: a check's finding. sudo is a program: keep its name.")
 	msgAgentUserInstallSudo = i18n.Define("server.health.security.agentUser.installSudo",
-		"Install sudo, then run the agent user setup script", "Settings › Health: a fix; the script's path is shown beside it.")
+		"Install sudo, then set up the agent user", "Settings › Health: a fix; the command is shown beside it.")
 	msgAgentUserNoRule = i18n.Define("server.health.security.agentUser.noRule",
 		"agent user {user}: {me} cannot start processes as it without a password",
 		"Settings › Health: a check's finding. {me} is the server's account name.")
@@ -169,11 +169,11 @@ var (
 			"and everything on this machine.{asYou, select, yes { Agents run as you.} other {}}",
 		"Settings › Health: what an agent that can become root means. {risks} is none, or the list of the ways, one per line, on the lines before the text.")
 	msgIsolationFixSeparate = i18n.Define("server.health.security.isolation.fix.separate",
-		"Run agents as a separate account: run the agent user setup script, set [agent_user] name, and restart; or turn on [container] isolation",
+		"Run agents as a separate account: set up the agent user, set [agent_user] name, and restart; or turn on [container] isolation",
 		"Settings › Health: a fix. [agent_user] name and [container] are settings: keep them.")
 	msgIsolationFixRemove = i18n.Define("server.health.security.isolation.fix.remove",
-		"Remove the agent user's access listed here; the agent user setup script covers each one",
-		"Settings › Health: a fix; the script's path is shown beside it.")
+		"Remove the agent user's access listed here; setting it up again covers each one",
+		"Settings › Health: a fix; the command is shown beside it.")
 	msgIsolationExposed = i18n.Define("server.health.security.isolation.exposed", "agent isolation: {who} {exposures}",
 		"Settings › Health: a check's finding. {who} is an account name; {exposures} lists what it can reach (such as can read the database: /path).")
 	msgIsolationExposedExplain = i18n.Define("server.health.security.isolation.exposed.explain",
@@ -212,7 +212,7 @@ func checkAgentIsolation(ctx context.Context, cfg config.Config, rep health.Repo
 		if _, err := user.Lookup(au.Name); err != nil {
 			c := check("agent_user", health.Fail, &msgAgentUserTitle, msgAgentUserMissing, args)
 			cannotStart(&c)
-			c.Fix = setupScript
+			c.Fix = agentUserSetup
 			rep.Check(c)
 			return
 		}
@@ -220,9 +220,9 @@ func checkAgentIsolation(ctx context.Context, cfg config.Config, rep health.Repo
 		if err != nil {
 			c := check("agent_user", health.Fail, &msgAgentUserTitle, msgAgentUserNoSudo, args)
 			cannotStart(&c)
-			c.Fix = health.NewFix(msgAgentUserInstallSudo, nil).WithCommand(setupScript.Command)
+			c.Fix = health.NewFix(msgAgentUserInstallSudo, nil).WithCommand(agentUserSetup.Command)
 			if install := installCommand("sudo"); install != "" {
-				c.Fix.WithCommand(install + " && " + setupScript.Command)
+				c.Fix.WithCommand(install + " && " + agentUserSetup.Command)
 			}
 			rep.Check(c)
 			return
@@ -233,7 +233,7 @@ func checkAgentIsolation(ctx context.Context, cfg config.Config, rep health.Repo
 		if err != nil {
 			c := check("agent_user", health.Fail, &msgAgentUserTitle, msgAgentUserNoRule, args)
 			cannotStart(&c)
-			c.Detail, c.Fix = firstLine(string(out), err), setupScript
+			c.Detail, c.Fix = firstLine(string(out), err), agentUserSetup
 			rep.Check(c)
 			return
 		}
@@ -303,9 +303,13 @@ func isolationChecks(who string, separate bool, rootRisks, exposures []*i18n.Msg
 	var out []health.Check
 	if len(rootRisks) > 0 {
 		explain := i18n.Args{"risks": "none", "asYou": yesNo(!separate)}
-		fix := health.NewFix(msgIsolationFixRemove, nil).WithCommand(setupScript.Command)
+		fix := health.NewFix(msgIsolationFixRemove, nil).WithCommand(agentUserSetup.Command)
 		if !separate {
-			fix = health.NewFix(msgIsolationFixSeparate, nil).WithCommand(setupScript.Command)
+			fix = health.NewFix(msgIsolationFixSeparate, nil).WithCommand(agentUserSetup.Command)
+			// A separate account needs Linux; containers stand in for it.
+			if hostOS != "linux" {
+				fix = linuxOnlyCheck().Fix
+			}
 		}
 		c := check("isolation.root", msgIsolationRoot, i18n.Args{"who": who, "risk": rootRisks[0]})
 		if len(rootRisks) > 1 {
@@ -323,7 +327,7 @@ func isolationChecks(who string, separate bool, rootRisks, exposures []*i18n.Msg
 	if len(exposures) > 0 {
 		c := check("isolation.exposure", msgIsolationExposed, i18n.Args{"who": who, "exposures": i18n.List(msgListSemicolons, exposures)})
 		c.Explain, c.ExplainMsg = msgIsolationExposedExplain.Say(nil)
-		c.Fix = setupScript
+		c.Fix = agentUserSetup
 		out = append(out, c)
 	}
 	return out
@@ -569,7 +573,7 @@ func checkAgentHomeView(view string) health.Check {
 	info, err := os.Stat(view)
 	parent, perr := os.Stat(filepath.Dir(view))
 	if err != nil || perr != nil || !info.IsDir() {
-		c.Status, c.Fix = health.Fail, setupScript
+		c.Status, c.Fix = health.Fail, agentUserSetup
 		c.Summary, c.SummaryMsg = msgHomeViewMissing.Say(args)
 		c.Explain, c.ExplainMsg = msgHomeViewExplain.Say(nil)
 		return c
