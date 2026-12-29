@@ -331,19 +331,8 @@ func TestReopenRelayGatewayKeepsItsPort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	free, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	freePort := free.Addr().(*net.TCPAddr).Port
-	free.Close()
-	taken, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer taken.Close()
-	takenPort := taken.Addr().(*net.TCPAddr).Port
-	for id, port := range map[string]int{"run_a": freePort, "run_b": takenPort} {
+	record := func(id string, port int) {
+		t.Helper()
 		dir := filepath.Join(root, id)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
@@ -355,18 +344,50 @@ func TestReopenRelayGatewayKeepsItsPort(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	o.SetContainerAPI(func(taskID string) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "api "+taskID) })
-	})
-	o.ctr.mu.Lock()
-	a, b := o.ctr.gateways["run_a"], o.ctr.gateways["run_b"]
-	o.ctr.mu.Unlock()
-	if a == nil || b == nil || a.transport != container.TransportRelay || b.transport != container.TransportRelay {
-		t.Fatalf("reopened gateways = %+v, %+v", a, b)
+	gateway := func(id string) *runGateway {
+		t.Helper()
+		o.ctr.mu.Lock()
+		defer o.ctr.mu.Unlock()
+		gw := o.ctr.gateways[id]
+		if gw == nil || gw.transport != container.TransportRelay {
+			t.Fatalf("reopened gateway %s = %+v", id, gw)
+		}
+		return gw
 	}
-	if a.port != freePort {
-		t.Errorf("run_a listens on %d, want its recorded %d", a.port, freePort)
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer taken.Close()
+	takenPort := taken.Addr().(*net.TCPAddr).Port
+	record("run_b", takenPort)
+
+	// Nothing keeps a port free between closing it here and the gateway
+	// listening on it: another process may take it. So run_a gets a fresh
+	// port for each try, and only a gateway that never comes back on its
+	// recorded port fails.
+	const tries = 20
+	var a *runGateway
+	for try := 1; ; try++ {
+		free, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		freePort := free.Addr().(*net.TCPAddr).Port
+		free.Close()
+		record("run_a", freePort)
+		o.SetContainerAPI(func(taskID string) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "api "+taskID) })
+		})
+		if a = gateway("run_a"); a.port == freePort {
+			break
+		}
+		if try == tries {
+			t.Fatalf("run_a never reopened on its recorded port in %d tries; last: listens on %d, recorded %d", tries, a.port, freePort)
+		}
+		o.closeGateway("run_a", true)
+	}
+	b := gateway("run_b")
 	if b.port == takenPort || gatewayPort(t, filepath.Join(root, "run_b")) != b.port {
 		t.Errorf("run_b listens on %d (recorded %d), want a new recorded port", b.port, gatewayPort(t, filepath.Join(root, "run_b")))
 	}
