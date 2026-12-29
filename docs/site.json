@@ -43,7 +43,7 @@
   ],
   "assets": "docs/user/assets",
   "home_source": "docs/user/index.md",
-  "install": "curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/latest/download/install.sh | sh",
+  "install": "curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-alpha.1/install.sh | sh -s -- --version 0.1.0-alpha.1",
   "demo_image": "demo.png",
   "demo_alt": "Delta Agent's demo board showing tasks, a waiting approval, changed files and an artifact",
   "demo_caption": "The built-in demo runs in your browser on made-up projects: the board, an approval, a diff review, branches, an artifact, issues and automations. No agent or repository is touched.",

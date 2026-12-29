@@ -899,8 +899,12 @@ curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.
 delta-agent update --version 0.1.0-rc.2     # from one candidate to the next
 ```
 
-Until the first stable release, `…/releases/latest` answers 404: the README's
-command fails, and the release check says that no stable release is published.
+Until the first stable release, `…/releases/latest` answers 404, and the release
+check says that no stable release is published. So the README,
+`docs/user/getting-started/install.md` and `docs/site.json` name the alpha in
+their install command: change it with each pre-release, and put
+`…/releases/latest/download/install.sh | sh` back, without the alpha notices, in
+the first stable one.
 A pre-release needs a `CHANGELOG.md` section of its own
 (`## 0.1.0-rc.1 - <date>`).
 

@@ -26,6 +26,34 @@ refuses a tag that has none. `scripts/release.sh changes` lists the
 migrations, configuration and API changes since the last release, to write
 the upgrade notes from (docs/development.md, "Releasing Delta Agent").
 
+## 0.1.0-alpha.1 - 2026-12-29
+
+**This is an alpha: a first public build to try, not one to rely on.** Expect
+bugs, missing pieces and changes that break your setup between versions. Delta
+Agent runs coding agents that execute commands on your machine, so use it on a
+project you can restore and keep backups. It comes without any warranty, under
+the [EUPL-1.2](LICENSE).
+
+What has been tried:
+
+- **Linux:** in daily use, and installed on clean Ubuntu and Fedora machines.
+- **macOS:** the automated tests pass, and nobody has worked with it by hand
+  yet. The binaries are not notarised by Apple.
+- **Windows through WSL 2:** not tried yet.
+
+It has everything listed under 0.1.0 below. Start with the
+[quickstart](docs/user/getting-started/quickstart.md), and
+[tell us what breaks](https://github.com/deltaagent-app/delta-agent/issues).
+Report a security problem
+[privately](https://github.com/deltaagent-app/delta-agent/security/advisories/new).
+
+**Upgrade notes**
+
+- `delta-agent update` finds stable releases only, and there is none yet. Move
+  to a later alpha with `delta-agent update --version <version>`.
+- Back up before every upgrade: a newer version can change the database, and
+  going back means restoring the copy.
+
 ## 0.1.0 - not released yet
 
 The first public release. Delta Agent runs Claude Code, Codex, OpenCode and

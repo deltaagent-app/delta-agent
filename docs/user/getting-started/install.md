@@ -1,5 +1,10 @@
 # Install
 
+> **Delta Agent is in alpha.** Expect bugs and changes that break your setup
+> between versions. Agents execute commands on your machine: try it on a
+> project you can restore, and keep backups. There is no stable release yet, so
+> the commands below name the alpha version.
+
 ## Requirements
 
 - Linux or macOS, amd64 or arm64
@@ -17,7 +22,7 @@ image; native Windows is not supported.
 ## Install
 
 ```bash
-curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-alpha.1/install.sh | sh -s -- --version 0.1.0-alpha.1
 ```
 
 The installer picks the build for your machine, checks it against the release's
@@ -38,7 +43,7 @@ request. See [Upgrades and downgrades](/docs/user/guides/operations.md#upgrades-
 
 Other ways in:
 
-- **Homebrew**, from the project's tap: `brew install
+- **Homebrew**, from the first stable release on: `brew install
   deltaagent-app/delta-agent/delta-agent`, then `brew upgrade` as usual.
 - **By hand**: download `delta-agent_<version>_<os>_<arch>.tar.gz` and
   `SHA256SUMS` from the release, check with `sha256sum --check

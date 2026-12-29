@@ -13,6 +13,15 @@ in the EU: the agents send prompts, and the files they read, to the model
 provider you choose, and many of those are in the US.
 [Privacy](docs/privacy.md) says what goes where.
 
+> [!WARNING]
+> **This is an alpha.** Expect bugs, missing pieces and changes that break your
+> setup between versions. It runs coding agents that execute commands on your
+> machine, so try it on a project you can restore, keep backups, and do not
+> rely on it for important work yet. It comes without any warranty
+> ([EUPL-1.2](LICENSE)). It is in daily use on Linux; on macOS only the
+> automated tests have run, and WSL 2 is untested.
+> [Tell us what breaks](https://github.com/deltaagent-app/delta-agent/issues).
+
 **[Try the demo in your browser](https://demo.deltaagent.app/)**: nothing to
 install, no account. The documentation is on
 [deltaagent.app](https://deltaagent.app/).
@@ -62,16 +71,19 @@ agent or repository is touched.*
 ## Install
 
 ```bash
-curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-alpha.1/install.sh | sh -s -- --version 0.1.0-alpha.1
 ```
+
+There is no stable release yet, so the command names the alpha.
 
 The installer
 picks the build for your Linux or macOS machine (amd64 or arm64), checks it
 against the release's `SHA256SUMS` — and that file's
 [Sigstore](https://www.sigstore.dev) signature when `cosign` is installed — and
-puts `delta-agent` in `~/.local/bin`. Run the same command again to upgrade;
-`sh -s -- --version 1.4.2` installs a given version. Once installed this way,
-`delta-agent update` upgrades in one step; the server's own opt-in release
+puts `delta-agent` in `~/.local/bin`. `--version` picks the version. Once
+installed this way, `delta-agent update --version <version>` moves to another
+alpha; from the first stable release on, `delta-agent update` finds the newest
+one by itself. The server's own opt-in release
 check is off by default (see
 [Upgrades and downgrades](docs/user/guides/operations.md#upgrades-and-downgrades)).
 
@@ -84,8 +96,8 @@ You need:
   ([herdr](https://herdr.dev) 0.9.0+ is optional; the built-in terminal host
   needs nothing else)
 
-Other ways to install — Homebrew, a release archive, the container image or
-building from source — are in [Install](docs/user/getting-started/install.md).
+Other ways to install — a release archive, the container image, building from
+source, or Homebrew once there is a stable release — are in [Install](docs/user/getting-started/install.md).
 
 ## Your first task
 
