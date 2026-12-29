@@ -4,22 +4,20 @@
 # (.github/workflows/release.yml; docs/development.md, "Releasing Delta
 # Agent"), so a version tag here runs nothing.
 #
-# Merge requests and pushes to the default branch run the verification and
-# macOS checks. A pipeline someone runs by hand on a branch (Build ›
-# Pipelines › Run pipeline, or `glab ci run` through the API) builds the image
-# for linux/amd64 and linux/arm64 and pushes it to this project's container
-# registry as the branch's own tag, main for instance. Other branch pushes
-# run nothing. A schedule tries the latest release of each agent CLI ("Agent
-# CLI compatibility job") and audits the dependencies; a pipeline run by hand
-# with the variable AGENT_COMPAT=1 only does the first.
+# The checks run in GitHub Actions (.github/workflows/ci.yml and
+# dependencies.yml), so merge requests and pushes run nothing here. A pipeline
+# someone runs by hand on a branch (Build › Pipelines › Run pipeline, or `glab
+# ci run` through the API) builds the image for linux/amd64 and linux/arm64 and
+# pushes it to this project's container registry as the branch's own tag, main
+# for instance. With the variable VERIFY=1 it runs the checks instead, and with
+# AGENT_COMPAT=1 it tries the latest release of each agent CLI ("Agent CLI
+# compatibility job"), which a schedule does too.
 workflow:
   rules:
     - if: $CI_COMMIT_TAG
       when: never
     - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"
     - if: $CI_PIPELINE_SOURCE == "schedule"
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 stages:
   - build
@@ -30,8 +28,7 @@ stages:
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule" || $AGENT_COMPAT == "1"
       when: never
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $VERIFY == "1"
 
 verify:
   stage: build
@@ -64,17 +61,12 @@ race-subset:
     - go test -race -trimpath -gcflags='modernc.org/...=-d=checkptr=0' -timeout 20m -p 1 ./internal/events ./internal/herdr ./internal/termhost
   timeout: 1h
 
-# Known vulnerabilities in the Go and npm dependencies (make audit), on
-# changes and in every scheduled pipeline, so a new advisory shows up
-# without a code change. .github/workflows/dependencies.yml is its twin.
+# Known vulnerabilities in the Go and npm dependencies (make audit).
+# .github/workflows/dependencies.yml runs the same every day.
 .audit-rules:
   stage: build
+  extends: .verification-rules
   needs: []
-  rules:
-    - if: $AGENT_COMPAT == "1"
-      when: never
-    - if: $CI_PIPELINE_SOURCE == "schedule"
-    - !reference [.verification-rules, rules]
   timeout: 15m
 
 audit-go:
@@ -97,7 +89,7 @@ macos-cross:
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule" || $AGENT_COMPAT == "1" || $MACOS_RUNNER_TAG
       when: never
-    - when: on_success
+    - if: $VERIFY == "1"
   script:
     - go test -trimpath ./internal/limits ./internal/herdr ./internal/runtimebackend ./internal/termhost
     - |
@@ -119,7 +111,7 @@ macos:
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule" || $AGENT_COMPAT == "1"
       when: never
-    - if: $MACOS_RUNNER_TAG
+    - if: $VERIFY == "1" && $MACOS_RUNNER_TAG
   before_script:
     - test "$(uname -s)" = Darwin
     - GO_VERSION="$(awk '/^go /{print $2}' go.mod)"
@@ -149,7 +141,7 @@ macos:
 publish-image:
   stage: publish
   rules:
-    - if: $AGENT_COMPAT == "1"
+    - if: $AGENT_COMPAT == "1" || $VERIFY == "1"
       when: never
     - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"
   needs: []

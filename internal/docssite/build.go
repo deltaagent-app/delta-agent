@@ -159,8 +159,8 @@ func Build(opts Options) error {
 			addf("manifest %s %q is not an https origin", name, value)
 		}
 	}
-	if opts.Hosted != nil && (m.SiteURL == "" || m.DemoURL == "" || m.HostedPrivacy == "") {
-		addf("a hosted build needs site_url, demo_url and hosted_privacy")
+	if opts.Hosted != nil && (m.SiteURL == "" || m.DemoURL == "") {
+		addf("a hosted build needs site_url and demo_url")
 	}
 	slugPattern := regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 	sectionSlugs := map[string]bool{}

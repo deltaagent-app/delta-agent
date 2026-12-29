@@ -18,7 +18,7 @@
 # must be open: Let's Encrypt checks the name there before it issues.
 services:
   platform:
-    image: ${DELTA_AGENT_IMAGE:-ghcr.io/deltaagent-app/delta-agent:latest}
+    image: ${DELTA_AGENT_IMAGE:-ghcr.io/deltaagent-app/delta-agent:0.1.0-alpha.1}
     restart: unless-stopped
     environment:
       DELTA_AGENT_PUBLIC_URL: ${DELTA_AGENT_PUBLIC_URL:?set DELTA_AGENT_PUBLIC_URL=https://your-host-name in deploy/.env}

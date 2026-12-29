@@ -598,3 +598,18 @@ func TestBuildRejectsBadHighlight(t *testing.T) {
 		t.Fatalf("err = %v, want the highlight named", err)
 	}
 }
+
+func TestBuildHostedSiteWithoutPrivacyPage(t *testing.T) {
+	root := writeHostedRepo(t)
+	manifest := readOutput(t, root, "docs/site.json")
+	writeTestFile(t, root, "docs/site.json", strings.Replace(manifest, `"hosted_privacy": "docs/site-privacy.md",`, "", 1))
+	outDir := filepath.Join(t.TempDir(), "site")
+	if err := Build(Options{Root: root, OutDir: outDir, Version: "1.0.0", Hosted: &Hosted{}}); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	for _, rel := range []string{"index.html", "sitemap.xml"} {
+		if strings.Contains(readOutput(t, outDir, rel), "site-privacy") {
+			t.Errorf("%s links to the page that is off", rel)
+		}
+	}
+}

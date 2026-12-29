@@ -100,10 +100,13 @@ race checks in AGENTS.md when a change calls for them.
   uses no secrets, so a pull request from a fork can run it.
   `.github/workflows/release.yml` publishes a version tag ("Releasing Delta
   Agent").
-- **GitLab**, in the private project. `.gitlab-ci.yml` runs them for merge
-  requests and `main`, builds a branch's container image when someone starts a
-  pipeline by hand, and runs the agent CLI compatibility job. A version tag
-  runs nothing there.
+- **GitLab**, in the private project, runs none of them by itself: not for a
+  merge request, a push or a tag. Run `make verify` before you merge, since
+  GitHub's checks start only once a commit is published. To run them on a branch
+  first, start a pipeline by hand with the variable `VERIFY=1` (`glab ci run
+  --branch <branch> --variables VERIFY:1`). Without it, a pipeline started by
+  hand builds the branch's container image. The one thing on a schedule is the
+  agent CLI compatibility job.
 
 Every action in a workflow is pinned to a commit, with its version in a comment.
 To update one, take the new tag's commit (`git ls-remote --tags
@@ -303,9 +306,9 @@ package's prebuilt `astryx.css`. The build emits one shared
 
 ### Tests and live checks
 
-Merge requests, pushes to the default branch, version tags and manual
-publish pipelines check macOS support. On GitLab Free, `macos-cross` runs
-the portable runtime tests on Linux and builds and vets both Darwin targets.
+GitHub Actions runs the native macOS checks. In a GitLab pipeline started with
+`VERIFY=1`, `macos-cross` runs the portable runtime tests on Linux and builds
+and vets both Darwin targets.
 To run the native suite instead, set the GitLab CI/CD variable
 `MACOS_RUNNER_TAG` to a disposable Apple Silicon runner's tag. For
 [eligible GitLab-hosted runners](https://docs.gitlab.com/ci/runners/hosted_runners/macos/)
@@ -902,9 +905,10 @@ delta-agent update --version 0.1.0-rc.2     # from one candidate to the next
 Until the first stable release, `…/releases/latest` answers 404, and the release
 check says that no stable release is published. So the README,
 `docs/user/getting-started/install.md` and `docs/site.json` name the alpha in
-their install command: change it with each pre-release, and put
-`…/releases/latest/download/install.sh | sh` back, without the alpha notices, in
-the first stable one.
+their install command, and `deploy/compose*.yaml` and `docs/guides/remote.md` in
+their image: change them with each pre-release. In the first stable release, put
+`…/releases/latest/download/install.sh | sh` and the image's `latest` tag back,
+and remove the alpha notices.
 A pre-release needs a `CHANGELOG.md` section of its own
 (`## 0.1.0-rc.1 - <date>`).
 
@@ -1053,21 +1057,23 @@ To open the preview under its own names:
 `chromium --user-data-dir=/tmp/site-preview --ignore-certificate-errors --host-resolver-rules="MAP *deltaagent.app:443 127.0.0.1:8443"`.
 
 The hosted build adds what an offline copy has no use for: canonical links, a
-sitemap, a 404 page, security headers, redirects from `/docs` and `/demo`,
-and the page `docs/site-privacy.md`. Who runs the site is not in the
-repository: set `SITE_OPERATOR_NAME`, `SITE_OPERATOR_ADDRESS` and
-`SITE_CONTACT_EMAIL` for the build. Without them the page shows
-`[TO FILL IN: …]` and `ready` refuses.
+sitemap, a 404 page, security headers, and redirects from `/docs` and `/demo`.
+
+**The privacy and contact page is off.** `docs/site-privacy.md` is its draft.
+To publish it, add `"hosted_privacy": "docs/site-privacy.md"` to
+`docs/site.json` and set `SITE_OPERATOR_NAME`, `SITE_OPERATOR_ADDRESS` and
+`SITE_CONTACT_EMAIL` for the build; who runs the site is not in the
+repository. Without them the page shows `[TO FILL IN: …]` and `ready` refuses.
 
 **First time.** Deploy the go-import Worker with its route and check
-`curl -s 'https://deltaagent.app/delta-agent?go-get=1'`. Then build with the
-three variables and run `check`, `deploy` and `verify`. The README links to
+`curl -s 'https://deltaagent.app/delta-agent?go-get=1'`. Then build and run `check`, `deploy` and `verify`. The README links to
 the demo, so publish it after this.
 
 **Each release.** `.github/workflows/site.yml` follows the `Release` workflow:
 it builds the tag that became the latest release, checks it, deploys and
 verifies. It does nothing until the repository variable `SITE_DEPLOY` is `1`.
-It needs the three `SITE_*` values as repository variables and an environment
+It needs the three `SITE_*` values as repository variables (once the privacy
+page is on) and an environment
 `website` with the secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`
 (account: Workers Scripts edit; zone `deltaagent.app`: Zone read and Workers
 Routes edit). A manual run takes a tag.
@@ -1109,9 +1115,7 @@ so a release that breaks Delta Agent is found before a user meets it. It runs
 Setting it up is a project maintainer's job, once:
 
 - **Schedule.** Build › Pipeline schedules › New schedule: target `main`,
-  daily (`0 5 * * *`). A scheduled pipeline runs only this job and the
-  dependency audit; the image
-  build stays on version tags.
+  daily (`0 5 * * *`). A scheduled pipeline runs only this job.
 - **Issue token.** A project access token with the `api` scope and the
   Reporter role (Settings › Access tokens), stored as the masked, protected
   CI/CD variable `AGENT_COMPAT_ISSUE_TOKEN`. Without it the job only prints
