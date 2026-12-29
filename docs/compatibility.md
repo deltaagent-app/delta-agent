@@ -207,7 +207,8 @@ verified against.
 - A new screen goes in `internal/prompt/testdata` with an entry in
   `fixtures.json`, and a test that reads it. When it is from a newer
   major.minor, raise `Verified` in `internal/agentcheck`; `make compat`
-  rewrites this page and `go test ./internal/prompt` fails until it is
+  rewrites this page and the README's table, and
+  `go test ./internal/prompt` fails until they are current
   (docs/development.md, "Support a new agent CLI release").
 - The daily workflow `agent-compat.yml` (`scripts/agent-compat.sh`)
   installs the latest release of each CLI, runs the fixture and parser tests,

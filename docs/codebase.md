@@ -718,8 +718,10 @@ screen in `testdata`, listed in `testdata/fixtures.json` (agent, version,
 what it shows; the `formats` list names the files and endpoints other
 packages read). `compat_test.go` (`TestCompatibilityMatrix`) checks
 that manifest against the screens, their banners, the tests that name them
-and `agentcheck.Ranges`, and renders `docs/compatibility.md` (`make compat`
-writes it, the test fails on a stale copy).
+and `agentcheck.Ranges`, and renders `docs/compatibility.md` and the table of
+agent platforms in `README.md` (`make compat` writes both, the test fails on a
+stale copy). The README's latest releases come from `testdata/latest.json`,
+which `scripts/agent-latest.sh` writes (`make compat-latest`).
 
 ### `internal/api`
 

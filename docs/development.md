@@ -339,7 +339,8 @@ CONTAINER_LIVE=docker go test -run TestLiveRunnerContainer ./internal/runner  # 
 SMOKE_PERMISSION=read_only scripts/smoke.sh codex basic             # any case in another permission mode
 DELTA_AGENT_TEST_CHAT_CLI=1 go test -count=1 -v ./internal/orchestrator -run '^TestThread(Codex|OpenCode|Antigravity)Probe'  # may another agent CLI write Agent replies (docs/runtime-model.md, Other agent CLIs); no inference, =live adds one Codex turn
 go test ./internal/termhost ./internal/vt         # host and emulator, with a fake agent
-make compat                                       # regenerate docs/compatibility.md from internal/prompt/testdata/fixtures.json
+make compat                                       # regenerate docs/compatibility.md and the README's table from internal/prompt/testdata/fixtures.json
+make compat-latest                                # the same, after looking up each CLI's latest release for the README (testdata/latest.json)
 make config-docs                                  # regenerate docs/configuration.md from internal/config's schema
 make agent-compat                                 # the scheduled compatibility job with the CLIs on PATH (AGENT_COMPAT_INSTALL=0 keeps them)
 AGENTCHECK_LIVE=1 go test -v -run TestLiveAgentCLIs ./internal/agentcheck  # each installed CLI's version and sign-in, as setup and doctor ask
@@ -665,7 +666,11 @@ To take a new release in:
    screens broke. `TestCompatibilityMatrix` refuses a fixture newer than
    `Verified`, a `Verified` no fixture backs, a banner that disagrees with the
    manifest and a fixture no test names.
-4. Run `make compat` and commit the regenerated `docs/compatibility.md`.
+4. Run `make compat-latest` and commit `testdata/latest.json` and the
+   regenerated `docs/compatibility.md` and `README.md` (its table of agent
+   platforms). It looks up each CLI's latest release; `make compat` renders
+   without looking. Run it before a Delta Agent release too: the README's
+   "Latest release" column is as old as the date under the table.
 
 A changed session log, MCP hook record or usage endpoint is the `formats`
 list of the same manifest; its tests live in `internal/transcript` and
