@@ -1,14 +1,12 @@
 #!/bin/sh
 # Checks the working tree (tracked files and new ones that are not ignored)
-# against the private deny file of scripts/publish-public.sh, so a private
-# tracker's ticket id or an employer's name is caught before it reaches main
-# and blocks a publish. It prints files and line numbers, never the text.
+# against this clone's private deny file, so a private tracker's ticket id or
+# an employer's name is caught before it is pushed. It prints files and line
+# numbers, never the text. scripts/hooks/pre-push reads the same file and
+# checks the commits themselves.
 #
-# Without a deny file there is nothing to check and it passes: a clone of
-# the public repository has none. A PUBLISH_DENY_FILE that is set must exist.
-# The pipeline gets the file from a CI/CD variable of type File with that
-# name. publish-public.sh checks more (identities, remotes, symlinks, terminal
-# captures) and remains the gate.
+# Without a deny file there is nothing to check and it passes, as in most
+# clones. A PUBLISH_DENY_FILE that is set must exist.
 set -eu
 
 cd "$(dirname "$0")/.."

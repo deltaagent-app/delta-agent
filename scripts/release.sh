@@ -51,7 +51,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 PACKAGE=delta-agent
-# Who commits to the tap: publish-public.sh's neutral identity.
+# Who commits to the tap: the project's neutral identity.
 TAP_NAME="Delta Agent maintainers"
 TAP_EMAIL="maintainers@delta-agent.invalid"
 TARGETS="${TARGETS:-linux/amd64 linux/arm64 darwin/amd64 darwin/arm64}"

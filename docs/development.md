@@ -83,30 +83,23 @@ reports no build has to be stopped by hand).
 | `make vet` | `go vet -trimpath ./...`, with less memory for the compiler (`BUILD_GOGC`, 25; `make vet BUILD_GOGC=100` is Go's default). Run it before `make test`, which then reuses its builds |
 | `make fmt` | `gofmt -w internal cmd` |
 | `make verify` | `check-private`, `vet`, `test`, full `build`, `docs` |
-| `make check-private` | `scripts/check-private.sh`: no private ticket id or name in the working tree, by the deny file of [Publishing the public repository](#publishing-the-public-repository); passes when there is none |
+| `make check-private` | `scripts/check-private.sh`: no private ticket id or name in the working tree, by the deny file of [Keep private text out](#keep-private-text-out); passes when there is none |
 | `make cross` | `go build ./cmd/delta-agent` and `go vet ./...` for `GOOS=windows` and `darwin`, with `BUILD_GOGC` too (about 14 minutes on a cold cache; not part of `verify`) |
 | `make smoke` | `build-go`, then `scripts/smoke.sh` (Claude by default) |
 | `make config-docs` | regenerate `docs/configuration.md` from `internal/config`'s schema |
 | `make release` | `scripts/release.sh build`: the release files in `release/` (binaries for Linux and macOS, `install.sh`, the Homebrew formula, `SHA256SUMS`); `RELEASE=v1.4.2` builds that tag ("Releasing Delta Agent") |
 | `make clean` | remove `bin/`, `release/`, `docs/site-dist/` and embedded UI assets |
 
-Two sets of jobs run the same checks: `make verify` (which also builds the
-docs site), the UI typecheck, a formatting check, `make cross` and a
-race-tested subset. The subset covers events, herdr and the terminal host; use the wider
-race checks in AGENTS.md when a change calls for them.
+GitHub Actions runs the checks: `make verify` (which also builds the
+docs site), the UI typecheck and tests, a formatting check, `make cross`
+and a race-tested subset. The subset covers events, herdr and the terminal
+host; use the wider race checks in AGENTS.md when a change calls for them.
 
-- **GitHub Actions**, in the public repository. `.github/workflows/ci.yml` runs
-  them for pull requests and `main`, with the native macOS tests on a Mac. It
-  uses no secrets, so a pull request from a fork can run it.
-  `.github/workflows/release.yml` publishes a version tag ("Releasing Delta
-  Agent").
-- **GitLab**, in the private project, runs none of them by itself: not for a
-  merge request, a push or a tag. Run `make verify` before you merge, since
-  GitHub's checks start only once a commit is published. To run them on a branch
-  first, start a pipeline by hand with the variable `VERIFY=1` (`glab ci run
-  --branch <branch> --variables VERIFY:1`). Without it, a pipeline started by
-  hand builds the branch's container image. The one thing on a schedule is the
-  agent CLI compatibility job.
+`.github/workflows/ci.yml` runs them for pull requests, the merge queue and
+`main` ([Branches and merging](#branches-and-merging)). It uses no secrets, so a
+pull request from a fork can run it. `macos.yml` runs the tests on a Mac.
+`.github/workflows/release.yml` publishes a
+version tag ("Releasing Delta Agent").
 
 Every action in a workflow is pinned to a commit, with its version in a comment.
 To update one, take the new tag's commit (`git ls-remote --tags
@@ -135,8 +128,8 @@ go build -ldflags "-X deltaagent.app/delta-agent/internal/config.defaultIssueURL
 `make audit` (`audit-go`, `audit-web`) looks for known vulnerabilities:
 `govulncheck`, pinned in the Makefile, fails on any vulnerability whose code
 Delta Agent calls; `npm audit` fails on a high or critical finding and only
-shows lower ones. The GitLab jobs `audit-go` and `audit-web` and
-`.github/workflows/dependencies.yml` run it on changes and daily.
+shows lower ones. `.github/workflows/dependencies.yml` runs it on changes and
+daily.
 
 `overrides` in `web/package.json` moves linkedom, which only
 `astryx experimental export` uses, to an htmlparser2 without the domutils
@@ -306,20 +299,13 @@ package's prebuilt `astryx.css`. The build emits one shared
 
 ### Tests and live checks
 
-GitHub Actions runs the native macOS checks. In a GitLab pipeline started with
-`VERIFY=1`, `macos-cross` runs the portable runtime tests on Linux and builds
-and vets both Darwin targets.
-To run the native suite instead, set the GitLab CI/CD variable
-`MACOS_RUNNER_TAG` to a disposable Apple Silicon runner's tag. For
-[eligible GitLab-hosted runners](https://docs.gitlab.com/ci/runners/hosted_runners/macos/)
-use `saas-macos-medium-m1`. The `macos` job runs vet, the Go and UI tests,
-and a release build with the embedded SPA. On this disposable runner,
+`.github/workflows/macos.yml` runs vet, the Go and UI tests and a build with
+the embedded SPA on a Mac. On that disposable machine
 `DELTA_AGENT_TEST_KEYCHAIN=1` also tests account detection and credential reads
 with a temporary Keychain and a fake token. `python3 scripts/smoke-attach.py`
 then starts that binary in a temporary home, checks server and host status,
 attaches through a real PTY, verifies the pane size and raw-mode restoration,
-and stops both processes. Run it locally after `make build`. The job keeps
-`bin/delta-agent` as a downloadable artifact for 30 days.
+and stops both processes. Run it locally after `make build`.
 
 ```bash
 make test                                         # all Go tests, cached per package
@@ -730,96 +716,79 @@ each call with its prompt size so tiers apply (see `codex_usage.go`, or
 4. Add a built-in skill or platform guide so agents know the format.
 5. Add fixtures and tests for malformed blocks.
 
-## Publishing the public repository
+## Branches and merging
 
-This repository's history stays private: its commits name their author and
-a private tracker's ticket ids, its merges name a private remote, and files
-deleted long ago still carry the same. Rewriting it in place would rewrite
-every shared branch. The public repository gets the tree instead.
-`scripts/publish-public.sh` turns a commit of main into one commit of a
-separate repository: an orphan the first time, then one commit on top of
-the public main per publish. Author and committer are neutral, `Delta Agent
-maintainers <maintainers@delta-agent.invalid>` (`PUBLISH_NAME`,
-`PUBLISH_EMAIL`), and the time is UTC. The script never pushes. The public
-repository fetches just the new commit and the objects it reaches. The
-files keep their original bytes, including any private data still in them.
-Never publish a clone of the private repository.
+`main` is the only long-lived branch, and every commit on it is one finished
+change. Nobody pushes to it, admins included:
 
-Before writing anything the script refuses a tree (contents and paths), a
-message or an identity that a deny pattern matches. The patterns are:
+1. Branch from `main`, in this repository or in a fork. Keep the branch short
+   and to one subject.
+2. Open a pull request. Its title becomes the commit's title on `main` and its
+   description the commit's message, so write them for someone reading the
+   history. A draft runs the checks too.
+3. The checks must pass and every review comment must be resolved. A
+   maintainer approves each run of someone from outside.
+4. A maintainer adds it to the merge queue (**Merge when ready**, or `gh pr
+   merge <number>`). The queue tests the change on top of those ahead of it,
+   squashes it into one commit and deletes the branch. A change that fails
+   there leaves the queue; its pull request stays open.
 
-- author and committer emails, names with spaces (including common
-  separator variants) and single names at least six characters long;
-- the host and owner together for each configured network remote;
-- `$HOME`;
-- each line of `.git/info/publish-deny`. That file lives outside the tree
-  and must exist. It holds the private tracker's ticket ids, such as
-  `(^|[^A-Za-z0-9])ABC-[0-9]+`, and any employer, customer or private
-  project name. Include short usernames, aliases, previous home paths,
-  internal hosts, former remotes and other identifiers the history and
-  current configuration cannot supply. Use one case-insensitive extended
-  regular expression per line. Blank lines and comments starting with
-  `#` are ignored. In a linked worktree use the main checkout's
-  `.git/info` directory. `PUBLISH_DENY_FILE` can select another private
-  file outside the tree.
+There is no need to update a branch that is merely behind `main`: the queue
+does that test. Update it when it conflicts.
 
-The check reads the selected commit, including symlink targets and binary
-files. It also checks `.ansi` and `.out` captures with terminal styling
-removed. It ignores local Git replacements. It cannot recognise arbitrary
-secrets, decode archives or inspect image pixels. Review the content even
-when the patterns pass. The check covers existing public commits, tags and
-remotes and runs again once the new commit is written.
+GitHub enforces this with three rulesets (Settings › Rules):
 
-`make check-private`, part of `make verify`, matches the working tree
-against the same deny file, so a ticket id is caught before it reaches main.
-Without the file it is skipped, as in a public clone. The pipeline has no
-`.git/info/publish-deny`: give the private project a CI/CD variable of type
-File named `PUBLISH_DENY_FILE` with the file's content (not protected, or
-merge request pipelines do not see it). Write what a ticket was about, not
-its id; where an example needs one, use `ABC-12`.
+| Ruleset | What it does |
+| --- | --- |
+| Protect main | a pull request, the queue, squash only, resolved comments, and the CI jobs `Verify`, `Race subset`, `Build for windows` and `Build for darwin`; no force push, no deletion, no exceptions |
+| Create version tags | only an admin creates a `v*` tag |
+| Keep version tags | nobody moves or deletes one, admins included (a ruleset of its own, because an exception covers a whole ruleset) |
 
-**The first publish:**
+- Renaming a job in `ci.yml` means renaming it in the ruleset, or every pull
+  request waits for a check that never comes.
+- The tests on a Mac (`macos.yml`) are not required, because GitHub's Macs can be
+  scarce. They run for `main` after a merge, and for a pull request that
+  changes code close to the system. A failure on `main` is the next thing to
+  fix: the release workflow runs them too and publishes nothing without them.
+  A job that GitHub cancels for lack of a Mac needs only a rerun (`gh run rerun
+  <id> --failed`). For any other branch: `gh workflow run macos.yml --ref
+  <branch>`.
+- The dependency audit is not required: a new advisory would stop unrelated
+  work. Look at it before you merge.
+- No approval is required while there is one maintainer, because GitHub lets
+  nobody approve their own pull request. Someone from outside cannot merge
+  anyway. With a second maintainer, require one approval and add a
+  `CODEOWNERS` file.
+- A fix for an older version goes to `main` first. Then branch `release/1.4`
+  from the last `v1.4` tag, cherry-pick the fix there and tag it. The release
+  workflow refuses a tag that is not on `main`, so extend that check the first
+  time.
 
-1. Use a full clone with an up-to-date main. Write and review
-   `.git/info/publish-deny` locally. An empty file opts into derived
-   patterns alone and misses this project's private ticket ids.
-2. Pin the reviewed revision with `rev=$(git rev-parse main)`. Check
-   `git ls-tree -r --name-only "$rev"` and inspect the files at that
-   revision, including `internal/{prompt,transcript,vt}/testdata`,
-   `internal/sampleproject`, `web/src/lib/mock*`, demo content and images.
-   Look for real accounts, paths, prompts, credentials and metadata. Local
-   edits have no effect until committed. Repeat after any fixes.
-3. Run `scripts/publish-public.sh -n -r "$rev" ../platform-public` with
-   a new or empty directory. This checks without exporting. Refusals omit
-   matching text. A tree entry number refers to the line in the
-   `ls-tree` listing above. Keep diagnostic output private.
-4. Run `scripts/publish-public.sh -r "$rev" ../platform-public`. Verify
-   `git -C ../platform-public log --all --format=fuller` shows only
-   "Initial public release" under the neutral identity. Confirm
-   `git -C ../platform-public rev-parse 'main^{tree}'` equals
-   `git rev-parse "$rev^{tree}"`.
-5. Add a new, empty public project as the destination's remote. Never
-   reuse the private remote. Repeat the dry run to check the configured
-   URL before pushing only `main` from the public repository.
+### Keep private text out
 
-**Later publishes** need a message: `scripts/publish-public.sh -m "…"
-../platform-public`, then push from there. Releases are tagged in the
-public repository, and the release workflow runs there. That repository's own
-config carries the neutral identity, so an annotated tag names it too. A
-commit made in the public repository, such as a merged contribution, must
-first come into this one, because a publish replaces the whole tree. The
-script records the last export in the private clone's `refs/publish/main`.
-Use that same clone for later exports. If public main has advanced,
-`-f` allows publication after bringing those changes in. It cannot adopt
-an unrelated history or bypass privacy checks. If a required attribution
-matches a deny pattern, stop and resolve the conflict before release.
-Preserve third-party notices when reviewing the tree.
+A pushed branch is public at once, and so are its commits' authors. A
+maintainer whose work also has a private side (a tracker's ticket ids, a
+customer's name) sets up the clone once:
+
+```bash
+git config user.email "<id>+<login>@users.noreply.github.com"
+git config core.hooksPath scripts/hooks
+```
+
+Then write `.git/info/publish-deny` (in a linked worktree, the main
+checkout's): one case-insensitive extended regular expression per line, such
+as `(^|[^A-Za-z0-9])ABC-[0-9]+`; blank lines and lines starting with `#` are
+skipped. The file is never committed. `scripts/hooks/pre-push` refuses a push
+whose new commits match it (author, message, path, added line), and `make
+check-private`, part of `make verify`, matches the working tree. Both name the
+place, never the text, and pass without the file. Neither recognises an
+arbitrary secret or reads pixels, and a pull request's own text is not
+checked: read it before you post it. Write what a ticket was about, not its
+id; where an example needs one, use `ABC-12`.
 
 ## Releasing Delta Agent
 
-Public releases come from GitHub Actions in the public repository only. Tag
-them there, on a published commit of `main`. The private project's pipeline
-ignores version tags.
+Releases come from GitHub Actions only, for a tag on a commit of `main`.
 
 A release is a version tag, `vX.Y.Z` (or a pre-release, `vX.Y.Z-rc.1`).
 Pushing it runs `.github/workflows/release.yml`, which publishes the release
@@ -854,17 +823,15 @@ prints the next patch's pre-release with the commit, `1.4.3-dev.3+g1a2b3c4`
    locally, or `make release` before (a try-out named by
    `scripts/version.sh`). It writes `release/`; `sh release/install.sh --from
    release --dir /tmp/try` installs from it.
-4. Publish that commit to the public repository ("Later publishes" above), wait
-   for its checks on `main`, and tag it there: `git tag -a v1.4.2 -m "Delta
-   Agent 1.4.2" && git push origin v1.4.2`.
-5. Tag the same commit in the private repository too, where it runs nothing:
-   `scripts/release.sh changes` and `scripts/version.sh` count from it.
+4. Merge it through a pull request, wait for the checks on `main`, and tag that
+   commit: `git tag -a v1.4.2 -m "Delta Agent 1.4.2" && git push origin v1.4.2`.
 
 The workflow then runs:
 
 | Job | What it does | May write |
 | --- | --- | --- |
 | `build` | refuses a tag that is not on `main` or may not be published; `scripts/release.sh build`: refuses a tag that is not the commit, a tree with changes, or a version without a `CHANGELOG.md` section; builds the UI once; cross-compiles the static binary (`CGO_ENABLED=0`, `-trimpath`, `-X main.version=1.4.2`, plus the releases' address `-X deltaagent.app/delta-agent/internal/updates.defaultReleasesURL=…` when `RELEASE_URL` is set) for linux/amd64, linux/arm64, darwin/amd64 and darwin/arm64; builds the static documentation site archive (`cmd/docs`); writes `release/` and, for the highest stable release, `latest.json` | nothing |
+| `macos` | the tests on a Mac (`macos.yml`); `publish` waits for them and for `build` | nothing |
 | `publish` | attests the files' build provenance; `scripts/release.sh publish`: signs `SHA256SUMS` with cosign (keyless, as the workflow) and verifies the signature as install.sh will, then creates the GitHub release as a draft with every file attached, the `CHANGELOG.md` section and an install block as its notes, and publishes the draft | releases, attestations |
 | `tap` | `scripts/release.sh tap`: commits the formula to the Homebrew tap, for the highest stable release | the tap, with its own token |
 | `image` | the container image, as below | packages |
@@ -1002,19 +969,6 @@ Packages). Check there that the package is linked to the repository and that
 the repository has the Write role under "Manage Actions access". The job
 warns while the image cannot be pulled without signing in.
 
-**A branch image** comes from the private project's pipeline. Someone starts it
-by hand (Build › Pipelines › Run pipeline, or `glab ci run --branch main`), and
-it pushes the branch as `CI_COMMIT_REF_SLUG` (`main`) to that project's own
-registry (`CI_REGISTRY_IMAGE/delta-agent`), with the version from
-`scripts/version.sh` (`1.4.3-dev.3+g1a2b3c4`). Docker-in-Docker needs a
-privileged runner, so `publish-image` is tagged `saas-linux-small-amd64`,
-GitLab's hosted Linux runner. The project's own runner takes the untagged jobs
-and is unprivileged on purpose: do not remove the tag. A hosted run uses the
-namespace's CI minutes, about 9 per image. When they are used up the job fails
-at once with `ci_quota_exceeded`: buy minutes or wait for the monthly reset and
-retry the job. Give that registry a cleanup policy (Settings › Packages and
-registries) that keeps `main`.
-
 By hand, where Docker has the buildx plugin: `docker login ghcr.io`, check out
 the tag in a clone of the public repository, and run
 `scripts/publish-image.sh v1.4.2`. A branch needs `IMAGE` to name its registry.
@@ -1093,9 +1047,9 @@ then answers for the whole host again, as before the site.
 
 ## Agent CLI compatibility job
 
-A scheduled pipeline (`.gitlab-ci.yml`, job `agent-compat`) tries the latest
-release of Claude Code, Codex, OpenCode and Antigravity CLI against `main`,
-so a release that breaks Delta Agent is found before a user meets it. It runs
+`.github/workflows/agent-compat.yml` tries the latest
+release of Claude Code, Codex, OpenCode and Antigravity CLI against `main`
+every day, so a release that breaks Delta Agent is found before a user meets it. It runs
 `scripts/agent-compat.sh`:
 
 1. installs `@anthropic-ai/claude-code`, `@openai/codex` and `@opencode/cli`
@@ -1107,31 +1061,14 @@ so a release that breaks Delta Agent is found before a user meets it. It runs
 3. asks each CLI for its version and sign-in the way setup and doctor do
    (`TestLiveAgentCLIs`), and notes a version outside the tested range;
 4. runs `SMOKE_BACKEND=direct scripts/smoke.sh <agent>` for each agent in
-   `AGENT_COMPAT_SMOKE` whose key the job has;
-5. writes `agent-compat-report.md` (a job artifact) and, when a step failed
-   or a release is newer than tested, files an issue labelled
-   `agent-compat`, or adds a note to the open one with the same title.
+   `AGENT_COMPAT_SMOKE` whose key is in the environment;
+5. writes `agent-compat-report.md`, shown on the run's page. The run fails when
+   a step failed, and carries a warning when a release is newer than tested.
 
-Setting it up is a project maintainer's job, once:
-
-- **Schedule.** Build › Pipeline schedules › New schedule: target `main`,
-  daily (`0 5 * * *`). A scheduled pipeline runs only this job.
-- **Issue token.** A project access token with the `api` scope and the
-  Reporter role (Settings › Access tokens), stored as the masked, protected
-  CI/CD variable `AGENT_COMPAT_ISSUE_TOKEN`. Without it the job only prints
-  the issue it would file. Create the `agent-compat` label.
-- **Smoke test (optional, spends tokens).** `AGENT_COMPAT_SMOKE` lists the
-  agents to run a real task with (`claude codex`), and masked variables give
-  their keys: `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` for Claude,
-  `OPENAI_API_KEY` for Codex (the script signs Codex in with it), the
-  provider key OpenCode reads, with `SMOKE_MODEL` naming its model, and for
-  Antigravity CLI `GEMINI_API_KEY` or `GOOGLE_API_KEY`, or a sign-in kept in
-  its own home.
-
-A run by hand: Build › Pipelines › Run pipeline with the variable
-`AGENT_COMPAT=1`, or locally `make agent-compat` (with
-`AGENT_COMPAT_INSTALL=0` it uses the CLIs on your PATH and files nothing
-without the token). A failure in step 2 means Delta Agent's own tests broke on
+The workflow has no keys, so it skips step 4, which spends tokens. Run that
+locally: the head of the script names the variables. Start the workflow by hand
+with `gh workflow run agent-compat.yml`, or run `make agent-compat` locally
+(with `AGENT_COMPAT_INSTALL=0` it uses the CLIs on your PATH). A failure in step 2 means Delta Agent's own tests broke on
 `main`; one in step 3 or 4 is the new release: follow "Support a new agent
 CLI release" above.
 

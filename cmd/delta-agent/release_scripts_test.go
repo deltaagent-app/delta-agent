@@ -775,196 +775,6 @@ func TestReleaseBuildShipsDocsSite(t *testing.T) {
 	}
 }
 
-// scripts/publish-public.sh publishes the tree of a private history as one
-// squashed commit under a neutral identity, and refuses, writing nothing,
-// while the tree, the message or the identity names something private.
-func TestPublishPublicScript(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	root := t.TempDir()
-	repo, pub := filepath.Join(root, "private"), filepath.Join(root, "public")
-	home := filepath.Join(root, "home", "jdoe")
-	script := copyReleaseScript(t, repo, "publish-public.sh")
-	env := []string{"HOME=" + home,
-		"GIT_AUTHOR_NAME=Jane Private", "GIT_AUTHOR_EMAIL=jane@private.example",
-		"GIT_COMMITTER_NAME=Jane Private", "GIT_COMMITTER_EMAIL=jane@private.example"}
-	neutral := "Delta Agent maintainers <maintainers@delta-agent.invalid>"
-	git := func(dir string, args ...string) string {
-		t.Helper()
-		out, err := runScript(t, dir, env, "git", args...)
-		if err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-		return out
-	}
-	write := func(dir, name, body string) {
-		t.Helper()
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	commit := func(name, body, msg string) {
-		t.Helper()
-		write(repo, name, body)
-		git(repo, "add", "-A")
-		git(repo, "commit", "-qm", msg)
-	}
-	publish := func(args ...string) (string, error) {
-		return runScript(t, repo, env, "sh", append([]string{script}, args...)...)
-	}
-
-	git(repo, "init", "-q", "-b", "main")
-	git(repo, "remote", "add", "origin", "git@git.example.com:janep/delta-agent.git")
-	commit("notes.md", "Ask jane@private.example about ABC-12.\n", "Start (ABC-1)")
-	git(repo, "rm", "-q", "notes.md")
-	commit("README.md", "Delta Agent. Built in "+home+"/src for ABC-12.\n",
-		"Merge branch 'x' of git.example.com:janep/delta-agent")
-
-	if out, err := publish(pub); err == nil || !strings.Contains(out, "no deny file") {
-		t.Fatalf("without a deny file: err %v\n%s", err, out)
-	}
-	write(repo, ".git/info/publish-deny", "# this tracker's tickets\n(^|[^A-Za-z0-9])ABC-[0-9]+\n")
-	out, err := publish(pub)
-	if err == nil || !strings.Contains(out, "README.md:1:") || !strings.Contains(out, "nothing written") ||
-		strings.Contains(out, "ABC-12") || strings.Contains(out, home) {
-		t.Fatalf("a ticket id and the home path in the tree: err %v\n%s", err, out)
-	}
-	if _, err := os.Stat(pub); !os.IsNotExist(err) {
-		t.Fatalf("a refused publish wrote %s: %v", pub, err)
-	}
-	for _, leak := range []string{"jane@private.example", "JANE PRIVATE", "git.example.com/janep/x", "git.example.com:janep"} {
-		commit("README.md", "Delta Agent. Ask "+leak+".\n", "Try")
-		if out, err := publish("-n", pub); err == nil || !strings.Contains(out, "README.md:1:") || strings.Contains(out, leak) {
-			t.Errorf("%q in the tree: err %v\n%s", leak, err, out)
-		}
-	}
-	commit("README.md", "Delta Agent. Write to mary.jane@private.example.org.\n", "Clean up (ABC-13)")
-	commit("jane-private/x.md", "x\n", "Add")
-	if out, err := publish("-n", pub); err == nil || !strings.Contains(out, "a path in main") || strings.Contains(out, "jane-private") {
-		t.Errorf("a path naming the author: err %v\n%s", err, out)
-	}
-	git(repo, "rm", "-rq", "jane-private")
-	git(repo, "commit", "-qm", "Drop")
-	if out, err := publish("-m", "See ABC-14", pub); err == nil || !strings.Contains(out, "the message") || strings.Contains(out, "ABC-14") {
-		t.Errorf("a ticket id in the message: err %v\n%s", err, out)
-	}
-
-	// Check the selected Git objects even when the working copy is clean.
-	clean := git(repo, "rev-parse", "HEAD")
-	commit("testdata/dialog.ansi", "Ask Jane\x1b[0;32m Private\x1b[0m\n", "Capture")
-	capture := git(repo, "rev-parse", "HEAD")
-	if err := os.Symlink("../ABC-15", filepath.Join(repo, "alias")); err != nil {
-		t.Fatal(err)
-	}
-	commit("testdata/dialog.ansi", "Ready\n", "Link")
-	link := git(repo, "rev-parse", "HEAD")
-	git(repo, "rm", "-q", "alias")
-	commit("testdata/dialog.ansi", "Ready\x00ABC-16\n", "Binary capture")
-	binary := git(repo, "rev-parse", "HEAD")
-	git(repo, "rm", "-qr", "testdata")
-	git(repo, "commit", "-qm", "Remove fixtures")
-	git(repo, "replace", binary, clean)
-	for _, rev := range []string{capture, link, binary} {
-		if out, err := publish("-r", rev, pub); err == nil || !strings.Contains(out, "matches a deny pattern") ||
-			strings.Contains(out, "Jane") || strings.Contains(out, "ABC-") {
-			t.Errorf("private fixture at %s: err %v\n%s", rev, err, out)
-		}
-	}
-	git(repo, "replace", "-d", binary)
-	if _, err := os.Stat(pub); !os.IsNotExist(err) {
-		t.Fatalf("a refused fixture wrote %s: %v", pub, err)
-	}
-
-	// Even a neutral, pattern-free history must not supply the first parent.
-	other := filepath.Join(root, "unrelated")
-	git(root, "init", "-q", "-b", "main", other)
-	asNeutral := []string{"GIT_AUTHOR_NAME=Delta Agent maintainers", "GIT_AUTHOR_EMAIL=maintainers@delta-agent.invalid",
-		"GIT_COMMITTER_NAME=Delta Agent maintainers", "GIT_COMMITTER_EMAIL=maintainers@delta-agent.invalid"}
-	if out, err := runScript(t, other, append(append([]string{}, env...), asNeutral...), "git", "commit", "--allow-empty", "-qm", "Other"); err != nil {
-		t.Fatal(out)
-	}
-	if out, err := publish("-f", "-m", "First", other); err == nil || !strings.Contains(out, "first publish") {
-		t.Fatalf("first publish onto existing history: err %v\n%s", err, out)
-	}
-	if out, err := publish("-n", pub); err != nil || !strings.Contains(out, "an orphan commit") {
-		t.Fatalf("first dry run: err %v\n%s", err, out)
-	}
-	if _, err := os.Stat(pub); !os.IsNotExist(err) || git(repo, "for-each-ref", "refs/publish") != "" {
-		t.Fatal("dry run wrote a destination or publication ref")
-	}
-	if out, err := publish(pub); err != nil {
-		t.Fatalf("a clean tree: %v\n%s", err, out)
-	}
-	if got, want := git(pub, "log", "--all", "--format=%an <%ae>|%cn <%ce>|%P|%s"),
-		neutral+"|"+neutral+"||Initial public release"; got != want {
-		t.Errorf("public log = %q, want %q", got, want)
-	}
-	if got := git(pub, "rev-list", "--objects", "--all"); strings.Contains(got, "notes.md") {
-		t.Errorf("a removed file reached the public repository:\n%s", got)
-	}
-	if got := git(pub, "fsck", "--no-reflogs", "--unreachable"); got != "" {
-		t.Errorf("unexpected objects outside the public history:\n%s", got)
-	}
-	if got := git(pub, "remote"); got != "" {
-		t.Errorf("public remotes = %q", got)
-	}
-	if got, want := git(pub, "rev-parse", "HEAD^{tree}"), git(repo, "rev-parse", "main^{tree}"); got != want {
-		t.Errorf("public tree %s, private %s", got, want)
-	}
-	first := git(pub, "rev-parse", "HEAD")
-	if out, err := publish("-f", "-m", "Again", other); err == nil || !strings.Contains(out, "must descend") {
-		t.Fatalf("unrelated main with -f: err %v\n%s", err, out)
-	}
-
-	commit("main.go", "package main\n", "Add main (ABC-15)")
-	if out, err := publish(pub); err == nil || !strings.Contains(out, "-m is required") {
-		t.Errorf("a later publish without -m: err %v\n%s", err, out)
-	}
-	if out, err := publish("-m", "Add a main package", pub); err != nil {
-		t.Fatalf("a later publish: %v\n%s", err, out)
-	}
-	if got, want := git(pub, "log", "--format=%P|%an <%ae>|%s", "-1"), first+"|"+neutral+"|Add a main package"; got != want {
-		t.Errorf("second public commit = %q, want %q", got, want)
-	}
-	if out, err := publish("-m", "Again", pub); err != nil || !strings.Contains(out, "nothing to publish") {
-		t.Errorf("an unchanged tree: err %v\n%s", err, out)
-	}
-
-	// A commit made in the public repository is checked like the rest, and
-	// never replaced unnoticed.
-	write(pub, "CONTRIBUTING.md", "Welcome.\n")
-	git(pub, "add", "-A")
-	git(pub, "commit", "-qm", "Add a contributing guide")
-	head := git(pub, "rev-parse", "HEAD")
-	if out, err := publish("-f", "-m", "Add go.mod", pub); err == nil || !strings.Contains(out, "the identity or message of commit "+head) {
-		t.Errorf("a public commit by the author: err %v\n%s", err, out)
-	}
-	if got := git(pub, "rev-parse", "HEAD"); got != head {
-		t.Errorf("a refused publish moved the public main to %s", got)
-	}
-	git(pub, "reset", "-q", "--hard", "HEAD~1")
-	write(pub, "CONTRIBUTING.md", "Welcome.\n")
-	git(pub, "add", "-A")
-	if out, err := runScript(t, pub, append(append([]string{}, env...), asNeutral...), "git", "commit", "-qm", "Add a contributing guide"); err != nil {
-		t.Fatalf("public commit: %v\n%s", err, out)
-	}
-	commit("CONTRIBUTING.md", "Welcome.\n", "Bring in the contributing guide")
-	commit("go.mod", "module x\n", "Add go.mod")
-	if out, err := publish("-m", "Add go.mod", pub); err == nil || !strings.Contains(out, "bring its changes") {
-		t.Errorf("public main moved: err %v\n%s", err, out)
-	}
-	if out, err := publish("-f", "-m", "Add go.mod", pub); err != nil {
-		t.Fatalf("-f: %v\n%s", err, out)
-	}
-	if got := git(pub, "rev-list", "--count", "main"); got != "4" {
-		t.Errorf("public commits = %s, want 4", got)
-	}
-}
-
 // scripts/check-private.sh refuses a working tree that matches the private
 // deny file, names the place without the text, and passes without the file.
 func TestCheckPrivateScript(t *testing.T) {
@@ -1016,6 +826,88 @@ func TestCheckPrivateScript(t *testing.T) {
 	if out, err := run(); err == nil || !strings.Contains(out, "invalid") {
 		t.Fatalf("invalid pattern: err %v\n%s", err, out)
 	}
+}
+
+// scripts/hooks/pre-push refuses to publish private text or a private history,
+// without repeating it, and lets everything else through.
+func TestPrePushHook(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	root := t.TempDir()
+	repo := filepath.Join(root, "clone")
+	hook := copyReleaseScript(t, repo, "hooks/pre-push")
+	if err := os.Chmod(hook, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	email := "1+jdoe@users.noreply.github.com"
+	run := func(args ...string) (string, error) {
+		t.Helper()
+		return runScript(t, repo, []string{"PUBLISH_DENY_FILE=",
+			"GIT_AUTHOR_NAME=jdoe", "GIT_AUTHOR_EMAIL=" + email,
+			"GIT_COMMITTER_NAME=jdoe", "GIT_COMMITTER_EMAIL=" + email}, "git", args...)
+	}
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := run(args...); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("init", "-q", "--bare", filepath.Join(root, "origin.git"))
+	git("init", "-q", "-b", "main")
+	git("config", "core.hooksPath", filepath.Dir(hook))
+	git("remote", "add", "origin", filepath.Join(root, "origin.git"))
+	write("notes.md", "Fine.\n")
+	git("add", "notes.md")
+	git("commit", "-q", "-m", "Start")
+	git("push", "-q", "origin", "main") // no deny file: nothing to check
+
+	write(".git/info/publish-deny", "# private\n(^|[^A-Za-z0-9])ABC-[0-9]+\njdoe\n")
+	refused := func(what, want string) {
+		t.Helper()
+		out, err := run("push", "origin", "HEAD:refs/heads/work")
+		if err == nil || !strings.Contains(out, want) || strings.Contains(out, "ABC-") {
+			t.Errorf("%s: err %v, want %q\n%s", what, err, want, out)
+		}
+		git("checkout", "-q", "-f", "-B", "work", "main")
+	}
+	git("checkout", "-q", "-b", "work")
+	write("notes.md", "Fine.\nSee ABC-12.\n")
+	git("commit", "-q", "-am", "Add a note")
+	write("notes.md", "Fine.\n")
+	git("commit", "-q", "-am", "Take it out again")
+	refused("a change that a later commit undoes", "a change in commit")
+
+	git("commit", "-q", "--allow-empty", "-m", "Fix ABC-12")
+	refused("a message", "author or message")
+
+	email = "jdoe@private.example"
+	git("commit", "-q", "--allow-empty", "-m", "Fine")
+	refused("a private address", "author or message")
+	email = "1+jdoe@users.noreply.github.com"
+
+	write("ABC-7.md", "Fine.\n")
+	git("add", "ABC-7.md")
+	git("commit", "-q", "-m", "Add a file")
+	refused("a path", "a path in commit")
+
+	git("checkout", "-q", "--orphan", "other")
+	git("commit", "-q", "-m", "Another history")
+	refused("an unrelated history", "holds a history")
+
+	if out, err := run("push", "origin", "HEAD:refs/heads/fix-ABC-12"); err == nil || !strings.Contains(out, "branch or tag name") {
+		t.Errorf("a branch name: err %v\n%s", err, out)
+	}
+	write("notes.md", "Fine.\nStill fine.\n")
+	git("commit", "-q", "-am", "Add a line")
+	git("push", "-q", "origin", "work")
+	git("push", "-q", "origin", ":work")
 }
 
 // A release needs go-import metadata naming its repository, a public tag and a

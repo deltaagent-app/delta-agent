@@ -209,7 +209,7 @@ verified against.
   major.minor, raise `Verified` in `internal/agentcheck`; `make compat`
   rewrites this page and `go test ./internal/prompt` fails until it is
   (docs/development.md, "Support a new agent CLI release").
-- The scheduled pipeline job `agent-compat` (`scripts/agent-compat.sh`)
+- The daily workflow `agent-compat.yml` (`scripts/agent-compat.sh`)
   installs the latest release of each CLI, runs the fixture and parser tests,
   asks each CLI for its version and sign-in, and, where an agent's
   credentials are configured, runs `scripts/smoke.sh` against it. It files an

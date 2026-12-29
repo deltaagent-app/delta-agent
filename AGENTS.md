@@ -138,8 +138,10 @@ Detail behind each: `docs/runtime-model.md`, `docs/conventions.md` (Gotchas).
   numbers and costs through `lib/format.ts`. Follow `DESIGN.md`: colour means
   state, keyboard-operable, fits 1440×900 and 390×844. Details:
   `docs/conventions.md` (Frontend).
-- The tree gets published: no ticket ids (an example is `ABC-12`), real names
-  or paths, in comments, docs and fixtures too (`make check-private`).
+- `main` takes only pull requests, through the merge queue
+  (`docs/development.md`, Branches and merging). A pushed branch is public:
+  no ticket ids (an example is `ABC-12`), real names or paths, in commits,
+  comments, docs, fixtures and pull requests too (`make check-private`).
 
 ## Verify before handing back
 

@@ -1,7 +1,7 @@
 # Known vulnerabilities in the Go and npm dependencies (make audit), for pull
 # requests and main, and daily, so a new advisory shows up without a code
-# change. It uses no secrets and only reads the repository. .gitlab-ci.yml has
-# the same jobs for a pipeline started by hand.
+# change. It uses no secrets and only reads the repository. main does not
+# require it, so a new advisory does not hold up every other change.
 name: Dependencies
 
 on:

@@ -64,9 +64,16 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # Pull requests do not wait for the Mac's tests, so a release does.
+  macos:
+    name: Test on a Mac
+    uses: ./.github/workflows/macos.yml
+    permissions:
+      contents: read
+
   publish:
     name: Publish the release
-    needs: build
+    needs: [build, macos]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: release

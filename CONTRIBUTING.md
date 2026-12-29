@@ -25,6 +25,14 @@ and the linked architecture and design guidance before changing the code.
 
 ## Changes and checks
 
+Every change reaches `main` through a pull request, the maintainers' own too.
+Fork the repository, branch from `main` and open the pull request against
+`main`. A maintainer approves each run of the checks. All CI checks must
+pass and every review comment must be resolved; a maintainer then adds it to the
+merge queue, which squashes it into one commit under the pull request's title.
+You need not update a branch that is only behind `main`. The rules in full:
+[Branches and merging](docs/development.md#branches-and-merging).
+
 Keep changes focused, explain the problem and behavior in the pull request,
 and include relevant tests. Update documentation and API contracts when they
 change. Run the checks appropriate to the change in AGENTS.md. At minimum, the
