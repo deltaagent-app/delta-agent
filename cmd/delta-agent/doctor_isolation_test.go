@@ -43,6 +43,9 @@ func TestIsolationFindings(t *testing.T) {
 // The host's isolation check lists the ways to become root under its
 // summary, one per line, and what the agent user reaches in one sentence.
 func TestIsolationChecks(t *testing.T) {
+	was := hostOS
+	t.Cleanup(func() { hostOS = was })
+	hostOS = "linux"
 	targets := []isolationTarget{
 		{"w", "/run/docker.sock", msgRiskDockerSocket, true},
 		{"l", "/data", msgRiskDataDir, false},
@@ -55,8 +58,8 @@ func TestIsolationChecks(t *testing.T) {
 		"      - member of group wheel (sudo with the account's password)\n" +
 		"      An agent that can become root can read the server's memory, the opened secrets key included, " +
 		"and everything on this machine. Agents run as you.\n" +
-		"      fix: Run agents as a separate account: run the agent user setup script, set [agent_user] name, " +
-		"and restart; or turn on [container] isolation: scripts/agent-user-setup.sh\n"
+		"      fix: Run agents as a separate account: set up the agent user, set [agent_user] name, " +
+		"and restart; or turn on [container] isolation: delta-agent agent-user setup\n"
 	if got != want {
 		t.Errorf("two ways:\n%s\nwant:\n%s", got, want)
 	}
@@ -64,12 +67,16 @@ func TestIsolationChecks(t *testing.T) {
 	want = "WARN  agent isolation: agent can become root: can use a docker socket: /run/docker.sock\n" +
 		"      An agent that can become root can read the server's memory, the opened secrets key included, " +
 		"and everything on this machine.\n" +
-		"      fix: Remove the agent user's access listed here; the agent user setup script covers each one: scripts/agent-user-setup.sh\n" +
+		"      fix: Remove the agent user's access listed here; setting it up again covers each one: delta-agent agent-user setup\n" +
 		"WARN  agent isolation: agent can list the server's data directory: /data; can read the secrets key: /data/secrets.key\n" +
 		"      The agent user can read the server's own state, which holds every task and the sealed secrets.\n" +
-		"      fix: Run the agent user setup script from Delta Agent's repository, then restart the server: scripts/agent-user-setup.sh\n"
+		"      fix: Set up the agent user, then restart the server: delta-agent agent-user setup\n"
 	if got != want {
 		t.Errorf("agent user:\n%s\nwant:\n%s", got, want)
+	}
+	hostOS = "darwin"
+	if got := isolationChecks("dev", false, root, nil)[0].Fix.Command; got != "delta-agent config set container.enabled=true" {
+		t.Errorf("macOS fix = %q, want containers: the agent user needs Linux", got)
 	}
 	if got := printed(isolationChecks("dev", false, nil, nil)); got != "OK    agent isolation: dev cannot become root or read the server's state\n" {
 		t.Errorf("clean = %q", got)

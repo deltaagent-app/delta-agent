@@ -117,7 +117,7 @@ func (o *Orchestrator) agentUserOn(ctx context.Context, h *host) (*agentIdentity
 	}
 	u, err := h.lookupUser(ctx, au.Name)
 	if err != nil {
-		return nil, fmt.Errorf("agent user %q: %w (run scripts/agent-user-setup.sh)", au.Name, err)
+		return nil, fmt.Errorf("agent user %q: %w (run delta-agent agent-user setup)", au.Name, err)
 	}
 	uid, err1 := strconv.Atoi(u.Uid)
 	gid, err2 := strconv.Atoi(u.Gid)
@@ -241,7 +241,7 @@ func agentBinaryName(binary string) string {
 func checkAgentHomeView(view string) error {
 	info, err := os.Stat(view)
 	if err != nil {
-		return fmt.Errorf("agent home view %s: %w (run scripts/agent-user-setup.sh)", view, err)
+		return fmt.Errorf("agent home view %s: %w (run delta-agent agent-user setup)", view, err)
 	}
 	if !info.IsDir() {
 		return fmt.Errorf("agent home view %s is not a directory", view)
@@ -285,7 +285,7 @@ func hostHomeViewCheck(ctx context.Context, h *host, view string) error {
 	case err != nil:
 		return fmt.Errorf("agent home view %s: %w", view, err)
 	case !st.exists:
-		return fmt.Errorf("agent home view %s does not exist (run scripts/agent-user-setup.sh)", view)
+		return fmt.Errorf("agent home view %s does not exist (run delta-agent agent-user setup)", view)
 	case !st.isDir():
 		return fmt.Errorf("agent home view %s is not a directory", view)
 	}

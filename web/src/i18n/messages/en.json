@@ -26818,8 +26818,8 @@
     "description": "Settings › Health: what a broken agent user means."
   },
   "server.health.security.agentUser.installSudo": {
-    "defaultMessage": "Install sudo, then run the agent user setup script",
-    "description": "Settings › Health: a fix; the script's path is shown beside it."
+    "defaultMessage": "Install sudo, then set up the agent user",
+    "description": "Settings › Health: a fix; the command is shown beside it."
   },
   "server.health.security.agentUser.missing": {
     "defaultMessage": "agent user {user} does not exist",
@@ -26838,8 +26838,8 @@
     "description": "Settings › Health: a check's finding. sudo -u is a command: keep it."
   },
   "server.health.security.agentUser.setup": {
-    "defaultMessage": "Run the agent user setup script from Delta Agent's repository, then restart the server",
-    "description": "Settings › Health: a fix; the script's path is shown beside it. The agent user is the separate account agents run as."
+    "defaultMessage": "Set up the agent user, then restart the server",
+    "description": "Settings › Health: a fix; the command is shown beside it. The agent user is the separate account agents run as."
   },
   "server.health.security.agentUser.title": {
     "defaultMessage": "Agent user",
@@ -26950,11 +26950,11 @@
     "description": "Settings › Health: what an agent user that reads the server's state means."
   },
   "server.health.security.isolation.fix.remove": {
-    "defaultMessage": "Remove the agent user's access listed here; the agent user setup script covers each one",
-    "description": "Settings › Health: a fix; the script's path is shown beside it."
+    "defaultMessage": "Remove the agent user's access listed here; setting it up again covers each one",
+    "description": "Settings › Health: a fix; the command is shown beside it."
   },
   "server.health.security.isolation.fix.separate": {
-    "defaultMessage": "Run agents as a separate account: run the agent user setup script, set [agent_user] name, and restart; or turn on [container] isolation",
+    "defaultMessage": "Run agents as a separate account: set up the agent user, set [agent_user] name, and restart; or turn on [container] isolation",
     "description": "Settings › Health: a fix. [agent_user] name and [container] are settings: keep them."
   },
   "server.health.security.isolation.group.disk": {
@@ -27194,8 +27194,8 @@
     "description": "Settings › Health: what sudo's own terminal means for agents."
   },
   "server.health.security.sudoPty.on.fix": {
-    "defaultMessage": "Rerun the agent user setup script, which sets !use_pty for the agent user",
-    "description": "Settings › Health: a fix; the script's path is shown beside it."
+    "defaultMessage": "Set up the agent user again, which sets !use_pty for the agent user",
+    "description": "Settings › Health: a fix; the command is shown beside it."
   },
   "server.health.security.sudoPty.title": {
     "defaultMessage": "sudo terminal",
@@ -27206,8 +27206,8 @@
     "description": "Settings › Health: a check's finding, in lower case like the other findings. {user} is an account name."
   },
   "server.health.security.sudoPty.unread.fix": {
-    "defaultMessage": "The agent user setup script sets !use_pty for the agent user",
-    "description": "Settings › Health: a fix; the script's path is shown beside it. The agent user is the separate account agents run as."
+    "defaultMessage": "Setting up the agent user sets !use_pty for the agent user",
+    "description": "Settings › Health: a fix; the command is shown beside it. The agent user is the separate account agents run as."
   },
   "server.health.security.tailscaleOperator.agent": {
     "defaultMessage": "the agent user {user} is Tailscale's operator",

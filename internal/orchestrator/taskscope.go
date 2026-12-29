@@ -486,7 +486,7 @@ func taskScopeScript(ts config.TaskScopeConfig, systemdRun, binary, keeper, unit
 // taskScopeKeeperCommand is the wrapper's command line that starts the rank
 // keeper installed at path for unit, redirections included. As the server's
 // own user the keeper runs directly. For an agent user it runs as that user,
-// through the sudo rule that starts the agent (scripts/agent-user-setup.sh
+// through the sudo rule that starts the agent (`delta-agent agent-user setup`
 // lets the operator run any command as the agent user): this account cannot
 // write the oom_score_adj of the agent user's processes, but their owner can
 // raise them. The file stays owner-only in the data directory, which the

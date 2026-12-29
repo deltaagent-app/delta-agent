@@ -150,12 +150,17 @@ DELTA_AGENT_RUNNER_TOKEN=plr_… delta-agent runner --server http://server:8789
 delta-agent container build [--pull]
 delta-agent container login [claude|codex|opencode|agy]
 delta-agent container shell
+delta-agent agent-user setup [--agent NAME] [--view DIR] [--disable-interop] [--dry-run]
+delta-agent agent-user remove [--agent NAME] [--view DIR] [--dry-run]
 ```
 
 The runner token comes from `DELTA_AGENT_RUNNER_TOKEN` or `--token-file`,
 never an argument. `--backend herdr` drives herdr on that machine instead of
 the built-in host. See [Remote runners](/docs/user/guides/remote-runners.md)
 and [Container isolation](/docs/user/guides/container-isolation.md).
+`agent-user` sets up or removes the separate account agents can run as on
+Linux; run it without `sudo`, it asks for that itself. See
+[Agent user](/docs/user/guides/agent-user.md).
 
 ## Daily client commands
 

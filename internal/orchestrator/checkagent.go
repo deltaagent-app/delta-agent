@@ -21,7 +21,7 @@ import (
 // with no human action (the same holds for [container]).
 //
 // A check starts through the sudo rule the run wrapper uses
-// (scripts/agent-user-setup.sh lets the operator run anything as the agent
+// (`delta-agent agent-user setup` lets the operator run anything as the agent
 // user, with SETENV), after the same workspace grant as a run
 // (grantAgentWorkspace):
 //

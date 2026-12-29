@@ -15,27 +15,29 @@ with no route to root and no access to your credentials or Delta Agent's state. 
 its own CLI logins, and it has none of your git/SSH/cloud credentials, docker or
 Windows tools unless you hand them over on purpose.
 
-To enable it (once, from the repository):
+To enable it (once; Linux only):
 
 ```bash
-sudo scripts/agent-user-setup.sh --dry-run   # optional: print what it would change, change nothing
-sudo scripts/agent-user-setup.sh             # account, sudo rule, home view, WSL guard
-sudo -u delta-agent-runner -i                    # sign the account in: run claude (and codex/opencode/agy) once
+delta-agent agent-user setup --dry-run   # optional: print what it would change, change nothing
+delta-agent agent-user setup             # account, sudo rule, home view, WSL guard
+sudo -u delta-agent-runner -i            # sign the account in: run claude (and codex/opencode/agy) once
 ```
 
-Then add to `~/.config/delta-agent/config.toml`:
+Run it as yourself, without `sudo` in front: it asks for your password through
+sudo where it needs root.
 
-```toml
-[agent_user]
-name = "delta-agent-runner"
+Then turn it on in `~/.config/delta-agent/config.toml`:
+
+```bash
+delta-agent config set agent_user.name=delta-agent-runner
 ```
 
 On WSL run `wsl.exe --shutdown` from Windows so the Windows drives remount as
 yours only (this ends every WSL process, agents included). Restart Delta Agent
-(`scripts/restart.sh`) and check `delta-agent doctor`: the agent user, its sudo
+(`delta-agent service restart`, or however you run it) and check `delta-agent doctor`: the agent user, its sudo
 rule (`!use_pty`), the home view and agent isolation should all print `OK`.
 
-To turn it off again, remove the `[agent_user]` section and restart; agents
+To turn it off again, run `delta-agent config unset agent_user.name` and restart; agents
 run as you again. What the setup changes and how a run works is under
 [Agent user](/docs/user/guides/agent-user.md#agent-user).
 
@@ -47,8 +49,8 @@ read anything, including the open secrets key. `[agent_user]` runs every task
 agent as a dedicated account instead:
 
 ```bash
-sudo scripts/agent-user-setup.sh          # add --disable-interop to turn WSL interop off for everyone
-sudo -u delta-agent-runner -i                 # install and sign in to claude / codex / opencode / agy as it
+delta-agent agent-user setup     # add --disable-interop to turn WSL interop off for everyone
+sudo -u delta-agent-runner -i    # install and sign in to claude / codex / opencode / agy as it
 ```
 
 ```toml
@@ -57,7 +59,7 @@ name = "delta-agent-runner"
 # home_view = ""   # default: <data dir>/agent-home
 ```
 
-The setup script (idempotent, `--dry-run` prints what it would do) creates the
+The setup (idempotent, `--dry-run` prints what it would do) creates the
 account outside `docker` and `sudo`, adds a sudoers rule that lets only you
 start processes as it (`NOPASSWD:SETENV`, nothing for the account itself)
 and keeps those processes on the pane's own terminal (`!use_pty`: with sudo's
@@ -68,9 +70,9 @@ and Docker Desktop's sockets (a guard timer narrows `/run/WSL` and the shared
 socket folders to your group) and makes the Windows drives yours only
 (`umask=077` in `/etc/wsl.conf`, applied after `wsl.exe --shutdown`).
 
-To undo it, remove `[agent_user]` from config.toml, stop Delta Agent, then run
-`sudo scripts/agent-user-setup.sh --remove` (add `--agent` or `--view` when
-they are not the defaults). It stops and removes the units, unmounts the
+To undo it, run `delta-agent config unset agent_user.name`, stop Delta Agent, then run
+`delta-agent agent-user remove` (add `--agent` or `--view` when they were not
+the defaults). It stops and removes the units, unmounts the
 home view, removes the sudo rule and deletes the account with its home; WSL
 still needs the `/etc/wsl.conf` lines removed by hand.
 

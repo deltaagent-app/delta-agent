@@ -6,7 +6,7 @@ DIST    := internal/api/dist
 # pre-release between tags (scripts/version.sh). A release takes its tag's.
 VERSION := $(shell scripts/version.sh 2>/dev/null || echo 0.0.0-dev)
 
-.PHONY: all build web deps test race race-changed vet fmt doctor run clean verify check-private docs smoke pricing cross messages config-docs compat agent-compat audit audit-go audit-web release
+.PHONY: all build web deps test race race-changed vet fmt doctor run clean verify check-private docs smoke pricing cross messages config-docs compat compat-latest agent-compat audit audit-go audit-web release
 
 all: build
 
@@ -82,10 +82,17 @@ messages:
 config-docs:
 	DELTA_AGENT_UPDATE_CONFIG=1 go test -count=1 -run '^TestConfigurationReference$$' ./internal/config
 
-# Writes docs/compatibility.md from internal/agentcheck's tested ranges and
-# the versions internal/prompt/testdata/fixtures.json records.
+# Writes docs/compatibility.md and the README's table of agent platforms from
+# internal/agentcheck's tested ranges and the versions
+# internal/prompt/testdata/{fixtures,latest}.json record.
 compat:
 	DELTA_AGENT_UPDATE_COMPAT=1 go test -count=1 -run '^TestCompatibilityMatrix$$' ./internal/prompt
+
+# Looks up each agent CLI's latest release first (network), for the README's
+# "Latest release" column.
+compat-latest:
+	scripts/agent-latest.sh
+	$(MAKE) compat
 
 # Tries the latest release of each agent CLI against Delta Agent, as the
 # scheduled pipeline job does (scripts/agent-compat.sh).

@@ -40,8 +40,10 @@ FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS server
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
-# The module root embeds the changelog, which What's new shows.
-COPY changelog.go CHANGELOG.md ./
+# The module root embeds the changelog, which What's new shows, and the
+# script behind `delta-agent agent-user`.
+COPY changelog.go agentuser.go CHANGELOG.md ./
+COPY scripts/agent-user-setup.sh scripts/
 COPY cmd/ cmd/
 COPY internal/ internal/
 COPY --from=web /src/web/dist/ internal/api/dist/

@@ -145,7 +145,8 @@ collects the environment and hands it to `api` as `Options.Environment`.
 | `backup.go` | `delta-agent backup` (compressed copy without migrating: `.db.zst` by default, legacy gzip for a `.gz` output, raw for other explicit `--out`; prunes older manual backups beyond `[storage] manual_backups`) and `delta-agent export`; `storeOptions` (backup dir and `[storage] migration_backups` for every CLI open) |
 | `restore.go` | `delta-agent restore [FILE] [--check] [--force] [--user NAME]`: lists backups, takes the database lock (refuses while a server holds it, naming its pid), runs `store.Restore`, says whether `secrets.key` opens the backup's sealed values (a locked key only with `--user`: `restoreKey` opens it with that admin's slot before anything changes); `schemaStatus` for `delta-agent doctor` |
 | `db.go` | `delta-agent db compact`: takes the database lock (refuses while a server holds it, naming its pid), runs `store.Compact`, reports the sizes before and after and where the old database is kept |
-| `uninstall.go` | `delta-agent uninstall [--keep-data] [--yes] [--config PATH]` (`uninstallCLI`, every seam a field): `buildPlan` inventories Delta Agent state without changing it — service definitions, live-task refusal, scopes, worktrees/branches, runtime and data targets — and `apply` removes it in order (services, terminal host stop, systemd scopes/slices, ACL strip, artifacts, worktrees, runtime, data, config); `printManualSteps` names herdr session and `agent-user-setup.sh --remove` commands; `safeRemoveTreeRoot`/`safeRemoveFile`/`protectedMountAt` skip mounted paths and configured agent-home views; custom backup dirs outside the data dir remove only backup files |
+| `agent_user.go` | `delta-agent agent-user setup\|remove` (`runAgentUser`, Linux, refuses root): `agentUserScriptArgs` reads the configuration as the operator, `agentUserSudoArgs` runs the embedded `scripts/agent-user-setup.sh` (`deltaagent.AgentUserScript`, root `agentuser.go`) as `sudo -- bash -c`; a removal with `--agent` and `--view` needs no configuration, since uninstall has removed it |
+| `uninstall.go` | `delta-agent uninstall [--keep-data] [--yes] [--config PATH]` (`uninstallCLI`, every seam a field): `buildPlan` inventories Delta Agent state without changing it — service definitions, live-task refusal, scopes, worktrees/branches, runtime and data targets — and `apply` removes it in order (services, terminal host stop, systemd scopes/slices, ACL strip, artifacts, worktrees, runtime, data, config); `printManualSteps` names the herdr session and `delta-agent agent-user remove` commands, the program's own removal last; `safeRemoveTreeRoot`/`safeRemoveFile`/`protectedMountAt` skip mounted paths and configured agent-home views; custom backup dirs outside the data dir remove only backup files |
 | `client.go` | Shared HTTP API client (`platformClient`, `apiError`, `serverBaseURL`, `applyOfflinePolicy`, `matchProject`, `resolveProjectRef`), lazy-refreshing local session minter (`sessionMinter`), `cli.json` state (`loadCLIState`/`saveCLIState`), `dialogAnswerBody`, `issueCreatePayload`, and `apiCLI.connect` (`compat.Identity`) |
 | `cli.go` | `delta-agent task new\|list\|show\|reply\|approve\|stop\|done`, `delta-agent issue new\|list`, `delta-agent project list\|use`: scriptable HTTP CLI with `--json`, interspersed flags, stdin/file input and project scope |
 | `mcp.go` | `delta-agent mcp`: newline-delimited stdio JSON-RPC 2.0 MCP server (`mcpServer`, 16 MiB line bound) exposing task, issue, project and artifact tools plus `platform://artifacts/{id}` resources through the same HTTP API auth and human gates |
@@ -718,8 +719,10 @@ screen in `testdata`, listed in `testdata/fixtures.json` (agent, version,
 what it shows; the `formats` list names the files and endpoints other
 packages read). `compat_test.go` (`TestCompatibilityMatrix`) checks
 that manifest against the screens, their banners, the tests that name them
-and `agentcheck.Ranges`, and renders `docs/compatibility.md` (`make compat`
-writes it, the test fails on a stale copy).
+and `agentcheck.Ranges`, and renders `docs/compatibility.md` and the table of
+agent platforms in `README.md` (`make compat` writes both, the test fails on a
+stale copy). The README's latest releases come from `testdata/latest.json`,
+which `scripts/agent-latest.sh` writes (`make compat-latest`).
 
 ### `internal/api`
 

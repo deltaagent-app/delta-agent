@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Root setup or removal of Delta Agent's separate task-agent OS user
-# ([agent_user] in config.toml). Run it as the operator through sudo:
+# ([agent_user] in config.toml). It ships inside the binary, which reads the
+# configuration as the operator and starts this through sudo:
 #
-#   sudo scripts/agent-user-setup.sh [--agent NAME] [--view DIR] [--disable-interop] [--dry-run]
-#   sudo scripts/agent-user-setup.sh --remove [--agent NAME] [--view DIR] [--dry-run]
+#   delta-agent agent-user setup [--agent NAME] [--view DIR] [--disable-interop] [--dry-run]
+#   delta-agent agent-user remove [--agent NAME] [--view DIR] [--dry-run]
 #
 # It creates an account that is not in docker or sudo, lets the operator (and
 # only the operator) start processes as it without a password, mounts a view
@@ -16,6 +17,8 @@ set -euo pipefail
 
 agent=""
 view=""
+config=""
+data_dir=""
 disable_interop=0
 dry=0
 remove=0
@@ -23,16 +26,21 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --agent) agent=$2; shift 2;;
     --view) view=$2; shift 2;;
+    --config) config=$2; shift 2;;
+    --data-dir) data_dir=$2; shift 2;;
     --disable-interop) disable_interop=1; shift;;
     --remove) remove=1; shift;;
     --dry-run) dry=1; shift;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0;;
     *) echo "unknown argument: $1" >&2; exit 2;;
   esac
 done
 
+if [ -z "$agent" ] || [ -z "$view" ] || { [ "$remove" = 0 ] && [ -z "$data_dir" ]; }; then
+  echo "run this through the program: delta-agent agent-user setup (or remove)" >&2
+  exit 2
+fi
 if [ "$(id -u)" != 0 ]; then
-  echo "run with sudo: sudo $0 $*" >&2
+  echo "this needs root: run delta-agent agent-user setup (or remove)" >&2
   exit 1
 fi
 operator=${SUDO_USER:-}
@@ -40,24 +48,15 @@ if [ -z "$operator" ] || [ "$operator" = root ]; then
   echo "run through sudo from the operator's account (SUDO_USER is not set)" >&2
   exit 1
 fi
+# The agent user may not enter the folder this was started in, and git, run as
+# that user below, fails there.
+cd /
 op_uid=$(id -u "$operator")
 op_gid=$(id -g "$operator")
 op_group=$(id -gn "$operator")
-op_home=$(getent passwd "$operator" | cut -d: -f6)
-# Resolve paths without running the checkout's binary as root.
-bin="$(cd "$(dirname "$0")/.." && pwd)/bin/delta-agent"
-[ -x "$bin" ] || bin=$(command -v delta-agent || true)
-[ -x "$bin" ] || { echo "build delta-agent first (make build-go)" >&2; exit 1; }
-selection=$(sudo -u "$operator" -H -- env XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$op_home/.config}" XDG_DATA_HOME="${XDG_DATA_HOME:-$op_home/.local/share}" "$bin" paths --config "${DELTA_AGENT_CONFIG:-}")
-config=$(sed -n '1p' <<<"$selection")
-data_dir=$(sed -n '2p' <<<"$selection")
-if [ -z "$agent" ]; then
- agent=delta-agent-runner
-fi
 home_unit=delta-agent-home.service
 guard=delta-agent-wsl-guard
 rule=delta-agent-runner
-[ -n "$view" ] || view=$data_dir/agent-home
 case "$agent" in
   ''|root|"$operator") echo "the agent user must be a separate account" >&2; exit 2;;
 esac
@@ -153,6 +152,8 @@ command -v bindfs >/dev/null || missing+=(bindfs)
 if [ ${#missing[@]} -gt 0 ]; then
   if command -v apt-get >/dev/null; then
     run apt-get install -y "${missing[@]}"
+  elif command -v dnf >/dev/null; then
+    run dnf install -y "${missing[@]}"
   else
     echo "install: ${missing[*]}" >&2
     exit 1
@@ -213,7 +214,7 @@ After=local-fs.target
 [Service]
 Type=simple
 ExecStart=$bindfs -f -o allow_other --force-user=$operator --force-group=$op_group --create-for-user=$agent --create-for-group=$agent $agent_home $view
-ExecStop=/bin/fusermount -u $view
+ExecStop=/bin/umount $view
 Restart=on-failure
 
 [Install]
@@ -300,10 +301,10 @@ cat <<EOF
 Done. Next:
   1. Sign the agent user in to each CLI it will run, as that user:
        sudo -u $agent -i      # then install/run: claude, codex, opencode, agy
-  2. Add to $config:
-       [agent_user]
-       name = "$agent"
-  3. Restart Delta Agent (scripts/restart.sh) and run: delta-agent doctor
+  2. Turn it on in $config:
+       delta-agent config set agent_user.name=$agent
+  3. Restart Delta Agent (delta-agent service restart, or however you run it),
+     then run: delta-agent doctor
 EOF
 if [ "$wsl" = 1 ]; then
   echo "  4. The Windows-drive change in /etc/wsl.conf applies after 'wsl.exe --shutdown' from Windows."

@@ -2677,7 +2677,9 @@ Single-page React app, no SSR, served from `internal/api/dist`:
   pty of its own (`doctor_sudopty.go`): herdr detects an agent, and its exit,
   from the pane's foreground process group, which then holds only `sudo`.
   The sudoers rule therefore carries `Defaults>agent !use_pty`. Setup is
-  `scripts/agent-user-setup.sh`.
+  `delta-agent agent-user setup`: the binary reads the configuration as the
+  operator and hands the embedded `scripts/agent-user-setup.sh` to root
+  through sudo, so root never runs the binary.
 - **Container isolation** (`internal/container`, `orchestrator/container.go`).
   With `[container] enabled = true` (exclusive with `[agent_user]`),
   `prepareRunScope` writes a container wrapper instead of the task-scope one:
