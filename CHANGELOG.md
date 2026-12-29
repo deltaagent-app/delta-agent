@@ -41,13 +41,26 @@ What has been tried:
   yet. The binaries are not notarised by Apple.
 - **Windows through WSL 2:** not tried yet.
 
-It has everything listed under 0.1.0 below. Start with the
+Start with the
 [quickstart](docs/user/getting-started/quickstart.md), and
 [tell us what breaks](https://github.com/deltaagent-app/delta-agent/issues).
 Report a security problem
 [privately](https://github.com/deltaagent-app/delta-agent/security/advisories/new).
 
-**Upgrade notes**
+### Added
+
+- Run Claude Code, Codex, OpenCode and Antigravity CLI on your own machine, each
+  task in a real terminal with its own worktree.
+- Durable tasks with a board, a queue, approvals, and a review of what changed
+  before you merge.
+- Agent chat for questions, files and reports, with agents of your own that can
+  plan issues and start tasks.
+- Issues, bake-offs, schedules, artifacts, notifications and remote runners.
+
+The [changelog](CHANGELOG.md) lists every part under 0.1.0, the first stable
+release this alpha leads to.
+
+### Upgrade notes
 
 - `delta-agent update` finds stable releases only, and there is none yet. Move
   to a later alpha with `delta-agent update --version <version>`.
