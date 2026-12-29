@@ -473,7 +473,13 @@ func TestWhatKeepsAnIssueOpen(t *testing.T) {
 		{"a later task that failed", func(w *issueWorld) { w.linked("tsk_b", model.TaskFailed) }, "it is failed, and no later task"},
 		{"an open sub-issue", func(w *issueWorld) { w.sub(model.IssueInReview) }, "sub-issues are still open"},
 		{"a sub-issue in triage", func(w *issueWorld) { w.sub(model.IssueTriage) }, "sub-issues are still open"},
-		{"in triage", func(w *issueWorld) { w.exec(`UPDATE issue SET status = 'triage' WHERE id = ?`, w.issue) }, "it is in triage"},
+		{"in triage", func(w *issueWorld) {
+			// Under the lock, or an update of the issue that is under way
+			// (its fix, after done) writes the old status back.
+			w.o.issueMu.Lock()
+			defer w.o.issueMu.Unlock()
+			w.exec(`UPDATE issue SET status = 'triage' WHERE id = ?`, w.issue)
+		}, "it is in triage"},
 		{"deferred", func(w *issueWorld) { w.setStatus(w.issue, model.IssueDeferred) }, "it is in deferred"},
 		{"a later commit", func(w *issueWorld) { commitFile(w.t, w.dir, "more.txt", "more\n", "more") }, "not merged"},
 		{"something not committed", func(w *issueWorld) {
