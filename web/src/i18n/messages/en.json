@@ -23268,6 +23268,18 @@
     "defaultMessage": "The bundle is a zip with versions (Delta Agent, the terminal runtime, each agent CLI, the system), the system checks, the effective configuration and the end of the server's logs. Tokens, secrets, addresses, project folders and your account name are taken out. Read it before you share it.",
     "description": "What the bug report bundle holds, in Report a problem."
   },
+  "reportProblem.long": {
+    "defaultMessage": "{missing, select, all {The form's link cannot carry this much text, so the form opens empty. Copy the report and paste it there.} other {The form's link cannot carry this much text, so the form opens with the title and the environment only. Copy the description and paste it under “What happened”.}}{file, select, yes { GitHub takes at most {max, number} characters in an issue: save a longer text as a file and attach it.} other {}}",
+    "description": "Note in Report a problem when the text is too long to prefill the issue form. missing is all when nothing could be filled in, description when only the description is left out. file is yes when the text is also too long for the issue itself; max is GitHub's limit."
+  },
+  "reportProblem.long.copy": {
+    "defaultMessage": "{missing, select, all {Copy report} other {Copy description}}",
+    "description": "Button in Report a problem that copies the text the issue form's link leaves out. missing is all for the whole report, description for the What happened field."
+  },
+  "reportProblem.long.label": {
+    "defaultMessage": "Too long to fill in",
+    "description": "Label above the note and copy button shown in Report a problem when the text is too long to prefill the issue form."
+  },
   "reportProblem.messages": {
     "defaultMessage": "Include the brief and conversation",
     "description": "Checkbox in Report a problem that adds the task's title, brief and messages to the bundle."

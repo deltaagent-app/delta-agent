@@ -6,7 +6,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
 import { downloadSupportBundle, getSupportReport, type SupportReport } from "../lib/api";
 import { TextInput } from "../lib/astryx";
-import { issueFormUrl } from "../lib/reportProblem";
+import { issueForm, MAX_ISSUE_TEXT } from "../lib/issueForm";
 import { t, tRich } from "../i18n";
 import { CopyButton } from "./CopyButton";
 import { Dialog } from "./Dialog";
@@ -19,8 +19,9 @@ import { Icon } from "./Icon";
  * and timeline) and opens the project's issue form with the environment
  * filled in. Nothing is sent: the person downloads the zip, reads it and
  * attaches it to the issue they submit. On Delta Agent's public tracker the
- * dialog says that anyone can read the issue. Without a tracker the report's
- * text is offered to copy instead.
+ * dialog says that anyone can read the issue. A description too long for the
+ * form's link is left out of it and offered to copy; without a tracker the
+ * report's whole text is.
  */
 export function ReportProblemDialog({
   open,
@@ -81,10 +82,10 @@ export function ReportProblemDialog({
 
   // The issue is for the project's maintainers: its text is English, like
   // the summary the server writes.
-  const body = [
+  const bodyWith = (description: string) => [
     "**What happened**",
     "",
-    what.trim() || "_What you did, what you expected, and what happened instead._",
+    description,
     "",
     report?.summary.trim() ?? "",
     "",
@@ -93,8 +94,16 @@ export function ReportProblemDialog({
       : "Bundle: the zip Report a problem (or `delta-agent bug-report`) saves, attached.",
     "",
   ].join("\n");
+  const description = what.trim();
+  const body = bodyWith(description || "_What you did, what you expected, and what happened instead._");
   const issueTitle = title.trim();
-  const formUrl = report?.issue_url ? issueFormUrl(report.issue_url, issueTitle, body) : "";
+  const fullText = issueTitle ? `${issueTitle}\n\n${body}` : body;
+  const { url: formUrl, missing } = issueForm(
+    report?.issue_url ?? "",
+    issueTitle,
+    body,
+    bodyWith("_The description was too long for the link. Copy it in Report a problem and paste it here._"),
+  );
 
   return (
     <Dialog
@@ -152,6 +161,21 @@ export function ReportProblemDialog({
           value={what}
           onChange={setWhat}
         />
+        {missing !== "none" ? (
+          <div className="report-problem__text" role="status">
+            <div className="report-problem__text-head">
+              <span className="form-label">{t("reportProblem.long.label")}</span>
+              <CopyButton
+                value={missing === "all" ? fullText : description}
+                label={t("reportProblem.long.copy", { missing })}
+                withText
+              />
+            </div>
+            <p className="settings-note">
+              {t("reportProblem.long", { missing, file: body.length > MAX_ISSUE_TEXT ? "yes" : "no", max: MAX_ISSUE_TEXT })}
+            </p>
+          </div>
+        ) : null}
 
         <div className="report-problem__bundle">
           <p className="settings-note">{t("reportProblem.holds")}</p>
@@ -200,7 +224,7 @@ export function ReportProblemDialog({
           <div className="report-problem__text">
             <div className="report-problem__text-head">
               <span className="form-label">{t("reportProblem.copy.label")}</span>
-              <CopyButton value={issueTitle ? `${issueTitle}\n\n${body}` : body} label={t("reportProblem.copy")} />
+              <CopyButton value={fullText} label={t("reportProblem.copy")} />
             </div>
             <p className="settings-note">
               {tRich("reportProblem.copy.noTracker", { code: (text) => <code className="code-inline">{text}</code> })}

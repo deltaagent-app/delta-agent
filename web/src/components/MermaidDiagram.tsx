@@ -50,10 +50,13 @@ function renderDiagram(source: string, config: MermaidConfig): Promise<string> {
   return job;
 }
 
+/* Mermaid's THEME_COLOR_LIMIT: how many cScale colours it cycles through. */
+const SCALE_SLOTS = 12;
+
 /* Hand Mermaid the panel's own tokens, read where the diagram sits so a
    .theme-dark scope is honoured. Only hex tokens: Mermaid derives shades
    from these and cannot parse var() or color-mix(). */
-function configFor(host: HTMLElement, dark: boolean): MermaidConfig {
+function configFor(host: HTMLElement, dark: boolean, source: string): MermaidConfig {
   const style = getComputedStyle(host);
   const token = (name: string, fallback: string) =>
     style.getPropertyValue(name).trim() || fallback;
@@ -86,6 +89,44 @@ function configFor(host: HTMLElement, dark: boolean): MermaidConfig {
     pie[`pie${index + 1}`] = colour;
   });
 
+  // Mindmap branches; timelines, kanban boards, treemaps and radars share them.
+  // Left unset, Mermaid darkens its own guesses to black on the dark theme.
+  const scale: Record<string, string> = {};
+  for (let index = 0; index < SCALE_SLOTS; index++) {
+    const colour = series[index % series.length];
+    scale[`cScale${index}`] = colour;
+    scale[`cScalePeer${index}`] = colour;
+    scale[`cScaleInv${index}`] = colour;
+    scale[`cScaleLabel${index}`] = seriesInk;
+  }
+  // A mindmap's root wears the first Git branch's colours.
+  const git: Record<string, string> = {};
+  series.forEach((colour, index) => {
+    git[`git${index}`] = colour;
+    git[`gitBranchLabel${index}`] = seriesInk;
+  });
+
+  // Values sit inside the bars unless the diagram moves them onto the ground.
+  const labelsOutside = /showDataLabelOutsideBar["']?\s*:\s*true/.test(source);
+
+  const edge = ["1.5px 0", "-1.5px 0", "0 1.5px", "0 -1.5px"]
+    .map((offset) => `drop-shadow(${offset} 0 ${sunken})`)
+    .join(" ");
+  // What no theme variable reaches: a timeline's axis takes the label ink, which
+  // is the ground's own shade; a kanban heading does not take it; and a chart's
+  // line needs an edge where it crosses a bar.
+  const themeCSS = `
+    .lineWrapper line { stroke: ${muted}; }
+    .cluster[class*="section-"] .cluster-label, .cluster[class*="section-"] .cluster-label span {
+      color: ${seriesInk};
+      fill: ${seriesInk};
+    }
+    [class^="line-plot-"] > path {
+      stroke-width: 3px;
+      filter: ${edge};
+    }
+  `;
+
   return {
     startOnLoad: false,
     // Diagram source is agent output: keep labels sanitised and clicks off.
@@ -99,6 +140,7 @@ function configFor(host: HTMLElement, dark: boolean): MermaidConfig {
     flowchart: { minNodeWidth: 0, wrappingWidth: 200 },
     state: { minNodeWidth: 0, wrappingWidth: 200 },
     fontFamily: font,
+    themeCSS,
     themeVariables: {
       darkMode: dark,
       fontFamily: font,
@@ -144,6 +186,12 @@ function configFor(host: HTMLElement, dark: boolean): MermaidConfig {
       pieLegendTextColor: secondary,
       pieStrokeColor: sunken,
       pieOuterStrokeColor: border,
+      ...scale,
+      ...git,
+      xyChart: {
+        plotColorPalette: series.join(","),
+        dataLabelColor: labelsOutside ? text : seriesInk,
+      },
     },
   };
 }
@@ -202,7 +250,7 @@ export function MermaidDiagram({
     let cancelled = false;
     const timer = window.setTimeout(
       () => {
-        renderDiagram(source, configFor(host, theme === "dark")).then(
+        renderDiagram(source, configFor(host, theme === "dark", source)).then(
           (next) => {
             if (cancelled) return;
             setSvg(next);

@@ -355,7 +355,16 @@ func bugReportDone(path string, size int64, b bugreport.Bundle, cfg config.Confi
 		if bugreport.PublicTracker(cfg.Support.IssueURL) {
 			s.WriteString("\nThe issue will be public: anyone can read its text and download the files you attach.\n")
 		}
-		fmt.Fprintf(&s, "\nTo report it, open this form, describe the problem and attach the zip:\n  %s\n", form)
+		if bugreport.IssueFormFits(form) {
+			fmt.Fprintf(&s, "\nTo report it, open this form, describe the problem and attach the zip:\n  %s\n", form)
+		} else {
+			fmt.Fprintf(&s, "\nTo report it, open this form and attach the zip:\n  %s\n", bugreport.IssueFormURL(cfg.Support.IssueURL, "", ""))
+			s.WriteString("\nThe text is too long for the form's link. Paste it there yourself:\n\n")
+			if title != "" {
+				s.WriteString(title + "\n\n")
+			}
+			s.WriteString(body)
+		}
 	} else {
 		s.WriteString("\nPaste this where you report the problem, and attach the zip:\n\n" + body)
 	}

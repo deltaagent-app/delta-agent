@@ -485,7 +485,9 @@ func compatWords(c string) string {
 // IssueFormURL is the new-issue form at issueURL with title and body filled
 // in: GitLab's issue[title] and issue[description], or the title and body
 // GitHub, Gitea and Forgejo read. issueURL may name the tracker (…/issues)
-// or its form (…/issues/new). It returns "" for an empty or invalid URL.
+// or its form (…/issues/new). It returns "" for an empty or invalid URL. The
+// link may be too long to open: see IssueFormFits. Keep in step with
+// issueFormUrl in web/src/lib/issueForm.ts.
 func IssueFormURL(issueURL, title, body string) string {
 	u, err := url.Parse(strings.TrimSpace(issueURL))
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
@@ -506,6 +508,18 @@ func IssueFormURL(issueURL, title, body string) string {
 	}
 	u.RawQuery = q.Encode()
 	return u.String()
+}
+
+// maxIssueFormLink is the longest a form's link may be once it is encoded
+// again, as GitHub does for someone who is signed out: it sends them to
+// /login?return_to=<link>, which works up to about 7,000 characters. Keep in
+// step with MAX_ISSUE_FORM_LINK in web/src/lib/issueForm.ts, which says what
+// was measured.
+const maxIssueFormLink = 6500
+
+// IssueFormFits reports whether the tracker takes a form link of this length.
+func IssueFormFits(form string) bool {
+	return len(url.QueryEscape(form)) <= maxIssueFormLink
 }
 
 // PublicTracker reports whether issueURL is Delta Agent's own public tracker,

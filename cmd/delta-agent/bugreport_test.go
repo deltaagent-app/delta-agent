@@ -116,6 +116,12 @@ func TestCollectBugReport(t *testing.T) {
 	if notice < 0 || form < notice {
 		t.Errorf("the public tracker's form needs the notice before it:\n%s", done)
 	}
+	long := strings.Repeat("tasks hang ", 1000)
+	done = bugReportDone("/tmp/x.zip", int64(buf.Len()), b, effective, long)
+	if !strings.Contains(done, config.PublicIssueURL+"/new?body=&title=\n") || !strings.Contains(done, long+"\n\n**What happened**") ||
+		!strings.Contains(done, "**Environment**") || !strings.Contains(done, "will be public") {
+		t.Errorf("a title too long for the link must be printed to paste:\n%s", done)
+	}
 	effective.Support.IssueURL = ""
 	if done = bugReportDone("/tmp/x.zip", int64(buf.Len()), b, effective, ""); !strings.Contains(done, "Paste this") || strings.Contains(done, "will be public") {
 		t.Errorf("without a tracker, bug-report says:\n%s", done)

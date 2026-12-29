@@ -10555,7 +10555,8 @@ text to copy. `issue_public` is true when the address is Delta Agent's public
 tracker (or the build's own): the panel then says that anyone can read the
 issue. The panel opens `<issue_url>/new` with the title
 and body as query parameters: `issue[title]` and `issue[description]` for a
-GitLab `/-/issues` address, `title` and `body` otherwise.
+GitLab `/-/issues` address, `title` and `body` otherwise. A description too
+long for the link is left out of it and offered to copy.
 
 `GET /api/support/bundle` builds the zip
 (`delta-agent-bug-report-<time>.zip`, `Cache-Control: no-store`). `task`
