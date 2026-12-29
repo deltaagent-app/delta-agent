@@ -26,6 +26,15 @@ refuses a tag that has none. `scripts/release.sh changes` lists the
 migrations, configuration and API changes since the last release, to write
 the upgrade notes from (docs/development.md, "Releasing Delta Agent").
 
+## Unreleased
+
+### Fixed
+
+- **Report a problem with a long description.** A pasted log could make the
+  issue form's link longer than GitHub accepts. The form now opens with the
+  title and the environment, and the dialog offers the description to copy.
+  `delta-agent bug-report` prints the text when a long `--title` does the same.
+
 ## 0.1.0-alpha.1 - 2026-12-29
 
 **This is an alpha: a first public build to try, not one to rely on.** Expect

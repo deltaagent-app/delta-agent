@@ -337,6 +337,26 @@ func TestIssueFormURL(t *testing.T) {
 	}
 }
 
+func TestIssueFormFits(t *testing.T) {
+	const tracker = "https://github.com/acme/platform/issues"
+	room := maxIssueFormLink - len(url.QueryEscape(IssueFormURL(tracker, "t", "")))
+	for _, tc := range []struct {
+		name, body string
+		want       bool
+	}{
+		{"empty", "", true},
+		{"at the limit", strings.Repeat("a", room), true},
+		{"over the limit", strings.Repeat("a", room+1), false},
+		// A line break is %0A in the link and %250A in the sign-in page's.
+		{"encoded twice, at the limit", strings.Repeat("\n", room/5), true},
+		{"encoded twice, over the limit", strings.Repeat("\n", room/5+1), false},
+	} {
+		if got := IssueFormFits(IssueFormURL(tracker, "t", tc.body)); got != tc.want {
+			t.Errorf("%s: fits = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestPublicTracker(t *testing.T) {
 	for url, want := range map[string]bool{
 		config.PublicIssueURL:                                       true,
