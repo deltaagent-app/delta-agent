@@ -1327,7 +1327,7 @@ fails when a route is missing, dead, wildcarded or out of step with
 | Group | Meaning |
 | --- | --- |
 | `groupAgentTool` | Reads or changes Work under the agent's level, settings and limits (`approvalFor`) |
-| `groupAlwaysCard` | Sensitive features an agent may propose, but only a person with the required role can approve in their signed-in session: a new or changed check ([`propose_check`](#checks-and-rubrics)), decisions of a task (permission requests, permission mode, subscription, spending pause, rubric), protected branches, deleting, an agent's own level, limits and pause, dialog rules, members, connections, secrets, runners, server settings and backups, a provider's limit reset, and merging a branch that has no task. No level, setting or automatic rule skips the card, Autopilot included, and a secret value never travels through a tool. Built are `propose_check`, the library tools (`save_skill`, `save_memory`, `save_template`, `decide_learning`), `change_project_settings`, `change_spend_limits`, the [sensitive actions](#sensitive-actions) `change_protected_branches`, `change_task_permission`, `switch_subscription`, `lift_spend_pause`, `confirm_criterion`, `save_secret`, `save_connection`, `delete_tasks`, `delete_issues`, `delete_project`, `change_agent_rules`, `change_project_permissions` and `change_dialog_rule`, and [`recommend_answer`](#recommending-an-answer) for permission requests; the others exist in the list and get their card in a later step |
+| `groupAlwaysCard` | Sensitive features an agent may propose, but only a person with the required role can approve in their signed-in session: a new or changed check ([`propose_check`](#checks-and-rubrics)), decisions of a task (permission requests, permission mode, subscription, spending pause, rubric), new, changed and resumed schedules and triggers, protected branches, deleting, an agent's own level, limits and pause, dialog rules, members, connections, secrets, runners, server settings and backups, a provider's limit reset, and merging a branch that has no task. No level, setting or automatic rule skips the card, Autopilot included, and a secret value never travels through a tool. Built are `propose_check`, the library tools (`save_skill`, `save_memory`, `save_template`, `decide_learning`), `change_project_settings`, `change_spend_limits`, `save_schedule`, `save_trigger`, `resume_automation`, the [sensitive actions](#sensitive-actions) `change_protected_branches`, `change_task_permission`, `switch_subscription`, `lift_spend_pause`, `confirm_criterion`, `save_secret`, `save_connection`, `delete_tasks`, `delete_issues`, `delete_project`, `change_agent_rules`, `change_project_permissions` and `change_dialog_rule`, and [`recommend_answer`](#recommending-an-answer) for permission requests; the others exist in the list and get their card in a later step |
 | `groupNoTool` | With a written reason, only for what cannot sensibly be proposed: approving cards, plans and proposed setups; signing in to an account or subscription and unlocking the secrets key; what the page or a machine does for itself (the chat's own threads and files, raw terminal, browser and device registration, binary downloads, MCP, runner tunnel, SSE, webhooks that fire a trigger); and retired named agents |
 
 Each entry in `groupAgentTool` or `groupAlwaysCard` names either its built tools
@@ -1503,6 +1503,11 @@ that had no card. `pause_automation` follows the level and also works in a pause
 project. `run_automation` follows the level too and counts as a start for the
 agent's limits; it asks when the automation's permission mode is above what the
 project gives agents, and is refused while its last task is busy.
+- Accepting a card of these needs a signed-in session, except a pause, which starts
+  nothing: a script with an API token must not approve recurring work that an agent
+  proposed. A run has it for whatever reason it waits, so that one rule holds for
+  the card and `untrusted` never hides a mode above the project's. The schedule and
+  trigger routes themselves still take a token: that is its owner's own change.
 - The card shows what the server resolved (`shown`): when it runs, what it starts
   and the options, with what an edit replaces. The plan runs the same code that
   stores (`newSchedule`, `editedSchedule`, `newTrigger`, `editedTrigger`), and a
@@ -1672,9 +1677,11 @@ it to that, not its tool:
 *Who can accept.* `SourceReader.SignedIn`, which only the API sets
 (`caller.signedIn`). An action that is not sensitive but always waits for a person
 declares `session: true` and gets this rule and nothing else of the above:
-`propose_check`, the library's four, `change_project_settings` and
-`change_spend_limits`. `TestAlwaysCardToolsNeedASignedInSession` holds every built
-tool in `groupAlwaysCard` that makes a card to it:
+`propose_check`, the library's four, `change_project_settings`,
+`change_spend_limits`, `save_schedule`, `save_trigger` and `resume_automation`.
+`run_automation` has it too, for when it waits.
+`TestAlwaysCardToolsNeedASignedInSession` holds every built tool in
+`groupAlwaysCard` that makes a card to it, and `run_automation`:
 
 | Request | Accepts |
 | --- | --- |

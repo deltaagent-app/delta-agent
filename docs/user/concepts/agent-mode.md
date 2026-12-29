@@ -409,7 +409,7 @@ only proposes, and what you do yourself.
 | **Tasks** | Read, start with options, reply, retry, stop, order the queue, edit or start a queued one, link, follow up, ask about the code | Mark done ¹, answer a task's question in its own words. [Its permission mode, another subscription, going on past a spend limit, confirming a criterion](#decisions-about-a-task) ³, [delete](#delete-from-a-thread) ³ | Permission requests: the agent can only show you what it [recommends](#decisions-about-a-task). Typing in a task's terminal |
 | **Git** | Read requests, branches and changed files, fetch. On Autopilot, merge its own checked task | Push and open a request ¹, pull ¹, switch the branch, clean up merged branches. [Protected branches](#change-protected-branches) ³ | Other merges: they decide what reaches your code |
 | **Checks and bake-offs** | Run checks, write a rubric, start and compare a bake-off | Add or change a check ³, keep a result of a bake-off | Deleting a check or rubric: it has no tool for that |
-| **Schedules and triggers** | Read, pause, run now ² | Create, change, resume | Their permission mode and folder, a trigger's secret, deleting one: they start work while you are away |
+| **Schedules and triggers** | Read, pause, run now ² | Create, change, resume ³ | Their permission mode and folder, a trigger's secret, deleting one: they start work while you are away |
 | **Library** | Read | Create or change a skill, memory or template, decide on a learning ³ | Deleting. Artifacts are written by tasks |
 | **Projects** | Read settings and spend, create a project, pause it, stop everything in it, watch a task | Change the name, description, modules, container image or spend limits, archive ³, resume. [Permission modes, closing merged tasks, dialog rules](#change-what-agents-may-do-without-asking) ³, [delete](#delete-from-a-thread) ³ | The [other project settings](#change-project-settings-and-spend-limits), importing, a pause of all of Delta Agent |
 | **Delta Agent itself** | Read members, connections, the names of secrets, runners, usage limits and what waits for you | [Add or change a secret or connection](#add-a-secret-or-connection) ³, whose values you type. [The level, limits, permissions and pause of your agents](#change-what-agents-may-do-without-asking) ³ | Members, deleting a secret or connection, runners, server settings, backups, a limit reset, making or deleting an agent, model preferences: they decide who and what gets access |
@@ -423,6 +423,7 @@ Delta Agent checks the facts first. On **Autopilot** it also
 [finishes its own tasks](#let-an-agent-finish-its-own-tasks).
 
 ² With a permission mode above the project's, running one now is always a card.
+Whenever a run waits on a card, for this or another reason, ³ holds for it too.
 
 ³ Only you can accept it, signed in, with the role that Work asks for. An API token
 is refused. With [sign-in](/docs/user/concepts/accounts.md) off, Delta Agent cannot tell
@@ -463,11 +464,16 @@ next run.
 
 | You ask it to | What happens |
 | --- | --- |
-| Create or change one | Always a card first |
-| Resume a paused one | Always a card first |
+| Create or change one | Always a card first, which you accept signed in |
+| Resume a paused one | Always a card first, which you accept signed in |
 | Pause one | Follows the agent's [level](#what-an-agent-may-do-in-work) |
-| Run one now | Follows the level and [its limits](#limits-of-an-agent). It asks first when the permission mode is above the project's |
+| Run one now | Follows the level and [its limits](#limits-of-an-agent). It asks first when the permission mode is above the project's. You accept that card signed in |
 
+- **A script with an API token cannot approve these cards.** A schedule or trigger
+  starts work while nobody is looking, so what an agent proposes needs you, signed in.
+  A token can still accept the card of a pause, which starts nothing, and reject any
+  card. Creating, changing or running one directly
+  [through the API](/docs/contracts/api.md) with a token still works.
 - **The card shows** when it runs with the time zone, its next three runs, what it
   starts, the template, coding agent, model, permission mode and worktree, and the
   whole prompt. For a change it shows each old value next to the new one. If the

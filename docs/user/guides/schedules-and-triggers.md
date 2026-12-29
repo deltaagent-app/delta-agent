@@ -4,7 +4,7 @@ Automations repeat a prompt on a schedule or start a task when an external
 service calls Delta Agent. Both are created on the **Automations** page
 (part of the Automations module), or by
 [asking an agent in Agent mode](/docs/user/concepts/agent-mode.md#schedules-and-triggers-from-a-thread),
-which shows you a card to approve. Both create tasks through the normal
+which shows you a card to approve, signed in. Both create tasks through the normal
 queue path, so concurrency limits, context composition and worktrees apply.
 Tasks that an automation starts close themselves under the rules in
 [Automation tasks close themselves](/docs/user/concepts/automations.md#automation-tasks-close-themselves).

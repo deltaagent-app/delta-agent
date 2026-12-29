@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -63,7 +64,7 @@ func (w *automationWorld) asks(name string, input map[string]any, approval strin
 
 func (w *automationWorld) accept(card model.AgentAction) *model.AgentAction {
 	w.t.Helper()
-	act, err := decide(w.t, w.o, w.owner, w.thread, card.ID, "accept")
+	act, err := accept(w.t, w.o, w.owner, w.thread, card.ID)
 	if err != nil {
 		w.t.Fatalf("accept %s: %v", card.Name, err)
 	}
@@ -218,12 +219,50 @@ func TestAgentAutomationRejected(t *testing.T) {
 		if act, err := decide(t, w.o, w.owner, w.thread, card.ID, "reject"); err != nil || act.State != model.ActionRejected {
 			t.Fatalf("%s: %+v, %v", name, act, err)
 		}
-		if _, err := decide(t, w.o, w.owner, w.thread, card.ID, "accept"); err == nil {
+		if _, err := accept(t, w.o, w.owner, w.thread, card.ID); err == nil {
 			t.Errorf("%s: accepted after it was rejected", name)
 		}
 	}
 	if got := w.schedules(); len(got) != 1 || got[0].Enabled || len(w.triggers()) != 0 {
 		t.Fatalf("something changed: %+v, %+v", got, w.triggers())
+	}
+}
+
+// What starts work needs a signed-in session to accept it, also one run, for
+// whatever reason that waits. The card stays as it was. Pausing starts nothing.
+func TestAgentAutomationCardsNeedASession(t *testing.T) {
+	w := newAutomationWorld(t, model.AutonomyAsk)
+	off := w.mustSchedule(ScheduleInput{Enabled: new(false)})
+	on := w.mustSchedule(ScheduleInput{Name: new("Hourly"), Prompt: new("Look.")})
+	for _, c := range []struct {
+		name     string
+		input    map[string]any
+		approval string
+	}{
+		{saveScheduleName, everyMonday(), model.ApprovalAutomation},
+		{saveScheduleName, map[string]any{"id": on.ID, "interval_minutes": 5}, model.ApprovalAutomation},
+		{saveTriggerName, map[string]any{"name": "Deploy", "prompt": "Look at the deploy."}, model.ApprovalAutomation},
+		{resumeAutomationName, map[string]any{"id": off.ID}, model.ApprovalAutomation},
+		{runAutomationName, map[string]any{"id": on.ID}, model.ApprovalAskFirst},
+	} {
+		card := w.asks(c.name, c.input, c.approval)
+		before := len(w.schedules()) + len(w.triggers()) + len(tasksIn(t, w.o, w.project.ID))
+		if _, err := decide(t, w.o, w.owner, w.thread, card.ID, "accept"); !errors.Is(err, ErrSignedInSession) {
+			t.Fatalf("%s without a session: %v", c.name, err)
+		}
+		if act := lastCard(t, w.o, w.owner, w.thread); act.State != model.ActionWaiting || act.Error != "" {
+			t.Errorf("%s: the card is now %+v", c.name, act)
+		}
+		if after := len(w.schedules()) + len(w.triggers()) + len(tasksIn(t, w.o, w.project.ID)); after != before {
+			t.Errorf("%s: something was made without a session", c.name)
+		}
+		if act := w.accept(card); act.State != model.ActionDone {
+			t.Errorf("%s with a session: %+v", c.name, act)
+		}
+	}
+	card := w.asks(pauseAutomationName, map[string]any{"id": on.ID}, model.ApprovalAskFirst)
+	if act, err := decide(t, w.o, w.owner, w.thread, card.ID, "accept"); err != nil || act.State != model.ActionDone {
+		t.Errorf("pause without a session: %+v, %v", act, err)
 	}
 }
 
@@ -480,7 +519,7 @@ func TestAgentAutomationRolesAndLostAccess(t *testing.T) {
 	card := w.asks(saveScheduleName, map[string]any{"project_id": src.pulse.ID, "id": pulse.ID, "name": "Weekly"}, model.ApprovalAutomation)
 	refused := func(why string) {
 		t.Helper()
-		if act, err := decide(t, o, cas, w.thread, card.ID, "accept"); err == nil && act.State == model.ActionDone {
+		if act, err := accept(t, o, cas, w.thread, card.ID); err == nil && act.State == model.ActionDone {
 			t.Errorf("accepted by %s", why)
 		}
 		if name := must(o.GetSchedule(ctx, pulse.ID))(t).Name; name != "Nightly Pulse" {

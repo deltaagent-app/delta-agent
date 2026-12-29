@@ -26,6 +26,10 @@ import (
 // with the code that stores it. When that is something else by the time they
 // accept, the card asks again. Pausing follows the level of the agent, and
 // starting one now also its limits, as any start does.
+//
+// Only a signed-in session accepts the card of anything that starts work, a run
+// that waits included: a script with an API token must not approve what an agent
+// proposed. Pausing only stops work, so a token may accept that.
 
 const (
 	listAutomationsName  = "list_automations"
@@ -102,7 +106,7 @@ var getAutomationAction = agentAction{
 }
 
 var saveScheduleAction = agentAction{
-	name: saveScheduleName,
+	name: saveScheduleName, session: true,
 	area: areaAutomations,
 	description: "Creates a schedule, which starts a task with the same prompt again and again, or edits one. Use it when the person says something like \"run this every Monday\". " +
 		"Give either times and weekdays, or interval_minutes. When the person names a day and no time, take 09:00 and say so." + automationEditNotice + automationCardNotice,
@@ -118,7 +122,7 @@ var saveScheduleAction = agentAction{
 }
 
 var saveTriggerAction = agentAction{
-	name: saveTriggerName,
+	name: saveTriggerName, session: true,
 	area: areaAutomations,
 	description: "Creates a trigger, which starts a task or files an issue when something outside Delta Agent calls it, such as a CI job or a git hook, or edits one. " +
 		"Its calls need a secret that you never see: after a new one is approved, the person makes the secret with Rotate secret on the [Automations](/automations) page. Never ask for that secret." +
@@ -133,7 +137,7 @@ var saveTriggerAction = agentAction{
 }
 
 var runAutomationAction = agentAction{
-	name: runAutomationName,
+	name: runAutomationName, session: true,
 	area: areaAutomations,
 	description: "Runs a schedule or trigger once, now, when the person asks for that. Its coming runs stay as they are. " +
 		"It is refused while its last task is still busy. A trigger runs without the data that a call would bring.",
@@ -151,6 +155,7 @@ var pauseAutomationAction = agentAction{
 
 var resumeAutomationAction = agentAction{
 	name:        resumeAutomationName,
+	session:     true,
 	area:        areaAutomations,
 	description: "Switches a paused schedule or trigger on again. What it missed while it was paused does not run." + automationCardNotice,
 	input:       toolInput([]string{"project_id", "id"}, map[string]any{"project_id": projectField, "id": automationIDField}),

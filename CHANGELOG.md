@@ -28,12 +28,23 @@ the upgrade notes from (docs/development.md, "Releasing Delta Agent").
 
 ## Unreleased
 
+### Changed
+
+- **Accepting an agent's schedule or trigger needs a signed-in session.** This is
+  the card of a new, changed or resumed one, and of a run that waits.
+
 ### Fixed
 
 - **Report a problem with a long description.** A pasted log could make the
   issue form's link longer than GitHub accepts. The form now opens with the
   title and the environment, and the dialog offers the description to copy.
   `delta-agent bug-report` prints the text when a long `--title` does the same.
+
+### Upgrade notes
+
+- **HTTP API.** A script that accepts such a card with an API token now gets 403
+  `session_required`. Creating, changing, resuming and running schedules and
+  triggers through their own routes works with a token as before.
 
 ## 0.1.0-alpha.1 - 2026-12-29
 
