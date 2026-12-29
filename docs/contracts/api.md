@@ -5562,10 +5562,11 @@ When it has `confirm`, the body needs that text in `confirm`, else 400
 `confirmation_required`; on any other action a `confirm` is 400. When the value it
 changes was changed after the proposal, it is 409 `conflict`: nothing changes, and
 the card keeps the values of the proposal. Rejecting needs no session. A new or
-changed check, a change to the library, project settings and spend limits are not
-`sensitive`, but accepting one needs a signed-in session in the same way. Each step is
-an event `agent_action.proposed`, `.accepted`, `.rejected` or `.failed` in `history`
-of `GET /api/settings`, for admins only, with `{action_id, action, project_id,
+changed check, a change to the library, project settings, spend limits, and
+`save_schedule`, `save_trigger`, `resume_automation` and `run_automation` are not
+`sensitive`, but accepting one needs a signed-in session in the same way. Each step of
+a sensitive action is an event `agent_action.proposed`, `.accepted`, `.rejected` or
+`.failed` in `history` of `GET /api/settings`, for admins only, with `{action_id, action, project_id,
 project_name, agent, change?, error?}`.
 
 The `input` of `change_protected_branches` is `{project_id, from, to, added,
@@ -5837,6 +5838,9 @@ Schedules and triggers have five actions. `save_schedule`, `save_trigger` and
 `pause_automation` and `run_automation` follow the agent's level; a run also
 meets the agent's limits, and waits with `automation` when the permission mode
 of the schedule or trigger is above what the project allows agents.
+Accepting any of them but `pause_automation` needs a signed-in session, for whatever
+reason it waits: a token gets 403 `session_required` and the card stays as it was.
+The routes under `/api/schedules` and `/api/triggers` still take a token.
 
 | action | input |
 | --- | --- |

@@ -181,7 +181,16 @@ func TestMissingRouteFailsWorkFeatureCheck(t *testing.T) {
 // The group promises that only a signed-in session accepts its cards, so the
 // engine has to ask for that. recommend_answer makes no card: it stands on the
 // request that the person answers.
+//
+// run_automation follows the agent's level, so it is not in the group, but a
+// run that does wait needs the session too. Pausing one starts nothing.
 func TestAlwaysCardToolsNeedASignedInSession(t *testing.T) {
+	if !orchestrator.ActionNeedsSession("run_automation") {
+		t.Error("run_automation: an API token could accept its card")
+	}
+	if orchestrator.ActionNeedsSession("pause_automation") {
+		t.Error("pause_automation: its card needs a session, though it only stops work")
+	}
 	for _, f := range workFeatures {
 		if f.group != groupAlwaysCard {
 			continue
