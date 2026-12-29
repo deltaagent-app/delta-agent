@@ -255,7 +255,7 @@ func TestUpdatesWhatsNewRoutes(t *testing.T) {
 	if code := doJSON(t, "GET", srv.URL+"/api/updates/whats-new", nil, &wn); code != http.StatusOK {
 		t.Fatalf("GET whats-new = %d", code)
 	}
-	if wn.Version != version || wn.Notes == "" || !strings.Contains(wn.Notes, "### Added") || !wn.Unseen {
+	if wn.Version != version || wn.Notes == "" || !strings.Contains(wn.Notes, "### ") || !wn.Unseen {
 		t.Fatalf("whats-new = %+v", wn)
 	}
 

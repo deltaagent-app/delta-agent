@@ -97,6 +97,11 @@ with the title and the environment filled in. Both say so first: anyone can
 read that issue and download what you attach. Nothing is sent until you submit
 the form.
 
+A link can carry only a few thousand characters. When your description is
+longer, a pasted log for example, the form opens with the title and the
+environment only; Report a problem says so and has a button that copies the
+description, to paste into the form.
+
 `[support] issue_url` in config.toml changes where they lead; restart the
 server after a change:
 
