@@ -1085,7 +1085,7 @@ const ShellBody = memo(function ShellBody({
 function signalFavicon(lamp: string): string {
   const svg = brandIcon.replace(
     "</svg>",
-    `<circle cx="105" cy="105" r="20" fill="${lamp}" stroke="#0b1d3a" stroke-width="6"/></svg>`,
+    `<circle cx="105" cy="23" r="20" fill="${lamp}" stroke="#0b1d3a" stroke-width="6"/></svg>`,
   );
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }

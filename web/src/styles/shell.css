@@ -74,8 +74,9 @@
 .rail__mark[data-held="true"]::after {
   content: "";
   position: absolute;
+  /* The corner the mark leaves empty. */
+  top: -2px;
   right: -2px;
-  bottom: -2px;
   width: 10px;
   height: 10px;
   border-radius: 50%;

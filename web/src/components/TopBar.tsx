@@ -213,7 +213,7 @@ export function EntryRail(): ReactNode {
   return (
     <aside className="rail" aria-label={t("app.productName")}>
       <span className="rail__brand">
-        <span className="rail__mark" aria-hidden="true"><img src="/icon.svg" width="36" height="36" alt="" /></span>
+        <span className="rail__mark" aria-hidden="true"><img src="/mark-dark.svg" width="36" height="36" alt="" /></span>
         <span className="rail__name">{t("app.productName")}</span>
       </span>
       <ModeSwitch />

@@ -1,9 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Delta Agent logo mark">
-  <rect width="128" height="128" fill="#fff"/>
-  <g transform="translate(17 18) scale(.8)">
-    <path d="M18 96 56 24l44 72" fill="none" stroke="#0B1D3A" stroke-width="12" stroke-linecap="square" stroke-linejoin="miter"/>
-    <path d="M34 80h22l12-12h28" fill="none" stroke="#0FA3A3" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="34" cy="80" r="11" fill="#0FA3A3" stroke="#FFFFFF" stroke-width="5"/>
-    <circle cx="98" cy="68" r="11" fill="#0FA3A3" stroke="#FFFFFF" stroke-width="5"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Delta Agent"><rect width="128" height="128" fill="#0B1D3A"/><path fill="#FFFFFF" d="M39.91 60.51 64 17 83.09 51.48C79.25 51.61 75.88 53.61 73.88 56.6L64 38.76L49.13 65.62C47.12 62.63 43.75 60.63 39.91 60.51ZM93.05 69.47 102.28 86.16 93.06 91.26 83.81 74.56C87.66 74.45 91.03 72.46 93.05 69.47ZM28.27 81.55 29.96 78.49C31.97 81.48 35.34 83.47 39.18 83.59L34.94 91.26L25.72 86.16Z"/><path fill="#0FA3A3" d="M91 63.02C91 67.18 87.63 70.55 83.48 70.55C79.32 70.55 75.95 67.18 75.95 63.02C75.95 58.86 79.32 55.49 83.48 55.49C87.63 55.49 91 58.86 91 63.02ZM47.07 72.05C47.07 76.21 43.7 79.58 39.55 79.58C35.39 79.58 32.02 76.21 32.02 72.05C32.02 67.9 35.39 64.52 39.55 64.52C43.7 64.52 47.07 67.9 47.07 72.05ZM51.09 72.05C51.09 70.92 50.93 69.83 50.62 68.79H55.62L63.7 60.71Q64.16 60.25 64.76 60Q65.36 59.76 66.01 59.76H72.4C72.09 60.79 71.93 61.89 71.93 63.02C71.93 64.15 72.09 65.25 72.4 66.28H67.36L59.28 74.36Q58.82 74.82 58.22 75.07Q57.62 75.32 56.97 75.32H50.62C50.93 74.28 51.09 73.19 51.09 72.05Z"/></svg>
