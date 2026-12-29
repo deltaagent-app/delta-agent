@@ -140,11 +140,14 @@ even when the dashboard is open beside an editor.
 - Give the primary action white text on a vertical #0a8080 to #097373
   gradient with a soft teal shadow. A hover lift of 1px is allowed where
   the pointer supports hover and motion is enabled.
-- The mark in `web/public/icon.svg` is the source for the tab and app.
-  Render it with `rsvg-convert` at 192 and 512px. Render `icon-maskable.svg`
-  at 512px and at 180px for Apple touch. The Android badge uses the 96px
-  alpha silhouette from `badge.svg`. The tab overlays the task status and
-  retains the waiting count in its title.
+- The logo files in `web/public` and `internal/docssite/static/mark.svg` are
+  copies from the Delta Agent brand kit: replace them, never redraw them.
+  `icon.svg` (the small mark on a navy tile) serves the tab, sign-in and
+  setup; `mark-dark.svg` stands beside the name on the dark rail. The app
+  icons are square, because the platform rounds them. Only the Android badge
+  is made here: `badge.svg` is the small mark in white, rendered at 96px with
+  `rsvg-convert`. The status lamp sits top right, the corner the mark leaves
+  empty, in the tab and on the rail. The tab title keeps the waiting count.
 - Keep `web/src/styles/tokens.css` and the Astryx pairs in
   `web/src/themes/signal-box/signalBoxTheme.ts` in sync. Rebuild and check
   the generated theme with `npm run theme:build` and `npm run theme:check`.

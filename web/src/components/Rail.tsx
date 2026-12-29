@@ -413,7 +413,7 @@ export function Rail({
         title={t("nav.platformDashboard")}
       >
         <span className="rail__mark" aria-hidden="true" data-held={held + review > 0}>
-          <img src="/icon.svg" width="36" height="36" alt="" />
+          <img src="/mark-dark.svg" width="36" height="36" alt="" />
         </span>
         <span className="rail__name">{t("app.productName")}</span>
       </Link>
