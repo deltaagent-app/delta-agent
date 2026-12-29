@@ -1,6 +1,6 @@
 # Tests for pull requests, the merge queue and main. It uses no
 # secrets and only reads the repository, so a pull request from a fork runs
-# with nothing to take. Releases: release.yml.
+# with nothing to take. The Mac's tests: macos.yml. Releases: release.yml.
 name: CI
 
 on:
@@ -35,8 +35,7 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - &node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           package-manager-cache: false
@@ -45,6 +44,9 @@ jobs:
       - run: make verify
       - name: Type check the UI
         run: npm run typecheck
+        working-directory: web
+      - name: Test the UI
+        run: npm test
         working-directory: web
 
   race:
@@ -74,38 +76,3 @@ jobs:
       - *checkout
       - *go
       - run: make cross CROSS_GOOS=${{ matrix.os }}
-
-  # Native PTYs, foreground groups, BSD ps and Bash 3.2 need a Mac.
-  macos:
-    name: macOS
-    runs-on: macos-26
-    timeout-minutes: 90
-    permissions:
-      contents: read
-    env:
-      # Keep temporary Unix socket paths below Darwin's 104-byte sun_path.
-      TMPDIR: /private/tmp
-    steps:
-      - *checkout
-      - *go
-      - run: make vet test
-        env:
-          DELTA_AGENT_TEST_KEYCHAIN: "1"
-
-  # A job of its own, so a failing Go test does not hide what these find.
-  macos-app:
-    name: macOS app
-    runs-on: macos-26
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    env:
-      TMPDIR: /private/tmp
-    steps:
-      - *checkout
-      - *go
-      - *node
-      - run: make build
-      - run: npm test
-        working-directory: web
-      - run: python3 scripts/smoke-attach.py

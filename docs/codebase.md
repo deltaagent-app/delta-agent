@@ -68,7 +68,7 @@ internal/i18n/          text the server words for a person: Define, Msg for the 
 web/                    React 19 + Vite 7 + TypeScript SPA (Astryx components, plain CSS)
 scripts/                server control, smoke, backup, changed Go packages, release, install, the push check (hooks/)
 Dockerfile, deploy/     the container image, its entrypoint, compose files (remote setup)
-.github/workflows/      tests (ci.yml), releases and the image (release.yml), advisories
+.github/workflows/      tests (ci.yml, macos.yml), releases and the image (release.yml), advisories
                         (dependencies.yml), the website (site.yml), new agent CLIs (agent-compat.yml)
 deploy/site/            the public website: Worker settings, local preview, checks (scripts/site.sh)
 CHANGELOG.md            each release's changes and upgrade notes (the release notes)

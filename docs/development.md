@@ -91,13 +91,14 @@ reports no build has to be stopped by hand).
 | `make clean` | remove `bin/`, `release/`, `docs/site-dist/` and embedded UI assets |
 
 GitHub Actions runs the checks: `make verify` (which also builds the
-docs site), the UI typecheck, a formatting check, `make cross`, the native
-macOS tests and a race-tested subset. The subset covers events, herdr and the terminal host; use the wider
-race checks in AGENTS.md when a change calls for them.
+docs site), the UI typecheck and tests, a formatting check, `make cross`
+and a race-tested subset. The subset covers events, herdr and the terminal
+host; use the wider race checks in AGENTS.md when a change calls for them.
 
 `.github/workflows/ci.yml` runs them for pull requests, the merge queue and
 `main` ([Branches and merging](#branches-and-merging)). It uses no secrets, so a
-pull request from a fork can run it. `.github/workflows/release.yml` publishes a
+pull request from a fork can run it. `macos.yml` runs the tests on a Mac.
+`.github/workflows/release.yml` publishes a
 version tag ("Releasing Delta Agent").
 
 Every action in a workflow is pinned to a commit, with its version in a comment.
@@ -298,8 +299,8 @@ package's prebuilt `astryx.css`. The build emits one shared
 
 ### Tests and live checks
 
-The CI jobs `macOS` and `macOS app` run vet, the Go and UI tests and a build
-with the embedded SPA on a Mac. On that disposable machine
+`.github/workflows/macos.yml` runs vet, the Go and UI tests and a build with
+the embedded SPA on a Mac. On that disposable machine
 `DELTA_AGENT_TEST_KEYCHAIN=1` also tests account detection and credential reads
 with a temporary Keychain and a fake token. `python3 scripts/smoke-attach.py`
 then starts that binary in a temporary home, checks server and host status,
@@ -739,12 +740,19 @@ GitHub enforces this with three rulesets (Settings › Rules):
 
 | Ruleset | What it does |
 | --- | --- |
-| Protect main | a pull request, the queue, squash only, resolved comments, and the CI jobs `Verify`, `Race subset`, `Build for windows`, `Build for darwin`, `macOS` and `macOS app`; no force push, no deletion, no exceptions |
+| Protect main | a pull request, the queue, squash only, resolved comments, and the CI jobs `Verify`, `Race subset`, `Build for windows` and `Build for darwin`; no force push, no deletion, no exceptions |
 | Create version tags | only an admin creates a `v*` tag |
 | Keep version tags | nobody moves or deletes one, admins included (a ruleset of its own, because an exception covers a whole ruleset) |
 
 - Renaming a job in `ci.yml` means renaming it in the ruleset, or every pull
   request waits for a check that never comes.
+- The tests on a Mac (`macos.yml`) are not required, because GitHub's Macs can be
+  scarce. They run for `main` after a merge, and for a pull request that
+  changes code close to the system. A failure on `main` is the next thing to
+  fix: the release workflow runs them too and publishes nothing without them.
+  A job that GitHub cancels for lack of a Mac needs only a rerun (`gh run rerun
+  <id> --failed`). For any other branch: `gh workflow run macos.yml --ref
+  <branch>`.
 - The dependency audit is not required: a new advisory would stop unrelated
   work. Look at it before you merge.
 - No approval is required while there is one maintainer, because GitHub lets
@@ -823,6 +831,7 @@ The workflow then runs:
 | Job | What it does | May write |
 | --- | --- | --- |
 | `build` | refuses a tag that is not on `main` or may not be published; `scripts/release.sh build`: refuses a tag that is not the commit, a tree with changes, or a version without a `CHANGELOG.md` section; builds the UI once; cross-compiles the static binary (`CGO_ENABLED=0`, `-trimpath`, `-X main.version=1.4.2`, plus the releases' address `-X deltaagent.app/delta-agent/internal/updates.defaultReleasesURL=…` when `RELEASE_URL` is set) for linux/amd64, linux/arm64, darwin/amd64 and darwin/arm64; builds the static documentation site archive (`cmd/docs`); writes `release/` and, for the highest stable release, `latest.json` | nothing |
+| `macos` | the tests on a Mac (`macos.yml`); `publish` waits for them and for `build` | nothing |
 | `publish` | attests the files' build provenance; `scripts/release.sh publish`: signs `SHA256SUMS` with cosign (keyless, as the workflow) and verifies the signature as install.sh will, then creates the GitHub release as a draft with every file attached, the `CHANGELOG.md` section and an install block as its notes, and publishes the draft | releases, attestations |
 | `tap` | `scripts/release.sh tap`: commits the formula to the Homebrew tap, for the highest stable release | the tap, with its own token |
 | `image` | the container image, as below | packages |

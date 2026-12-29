@@ -1,0 +1,80 @@
+# The tests on a Mac. No pull request waits for them, because GitHub's Macs can
+# be scarce: they run for main after a merge, before a release is published
+# (release.yml), and for a pull request that changes code close to the system.
+# docs/development.md, "Branches and merging". It uses no secrets and only reads
+# the repository.
+name: macOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/macos.yml
+      - cmd/delta-agent/**
+      - internal/checkrun/**
+      - internal/childproc/**
+      - internal/herdr/**
+      - internal/instancelock/**
+      - internal/limits/**
+      - internal/projectfs/**
+      - internal/runner/**
+      - internal/runnersys/**
+      - internal/scratchpad/**
+      - internal/termhost/**
+      - internal/worktree/**
+      - scripts/smoke-attach.py
+  workflow_call:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  # On main one run finishes while only the newest commit waits behind it.
+  group: macos-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Native PTYs, foreground groups, BSD ps and Bash 3.2 need a Mac.
+  macos:
+    name: macOS
+    runs-on: macos-26
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      # Keep temporary Unix socket paths below Darwin's 104-byte sun_path.
+      TMPDIR: /private/tmp
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make vet test
+        env:
+          DELTA_AGENT_TEST_KEYCHAIN: "1"
+
+  # A job of its own, so a failing Go test does not hide what these find.
+  macos-app:
+    name: macOS app
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      TMPDIR: /private/tmp
+    steps:
+      - *checkout
+      - *go
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: make build
+      - run: npm test
+        working-directory: web
+      - run: python3 scripts/smoke-attach.py
