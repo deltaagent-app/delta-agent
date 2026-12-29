@@ -841,7 +841,7 @@ A release holds:
 | File | What it is |
 | --- | --- |
 | `delta-agent_1.4.2_<os>_<arch>.tar.gz` | a folder with the `delta-agent` binary, `README.md`, `CHANGELOG.md`, `LICENSE` and `THIRD-PARTY-NOTICES.txt`. The archive carries the commit's time and no owner, so rebuilding the commit with the same Go gives the same bytes |
-| `delta-agent-docs_1.4.2_static.tar.gz` | the offline documentation site (HTML, styles, scripts, search index and demo image) built from `docs/site.json` by `cmd/docs`. It carries the commit's time and no owner like the binary archives |
+| `delta-agent-docs_1.4.2_static.tar.gz` | the offline documentation site (HTML, styles, scripts, search index, demo image and the film on the home page) built from `docs/site.json` by `cmd/docs`. It carries the commit's time and no owner like the binary archives |
 | `install.sh` | `scripts/install.sh` with the releases' address and signing identity filled in |
 | `delta-agent.rb` | the Homebrew formula for this version |
 | `SHA256SUMS` | the SHA-256 of each file above |
@@ -1009,6 +1009,15 @@ scripts/site.sh verify      # the checks again, on the live site
 
 To open the preview under its own names:
 `chromium --user-data-dir=/tmp/site-preview --ignore-certificate-errors --host-resolver-rules="MAP *deltaagent.app:443 127.0.0.1:8443"`.
+
+The film on the home page is `video` in `docs/site.json`, with its still image,
+description and caption next to it; without `video` the page shows
+`demo_image`, which stays the picture for shared links. It plays silently with
+a pause button, and waits for that button with reduced motion or data saving.
+Cloudflare sends a static file only as a whole, which Safari refuses for a
+video, so `docs.js` fetches the film and plays it from memory (`media-src blob:`
+in the security policy). Its sources live outside this repository: only the finished file is here. Keep
+that below 5 MB.
 
 The hosted build adds what an offline copy has no use for: canonical links, a
 sitemap, a 404 page, security headers, and redirects from `/docs` and `/demo`.

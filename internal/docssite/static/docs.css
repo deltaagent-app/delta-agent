@@ -987,13 +987,46 @@ body.search-open {
   margin: 32px 0 0;
 }
 
-.hero-shot img {
+.hero-shot img,
+.hero-shot video {
   display: block;
   width: 100%;
   border: 1px solid var(--border-strong);
   border-radius: 14px;
   background: #081831;
   box-shadow: var(--shadow-pop);
+}
+
+.hero-shot video {
+  height: auto;
+}
+
+.hero-video {
+  position: relative;
+}
+
+.hero-video-toggle {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  min-width: 76px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid #55728e;
+  border-radius: 999px;
+  background: rgba(7, 22, 44, 0.88);
+  color: #f6f9fc;
+  font: 600 13px/1 var(--font-sans);
+  cursor: pointer;
+}
+
+.hero-video-toggle:hover {
+  background: #183250;
+}
+
+.hero-video-toggle:focus-visible {
+  outline: 2px solid #73dedd;
+  outline-offset: 2px;
 }
 
 .hero-shot figcaption {

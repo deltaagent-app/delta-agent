@@ -36,7 +36,15 @@
       </div>
       {{end}}
     </div>
-    {{if .Home.DemoURL}}
+    {{if .Home.VideoURL}}
+    <figure class="hero-shot">
+      <div class="hero-video">
+        <video src="{{.Home.VideoURL}}" poster="{{.Home.PosterURL}}" aria-label="{{.Home.VideoLabel}}" width="1440" height="900" muted loop playsinline controls preload="none" data-hero-video></video>
+        <button type="button" class="hero-video-toggle" data-hero-video-toggle hidden></button>
+      </div>
+      {{if .Home.VideoCaption}}<figcaption>{{.Home.VideoCaption}}</figcaption>{{end}}
+    </figure>
+    {{else if .Home.DemoURL}}
     <figure class="hero-shot">
       <img src="{{.Home.DemoURL}}" alt="{{.Home.DemoAlt}}" width="1440" height="900">
       {{if .Home.DemoCaption}}<figcaption>{{.Home.DemoCaption}}</figcaption>{{end}}
