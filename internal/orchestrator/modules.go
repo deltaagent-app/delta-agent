@@ -126,6 +126,23 @@ func (o *Orchestrator) heldBlocks(ctx context.Context, taskID, runID string, hel
 	}
 }
 
+// blockHeldBefore reports whether the run already stored this reply with a
+// block of the kind complete finds, which only a module that was off leaves
+// there. The conversation said then that the block was not filed, so reading
+// the log again (a restart, a runner that reconnects) must not file it, even
+// with the module on by now. A reply stored without the block, or not at all,
+// was not held: its capture runs again, in case the first one was cut short.
+func (o *Orchestrator) blockHeldBefore(ctx context.Context, runID, sourceKey string, complete func(string) bool) bool {
+	stored, err := o.st.MessageBySource(ctx, runID, sourceKey)
+	if err != nil {
+		if ctx.Err() == nil {
+			o.log.Warn("modules: read stored reply", "run", runID, "err", err)
+		}
+		return false
+	}
+	return stored != nil && !stored.Partial && complete(stored.Content)
+}
+
 // heldBlockEvent is the timeline row that records a held block.
 func heldBlockEvent(key string) string {
 	switch key {

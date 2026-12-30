@@ -1964,7 +1964,9 @@ config.toml [modules] enabled  (nil = all; a fresh file = modules.Starter())
   block stays in the stored reply, no capture runs, and `heldBlocks` adds a
   status line and an `<kind>.refused` timeline row. It speaks only
   when `store.InsertMessage` stored the reply for the first time, so a
-  restart that re-reads the log repeats nothing.
+  restart that re-reads the log repeats nothing. Held is final: a re-read
+  after the module was switched on finds the block in the stored reply
+  (`blockHeldBefore`) and files nothing.
 - **Hidden, not deleted.** The API is unchanged and every row is kept. The SPA
   filters the rail, tab bar, palette, shortcuts and New task dialog with
   `Project.enabled_modules`, and a switched-off page renders `ModuleOff`.

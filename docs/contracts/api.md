@@ -9021,8 +9021,9 @@ not modules and are always on. The catalogue is fixed and served on
   block stays in the reply above.` (`Artifact not published`, `Learning not
   proposed` for the others), and the timeline `issue.refused`,
   `artifact.refused` or `learning.refused` with `{reason: "module_off",
-  module}`. A restart that reads the log again adds neither. Other blocks in
-  the same reply are handled as usual.
+  module}`. A restart that reads the log again adds neither, and files nothing
+  even when the module was switched on since: the block stays held. Other
+  blocks in the same reply are handled as usual.
 - **Automation tasks that left work stay in review while Issues is off.**
   A task a schedule or trigger started closes itself and files
   what it left for a person as a triage issue (see `done` under [Endpoints](#endpoints)).

@@ -3322,14 +3322,19 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 			// A block whose module is off in the project is not control data:
 			// it stays in the reply, nothing is filed, and heldBlocks says so
 			// under it.
+			// That is final: when the log is read again after the module was
+			// switched on, a block the stored reply still shows stays there.
 			// The answer to a question carries none: a block in it is text.
 			isAgentReply := m.Role == model.RoleAssistant && !taskSnap.IsQuestion()
 			var held []string
+			heldBefore := func(complete func(string) bool) bool {
+				return o.blockHeldBefore(ctx, runID, m.SourceKey, complete)
+			}
 			artifactText := ""
 			if isAgentReply && !m.Partial && artifacts.Complete(m.Content) {
 				if moduleOff(modules.Artifacts) {
 					held = append(held, modules.Artifacts)
-				} else {
+				} else if !heldBefore(artifacts.Complete) {
 					clean, _ := artifacts.Extract(m.Content)
 					artifactText = m.Content
 					m.Content = clean
@@ -3339,7 +3344,7 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 			if isAgentReply && !m.Partial && learnings.Complete(m.Content) {
 				if moduleOff(modules.Library) {
 					held = append(held, modules.Library)
-				} else {
+				} else if !heldBefore(learnings.Complete) {
 					clean, _ := learnings.Extract(m.Content)
 					learningText = m.Content
 					m.Content = clean
@@ -3366,7 +3371,7 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 			if isAgentReply && !m.Partial && issuespkg.Complete(m.Content) {
 				if moduleOff(modules.Issues) {
 					held = append(held, modules.Issues)
-				} else {
+				} else if !heldBefore(issuespkg.Complete) {
 					clean, _ := issuespkg.Extract(m.Content)
 					issueText = m.Content
 					m.Content = clean

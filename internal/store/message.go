@@ -149,6 +149,26 @@ func (s *Store) ListMessages(ctx context.Context, runID string, afterSeq int64, 
 	return messages, cursor, nil
 }
 
+// MessageBySource returns the message a run stored under a source key, or
+// (nil, nil) when there is none.
+func (s *Store) MessageBySource(ctx context.Context, runID, sourceKey string) (*model.Message, error) {
+	if sourceKey == "" {
+		return nil, nil
+	}
+	row := s.db.QueryRowContext(ctx, `
+		SELECT `+messageColumns+`
+		FROM message
+		WHERE run_id = ? AND source_key = ?`, runID, sourceKey)
+	m, err := scanMessage(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, wrapID("message by source for run", runID, err)
+	}
+	return m, nil
+}
+
 // LastMessage returns the highest-seq message of a run, or (nil, nil) when the
 // run has no messages.
 func (s *Store) LastMessage(ctx context.Context, runID string) (*model.Message, error) {
