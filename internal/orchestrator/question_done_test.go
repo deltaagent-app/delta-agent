@@ -72,14 +72,15 @@ func (w *questionWorld) ask(t *testing.T, question string, more map[string]any) 
 	return id
 }
 
-// settled waits until the turn of a question ended and nothing of its start is
-// under way, which the end rule waits for as well.
+// settled waits until the turn of a question ended, its prompt delivery
+// finished, and nothing of its start is under way, which the end rule waits
+// for as well.
 func (w *questionWorld) settled(t *testing.T, id string) {
 	t.Helper()
 	waitTaskStatus(t, w.o.st, id, model.TaskReview)
 	until := time.Now().Add(testWaitBound(t))
 	for {
-		if _, ok := w.o.autoDoneLive(id); ok {
+		if _, _, ok := w.o.settledTurn(id); ok {
 			return
 		}
 		if time.Now().After(until) {
