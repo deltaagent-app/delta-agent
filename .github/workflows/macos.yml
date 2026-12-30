@@ -1,13 +1,20 @@
 # The tests on a Mac. No pull request waits for them, because GitHub's Macs can
-# be scarce: they run for main after a merge, before a release is published
-# (release.yml), and for a pull request that changes code close to the system.
-# docs/development.md, "Branches and merging". It uses no secrets and only reads
-# the repository.
+# be scarce: they run for main after a merge that changes more than
+# documentation, before a release is published (release.yml), and for a pull
+# request that changes code close to the system. docs/development.md, "Branches
+# and merging". It uses no secrets and only reads the repository.
 name: macOS
 
 on:
   push:
     branches: [main]
+    # What scripts/docs-only.sh calls documentation.
+    paths-ignore:
+      - "*.md"
+      - docs/**/*.md
+      - docs/site.json
+      - docs/user/assets/**
+      - .github/**/*.md
   pull_request:
     paths:
       - .github/workflows/macos.yml
