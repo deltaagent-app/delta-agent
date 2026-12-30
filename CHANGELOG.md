@@ -30,6 +30,80 @@ refuses a tag that has none. `scripts/release.sh changes` lists the
 migrations, configuration and API changes since the last release, to write
 the upgrade notes from (docs/development.md, "Releasing Delta Agent").
 
+## 0.1.0-alpha.2 - 2026-12-30
+
+The second alpha. **If you use Antigravity CLI in the Ask first mode, upgrade:**
+in 0.1.0-alpha.1 it could edit files and run commands without asking you.
+
+This is still an alpha to try, not one to rely on. Back up before you upgrade.
+
+### Added
+
+- **A notice in Agent mode.** Agent mode now says at the top that it is not
+  finished yet and that you may run into problems. **Dismiss** hides it in that
+  browser.
+- `delta-agent agent-user setup` and `delta-agent agent-user remove` set up and
+  remove the separate account agents can run as. They replace
+  `sudo scripts/agent-user-setup.sh`, which a release did not contain.
+- **Enlarge a diagram.** A Mermaid diagram in a reply has an **Enlarge** button
+  that opens it in a large window at a readable size, with zoom and scrolling.
+
+### Changed
+
+- **One Subscriptions panel in Settings.** It replaces the separate blocks for
+  agent platforms, sign-ins, billing, account defaults and model preferences.
+  Your plans come first; the rest is under **Your order and blocks** and
+  **Advanced**. Old links to those blocks still work.
+- **OpenCode Go's models in Claude Code and Codex are a choice.** Each app shows
+  only its own models until you switch the others on under **Settings ›
+  Subscriptions › Advanced › Other models**.
+- **Accepting an agent's schedule or trigger needs a signed-in session.** This is
+  the card of a new, changed or resumed one, and of a run that waits.
+
+### Removed
+
+- A release no longer has the offline documentation archive
+  (`delta-agent-docs_<version>_static.tar.gz`). Read the documentation on
+  [deltaagent.app](https://deltaagent.app/), or as Markdown under `docs/user/`.
+
+### Fixed
+
+- `delta-agent doctor` and `delta-agent uninstall` print agent-user commands that
+  run on an installed release. Uninstall names the program's own removal last,
+  because the agent-user step needs it.
+- Setting up the agent user works on Fedora, and its last step no longer asks for
+  a second `[agent_user]` section, which made `config.toml` invalid.
+- **Ask first with Antigravity CLI asks.** It ran commands and edited files without
+  waiting. Every edit, new file and command now waits for you.
+- Read only and Sandboxed no longer switch off the deny rules in Antigravity CLI's
+  own `settings.json`. If that file cannot be read, a start in these modes or in
+  Ask first fails and says why.
+- **OpenCode 2.7.** Delta Agent works with OpenCode 2.7.0. Models of a provider key held in Delta Agent show
+  their names and effort levels again, and a task in a container without a chosen
+  model starts on OpenCode's configured default.
+- **Report a problem with a long description.** A pasted log could make the
+  issue form's link longer than GitHub accepts. The form now opens with the
+  title and the environment, and the dialog offers the description to copy.
+  `delta-agent bug-report` prints the text when a long `--title` does the same.
+- **Subtasks after a project's folder changed.** An agent in a task from before
+  the change can start subtasks and follow-ups again; they run in the folder that
+  task has. The project's settings say that existing tasks keep the old folder.
+
+### Upgrade notes
+
+- **Installing it.** `delta-agent update` finds stable releases only. Run
+  `delta-agent update --version 0.1.0-alpha.2`.
+- **Database migrations.** The first start migrates the database from version
+  136 to 137, after copying it. 0.1.0-alpha.1 then refuses to start on it; going
+  back means restoring that copy.
+- **Configuration.** New key `[agents] other_models`, a list of `claude` and
+  `codex`, empty by default: the apps that also offer OpenCode Go's models. The
+  migration switches both on where Delta Agent holds an OpenCode Go key, so
+  nothing disappears from your menus.
+- **HTTP API.** A script that accepts an agent's schedule or trigger card with an
+  API token now gets 403 `session_required`. Creating, changing, resuming and running schedules and
+  triggers through their own routes works with a token as before.
+
 ## 0.1.0-alpha.1 - 2026-12-29
 
 **This is an alpha: a first public build to try, not one to rely on.** Expect
