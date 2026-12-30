@@ -746,6 +746,10 @@ change. Nobody pushes to it, admins included:
    squashes it into one commit and deletes the branch. A change that fails
    there leaves the queue; its pull request stays open.
 
+A change that users notice adds a file of its own in `changelog.d/`
+([its README](../changelog.d/README.md)), never a line in `CHANGELOG.md`: every
+branch would add it at the same place and conflict with the others.
+
 There is no need to update a branch that is merely behind `main`: the queue
 does that test. Update it when it conflicts.
 
@@ -827,8 +831,11 @@ prints the next patch's pre-release with the commit, `1.4.3-dev.3+g1a2b3c4`
 **To release:**
 
 1. On an up-to-date main, run `make verify` and `cd web && npm run typecheck`.
-2. Write the release's section in `CHANGELOG.md`: rename `## Unreleased`
-   to `## 1.4.2 - 2026-12-20` (or add the section), and fill in its
+2. Write the release's section in `CHANGELOG.md`: `scripts/release.sh
+   changelog v1.4.2` makes it from the files in `changelog.d/` and deletes them
+   (without a version it only prints it). When `CHANGELOG.md` already has a
+   section for the version, it refuses: add the printed entries by hand and
+   delete the files. Edit the section where it needs it, and complete its
    **Upgrade notes**. `scripts/release.sh changes` lists what they must
    cover: the migrations added since the last tag (and the schema versions
    they move between), changes under `internal/config`, changes to
@@ -844,7 +851,7 @@ The workflow then runs:
 
 | Job | What it does | May write |
 | --- | --- | --- |
-| `build` | refuses a tag that is not on `main` or may not be published; `scripts/release.sh build`: refuses a tag that is not the commit, a tree with changes, or a version without a `CHANGELOG.md` section; builds the UI once; cross-compiles the static binary (`CGO_ENABLED=0`, `-trimpath`, `-X main.version=1.4.2`, plus the releases' address `-X deltaagent.app/delta-agent/internal/updates.defaultReleasesURL=…` when `RELEASE_URL` is set) for linux/amd64, linux/arm64, darwin/amd64 and darwin/arm64; writes `release/` and, for the highest stable release, `latest.json` | nothing |
+| `build` | refuses a tag that is not on `main` or may not be published; `scripts/release.sh build`: refuses a tag that is not the commit, a tree with changes, a version without a `CHANGELOG.md` section, or an entry left in `changelog.d/`; builds the UI once; cross-compiles the static binary (`CGO_ENABLED=0`, `-trimpath`, `-X main.version=1.4.2`, plus the releases' address `-X deltaagent.app/delta-agent/internal/updates.defaultReleasesURL=…` when `RELEASE_URL` is set) for linux/amd64, linux/arm64, darwin/amd64 and darwin/arm64; writes `release/` and, for the highest stable release, `latest.json` | nothing |
 | `macos` | the tests on a Mac (`macos.yml`); `publish` waits for them and for `build` | nothing |
 | `publish` | attests the files' build provenance; `scripts/release.sh publish`: signs `SHA256SUMS` with cosign (keyless, as the workflow) and verifies the signature as install.sh will, then creates the GitHub release as a draft with every file attached, the `CHANGELOG.md` section and an install block as its notes, and publishes the draft | releases, attestations |
 | `tap` | `scripts/release.sh tap`: commits the formula to the Homebrew tap, for the highest stable release | the tap, with its own token |

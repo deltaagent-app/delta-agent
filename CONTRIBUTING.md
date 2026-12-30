@@ -35,7 +35,9 @@ You need not update a branch that is only behind `main`. The rules in full:
 
 Keep changes focused, explain the problem and behavior in the pull request,
 and include relevant tests. Update documentation and API contracts when they
-change. Run the checks appropriate to the change in AGENTS.md. At minimum, the
+change. A change that users notice adds a file in
+[changelog.d/](changelog.d/README.md); `CHANGELOG.md` itself changes only in a
+release. Run the checks appropriate to the change in AGENTS.md. At minimum, the
 general checks are:
 
 ```bash

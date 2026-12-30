@@ -21,55 +21,14 @@ protocols, and says so here; a patch release (0.x.y) only fixes. A patch
 release never adds a migration, so moving between the patch releases of one
 line is safe in both directions.
 
+A change that is not released yet has a file of its own in
+[changelog.d/](changelog.d/README.md). Do not add it here: the release writes
+its section from those files.
+
 The release workflow publishes a version's section as its release notes and
 refuses a tag that has none. `scripts/release.sh changes` lists the
 migrations, configuration and API changes since the last release, to write
 the upgrade notes from (docs/development.md, "Releasing Delta Agent").
-
-## Unreleased
-
-### Added
-
-- `delta-agent agent-user setup` and `delta-agent agent-user remove` set up and
-  remove the separate account agents can run as. They replace
-  `sudo scripts/agent-user-setup.sh`, which a release did not contain.
-- **Enlarge a diagram.** A Mermaid diagram in a reply has an **Enlarge** button
-  that opens it in a large window at a readable size, with zoom and scrolling.
-
-### Removed
-
-- A release no longer has the offline documentation archive
-  (`delta-agent-docs_<version>_static.tar.gz`). Read the documentation on
-  [deltaagent.app](https://deltaagent.app/), or as Markdown under `docs/user/`.
-
-### Changed
-
-- **Accepting an agent's schedule or trigger needs a signed-in session.** This is
-  the card of a new, changed or resumed one, and of a run that waits.
-
-### Fixed
-
-- **Subtasks after a project's folder changed.** An agent in a task from before
-  the change can start subtasks and follow-ups again; they run in the folder that
-  task has. The project's settings say that existing tasks keep the old folder.
-- **OpenCode 2.7 models.** Models of a provider key held in Delta Agent show
-  their names and effort levels again, and a task in a container without a chosen
-  model starts on OpenCode's configured default.
-- `delta-agent doctor` and `delta-agent uninstall` print agent-user commands that
-  run on an installed release. Uninstall names the program's own removal last,
-  because the agent-user step needs it.
-- Setting up the agent user works on Fedora, and its last step no longer asks for
-  a second `[agent_user]` section, which made `config.toml` invalid.
-- **Report a problem with a long description.** A pasted log could make the
-  issue form's link longer than GitHub accepts. The form now opens with the
-  title and the environment, and the dialog offers the description to copy.
-  `delta-agent bug-report` prints the text when a long `--title` does the same.
-
-### Upgrade notes
-
-- **HTTP API.** A script that accepts an agent's schedule or trigger card with an
-  API token now gets 403 `session_required`. Creating, changing, resuming and running schedules and
-  triggers through their own routes works with a token as before.
 
 ## 0.1.0-alpha.1 - 2026-12-29
 

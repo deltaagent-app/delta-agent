@@ -223,8 +223,8 @@ func TestUpdatesCheckFailureAndRefusals(t *testing.T) {
 	})
 }
 
-// newestChangelogVersion is CHANGELOG.md's first section: "Unreleased", or the
-// version being released.
+// newestChangelogVersion is CHANGELOG.md's first section: the last version
+// released, or the one being released.
 func newestChangelogVersion(t *testing.T) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("..", "..", "CHANGELOG.md"))

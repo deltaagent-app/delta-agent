@@ -121,6 +121,8 @@ Detail behind each: `docs/runtime-model.md`, `docs/conventions.md` (Gotchas).
   `web/src/lib/api.ts`, a mock fixture in `web/src/lib/mock.ts` and
   `docs/contracts/api.md`.
 - A new column or table: a numbered migration, store repo, model, API type.
+- A change its users notice adds a file in `changelog.d/` (its README has the
+  form), never a line in `CHANGELOG.md`: parallel branches conflict there.
 - A new config option: `internal/config/config.go` (struct, defaults,
   `finalize`, `writeDefault`) and the README.
 - A new launch step stays machine-aware (`orchestrator/host.go`) so runners
