@@ -1,0 +1,14 @@
+[0m[33m●[0m [0m[1m[33mEdited[0m 2 files [0m[37m(README.md, notes.txt)[0m [0m[37m(ctrl+o to expand)[0m
+
+[0m[1m[33mCreate file[0m
+[0m[90m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+
+[0m[1m[37m/home/user/project/notes.txt[0m  [0m[32m+1[0m
+[0m[37m  [0m[90m1 [0m[48;5;65m [0m[32m[48;5;65m+  [0m[48;5;65mhi[0m
+
+[0m[1mAllow creation of this file?[0m
+[0m[94m> 1. Yes, allow creation[0m
+  2. No, deny creation
+
+  [0m[1m[94m↑/↓[0m[90m Navigate · [0m[1m[94mf[0m[90m full diff[0m
+[0m[90mesc to cancel[0m                                                                                        [0m[2mGemini Helium · low[0m

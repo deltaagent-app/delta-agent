@@ -145,6 +145,11 @@ func TestLaunchArgsResumeKeepsModel(t *testing.T) {
 	if got, err := o.launchArgs(context.Background(), task, &run); err != nil || strings.Join(got, " ") != "--mode auto" {
 		t.Fatalf("fresh agy args = %q, %v", got, err)
 	}
+	// Ask first never starts in auto mode, resumed neither.
+	run = model.Run{AgentKind: "agy", Resumed: true, AgentSessionID: "conv_old", PermissionMode: model.PermissionAsk}
+	if got, err := o.launchArgs(context.Background(), task, &run); err != nil || strings.Join(got, " ") != "--conversation conv_old" {
+		t.Fatalf("agy ask args = %q, %v", got, err)
+	}
 }
 
 func TestLaunchArgsFreshClaudeChoosesSession(t *testing.T) {

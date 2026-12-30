@@ -18,7 +18,7 @@ endpoints it reads.
 | Claude Code | 2.1.0 | 2.1.x | 35, recorded with 2.1 to 2.1.358 |
 | Codex | 0.170.0 | 0.180.x | 37, recorded with 0.169 to 0.180.0 |
 | OpenCode | 2.0.0 | 2.7.x | 45, recorded with 2.0.32 to 2.7.0 |
-| Antigravity CLI | 1.6.0 | 1.6.x | 22, recorded with 1.6.1 to 1.6.6 |
+| Antigravity CLI | 1.6.0 | 1.6.x | 24, recorded with 1.6.1 to 1.6.6 |
 
 What Delta Agent does with the version it finds:
 
@@ -195,6 +195,8 @@ was not recorded. Each is read by the tests of the packages named.
 | `agy_question_steps_writein_answered` | Multi-select question revisited after a confirmed write-in | 1.6.1 | dialog parsing, agent status (built-in host) |
 | `agy_166_trust` | Folder trust prompt | 1.6.6 | agent status (built-in host) |
 | `agy_166_command` | Command approval | 1.6.6 | dialog parsing, agent status (built-in host) |
+| `agy_166_edit` | File edit approval | 1.6.6 | dialog parsing |
+| `agy_166_create` | File creation approval | 1.6.6 | dialog parsing |
 | `agy_166_question_single` | Single-choice question | 1.6.6 | dialog parsing, agent status (built-in host) |
 | `agy_166_question_steps_q1` | First of two questions | 1.6.6 | dialog parsing, agent status (built-in host) |
 | `agy_166_question_steps_q2` | Second of two questions, several answers | 1.6.6 | dialog parsing, agent status (built-in host) |

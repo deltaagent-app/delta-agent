@@ -332,10 +332,12 @@ func (o *Orchestrator) builtinLaunchArgs(ctx context.Context, task model.Task, r
 		// resume` takes the flag after the session id as well.
 		args = append(args, codexNoDaemonFlag)
 	}
-	if run.AgentKind == transcript.AgentAgy {
-		// Start every Antigravity CLI run in auto mode, fresh or resumed.
-		// Permission flags are appended later (runPermissionLaunch drops a
-		// duplicate --mode auto).
+	if run.AgentKind == transcript.AgentAgy && run.PermissionMode != model.PermissionAsk {
+		// Start an Antigravity CLI run in auto mode, fresh or resumed, unless
+		// it must ask first: --mode wins over the mode's empty agentMode, and
+		// auto mode approves edits and safe commands itself. Permission flags
+		// are appended later (runPermissionLaunch drops a duplicate --mode
+		// auto).
 		args = append(args, agyModeFlag, agyAutoMode)
 	}
 	if coreInSystemPrompt(task, *run) {

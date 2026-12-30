@@ -807,6 +807,12 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		// OpenCode, an inline config). A resumed Claude session is passed its
 		// mode again; it would otherwise restore the one it ended in.
 		perm := o.runPermissionLaunch(run)
+		if perm.Args, err = o.keepAgyRules(actx, mh, run, perm.Args); err != nil {
+			if o.startCheck(taskID, att) != startIntentNone || actx.Err() != nil {
+				return o.cancelStart(ctx, taskID, "")
+			}
+			return o.failStart(ctx, task, run, att, "agent settings: "+err.Error(), fmt.Errorf("agent settings: %w", err))
+		}
 		args = append(args, perm.Args...)
 		// Claude's MCP approvals name no tool: a hook records each MCP call
 		// so that a rule for some of a server's tools can answer them

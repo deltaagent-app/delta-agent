@@ -72,6 +72,7 @@ const (
 	bulletRunes        = "•●⏺■✗⎿✻→"
 	spinnerRune        = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏⠁⠂⠄⠈⠐⠠⡀⢀"
 	agyFileAccessTitle = "File access"
+	agyEditHint        = "shift+tab to auto-approve file edits"
 
 	// Claude Code 2.1.358 heads a question "Ask · <header>", and the tabs of
 	// several in one call with "Ask". Its page to hand the answers in has no
@@ -680,6 +681,8 @@ func (p *parser) describe(out *model.Dialog, first int) {
 		case t == "" || isRule(t):
 			flush()
 		case strings.HasPrefix(t, "Tip:"):
+		case p.agent == "agy" && t == agyEditHint:
+			// A key hint drawn right above the question of a file edit.
 		case p.agent == "codex" && codexFieldRE.MatchString(t):
 			// Form progress, not the question. Its wording changes as the
 			// cursor moves, which would also change the dialog's id.

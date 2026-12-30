@@ -40,7 +40,7 @@ func TestPermissionLaunchMapping(t *testing.T) {
 		{"opencode", model.PermissionFull, "--standalone --auto"},
 		{"agy", model.PermissionCLI, ""},
 		{"agy", model.PermissionReadOnly, `--mode plan --settings {"toolPermission":"always-proceed","permissions":{"deny":["write_file(*)","command(*)","read_url(*)","execute_url(*)","mcp(*)"]}}`},
-		{"agy", model.PermissionAsk, `--settings {"agentMode":"","toolPermission":"request-review"}`},
+		{"agy", model.PermissionAsk, `--settings {"agentMode":"","toolPermission":"request-review","permissions":{"ask":["write_file(*)"]}}`},
 		{"agy", model.PermissionEdit, `--mode accept-edits --settings {"toolPermission":"request-review"}`},
 		{"agy", model.PermissionSandbox, `--sandbox --mode auto --settings {"enableTerminalSandbox":true,"toolPermission":"proceed-in-sandbox","permissions":{"deny":["read_url(*)","execute_url(*)","mcp(*)"]}}`},
 		{"agy", model.PermissionFull, `--dangerously-skip-permissions --mode auto --settings {"agentMode":"auto","enableTerminalSandbox":false,"toolPermission":"always-proceed"}`},
@@ -436,6 +436,7 @@ func TestRunPermissionLaunchAgyAutoMode(t *testing.T) {
 }
 
 func TestStartAgyTaskPassesAutoMode(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // its Antigravity settings are read
 	installFakeAgent(t, "agy")
 	o, _, fake := newPhase3Test(t, func(c *config.Config) {
 		c.Agents.Allowed = append(c.Agents.Allowed, "agy")
@@ -447,7 +448,8 @@ func TestStartAgyTaskPassesAutoMode(t *testing.T) {
 	}{
 		{model.PermissionCLI, "--mode auto"},
 		{model.PermissionReadOnly, "--mode auto --mode plan --settings " + agyReadOnlySettings},
-		{model.PermissionAsk, "--mode auto --settings " + agyAskSettings},
+		// Auto mode would approve edits and safe commands itself.
+		{model.PermissionAsk, "--settings " + agyAskSettings},
 		{model.PermissionEdit, "--mode auto --mode accept-edits --settings " + agyEditSettings},
 		{model.PermissionSandbox, "--mode auto --sandbox --settings " + agySandboxSettings},
 		{model.PermissionFull, "--mode auto --dangerously-skip-permissions --settings " + agyFullSettings},

@@ -58,6 +58,11 @@ the upgrade notes from (docs/development.md, "Releasing Delta Agent").
   issue form's link longer than GitHub accepts. The form now opens with the
   title and the environment, and the dialog offers the description to copy.
   `delta-agent bug-report` prints the text when a long `--title` does the same.
+- **Ask first with Antigravity CLI asks.** It ran commands and edited files without
+  waiting. Every edit, new file and command now waits for you.
+- Read only and Sandboxed no longer switch off the deny rules in Antigravity CLI's
+  own `settings.json`. If that file cannot be read, a start in these modes or in
+  Ask first fails and says why.
 
 ### Upgrade notes
 
