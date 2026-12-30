@@ -14,8 +14,8 @@ func TestReleaseNotes(t *testing.T) {
 		t.Errorf("unknown version notes = %q", got)
 	}
 	// The embedded changelog must parse the same way scripts/release.sh does.
-	// The newest section is "Unreleased" between releases and a version in the
-	// commit that is released.
+	// The newest section is the last version released; what comes after it is
+	// in changelog.d/.
 	_, newest, ok := strings.Cut(changelog, "\n## ")
 	if !ok {
 		t.Fatal("CHANGELOG.md has no section")

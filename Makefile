@@ -140,7 +140,7 @@ verify: check-private vet test build
 # CI runs in place of the full ones: private text, the docs' links, and the
 # tests that read a documentation file. Add a new one of those here; the last
 # two commands read docs/glossary.md, which the UI's Help shows.
-DOCS_TESTS := TestReleaseNotes TestOutboundInventory TestServerEventTypesMatchBrowser TestUpdatesWhatsNewRoutes TestConfigurationReference TestCompatibilityMatrix
+DOCS_TESTS := TestReleaseNotes TestChangelogEntriesAreValid TestOutboundInventory TestServerEventTypesMatchBrowser TestUpdatesWhatsNewRoutes TestConfigurationReference TestCompatibilityMatrix
 DOCS_TEST_PACKAGES := . ./cmd/delta-agent ./internal/api ./internal/config ./internal/prompt
 empty :=
 space := $(empty) $(empty)
