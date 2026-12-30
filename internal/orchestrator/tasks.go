@@ -300,6 +300,11 @@ func (o *Orchestrator) taskRepo(ctx context.Context, in CreateTaskInput, project
 			return pl, "", fmt.Errorf("%w: repo_path %s is not a directory", ErrInvalid, repo)
 		}
 	}
+	// A child task may stay where its parent works, also after a person gave the
+	// project another folder.
+	if ok, err := o.isParentRepo(ctx, in, project, pl, repo); err != nil || ok {
+		return pl, repo, err
+	}
 	return pl, repo, o.checkCallerRepoPath(ctx, in.caller, project, rawRepo, repo)
 }
 

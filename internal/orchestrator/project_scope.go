@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"deltaagent.app/delta-agent/internal/config"
@@ -21,7 +22,8 @@ import (
 // legacy data of no project, never shared: only an unfiled request may name
 // it. A limited caller (a person an admin limited to some projects, or an
 // agent's run token) may in addition only name a repo_path inside the
-// project's folder or one of its worktrees.
+// project's folder or one of its worktrees, or, for a follow-up or subtask,
+// the folder its parent task has.
 
 // sameProject reports whether a row's project is projectID. The empty id is
 // unfiled and matches only another unfiled request.
@@ -192,4 +194,35 @@ func (o *Orchestrator) checkCallerRepoPath(ctx context.Context, c Caller, projec
 		}
 	}
 	return fmt.Errorf("%w: repo_path %s is not in project %s's folder or its worktrees", ErrInvalid, named, project.Name)
+}
+
+// isParentRepo reports whether repo, resolved for a new task placed at pl, is
+// exactly the folder its parent task has, in a project the caller reaches. A
+// task keeps its folder when the project gets another one, so its follow-ups
+// and subtasks may go on there. A folder below it is not enough, and neither
+// is the same path on another machine: that is another folder.
+func (o *Orchestrator) isParentRepo(ctx context.Context, in CreateTaskInput, project *model.Project, pl placement, repo string) (bool, error) {
+	parentID := strings.TrimSpace(in.ParentID)
+	if parentID == "" || project == nil {
+		return false, nil
+	}
+	parent, err := o.st.GetTask(ctx, parentID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	if parent == nil || !sameProject(parent.ProjectID, project.ID) || repo != parent.RepoPath {
+		return false, nil
+	}
+	if pl.runnerID != parent.RunnerID {
+		return false, nil
+	}
+	// A pool's task has no runner until the queue places it.
+	unplaced := parent.RunnerPool && parent.RunnerID == ""
+	if pl.pool != unplaced || pl.pool && !slices.Equal(pl.labels, parent.RunnerLabels) {
+		return false, nil
+	}
+	return o.callerReachesProject(ctx, in.caller, project.ID)
 }
