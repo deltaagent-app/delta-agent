@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -388,28 +389,32 @@ func (o *Orchestrator) runOpenCodeAPI(ctx context.Context, dir string, args ...s
 // runOpenCodeAPIOn is runOpenCodeAPI on the machine h the agent runs on: a
 // runner's own OpenCode, as its user, agent user or container.
 func (o *Orchestrator) runOpenCodeAPIOn(ctx context.Context, h *host, dir string, args ...string) ([]byte, error) {
-	return o.runOpenCodeAPIEnvOn(ctx, h, dir, nil, args...)
-}
-
-// runOpenCodeAPIEnvOn is runOpenCodeAPIOn with env (NAME=value) set for
-// OpenCode through env(1), whose arguments are on the command line: env
-// never carries a credential.
-func (o *Orchestrator) runOpenCodeAPIEnvOn(ctx context.Context, h *host, dir string, env []string, args ...string) ([]byte, error) {
 	if o.opencodeAPI != nil {
 		return o.opencodeAPI(ctx, dir, args...)
 	}
-	return o.runOpenCodeCommandOn(ctx, h, dir, env, append([]string{"api"}, args...)...)
+	return o.runOpenCodeCommandOn(ctx, h, dir, nil, append([]string{"api"}, args...)...)
 }
 
-// runOpenCodeCommandOn runs `opencode <args>` as runOpenCodeAPIEnvOn runs
-// `opencode api`, and returns its stdout.
+// runOpenCodeCommandOn runs `opencode <args>` as runOpenCodeAPIOn runs
+// `opencode api`, and returns its stdout. env (NAME=value) is set for OpenCode
+// through env(1), whose arguments are on the command line: env never carries
+// a credential.
 func (o *Orchestrator) runOpenCodeCommandOn(ctx context.Context, h *host, dir string, env []string, args ...string) ([]byte, error) {
-	// withEnv puts env(1) and env before the binary.
+	return o.runWithOpenCodeOn(ctx, h, dir, env, strings.Join(args, " "), func(bin string) []string {
+		return append([]string{bin}, args...)
+	})
+}
+
+// runWithOpenCodeOn runs the command that command makes of the OpenCode
+// binary's name, where runOpenCodeCommandOn runs OpenCode, and returns its
+// stdout. what names the command in an error.
+func (o *Orchestrator) runWithOpenCodeOn(ctx context.Context, h *host, dir string, env []string, what string, command func(bin string) []string) ([]byte, error) {
+	// withEnv puts env(1) and env before the command.
 	withEnv := func(bin string) []string {
 		if len(env) == 0 {
-			return []string{bin}
+			return command(bin)
 		}
-		return append(append([]string{"env"}, env...), bin)
+		return append(append([]string{"env"}, env...), command(bin)...)
 	}
 	if o.containerEnabled() {
 		// The session and model list belong to the container's OpenCode
@@ -417,7 +422,7 @@ func (o *Orchestrator) runOpenCodeCommandOn(ctx context.Context, h *host, dir st
 		// container has to start first.
 		ctx, cancel := context.WithTimeout(ctx, opencodeContainerAPITimeout)
 		defer cancel()
-		argv := append(withEnv(filepath.Base(o.agentBinary(transcript.AgentOpenCode))), args...)
+		argv := withEnv(filepath.Base(o.agentBinary(transcript.AgentOpenCode)))
 		var (
 			out []byte
 			err error
@@ -428,11 +433,11 @@ func (o *Orchestrator) runOpenCodeCommandOn(ctx context.Context, h *host, dir st
 			out, err = o.runInContainer(ctx, dir, argv...)
 		}
 		if err != nil {
-			return nil, fmt.Errorf("opencode %s (container): %w", strings.Join(args, " "), err)
+			return nil, fmt.Errorf("opencode %s (container): %w", what, err)
 		}
 		return out, nil
 	}
-	argv := append(withEnv(o.agentBinary(transcript.AgentOpenCode)), args...)
+	argv := withEnv(o.agentBinary(transcript.AgentOpenCode))
 	runDir := dir
 	id, err := o.agentUserOn(ctx, h)
 	if err != nil {
@@ -442,8 +447,8 @@ func (o *Orchestrator) runOpenCodeCommandOn(ctx context.Context, h *host, dir st
 		// The session and model list belong to the agent user's own
 		// OpenCode, so ask it as that user. dir is a granted workspace, or
 		// "" for the agent's home.
-		argv = append(append([]string{id.Sudo, "-n", "-u", id.Name, "-H", "--", "/bin/sh", "-lc", `exec "$0" "$@"`},
-			withEnv(agentBinaryName(o.agentBinary(transcript.AgentOpenCode)))...), args...)
+		argv = append([]string{id.Sudo, "-n", "-u", id.Name, "-H", "--", "/bin/sh", "-lc", `exec "$0" "$@"`},
+			withEnv(agentBinaryName(o.agentBinary(transcript.AgentOpenCode)))...)
 		if dir == "" {
 			argv[8] = `cd && exec "$0" "$@"`
 			runDir = "/"
@@ -459,11 +464,88 @@ func (o *Orchestrator) runOpenCodeCommandOn(ctx context.Context, h *host, dir st
 			msg = msg[:300] + "…"
 		}
 		if msg != "" {
-			return nil, fmt.Errorf("opencode %s: %w: %s", strings.Join(args, " "), err, msg)
+			return nil, fmt.Errorf("opencode %s: %w: %s", what, err, msg)
 		}
-		return nil, fmt.Errorf("opencode %s: %w", strings.Join(args, " "), err)
+		return nil, fmt.Errorf("opencode %s: %w", what, err)
 	}
 	return stdout, nil
+}
+
+// opencodePrivateScript asks OpenCode ($0) the operation $2 for the folder $1
+// in a private server that stays up until the folder is loaded, as
+// waitOpenCodeLocation waits for the background service, for at most $3
+// seconds. `opencode api --standalone` cannot wait: its server lives for one
+// call.
+//
+// The server ends when its standard input closes (--stdio), so also when this
+// shell is killed: only the shell holds the other end of that pipe. Its
+// password is made here, which keeps it out of argv. A release that cannot
+// serve this way is asked with one call; the releases before 2.7 answer that
+// only once the folder is loaded.
+const opencodePrivateScript = `
+at="location[directory]=$1"
+d=$(mktemp -d) && mkfifo "$d/in" "$d/out" || exit 1
+OPENCODE_SERVER_PASSWORD=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+export OPENCODE_SERVER_PASSWORD
+"$0" serve --stdio --port 0 <"$d/in" >"$d/out" 2>/dev/null &
+trap 'kill $! 2>/dev/null' EXIT
+exec 4>"$d/in" 3<"$d/out"
+rm -rf "$d"
+read -r url <&3
+url=${url#*'"url":"'}
+url=${url%%'"'*}
+case $url in
+http://*) ;;
+*)
+	unset OPENCODE_SERVER_PASSWORD
+	"$0" api "$2" --standalone --param "$at" 3<&- 4>&-
+	exit
+	;;
+esac
+ask() { "$0" api "$1" --server "$url" --param "$at" 3<&- 4>&-; }
+end=$(($(date +%s) + $3))
+while out=$(ask plugin.list 2>/dev/null); do
+	case $out in *'"data":[]'*) ;; *) break ;; esac
+	[ "$(date +%s)" -lt "$end" ] || break
+	sleep 0.1
+done
+ask "$2"
+`
+
+// opencodePrivateAPIOn runs an `opencode api` operation that answers for a
+// location in a private server on the machine h, once that server has loaded
+// the location. env is as for runOpenCodeCommandOn, runDir as for
+// runOpenCodeAPI.
+func (o *Orchestrator) opencodePrivateAPIOn(ctx context.Context, h *host, runDir, location string, env []string, op string) ([]byte, error) {
+	if o.opencodeAPI != nil {
+		return o.opencodeAPI(ctx, runDir, op, opencodeStandaloneFlag, "--param", "location[directory]="+location)
+	}
+	wait := strconv.Itoa(int(opencodeLoadWait.Seconds()))
+	return o.runWithOpenCodeOn(ctx, h, runDir, env, "api "+op, func(bin string) []string {
+		return []string{"/bin/sh", "-c", opencodePrivateScript, bin, location, op, wait}
+	})
+}
+
+// opencodeLoadedAPIAtOn is opencodeAPIAtOn once OpenCode has loaded location.
+// In a container every command has a background service of its own, so one
+// private server there does both the waiting and the answering. It has the
+// variables of the providers Delta Agent holds a key for set to a
+// placeholder, as a run has them set to the key: a default model of such a
+// provider counts.
+func (o *Orchestrator) opencodeLoadedAPIAtOn(ctx context.Context, h *host, runDir, location, op string) ([]byte, error) {
+	if !o.containerEnabled() {
+		o.waitOpenCodeLocation(ctx, h, runDir, location)
+		return o.opencodeAPIAtOn(ctx, h, runDir, location, op)
+	}
+	var env []string
+	for _, p := range o.heldOpenCodeProviders(ctx) {
+		env = append(env, p.Env+"="+opencodeModelListPlaceholder)
+	}
+	out, err := o.opencodePrivateAPIOn(ctx, h, runDir, location, env, op)
+	if err != nil {
+		return nil, err
+	}
+	return checkOpenCodeAnswer(op, location, out)
 }
 
 // opencodeAPIAtOn runs an `opencode api` operation that answers for a
@@ -482,6 +564,12 @@ func (o *Orchestrator) opencodeAPIAtOn(ctx context.Context, h *host, runDir, loc
 	if err != nil {
 		return nil, err
 	}
+	return checkOpenCodeAnswer(op, location, out)
+}
+
+// checkOpenCodeAnswer returns out, OpenCode's answer to op, when it is for
+// location.
+func checkOpenCodeAnswer(op, location string, out []byte) ([]byte, error) {
 	var res struct {
 		Location struct {
 			Directory *string `json:"directory"`
@@ -503,12 +591,9 @@ func (o *Orchestrator) opencodeAPIAtOn(ctx context.Context, h *host, runDir, loc
 // Like `opencode models`, it takes a folder as loaded once plugin.list names a
 // plugin. Older releases answer only when the folder is loaded; a release
 // without plugin.list, a failure and the end of the wait all let the caller's
-// own call go ahead, whose answer is checked. In a container every call has a
-// service of its own, so there is nothing to wait for.
+// own call go ahead, whose answer is checked. Where every call has a service
+// of its own, in a container, opencodePrivateScript waits instead.
 func (o *Orchestrator) waitOpenCodeLocation(ctx context.Context, h *host, runDir, location string) {
-	if o.containerEnabled() {
-		return
-	}
 	// The wait starts after the first answer: that call may have had to start
 	// the service.
 	var deadline time.Time
@@ -591,8 +676,7 @@ type opencodeModelRef struct {
 // opencodeDefaultModelOn is OpenCode's default model for location on the
 // machine h.
 func (o *Orchestrator) opencodeDefaultModelOn(ctx context.Context, h *host, dir, location string) (opencodeModelRef, error) {
-	o.waitOpenCodeLocation(ctx, h, dir, location)
-	out, err := o.opencodeAPIAtOn(ctx, h, dir, location, "model.default")
+	out, err := o.opencodeLoadedAPIAtOn(ctx, h, dir, location, "model.default")
 	if err != nil {
 		return opencodeModelRef{}, fmt.Errorf("opencode default model: %w", err)
 	}
@@ -1310,8 +1394,8 @@ func (o *Orchestrator) codexModelsIn(ctx context.Context, h *host, home string) 
 // OpenCode's background service lists a provider's models only while it is
 // signed in there, and a key Delta Agent holds reaches runs, not the service.
 // A provider Delta Agent holds a key for and the service lists nothing of is
-// therefore asked of a private server (--standalone) that has the
-// provider's variable set to a placeholder.
+// therefore asked of a private server that has the provider's variable set to
+// a placeholder.
 func (o *Orchestrator) opencodeModels(ctx context.Context, h *host, location string) AgentModels {
 	var out AgentModels
 	home, err := o.agentHomeOn(ctx, h)
@@ -1323,8 +1407,7 @@ func (o *Orchestrator) opencodeModels(ctx context.Context, h *host, location str
 	if o.agentReadHome() != "" {
 		dir = "" // run in the agent user's or the container's home
 	}
-	o.waitOpenCodeLocation(ctx, h, dir, home)
-	raw, err := o.opencodeAPIAtOn(ctx, h, dir, home, "model.list")
+	raw, err := o.opencodeLoadedAPIAtOn(ctx, h, dir, home, "model.list")
 	if err != nil {
 		out.Error = err.Error()
 		return out
@@ -1416,14 +1499,11 @@ func parseOpenCodeModelList(raw []byte) ([]opencodeListedModel, error) {
 
 // opencodeProviderModelList lists OpenCode's models in a private server
 // whose environment holds env, placeholders for the providers' keys, at
-// location; runDir is as for runOpenCodeAPI.
-//
-// The private server lives for one call, so OpenCode 2.7, which answers before
-// its providers are loaded, always lists nothing there. `opencode models`
-// waits for them but prints ids only: those models have no effort levels.
+// location; runDir is as for runOpenCodeAPI. When the server lists nothing,
+// `opencode models` is asked, which prints ids only: those models have no
+// effort levels.
 func (o *Orchestrator) opencodeProviderModelList(ctx context.Context, h *host, runDir, location string, env []string) ([]opencodeListedModel, error) {
-	raw, err := o.runOpenCodeAPIEnvOn(ctx, h, runDir, env,
-		"model.list", opencodeStandaloneFlag, "--param", "location[directory]="+location)
+	raw, err := o.opencodePrivateAPIOn(ctx, h, runDir, location, env, "model.list")
 	if err != nil {
 		return nil, err
 	}

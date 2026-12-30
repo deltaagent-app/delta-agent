@@ -52,6 +52,9 @@ the upgrade notes from (docs/development.md, "Releasing Delta Agent").
 - **Subtasks after a project's folder changed.** An agent in a task from before
   the change can start subtasks and follow-ups again; they run in the folder that
   task has. The project's settings say that existing tasks keep the old folder.
+- **OpenCode 2.7 models.** Models of a provider key held in Delta Agent show
+  their names and effort levels again, and a task in a container without a chosen
+  model starts on OpenCode's configured default.
 - `delta-agent doctor` and `delta-agent uninstall` print agent-user commands that
   run on an installed release. Uninstall names the program's own removal last,
   because the agent-user step needs it.
