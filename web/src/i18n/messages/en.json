@@ -5692,6 +5692,22 @@
     "defaultMessage": "stored {when}",
     "description": "{when} is a relative time (2d ago)."
   },
+  "agentModeNotice.body": {
+    "defaultMessage": "Parts of it are still being built, so you may run into problems.",
+    "description": "Follows the title. “It” is Agent mode."
+  },
+  "agentModeNotice.dismiss": {
+    "defaultMessage": "Dismiss",
+    "description": "Button."
+  },
+  "agentModeNotice.label": {
+    "defaultMessage": "About Agent mode",
+    "description": "Accessible name of the notice above Agent mode."
+  },
+  "agentModeNotice.title": {
+    "defaultMessage": "Agent mode is not finished yet.",
+    "description": "First sentence of the notice above Agent mode, in bold."
+  },
   "agentModelFields.effort.claudeDefault": {
     "defaultMessage": "Default lets Claude Code choose the model’s own level.",
     "description": "Hint under the effort picker."

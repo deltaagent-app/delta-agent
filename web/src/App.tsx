@@ -86,6 +86,7 @@ import { AgentHome } from "./pages/AgentHome";
 import { destinationStorageKey, filingStorageKey, resetFilings } from "./pages/agent/proposalStore";
 import { FilesPane } from "./components/FilesPane";
 import { PauseBar } from "./components/PauseControl";
+import { AgentModeNotice } from "./components/AgentModeNotice";
 import { NamedAgentsNotice } from "./components/NamedAgentsNotice";
 import { DemoBar } from "./components/DemoBar";
 import { PauseProvider } from "./lib/pause";
@@ -846,6 +847,7 @@ const ShellBody = memo(function ShellBody({
           <EntryRail />
           <div className="main">
             <EntryBar onShowHelp={showPageHelp} onOpenSearch={openSearch} streamStatus={streamStatus} isMock={isMock} />
+            {route.name === "conversation" ? <AgentModeNotice /> : null}
             {fromAgents !== null ? <NamedAgentsNotice from={fromAgents} /> : null}
             {route.name === "conversation" ? (
               <AgentHome id={route.id} report={route.report} session={session} save={save} pollMs={pollMs} streamStatus={streamStatus} />

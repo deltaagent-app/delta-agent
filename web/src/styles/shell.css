@@ -754,8 +754,9 @@
   margin: 4px 0 0;
 }
 
-/* Named agents were archived (components/NamedAgentsNotice.tsx): told once,
-   above the page like the demo bar. */
+/* Told once, above the page like the demo bar: named agents were archived
+   (components/NamedAgentsNotice.tsx), Agent mode is not finished
+   (components/AgentModeNotice.tsx). */
 .agents-notice {
   display: flex;
   flex: none;
@@ -771,6 +772,11 @@
 .agents-notice > svg {
   flex: none;
   color: var(--muted);
+}
+
+/* A caution, like .callout--warning: only the icon is yellow. */
+.agents-notice--caution > svg {
+  color: var(--on-yellow);
 }
 
 .agents-notice__text {
