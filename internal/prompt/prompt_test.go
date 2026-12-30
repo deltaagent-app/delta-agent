@@ -15,6 +15,8 @@ import (
 // codex-cli 0.177.3 in the built-in host, read with ANSI kept.
 // codex_179_* and opencode_26_* are visible ANSI screens from Capture screen
 // on built-in host tasks (18 Dec 2026, codex-cli 0.179.0 and OpenCode 2.6.4).
+// opencode_27_* and agy_166_* are the same of OpenCode 2.7.0 and Antigravity
+// CLI 1.6.6 (30 Dec 2026), with the conversation above the request cut.
 // Temporary paths, task and branch suffixes and quota figures are masked
 // at their original widths.
 func fixture(t *testing.T, name string) string {
@@ -457,7 +459,32 @@ func TestParseOpenCode26Permissions(t *testing.T) {
 	}
 }
 
+func TestParseOpenCode27Permissions(t *testing.T) {
+	for name, context := range map[string]string{
+		"opencode_27_permission": "$ touch sample.txt",
+		"opencode_27_edit":       "→ Edit README.md\n\n1 - # smoke\n1 + # Example",
+		"opencode_27_write":      "→ Edit notes.txt\n\n1 + hello",
+		"opencode_27_fetch":      "% WebFetch https://example.com\n\nURL: https://example.com",
+	} {
+		t.Run(name, func(t *testing.T) {
+			check(t, Parse("opencode", fixture(t, name)), want{
+				title: "Permission required", context: context,
+				layout: LayoutButtons, cursor: 0,
+				labels: []string{"Allow once", "Always allow", "Reject"},
+			})
+		})
+	}
+}
+
 func TestParseOpenCodeQuestions(t *testing.T) {
+	steps := Parse("opencode", fixture(t, "opencode_27_question_steps_q2"))
+	check(t, steps, want{
+		title: "Questions", question: "Which sizes?",
+		layout: LayoutList, cursor: 0, cancelable: true, multi: true,
+		labels: []string{"Small", "Medium", "Large", "Type your own answer"},
+		steps:  []string{"Color", "Sizes"},
+	})
+
 	one := Parse("opencode", fixture(t, "opencode_26_question"))
 	check(t, one, want{
 		title: "Questions", question: "Which color?",
@@ -649,6 +676,21 @@ func TestParseAgyTrust(t *testing.T) {
 	if narrow == nil || narrow.Cursor != 0 || narrow.ID != got.ID || narrow.Question != got.Question {
 		t.Fatalf("agy_trust_narrow = %+v (want cursor 0, id %s, question %q)", narrow, got.ID, got.Question)
 	}
+}
+
+// Antigravity CLI asks before a command when it is not in auto mode.
+func TestParseAgyCommand(t *testing.T) {
+	check(t, Parse("agy", fixture(t, "agy_166_command")), want{
+		title: "Requesting permission for", question: "Run this command?",
+		context: "touch sample.txt",
+		layout:  LayoutList, cursor: 0, cancelable: true,
+		labels: []string{
+			"Yes, run command",
+			"Yes, and always allow in this conversation for commands that start with 'touch'",
+			"Yes, and always allow for commands that start with 'touch' (Persist to settings.json)",
+			"No, cancel",
+		},
+	})
 }
 
 func TestParseAgyQuestions(t *testing.T) {

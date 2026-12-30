@@ -65,7 +65,7 @@ func TestCompatibility(t *testing.T) {
 		{OpenCode, "2.3.0", CompatOK},
 		{OpenCode, "2.4.3", CompatOK},
 		{OpenCode, "2.6.4", CompatOK},
-		{OpenCode, "2.7.0", CompatNew},
+		{OpenCode, "2.8.0", CompatNew},
 		{OpenCode, "1.14.0", CompatOld},
 		{Agy, "1.6.1", CompatOK},
 		{Agy, "1.7.0", CompatNew},

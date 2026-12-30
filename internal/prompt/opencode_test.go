@@ -55,6 +55,11 @@ func TestOpenCodeStartupScreen(t *testing.T) {
 		{"opencode_26_startup_ready", OpenCodeReady},
 		{"opencode_26_permission", OpenCodeLoading},
 		{"opencode_26_question", OpenCodeLoading},
+		{"opencode_27_startup_loading", OpenCodeLoading},
+		{"opencode_27_startup_unavailable", OpenCodeLoading},
+		{"opencode_27_startup_ready", OpenCodeReady},
+		{"opencode_27_permission", OpenCodeLoading},
+		{"opencode_27_question", OpenCodeLoading},
 	}
 	for _, c := range cases {
 		t.Run(c.fixture, func(t *testing.T) {

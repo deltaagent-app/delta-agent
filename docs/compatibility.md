@@ -17,8 +17,8 @@ endpoints it reads.
 | --- | --- | --- | --- |
 | Claude Code | 2.1.0 | 2.1.x | 35, recorded with 2.1 to 2.1.358 |
 | Codex | 0.170.0 | 0.180.x | 37, recorded with 0.169 to 0.180.0 |
-| OpenCode | 2.0.0 | 2.6.x | 33, recorded with 2.0.32 to 2.6.4 |
-| Antigravity CLI | 1.6.0 | 1.6.x | 16, recorded with 1.6.1 to 1.6.1 |
+| OpenCode | 2.0.0 | 2.7.x | 45, recorded with 2.0.32 to 2.7.0 |
+| Antigravity CLI | 1.6.0 | 1.6.x | 22, recorded with 1.6.1 to 1.6.6 |
 
 What Delta Agent does with the version it finds:
 
@@ -133,6 +133,18 @@ was not recorded. Each is read by the tests of the packages named.
 | `opencode_26_startup_loading` | Composer before the agent and model appear | 2.6.4 | dialog parsing, agent status (built-in host) |
 | `opencode_26_startup_ready` | Composer ready after startup | 2.6.4 | dialog parsing, agent status (built-in host) |
 | `opencode_26_working` | Progress bar and interrupt hint | 2.6.4 | agent status (built-in host) |
+| `opencode_27_startup_loading` | Composer before the agent and model appear | 2.7.0 | dialog parsing, agent status (built-in host) |
+| `opencode_27_startup_unavailable` | Composer whose model is not loaded yet | 2.7.0 | dialog parsing |
+| `opencode_27_startup_ready` | Composer ready after startup | 2.7.0 | dialog parsing, agent status (built-in host) |
+| `opencode_27_working` | Progress bar and interrupt hint | 2.7.0 | agent status (built-in host) |
+| `opencode_27_permission` | Command approval buttons | 2.7.0 | dialog parsing, agent status (built-in host) |
+| `opencode_27_edit` | File edit approval with a diff | 2.7.0 | dialog parsing, agent status (built-in host) |
+| `opencode_27_write` | New file approval | 2.7.0 | dialog parsing, agent status (built-in host) |
+| `opencode_27_fetch` | Web fetch approval | 2.7.0 | dialog parsing, agent status (built-in host) |
+| `opencode_27_question` | Single question without tabs | 2.7.0 | dialog parsing, agent status (built-in host) |
+| `opencode_27_question_steps_q1` | First of two questions (tabs) | 2.7.0 | dialog parsing, agent status (built-in host) |
+| `opencode_27_question_steps_q2` | Second of two questions, several answers | 2.7.0 | dialog parsing, agent status (built-in host) |
+| `opencode_27_question_review` | Question review page before submitting | 2.7.0 | dialog parsing, agent status (built-in host) |
 | `opencode_bash_long` | Approval of a command that wraps | 2.3.0 | dialog parsing |
 | `opencode_edit` | File edit approval | 2.3.0 | dialog parsing |
 | `opencode_fetch` | Web fetch approval | 2.3.0 | dialog parsing |
@@ -181,6 +193,12 @@ was not recorded. Each is read by the tests of the packages named.
 | `agy_question_steps_q3` | Multi-question prompt, question 3 of 3 (Submit All) | 1.6.1 | dialog parsing, agent status (built-in host) |
 | `agy_question_steps_answered` | Multi-question prompt revisited after answering | 1.6.1 | dialog parsing, agent status (built-in host) |
 | `agy_question_steps_writein_answered` | Multi-select question revisited after a confirmed write-in | 1.6.1 | dialog parsing, agent status (built-in host) |
+| `agy_166_trust` | Folder trust prompt | 1.6.6 | agent status (built-in host) |
+| `agy_166_command` | Command approval | 1.6.6 | dialog parsing, agent status (built-in host) |
+| `agy_166_question_single` | Single-choice question | 1.6.6 | dialog parsing, agent status (built-in host) |
+| `agy_166_question_steps_q1` | First of two questions | 1.6.6 | dialog parsing, agent status (built-in host) |
+| `agy_166_question_steps_q2` | Second of two questions, several answers | 1.6.6 | dialog parsing, agent status (built-in host) |
+| `agy_166_working` | Spinner while generating | 1.6.6 | agent status (built-in host) |
 
 ## Files and endpoints Delta Agent reads
 

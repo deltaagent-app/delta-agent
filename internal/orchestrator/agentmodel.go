@@ -54,6 +54,10 @@ const (
 	// opencodeContainerAPITimeout is the same bound when OpenCode runs in a
 	// container, which has to start first.
 	opencodeContainerAPITimeout = 60 * time.Second
+	// opencodeLoadWait is how long OpenCode gets to load a folder, asked
+	// again every opencodeLoadPoll (waitOpenCodeLocation).
+	opencodeLoadWait = 5 * time.Second
+	opencodeLoadPoll = 100 * time.Millisecond
 	// agyModelsTimeout bounds one `agy models` call; a container has to start
 	// first for the longer one.
 	agyModelsTimeout          = 30 * time.Second
@@ -394,6 +398,12 @@ func (o *Orchestrator) runOpenCodeAPIEnvOn(ctx context.Context, h *host, dir str
 	if o.opencodeAPI != nil {
 		return o.opencodeAPI(ctx, dir, args...)
 	}
+	return o.runOpenCodeCommandOn(ctx, h, dir, env, append([]string{"api"}, args...)...)
+}
+
+// runOpenCodeCommandOn runs `opencode <args>` as runOpenCodeAPIEnvOn runs
+// `opencode api`, and returns its stdout.
+func (o *Orchestrator) runOpenCodeCommandOn(ctx context.Context, h *host, dir string, env []string, args ...string) ([]byte, error) {
 	// withEnv puts env(1) and env before the binary.
 	withEnv := func(bin string) []string {
 		if len(env) == 0 {
@@ -407,7 +417,7 @@ func (o *Orchestrator) runOpenCodeAPIEnvOn(ctx context.Context, h *host, dir str
 		// container has to start first.
 		ctx, cancel := context.WithTimeout(ctx, opencodeContainerAPITimeout)
 		defer cancel()
-		argv := append(append(withEnv(filepath.Base(o.agentBinary(transcript.AgentOpenCode))), "api"), args...)
+		argv := append(withEnv(filepath.Base(o.agentBinary(transcript.AgentOpenCode))), args...)
 		var (
 			out []byte
 			err error
@@ -418,11 +428,11 @@ func (o *Orchestrator) runOpenCodeAPIEnvOn(ctx context.Context, h *host, dir str
 			out, err = o.runInContainer(ctx, dir, argv...)
 		}
 		if err != nil {
-			return nil, fmt.Errorf("opencode api %s (container): %w", strings.Join(args, " "), err)
+			return nil, fmt.Errorf("opencode %s (container): %w", strings.Join(args, " "), err)
 		}
 		return out, nil
 	}
-	argv := append(append(withEnv(o.agentBinary(transcript.AgentOpenCode)), "api"), args...)
+	argv := append(withEnv(o.agentBinary(transcript.AgentOpenCode)), args...)
 	runDir := dir
 	id, err := o.agentUserOn(ctx, h)
 	if err != nil {
@@ -432,8 +442,8 @@ func (o *Orchestrator) runOpenCodeAPIEnvOn(ctx context.Context, h *host, dir str
 		// The session and model list belong to the agent user's own
 		// OpenCode, so ask it as that user. dir is a granted workspace, or
 		// "" for the agent's home.
-		argv = append(append(append([]string{id.Sudo, "-n", "-u", id.Name, "-H", "--", "/bin/sh", "-lc", `exec "$0" "$@"`},
-			withEnv(agentBinaryName(o.agentBinary(transcript.AgentOpenCode)))...), "api"), args...)
+		argv = append(append([]string{id.Sudo, "-n", "-u", id.Name, "-H", "--", "/bin/sh", "-lc", `exec "$0" "$@"`},
+			withEnv(agentBinaryName(o.agentBinary(transcript.AgentOpenCode)))...), args...)
 		if dir == "" {
 			argv[8] = `cd && exec "$0" "$@"`
 			runDir = "/"
@@ -449,9 +459,9 @@ func (o *Orchestrator) runOpenCodeAPIEnvOn(ctx context.Context, h *host, dir str
 			msg = msg[:300] + "…"
 		}
 		if msg != "" {
-			return nil, fmt.Errorf("opencode api %s: %w: %s", strings.Join(args, " "), err, msg)
+			return nil, fmt.Errorf("opencode %s: %w: %s", strings.Join(args, " "), err, msg)
 		}
-		return nil, fmt.Errorf("opencode api %s: %w", strings.Join(args, " "), err)
+		return nil, fmt.Errorf("opencode %s: %w", strings.Join(args, " "), err)
 	}
 	return stdout, nil
 }
@@ -484,6 +494,46 @@ func (o *Orchestrator) opencodeAPIAtOn(ctx context.Context, h *host, runDir, loc
 		return nil, fmt.Errorf("opencode api %s %w", op, err)
 	}
 	return out, nil
+}
+
+// waitOpenCodeLocation waits until OpenCode's background service has loaded
+// location. OpenCode 2.7 answers model.default and model.list for a folder it
+// has not opened before with what it has so far: nothing, or the default of
+// whichever provider loaded first. Every task worktree is such a folder.
+// Like `opencode models`, it takes a folder as loaded once plugin.list names a
+// plugin. Older releases answer only when the folder is loaded; a release
+// without plugin.list, a failure and the end of the wait all let the caller's
+// own call go ahead, whose answer is checked. In a container every call has a
+// service of its own, so there is nothing to wait for.
+func (o *Orchestrator) waitOpenCodeLocation(ctx context.Context, h *host, runDir, location string) {
+	if o.containerEnabled() {
+		return
+	}
+	// The wait starts after the first answer: that call may have had to start
+	// the service.
+	var deadline time.Time
+	for {
+		out, err := o.opencodeAPIAtOn(ctx, h, runDir, location, "plugin.list")
+		if err != nil {
+			return
+		}
+		var res struct {
+			Data []json.RawMessage `json:"data"`
+		}
+		if json.Unmarshal(out, &res) != nil || len(res.Data) > 0 {
+			return
+		}
+		if deadline.IsZero() {
+			deadline = time.Now().Add(opencodeLoadWait)
+		} else if time.Now().After(deadline) {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(opencodeLoadPoll):
+		}
+	}
 }
 
 // checkOpenCodeLocation checks the location.directory of an OpenCode answer
@@ -541,6 +591,7 @@ type opencodeModelRef struct {
 // opencodeDefaultModelOn is OpenCode's default model for location on the
 // machine h.
 func (o *Orchestrator) opencodeDefaultModelOn(ctx context.Context, h *host, dir, location string) (opencodeModelRef, error) {
+	o.waitOpenCodeLocation(ctx, h, dir, location)
 	out, err := o.opencodeAPIAtOn(ctx, h, dir, location, "model.default")
 	if err != nil {
 		return opencodeModelRef{}, fmt.Errorf("opencode default model: %w", err)
@@ -1272,12 +1323,16 @@ func (o *Orchestrator) opencodeModels(ctx context.Context, h *host, location str
 	if o.agentReadHome() != "" {
 		dir = "" // run in the agent user's or the container's home
 	}
+	o.waitOpenCodeLocation(ctx, h, dir, home)
 	raw, err := o.opencodeAPIAtOn(ctx, h, dir, home, "model.list")
 	if err != nil {
 		out.Error = err.Error()
 		return out
 	}
 	listed, err := parseOpenCodeModelList(raw)
+	if err == nil && len(listed) == 0 {
+		listed, err = o.opencodeModelIDs(ctx, h, dir, nil)
+	}
 	if err != nil {
 		out.Error = err.Error()
 		return out
@@ -1362,13 +1417,49 @@ func parseOpenCodeModelList(raw []byte) ([]opencodeListedModel, error) {
 // opencodeProviderModelList lists OpenCode's models in a private server
 // whose environment holds env, placeholders for the providers' keys, at
 // location; runDir is as for runOpenCodeAPI.
+//
+// The private server lives for one call, so OpenCode 2.7, which answers before
+// its providers are loaded, always lists nothing there. `opencode models`
+// waits for them but prints ids only: those models have no effort levels.
 func (o *Orchestrator) opencodeProviderModelList(ctx context.Context, h *host, runDir, location string, env []string) ([]opencodeListedModel, error) {
 	raw, err := o.runOpenCodeAPIEnvOn(ctx, h, runDir, env,
 		"model.list", opencodeStandaloneFlag, "--param", "location[directory]="+location)
 	if err != nil {
 		return nil, err
 	}
-	return parseOpenCodeModelList(raw)
+	listed, err := parseOpenCodeModelList(raw)
+	if err != nil || len(listed) > 0 {
+		return listed, err
+	}
+	return o.opencodeModelIDs(ctx, h, runDir, env)
+}
+
+// opencodeModelIDs lists the models `opencode models` prints in dir, from a
+// private server whose environment holds env.
+func (o *Orchestrator) opencodeModelIDs(ctx context.Context, h *host, dir string, env []string) ([]opencodeListedModel, error) {
+	run := o.opencodeAPI
+	if run == nil {
+		run = func(ctx context.Context, dir string, args ...string) ([]byte, error) {
+			return o.runOpenCodeCommandOn(ctx, h, dir, env, args...)
+		}
+	}
+	raw, err := run(ctx, dir, "models", opencodeStandaloneFlag)
+	if err != nil {
+		return nil, err
+	}
+	return parseOpenCodeModelIDs(raw), nil
+}
+
+// parseOpenCodeModelIDs reads the provider/model lines `opencode models`
+// prints.
+func parseOpenCodeModelIDs(raw []byte) []opencodeListedModel {
+	var out []opencodeListedModel
+	for line := range strings.Lines(string(raw)) {
+		if provider, id, ok := splitOpenCodeModel(line); ok && !strings.ContainsAny(id, " \t") {
+			out = append(out, opencodeListedModel{ID: id, ProviderID: provider, Name: id})
+		}
+	}
+	return out
 }
 
 // sortedEfforts orders a set of effort levels from least to most reasoning.
