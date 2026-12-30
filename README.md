@@ -14,8 +14,8 @@ provider you choose, and many of those are in the US.
 [Privacy](docs/privacy.md) says what goes where.
 
 > [!WARNING]
-> **This is an alpha.** Expect bugs, missing pieces and changes that break your
-> setup between versions. It runs coding agents that execute commands on your
+> **This is a release candidate** for the first stable release. Expect bugs, and
+> changes that break your setup between versions. It runs coding agents that execute commands on your
 > machine, so try it on a project you can restore, keep backups, and do not
 > rely on it for important work yet. It comes without any warranty
 > ([EUPL-1.2](LICENSE)). It is in daily use on Linux; on macOS only the
@@ -98,10 +98,11 @@ Client Protocol. They are not tested with specific versions.
 ## Install
 
 ```bash
-curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-alpha.2/install.sh | sh -s -- --version 0.1.0-alpha.2
+curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-rc.1/install.sh | sh -s -- --version 0.1.0-rc.1
 ```
 
-There is no stable release yet, so the command names the alpha.
+There is no stable release yet, so the command names the
+release candidate.
 
 The installer
 picks the build for your Linux or macOS machine (amd64 or arm64), checks it
@@ -109,7 +110,7 @@ against the release's `SHA256SUMS` — and that file's
 [Sigstore](https://www.sigstore.dev) signature when `cosign` is installed — and
 puts `delta-agent` in `~/.local/bin`. `--version` picks the version. Once
 installed this way, `delta-agent update --version <version>` moves to another
-alpha; from the first stable release on, `delta-agent update` finds the newest
+pre-release; from the first stable release on, `delta-agent update` finds the newest
 one by itself. The server's own opt-in release
 check is off by default (see
 [Upgrades and downgrades](docs/user/guides/operations.md#upgrades-and-downgrades)).

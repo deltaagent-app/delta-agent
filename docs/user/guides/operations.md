@@ -141,7 +141,7 @@ notes already seen.
 To upgrade, read the new release's upgrade notes in
 [CHANGELOG.md](/CHANGELOG.md), install it the way you installed the last
 one (run `install.sh` again, `delta-agent update` for an install-script
-install, or `brew upgrade`; the first two take a pre-release, such as an alpha,
+install, or `brew upgrade`; the first two take a pre-release, such as a release candidate,
 only when you name it with `--version`), and restart the server: a running server keeps
 the version it started with. Agents keep running through the restart. The
 built-in terminal host keeps its old code while it holds any task's terminal;

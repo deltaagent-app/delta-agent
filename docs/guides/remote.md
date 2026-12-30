@@ -75,8 +75,8 @@ another holds your repositories.
 The image is `ghcr.io/deltaagent-app/delta-agent`, for linux/amd64 and
 linux/arm64. `latest` is the newest release, `1.4.2` one release, and `1.4` the
 newest of that line. A pre-release has only its own tag (`1.5.0-rc.1`).
-**There are only alphas so far**, the newest `0.1.0-alpha.2`: `latest` does not exist
-yet, so the commands below name that alpha and keep it in `.env`. To update to
+**There are only pre-releases so far**, the newest `0.1.0-rc.1`: `latest` does not exist
+yet, so the commands below name that one and keep it in `.env`. To update to
 another one, change `DELTA_AGENT_IMAGE` there. The
 server needs Docker with the compose plugin (or Podman): no checkout, Go or
 Node. The image carries its compose files, so you take them from it. Pulling it
@@ -103,7 +103,7 @@ it issues the certificate. Then, on the server:
 
 ```bash
 mkdir -p ~/delta-agent && cd ~/delta-agent && \
-  image=ghcr.io/deltaagent-app/delta-agent:0.1.0-alpha.2 && \
+  image=ghcr.io/deltaagent-app/delta-agent:0.1.0-rc.1 && \
   docker run --rm --entrypoint tar $image \
     -cC /usr/share/delta-agent deploy | tar -x && \
   cd deploy && printf 'DELTA_AGENT_PUBLIC_URL=https://platform.example.com\nDELTA_AGENT_IMAGE=%s\n' $image > .env && \
@@ -158,7 +158,7 @@ tunnel described in [Putting Delta Agent online](#putting-delta-agent-online):
 ```bash
 cd ~/delta-agent/deploy        # the compose files, taken from the image as above
 printf 'DELTA_AGENT_PUBLIC_URL=https://platform.example.com\nCOMPOSE_FILE=compose.proxy.yaml\n' > .env
-echo DELTA_AGENT_IMAGE=ghcr.io/deltaagent-app/delta-agent:0.1.0-alpha.2 >> .env
+echo DELTA_AGENT_IMAGE=ghcr.io/deltaagent-app/delta-agent:0.1.0-rc.1 >> .env
 docker compose up -d
 docker compose logs platform   # the sign-in link
 ```
@@ -223,7 +223,7 @@ set …`, then restart).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `DELTA_AGENT_IMAGE` | `ghcr.io/deltaagent-app/delta-agent:0.1.0-alpha.2` | The image compose runs. Pin a release with its tag (`…/delta-agent:1.4.2`), or name one you built. |
+| `DELTA_AGENT_IMAGE` | `ghcr.io/deltaagent-app/delta-agent:0.1.0-rc.1` | The image compose runs. Pin a release with its tag (`…/delta-agent:1.4.2`), or name one you built. |
 | `DELTA_AGENT_PUBLIC_URL` | (none) | The `https://` address you browse to: `[server] public_url`. |
 | `DELTA_AGENT_TLS` | (none) | `acme`, `files`, or empty when a proxy or tunnel serves HTTPS. |
 | `DELTA_AGENT_ACME_EMAIL` | (none) | Contact for certificate expiry notices. |
@@ -684,7 +684,7 @@ listens on loopback only. Create an auth key in Tailscale's admin console
 cd ~/delta-agent/deploy        # the compose files, taken from the image as above
 printf 'TS_AUTHKEY=tskey-auth-…\nTS_TAILNET=tail1234.ts.net\n' > .env && chmod 600 .env
 printf 'COMPOSE_FILE=compose.tailscale.yaml\n' >> .env
-echo DELTA_AGENT_IMAGE=ghcr.io/deltaagent-app/delta-agent:0.1.0-alpha.2 >> .env
+echo DELTA_AGENT_IMAGE=ghcr.io/deltaagent-app/delta-agent:0.1.0-rc.1 >> .env
 docker compose up -d
 docker compose logs platform   # the sign-in link
 ```

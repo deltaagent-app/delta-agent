@@ -1,9 +1,9 @@
 # Install
 
-> **Delta Agent is in alpha.** Expect bugs and changes that break your setup
+> **This is a release candidate** for the first stable release. Expect bugs and changes that break your setup
 > between versions. Agents execute commands on your machine: try it on a
 > project you can restore, and keep backups. There is no stable release yet, so
-> the commands below name the alpha version.
+> the commands below name the release candidate.
 
 ## Requirements
 
@@ -22,7 +22,7 @@ image; native Windows is not supported.
 ## Install
 
 ```bash
-curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-alpha.2/install.sh | sh -s -- --version 0.1.0-alpha.2
+curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-rc.1/install.sh | sh -s -- --version 0.1.0-rc.1
 ```
 
 The installer picks the build for your machine, checks it against the release's
