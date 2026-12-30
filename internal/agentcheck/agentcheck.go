@@ -142,7 +142,7 @@ type Range struct {
 var ranges = map[string]Range{
 	Claude:   {Min: "2.1.0", Verified: "2.1"},
 	Codex:    {Min: "0.170.0", Verified: "0.180"},
-	OpenCode: {Min: "2.0.0", Verified: "2.6"},
+	OpenCode: {Min: "2.0.0", Verified: "2.7"},
 	Agy:      {Min: "1.6.0", Verified: "1.6"},
 }
 

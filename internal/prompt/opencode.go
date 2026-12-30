@@ -15,6 +15,9 @@ const (
 	// OpenCodeReady is the composer with its agent and model row
 	// ("Build · <model>") under the input. The box and its status bar are
 	// drawn seconds before that row, and input typed in between is lost.
+	// OpenCode 2.7 first draws the row with the model "(unavailable)", until
+	// its provider is loaded, and a prompt sent then stays in the composer:
+	// that is still loading.
 	OpenCodeReady
 	// OpenCodeLocationLost is the "Session location unavailable" screen the
 	// TUI shows in place of the composer when its first sync of the session's
@@ -112,7 +115,8 @@ func opencodeComposerReady(lines []line) bool {
 			continue
 		}
 		above := lines[i-1]
-		if !above.gutter || !strings.Contains(strings.TrimSpace(above.String()), " · ") {
+		row := strings.TrimSpace(above.String())
+		if !above.gutter || !strings.Contains(row, " · ") || strings.Contains(row, " (unavailable)") {
 			return false
 		}
 		for _, l := range lines[i+1:] {

@@ -213,8 +213,12 @@ func TestLaunchArgsFreshOpenCodeCreatesSession(t *testing.T) {
 // fakeOpenCodeAPI records `opencode api` calls and answers the ones the
 // orchestrator makes. Each answer is for the location the call named, as
 // OpenCode's are; answerFor, when set, stands in for every location, as
-// OpenCode 2.3 does for a call that names none.
+// OpenCode 2.3 does for a call that names none. While loading is above zero it
+// answers as OpenCode 2.7 does for a folder it has not loaded: plugin.list,
+// each call of which counts loading down, and model.list are empty, and
+// model.default is null.
 type fakeOpenCodeAPI struct {
+	loading    int
 	mu         sync.Mutex
 	calls      [][]string
 	dirs       []string
@@ -227,6 +231,10 @@ func (f *fakeOpenCodeAPI) run(_ context.Context, dir string, args ...string) ([]
 	f.calls = append(f.calls, append([]string(nil), args...))
 	f.dirs = append(f.dirs, dir)
 	answerFor := f.answerFor
+	loading := f.loading > 0
+	if args[0] == "plugin.list" && loading {
+		f.loading--
+	}
 	f.mu.Unlock()
 	location := func(asked string) string {
 		if answerFor != "" {
@@ -243,7 +251,17 @@ func (f *fakeOpenCodeAPI) run(_ context.Context, dir string, args ...string) ([]
 			}
 		}
 	}
+	if loading && slices.Contains([]string{"plugin.list", "model.list"}, args[0]) {
+		return []byte(`{"location":` + location(asked) + `,"data":[]}`), nil
+	}
+	if loading && args[0] == "model.default" {
+		return []byte(`{"location":` + location(asked) + `,"data":null}`), nil
+	}
 	switch args[0] {
+	case "plugin.list":
+		return []byte(`{"location":` + location(asked) + `,"data":[{"id":"opencode.config.mcp"}]}`), nil
+	case "models":
+		return []byte("opencode-go/glm-5.3\nmistral/mistral-large-latest\n"), nil
 	case "model.default":
 		id := f.defaultIDs[asked]
 		if id == "" {
@@ -368,8 +386,58 @@ func TestOpenCodeEffortOnlyUsesDefaultModel(t *testing.T) {
 	}
 	// `opencode api` ignores its working directory, so the default is asked
 	// for the task's directory by name: a project's opencode.json decides it.
-	if got := strings.Join(api.calls[0], " "); got != "model.default --param location[directory]=/repo" {
+	if got := strings.Join(api.calls[1], " "); got != "model.default --param location[directory]=/repo" {
 		t.Fatalf("default model call = %q, want it to name the task directory", got)
+	}
+}
+
+// OpenCode 2.7 answers for a folder before it has loaded it: the session of a
+// new worktree waits for the default model, and the menu for the list.
+func TestOpenCodeWaitsForLoadingFolder(t *testing.T) {
+	o, _ := newTestOrchestrator(t)
+	api := &fakeOpenCodeAPI{loading: 3}
+	o.opencodeAPI = api.run
+	if id, err := o.createOpenCodeSession(context.Background(), o.localHost(), "/repo", "", ""); err != nil || id != "ses_test123" {
+		t.Fatalf("createOpenCodeSession = %q, %v", id, err)
+	}
+	if got := api.sessionBody(t)["model"].(map[string]any)["id"]; got != "hy4-flash-free" {
+		t.Fatalf("session model = %v, want the default once loaded", got)
+	}
+
+	api = &fakeOpenCodeAPI{loading: 2}
+	o.opencodeAPI = api.run
+	menu := o.opencodeModels(context.Background(), o.localHost(), "")
+	if menu.Error != "" || len(menu.Models) != 2 || menu.DefaultModel != "opencode/hy4-flash-free" {
+		t.Fatalf("menu = %+v, want the models once loaded", menu)
+	}
+
+	// A caller that gives up ends the wait.
+	api = &fakeOpenCodeAPI{loading: 1 << 30}
+	o.opencodeAPI = api.run
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	o.waitOpenCodeLocation(ctx, o.localHost(), "/repo", "/repo")
+	if len(api.calls) != 1 {
+		t.Fatalf("a canceled wait made %d calls, want 1", len(api.calls))
+	}
+}
+
+// A private server lives for one call, which OpenCode 2.7 answers before its
+// providers are loaded; the ids then come from `opencode models`.
+func TestOpenCodeProviderModelsFallBackToIDs(t *testing.T) {
+	o, _ := newTestOrchestrator(t)
+	api := &fakeOpenCodeAPI{loading: 1}
+	o.opencodeAPI = api.run
+	got, err := o.opencodeProviderModelList(context.Background(), o.localHost(), "", "/repo", []string{"MISTRAL_API_KEY=x"})
+	want := []opencodeListedModel{
+		{ID: "glm-5.3", ProviderID: "opencode-go", Name: "glm-5.3"},
+		{ID: "mistral-large-latest", ProviderID: "mistral", Name: "mistral-large-latest"},
+	}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("opencodeProviderModelList = %+v, %v, want %+v", got, err, want)
+	}
+	if last := strings.Join(api.calls[len(api.calls)-1], " "); last != "models --standalone" {
+		t.Fatalf("last call = %q, want opencode models in a private server", last)
 	}
 }
 
@@ -819,11 +887,13 @@ func TestOpenCodeModelMenuProjectDefault(t *testing.T) {
 			t.Fatalf("menu for %q = %+v, %v, want default %q and suggestions", tt.projectID, menu, err, tt.want)
 		}
 		wantCalls := [][]string{
+			{"plugin.list", "--param", "location[directory]=" + home},
 			{"model.list", "--param", "location[directory]=" + home},
+			{"plugin.list", "--param", "location[directory]=" + tt.location},
 			{"model.default", "--param", "location[directory]=" + tt.location},
 		}
 		if !reflect.DeepEqual(api.calls[before:], wantCalls) ||
-			!reflect.DeepEqual(api.dirs[before:], []string{home, tt.location}) {
+			!reflect.DeepEqual(api.dirs[before:], []string{home, home, tt.location, tt.location}) {
 			t.Fatalf("menu calls = %v in %v, want %v", api.calls[before:], api.dirs[before:], wantCalls)
 		}
 	}
