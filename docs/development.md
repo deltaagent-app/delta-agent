@@ -82,6 +82,7 @@ reports no build has to be stopped by hand).
 | `make vet` | `go vet -trimpath ./...`, with less memory for the compiler (`BUILD_GOGC`, 25; `make vet BUILD_GOGC=100` is Go's default). Run it before `make test`, which then reuses its builds |
 | `make fmt` | `gofmt -w internal cmd` |
 | `make verify` | `check-private`, `vet`, `test`, full `build` |
+| `make verify-docs` | the checks for a change to documentation alone: `check-private`, `docs`, the Go tests that read a documentation file (`DOCS_TESTS` in the `Makefile`) and the glossary's |
 | `make check-private` | `scripts/check-private.sh`: no private ticket id or name in the working tree, by the deny file of [Keep private text out](#keep-private-text-out); passes when there is none |
 | `make cross` | `go build ./cmd/delta-agent` and `go vet ./...` for `GOOS=windows` and `darwin`, with `BUILD_GOGC` too (about 14 minutes on a cold cache; not part of `verify`) |
 | `make smoke` | `build-go`, then `scripts/smoke.sh` (Claude by default) |
@@ -99,6 +100,14 @@ host; use the wider race checks in AGENTS.md when a change calls for them.
 pull request from a fork can run it. `macos.yml` runs the tests on a Mac.
 `.github/workflows/release.yml` publishes a
 version tag ("Releasing Delta Agent").
+
+A pull request or queue entry that changes only documentation runs `make
+verify-docs` instead: `Verify` runs that, and the other required jobs pass
+without doing anything. `scripts/docs-only.sh` decides, in each job: Markdown at
+the top level and under `docs/` and `.github/`, `docs/site.json` and
+`docs/user/assets/` are documentation; any other path, or a comparison that
+fails, runs everything. So does every commit on `main`, which finds a test that
+reads a documentation file and is missing from `DOCS_TESTS`.
 
 Every action in a workflow is pinned to a commit, with its version in a comment.
 To update one, take the new tag's commit (`git ls-remote --tags
@@ -751,8 +760,9 @@ GitHub enforces this with three rulesets (Settings › Rules):
 - Renaming a job in `ci.yml` means renaming it in the ruleset, or every pull
   request waits for a check that never comes.
 - The tests on a Mac (`macos.yml`) are not required, because GitHub's Macs can be
-  scarce. They run for `main` after a merge, and for a pull request that
-  changes code close to the system. A failure on `main` is the next thing to
+  scarce. They run for `main` after a merge that changes more than documentation
+  (`paths-ignore`, the list of `scripts/docs-only.sh`), and for a pull request
+  that changes code close to the system. A failure on `main` is the next thing to
   fix: the release workflow runs them too and publishes nothing without them.
   A job that GitHub cancels for lack of a Mac needs only a rerun (`gh run rerun
   <id> --failed`). For any other branch: `gh workflow run macos.yml --ref

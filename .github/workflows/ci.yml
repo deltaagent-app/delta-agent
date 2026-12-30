@@ -1,6 +1,12 @@
 # Tests for pull requests, the merge queue and main. It uses no
 # secrets and only reads the repository, so a pull request from a fork runs
 # with nothing to take. The Mac's tests: macos.yml. Releases: release.yml.
+#
+# A pull request or queue entry that changes only documentation runs `make
+# verify-docs` instead. Its jobs still run and skip their steps, because the
+# ruleset waits for each of them. Every job looks for itself: one that needed
+# another would be skipped, and so pass, when that other failed. main always
+# runs everything.
 name: CI
 
 on:
@@ -31,21 +37,39 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - &go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+          # The commit and its parent, to see what changed.
+          fetch-depth: 2
+      # Without an answer (a push to main, an error) docs_only is not 'true'
+      # and everything runs.
+      - &changes
+        name: Look for changes outside the documentation
+        id: changes
+        if: github.event_name != 'push'
+        env:
+          # A pull request is checked out as its merge into the base branch.
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.merge_group.base_sha }}
+        run: echo "docs_only=$(scripts/docs-only.sh "$BASE")" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           package-manager-cache: false
+      - name: Check the documentation
+        if: steps.changes.outputs.docs_only == 'true'
+        run: make verify-docs
       - name: Formatting
+        if: steps.changes.outputs.docs_only != 'true'
         run: test -z "$(gofmt -l internal cmd | tee /dev/stderr)"
       - run: make verify
+        if: steps.changes.outputs.docs_only != 'true'
       - name: Type check the UI
+        if: steps.changes.outputs.docs_only != 'true'
         run: npm run typecheck
         working-directory: web
       - name: Test the UI
+        if: steps.changes.outputs.docs_only != 'true'
         run: npm test
         working-directory: web
 
@@ -57,8 +81,14 @@ jobs:
       contents: read
     steps:
       - *checkout
-      - *go
-      - run: >-
+      - *changes
+      - &go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.changes.outputs.docs_only != 'true'
+        with:
+          go-version-file: go.mod
+      - if: steps.changes.outputs.docs_only != 'true'
+        run: >-
           go test -race -trimpath -gcflags='modernc.org/...=-d=checkptr=0'
           -timeout 20m -p 1 ./internal/events ./internal/herdr ./internal/termhost
 
@@ -74,5 +104,7 @@ jobs:
         os: [windows, darwin]
     steps:
       - *checkout
+      - *changes
       - *go
-      - run: make cross CROSS_GOOS=${{ matrix.os }}
+      - if: steps.changes.outputs.docs_only != 'true'
+        run: make cross CROSS_GOOS=${{ matrix.os }}
