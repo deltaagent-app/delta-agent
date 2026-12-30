@@ -21,7 +21,9 @@ func accountByKey(accounts []model.AgentAccount, kind, account string) (model.Ag
 }
 
 func TestListAgentAccountsAndDefaults(t *testing.T) {
-	o, st, _ := newPhase3Test(t, nil)
+	o, st, _ := newPhase3Test(t, func(c *config.Config) {
+		c.Agents.OtherModels = []string{"claude", "codex"}
+	})
 	ctx := context.Background()
 	work := addTestClaudeAccount(t, o, "Work")
 
@@ -120,7 +122,7 @@ func TestListAgentAccountsAndDefaults(t *testing.T) {
 
 func TestListAgentAccountsFallsBackWhenDefaultDisabled(t *testing.T) {
 	o, st, _ := newPhase3Test(t, func(c *config.Config) {
-		c.Agents.Allowed = []string{"claude"}
+		c.Agents.Allowed, c.Agents.OtherModels = []string{"claude"}, []string{"claude", "codex"}
 	})
 	ctx := context.Background()
 	at := time.Date(2026, time.December, 18, 10, 0, 0, 0, time.UTC)
@@ -152,6 +154,30 @@ func TestListAgentAccountsFallsBackWhenDefaultDisabled(t *testing.T) {
 	// A row for an account that is not enabled at all is ignored.
 	if _, ok := accountByKey(accounts, "codex", ""); ok {
 		t.Fatalf("codex listed while not allowed: %+v", accounts)
+	}
+}
+
+// Without the Other models switch OpenCode Go's plan pays for OpenCode only,
+// and an app's own plan is its only one.
+func TestListAgentAccountsOtherModelsOff(t *testing.T) {
+	for name, tc := range map[string]struct {
+		allowed, other, want []string
+	}{
+		"no OpenCode":       {allowed: []string{"claude", "codex"}},
+		"OpenCode":          {allowed: []string{"claude", "codex", "opencode"}, want: []string{"opencode"}},
+		"one switch":        {allowed: []string{"claude", "codex", "opencode"}, other: []string{"codex"}, want: []string{"opencode", "codex"}},
+		"switch of no plan": {allowed: []string{"codex"}, other: []string{"claude"}},
+	} {
+		o, _, _ := newPhase3Test(t, func(c *config.Config) {
+			c.Agents.Allowed, c.Agents.OtherModels = tc.allowed, tc.other
+		})
+		accounts, err := o.ListAgentAccounts(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := accountByKey(accounts, "opencode", ""); !slices.Equal(got.AgentKinds, tc.want) {
+			t.Errorf("%s: OpenCode Go runs on %v, want %v", name, got.AgentKinds, tc.want)
+		}
 	}
 }
 

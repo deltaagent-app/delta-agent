@@ -30,7 +30,7 @@ Built-in host alternative: `delta-agent host status` inspects it and
 ## No agent CLI is installed or enabled
 
 Only agent platforms that are installed, signed in and enabled are used.
-Installed is not enough: enable each one in **Settings → Agent platforms**,
+Installed is not enough: enable each one in **Settings → Subscriptions**,
 in the setup wizard, or with `[agents] allowed` in `config.toml`.
 
 - Claude Code: `claude`
@@ -38,7 +38,7 @@ in the setup wizard, or with `[agents] allowed` in `config.toml`.
 - OpenCode: `opencode`
 - Antigravity CLI: `agy`
 
-`delta-agent doctor` and **Settings → Agent platforms** show each CLI's
+`delta-agent doctor` and **Settings → Subscriptions** show each CLI's
 version against the range it was tested with and whether it reports signed
 in. A version older than supported gets the update command. A version newer
 than tested usually works but is marked; [Compatibility](/docs/compatibility.md)
@@ -71,8 +71,8 @@ Where you sign in depends on where the agent runs:
   [Sign-ins Delta Agent holds](/docs/user/concepts/sign-ins.md).
 
 Delta Agent can also hold sign-ins for Claude, Mistral, Gemini and OpenCode
-Go so the same account works across runtimes. Open **Settings → Agent
-platforms → Sign-ins** and store the token there; values are sealed and
+Go so the same account works across runtimes. Open **Settings →
+Subscriptions → Advanced → Sign-ins** and store the token there; values are sealed and
 write-only.
 
 ## A dialog is not recognised

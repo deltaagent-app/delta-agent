@@ -275,17 +275,17 @@ func (o *Orchestrator) runOpenCodeLogins(ctx context.Context, task model.Task) (
 	for _, r := range held {
 		p, _ := opencodeProviderFor(r.Account)
 		if r.Method != model.LoginAPIKey {
-			return nil, fmt.Errorf("the %s sign-in Delta Agent holds for OpenCode has an unknown method %q; enter it again under Settings › Agent platforms", p.Label, r.Method)
+			return nil, fmt.Errorf("the %s sign-in Delta Agent holds for OpenCode has an unknown method %q; enter it again under Settings › Subscriptions › Advanced", p.Label, r.Method)
 		}
 		value, err := box.Open(r.Sealed)
 		if err != nil {
 			return nil, fmt.Errorf("the %s API key Delta Agent holds for OpenCode cannot be opened with this secrets key: "+
-				"enter it again under Settings › Agent platforms", p.Label)
+				"enter it again under Settings › Subscriptions › Advanced", p.Label)
 		}
 		if chosen == p.ID && task.RunnerID == "" {
 			if where, own := o.opencodeOwnCredential(ctx, p.ID); own {
 				return nil, fmt.Errorf("OpenCode in %s has a %s sign-in of its own, which it uses before the key Delta Agent holds: "+
-					"remove it there with `opencode auth logout %s`, or remove Delta Agent's under Settings › Agent platforms",
+					"remove it there with `opencode auth logout %s`, or remove Delta Agent's under Settings › Subscriptions › Advanced",
 					where, p.Label, p.ID)
 			}
 		}

@@ -76,7 +76,7 @@ type checkEnv struct {
 var (
 	placeBackend = i18n.Define("server.health.place.backend", "Settings › Runtime",
 		"Settings › Health: a place in the panel a fix links to (the runtime backend's settings).")
-	placeAgents = i18n.Define("server.health.place.agents", "Settings › Agent platforms",
+	placeAgents = i18n.Define("server.health.place.agents", "Settings › Subscriptions",
 		"Settings › Health: a place in the panel a fix links to.")
 	placeData = i18n.Define("server.health.place.data", "Settings › Data",
 		"Settings › Health: a place in the panel a fix links to (retention and backups).")
@@ -570,12 +570,12 @@ var (
 	msgAgentsNone = i18n.Define("server.health.agents.none", "no agent platform is enabled",
 		"Settings › Health: a check's finding, in lower case like the other findings.")
 	msgAgentsNoneExplain = i18n.Define("server.health.agents.none.explain",
-		"Tasks need Claude Code, Codex, OpenCode or Antigravity CLI. Being installed is not enough: Delta Agent uses the ones enabled under Settings › Agent platforms.",
+		"Tasks need Claude Code, Codex, OpenCode or Antigravity CLI. Being installed is not enough: Delta Agent uses the ones enabled under Settings › Subscriptions.",
 		"Settings › Health: what it means that no agent platform is enabled. Claude Code, Codex, OpenCode and Antigravity CLI are product names.")
-	msgAgentsNoneFix = i18n.Define("server.health.agents.none.fix", "Add an agent platform under Settings › Agent platforms",
+	msgAgentsNoneFix = i18n.Define("server.health.agents.none.fix", "Add an agent platform under Settings › Subscriptions",
 		"Settings › Health: a fix.")
 	msgAgentsNoneFixCommand = i18n.Define("server.health.agents.none.fix.command",
-		"Add an agent platform under Settings › Agent platforms, or add the installed ones in config.toml and restart the server",
+		"Add an agent platform under Settings › Subscriptions, or add the installed ones in config.toml and restart the server",
 		"Settings › Health: a fix; the command that writes config.toml (a file name) is shown beside it.")
 	msgAgentsNoCLI = i18n.Define("server.health.agents.noCLI", "no agent CLI is installed, and no agent platform is enabled",
 		"Settings › Health: a check's finding, in lower case like the other findings. A CLI is a command-line program.")
@@ -583,7 +583,7 @@ var (
 		"Tasks run in Claude Code, Codex, OpenCode or Antigravity CLI, and Delta Agent finds none of them in PATH.",
 		"Settings › Health: what it means that no agent CLI is installed. Claude Code, Codex, OpenCode and Antigravity CLI are product names; PATH is the search path: keep them.")
 	msgAgentsNoCLIFix = i18n.Define("server.health.agents.noCLI.fix",
-		"Install one, then add it under Settings › Agent platforms. This installs {agent}",
+		"Install one, then add it under Settings › Subscriptions. This installs {agent}",
 		"Settings › Health: a fix; the command that installs {agent}, a product name, is shown beside it.")
 	msgAgentsSignedOut = i18n.Define("server.health.agents.signedOut", "no agent CLI is signed in",
 		"Settings › Health: a check's finding, in lower case like the other findings. A CLI is a command-line program.")
@@ -605,10 +605,10 @@ var (
 	msgAgentMissingExplain = i18n.Define("server.health.agent.missing.explain",
 		"{agent} is enabled, so tasks may pick it, but they fail to start until it is installed where the server finds it.",
 		"Settings › Health: what a missing agent CLI means.")
-	msgAgentMissingFix = i18n.Define("server.health.agent.missing.fix", "Install it, or remove it under Settings › Agent platforms",
+	msgAgentMissingFix = i18n.Define("server.health.agent.missing.fix", "Install it, or remove it under Settings › Subscriptions",
 		"Settings › Health: a fix for a missing agent CLI.")
 	msgAgentMissingFixInstall = i18n.Define("server.health.agent.missing.fix.install",
-		"Install {agent} (or remove it under Settings › Agent platforms)",
+		"Install {agent} (or remove it under Settings › Subscriptions)",
 		"Settings › Health: a fix for a missing agent CLI; the install command is shown beside it.")
 	msgAgentMissingFixCustom = i18n.Define("server.health.agent.missing.fix.custom",
 		"Install it, or correct its binary under [agents.custom] in config.toml",

@@ -122,7 +122,7 @@ any ──stop──► stopped
 A task runs on an **agent account** — the subscription or login that pays for
 it — and on an **agent platform** whose CLI does the work. New task, Edit task,
 Start issue and each bake-off contender pick the account first, then the
-platform; **Settings → Agent platforms → Account defaults** chooses the
+platform; **Settings → Subscriptions → Advanced → Account defaults** chooses the
 default platform each account starts on, and a task can override it with
 another platform the account supports. Task dialogs offer only accounts with
 an installed compatible platform. The choices are:
@@ -133,8 +133,9 @@ an installed compatible platform. The choices are:
   sign-in has no config directory and starts only while that sign-in is
   stored.
 - **ChatGPT**: Codex, or OpenCode on an `openai/<model>` model.
-- **OpenCode Go**: OpenCode, Claude Code or Codex on an `opencode-go/<model>`
-  model.
+- **OpenCode Go**: OpenCode on an `opencode-go/<model>` model, and Claude Code
+  or Codex when [Other models](/docs/user/concepts/sign-ins.md#opencode-go-in-claude-code-and-codex)
+  is on for it.
 - **Mistral** and **Google Gemini**: OpenCode on a `mistral/<model>` or
   `google/<model>` model.
 - **Antigravity CLI** or a **custom agent**: its own platform.

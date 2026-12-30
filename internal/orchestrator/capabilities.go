@@ -198,7 +198,7 @@ func (o *Orchestrator) agentStartBinary(kind string, scope *taskScope) string {
 
 // errAgentNotEnabled refuses a kind that is not a configured agent platform.
 func errAgentNotEnabled(kind string) error {
-	return fmt.Errorf("%w: agent kind %q is not enabled; add it under Settings > Agent platforms", ErrInvalid, kind)
+	return fmt.Errorf("%w: agent kind %q is not enabled; add it under Settings > Subscriptions", ErrInvalid, kind)
 }
 
 // ConfiguredAgentKinds are the agent kinds tasks may use: the configured

@@ -126,11 +126,18 @@ func configSections() []SectionDef {
 				field("default", `"claude"`, "agent platform or custom kind", ApplyRestart,
 					"The agent platform a task uses when it names none."),
 				field("allowed", `[]`, "list of agent platforms: claude, codex, opencode, agy", ApplyLive,
-					"The agent platforms tasks may use. None is used until it is listed here or added under Settings › Agent platforms. Custom agents are always allowed.").
+					"The agent platforms tasks may use. None is used until it is listed here or added under Settings › Subscriptions. Custom agents are always allowed.").
 					withNotes(
 						"# The agent platforms tasks may use: claude, codex, opencode, agy. None is used",
-						"# until it is listed here or added under Settings > Agent platforms, and",
+						"# until it is listed here or added under Settings > Subscriptions, and",
 						"# only listed platforms show their plan usage in the top bar.",
+					),
+				field("other_models", `[]`, "list of agent platforms: claude, codex", ApplyLive,
+					"The agent platforms whose model menu also offers another subscription's models: OpenCode Go's, on the API key Delta Agent holds. Same as Settings › Subscriptions › Advanced › Other models.").
+					withNotes(
+						"# Offer another subscription's models (OpenCode Go) in Claude Code or Codex too:",
+						"# claude, codex. It needs the plan's API key, stored under Settings >",
+						"# Subscriptions > Advanced.",
 					),
 				field("learnings", `true`, "true or false", ApplyRestart,
 					"Ask runs with settings kept from a named agent to propose memories and skills at the end; proposals wait in the Library for a human.").

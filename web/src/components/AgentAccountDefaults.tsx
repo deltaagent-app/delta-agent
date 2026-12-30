@@ -206,7 +206,7 @@ function DefaultRow({
 }
 
 /**
- * Settings › Agent platforms › Account defaults. Each account's default
+ * Settings › Subscriptions › Advanced › Account defaults. Each account's default
  * platform, model and effort are what a new task on that account starts with;
  * a template or the task itself may override them.
  */
@@ -237,7 +237,7 @@ export function AgentAccountDefaults({
     agentLabel(kind);
 
   return (
-    <div id="account-defaults">
+    <div id="account-defaults" className="settings-anchor">
       <h3 className="settings-subhead" id="settings-account-defaults">
         {t("agentAccountDefaults.title")}
       </h3>

@@ -145,6 +145,8 @@ func overrideKeyForPath(path string) string {
 		return KeyRuntimeBackend
 	case "agents.allowed":
 		return KeyAgentsAllowed
+	case "agents.other_models":
+		return KeyAgentsOtherModels
 	case "modules.enabled":
 		return KeyModulesEnabled
 	case "notifications.public_url":
@@ -191,7 +193,7 @@ func (ov Overrides) hasAny() bool {
 	return ov.MaxConcurrent != nil || ov.MaxPerRepo != nil || ov.Worktrees != nil ||
 		ov.Notifications != nil || ov.RetentionDays != nil || ov.TrimToolOutputDays != nil ||
 		ov.NetworkOffline != nil || ov.PricingRefresh != nil || ov.RuntimeBackend != nil ||
-		ov.AgentsAllowed != nil || ov.QuietHours != nil || ov.PublicURL != nil ||
+		ov.AgentsAllowed != nil || ov.AgentsOtherModels != nil || ov.QuietHours != nil || ov.PublicURL != nil ||
 		ov.Desktop != nil || ov.ModulesEnabled != nil || ov.AuthRequire != nil ||
 		ov.AuthOIDC != nil || ov.Voice != nil || len(ov.Webhooks) > 0
 }

@@ -767,6 +767,9 @@ type AgentModelOption struct {
 	Key string `json:"key,omitempty"`
 	// Blocked is the block of AgentModelsQuery.Owner that covers the model.
 	Blocked *PreferenceBlock `json:"blocked,omitempty"`
+	// Plan names the subscription that pays when it is not the agent's own
+	// (OpenCode Go for a model of its in Claude Code).
+	Plan string `json:"plan,omitempty"`
 }
 
 // AgentModelFamily is a family a task may choose instead of one version,
@@ -783,6 +786,8 @@ type AgentModelFamily struct {
 	// Blocked is the block of AgentModelsQuery.Owner that covers the family
 	// or the version it means now.
 	Blocked *PreferenceBlock `json:"blocked,omitempty"`
+	// Plan is the plan of its models (AgentModelOption.Plan).
+	Plan string `json:"plan,omitempty"`
 }
 
 // AgentModels is the model/effort menu for one agent kind. Models are
@@ -926,6 +931,11 @@ func (p modelPlace) key() string {
 // agentModelsTTL old.
 func (o *Orchestrator) modelMenu(ctx context.Context, p modelPlace, fresh bool) AgentModels {
 	key := p.key()
+	other := runsProviderModels(p.kind) && o.conf().OffersOtherModels(p.kind)
+	if other {
+		// Part of the key, so the switch counts from the next menu on.
+		key += "\x00other"
+	}
 	cached := !fresh || (p.kind != transcript.AgentClaude && p.kind != transcript.AgentCodex)
 	if cached {
 		o.models.mu.Lock()
@@ -947,7 +957,7 @@ func (o *Orchestrator) modelMenu(ctx context.Context, p modelPlace, fresh bool) 
 	case transcript.AgentAgy:
 		out = o.discoverAgyModels(ctx, p.h)
 	}
-	if runsProviderModels(p.kind) {
+	if other {
 		// Another subscription's models, while Delta Agent holds its key.
 		o.addProviderModels(ctx, p.kind, &out)
 	}

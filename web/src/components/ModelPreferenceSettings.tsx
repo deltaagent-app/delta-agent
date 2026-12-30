@@ -28,7 +28,6 @@ import {
   blockState,
   EVERYWHERE,
   freshReading,
-  MODEL_PREFERENCES_SECTION,
   modelsOf,
   moved,
   orderIn,
@@ -52,7 +51,7 @@ import { SkeletonRows } from "./Skeleton";
 import { usageChip, UsageChip } from "./UsageLimits";
 
 /*
- * Settings › Subscriptions and models: which subscriptions and model families
+ * Settings › Subscriptions › Your order and blocks: which subscriptions and model families
  * the signed-in person prefers, in order, and what must not be used for their
  * work. One scope at a time: all their work, a project or an agent of Agent
  * mode. A change saves at once. Nobody else's work changes with it.
@@ -567,14 +566,12 @@ function OtherModels({
 }
 
 export function ModelPreferenceSettings({
-  heading,
   agents,
 }: {
-  heading: (title: string, tag?: string) => ReactNode;
   /** GET /api/agents: whose model menus list the families. */
   agents: AgentInfo[];
 }): ReactNode {
-  const { user, accounts } = useViewer();
+  const { user } = useViewer();
   const { projects } = useProject();
   const { view, loadError, error, change } = usePreferences(user?.id ?? "");
   const [chosen, setChosen] = useState(scopeKey(EVERYWHERE));
@@ -615,13 +612,8 @@ export function ModelPreferenceSettings({
   const list = view && { view, scope, announce: setMoveText, change: (patch: Partial<ModelPreferences>) => change(scope, patch) };
 
   return (
-    <section
-      className="settings-panel"
-      id={MODEL_PREFERENCES_SECTION}
-      aria-labelledby={`settings-${MODEL_PREFERENCES_SECTION}`}
-    >
-      {heading(t("modelPreferences.title"), accounts ? t("modelPreferences.tag") : undefined)}
-      <p className="settings-note settings-note--lead">{t("modelPreferences.lede")}</p>
+    <div>
+      <p className="settings-note">{t("modelPreferences.lede")}</p>
       {!list ? (
         loadError ? (
           <p className="settings-empty"><ErrorText error={loadError} /></p>
@@ -668,6 +660,6 @@ export function ModelPreferenceSettings({
           <p className="settings-note">{t("modelPreferences.note")}</p>
         </>
       )}
-    </section>
+    </div>
   );
 }

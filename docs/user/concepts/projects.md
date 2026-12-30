@@ -261,7 +261,7 @@ added this; earlier ones do not.
 
 **Billing per account.** Delta Agent prices every run at list rates, including
 work on a subscription, which costs nothing per token. Under **Settings →
-Agents → Billing**, mark each plan that pays for work as **Subscription** or
+Subscriptions → Advanced → Billing**, mark each plan that pays for work as **Subscription** or
 **API key**: each Claude account, ChatGPT (Codex and OpenCode's `openai/<model>`
 sign-in), OpenCode Go (also Claude Code and Codex tasks on `opencode-go/<model>`
 models), OpenCode's Mistral and Google Gemini plans (`mistral/<model>` and

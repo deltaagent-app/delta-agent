@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/limits"
 	"deltaagent.app/delta-agent/internal/model"
 )
@@ -290,6 +291,22 @@ func TestAgentModelsListProviderModels(t *testing.T) {
 		}
 		return got
 	}
+	// The key alone adds nothing: each app offers its own models until its
+	// switch is on.
+	if got := efforts("claude"); len(got) != 0 || *calls != 0 {
+		t.Fatalf("Go models with the switch off = %v; catalog reads %d", got, *calls)
+	}
+	switchOn := func(kinds ...string) {
+		t.Helper()
+		if _, err := o.UpdateSettings(ctx, patch(t, map[string]any{config.KeyAgentsOtherModels: append([]string{}, kinds...)})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	switchOn("claude")
+	if got := efforts("codex"); len(got) != 0 {
+		t.Fatalf("Codex lists Go models on Claude Code's switch: %v", got)
+	}
+	switchOn("claude", "codex")
 	claude := efforts("claude")
 	if len(claude) != 2 || !slices.Equal(claude["opencode-go/gpt-6-luna"], []string{"low", "medium", "high", "xhigh", "max"}) ||
 		!slices.Equal(claude["opencode-go/glm-5.3"], []string{"low", "high", "max"}) {
@@ -301,6 +318,44 @@ func TestAgentModelsListProviderModels(t *testing.T) {
 	}
 	if *calls != 1 {
 		t.Errorf("catalog reads = %d, want one, cached", *calls)
+	}
+	// Every one of them, and its family, names the plan that pays; an own
+	// model names none.
+	menu, err := o.AgentModels(ctx, "claude", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	planOf := func(id string) string {
+		if strings.HasPrefix(id, "opencode-go/") {
+			return "OpenCode Go"
+		}
+		return ""
+	}
+	for _, m := range menu.Models {
+		if m.Plan != planOf(m.ID) {
+			t.Errorf("model %s: plan = %q", m.ID, m.Plan)
+		}
+	}
+	goFamilies := 0
+	for _, f := range menu.Families {
+		if f.Plan != planOf(f.Choice) {
+			t.Errorf("family %s: plan = %q", f.Choice, f.Plan)
+		}
+		if f.Plan != "" {
+			goFamilies++
+		}
+	}
+	if goFamilies == 0 {
+		t.Errorf("no Go family in %+v", menu.Families)
+	}
+	// Off again takes them out, on puts them back.
+	switchOn()
+	if got := efforts("claude"); len(got) != 0 {
+		t.Fatalf("Go models after switching off = %v", got)
+	}
+	switchOn("claude", "codex")
+	if got := efforts("claude"); len(got) != 2 {
+		t.Fatalf("Go models after switching on again = %v", got)
 	}
 	// Removing the key drops them again.
 	if err := o.DeleteAgentLogin(ctx, "opencode", "opencode-go"); err != nil {

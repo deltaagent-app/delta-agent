@@ -230,6 +230,9 @@ type EditableSettings struct {
 	// AgentsAllowed are the agent platforms tasks may use, in the order the
 	// settings page lists them.
 	AgentsAllowed SettingValue[[]string] `json:"agents.allowed"`
+	// AgentsOtherModels are the agent platforms whose model menu also offers
+	// another subscription's models.
+	AgentsOtherModels SettingValue[[]string] `json:"agents.other_models"`
 	// QuietHours hold webhook and push notifications back.
 	QuietHours SettingValue[config.QuietHours] `json:"notifications.quiet_hours"`
 	// Desktop routes the herdr popup and the in-tab browser notification.
@@ -340,17 +343,18 @@ func (s settingsSnapshot) editable(cfg *config.Config) EditableSettings {
 		RetentionDays: intSetting(s, config.KeyRetentionDays, cfg.Storage.RetentionDays, f.Storage.RetentionDays),
 		TrimToolOutputDays: intSetting(s, config.KeyTrimToolOutputDays,
 			cfg.Storage.TrimToolOutputDays, f.Storage.TrimToolOutputDays),
-		NetworkOffline: boolSetting(s, config.KeyNetworkOffline, cfg.Network.Offline, f.Network.Offline),
-		PricingRefresh: boolSetting(s, config.KeyPricingRefresh, cfg.Pricing.RefreshEnabled(), f.Pricing.RefreshEnabled()),
-		UpdatesCheck:   boolSetting(s, config.KeyUpdatesCheck, cfg.Updates.Check, f.Updates.Check),
-		RuntimeBackend: stringSetting(s, config.KeyRuntimeBackend, cfg.Runtime.Backend, f.Runtime.Backend),
-		AgentsAllowed:  listSetting(s, config.KeyAgentsAllowed, cfg.Agents.Allowed, f.Agents.Allowed),
-		QuietHours:     quietHoursSetting(s, cfg.Notifications.QuietHours, f.Notifications.QuietHours),
-		Desktop:        desktopSetting(s, cfg.Notifications.Desktop, f.Notifications.Desktop),
-		PublicURL:      stringSetting(s, config.KeyPublicURL, cfg.Notifications.PublicURL, f.Notifications.PublicURL),
-		ModulesEnabled: listSetting(s, config.KeyModulesEnabled, cfg.Modules.Keys(), f.Modules.Keys()),
-		AuthRequire:    stringSetting(s, config.KeyAuthRequire, cfg.Auth.Require, f.Auth.Require),
-		AuthOIDC:       oidcSetting(s, cfg.Auth.OIDC, f.Auth.OIDC),
+		NetworkOffline:    boolSetting(s, config.KeyNetworkOffline, cfg.Network.Offline, f.Network.Offline),
+		PricingRefresh:    boolSetting(s, config.KeyPricingRefresh, cfg.Pricing.RefreshEnabled(), f.Pricing.RefreshEnabled()),
+		UpdatesCheck:      boolSetting(s, config.KeyUpdatesCheck, cfg.Updates.Check, f.Updates.Check),
+		RuntimeBackend:    stringSetting(s, config.KeyRuntimeBackend, cfg.Runtime.Backend, f.Runtime.Backend),
+		AgentsAllowed:     listSetting(s, config.KeyAgentsAllowed, cfg.Agents.Allowed, f.Agents.Allowed),
+		AgentsOtherModels: listSetting(s, config.KeyAgentsOtherModels, cfg.Agents.OtherModels, f.Agents.OtherModels),
+		QuietHours:        quietHoursSetting(s, cfg.Notifications.QuietHours, f.Notifications.QuietHours),
+		Desktop:           desktopSetting(s, cfg.Notifications.Desktop, f.Notifications.Desktop),
+		PublicURL:         stringSetting(s, config.KeyPublicURL, cfg.Notifications.PublicURL, f.Notifications.PublicURL),
+		ModulesEnabled:    listSetting(s, config.KeyModulesEnabled, cfg.Modules.Keys(), f.Modules.Keys()),
+		AuthRequire:       stringSetting(s, config.KeyAuthRequire, cfg.Auth.Require, f.Auth.Require),
+		AuthOIDC:          oidcSetting(s, cfg.Auth.OIDC, f.Auth.OIDC),
 	}
 }
 
@@ -418,6 +422,8 @@ type settingsInput struct {
 	backend *string
 	// agents is the agents.allowed list, nil when the body leaves it out.
 	agents *[]string
+	// otherModels is the agents.other_models list, nil when left out.
+	otherModels *[]string
 	// modules is the modules.enabled list, nil when the body leaves it out.
 	modules  *[]string
 	webhooks []WebhookPatch
@@ -484,6 +490,12 @@ func parseSettingsPatch(raw map[string]json.RawMessage) (settingsInput, error) {
 				kinds = []string{}
 			}
 			in.agents = &kinds
+		case config.KeyAgentsOtherModels:
+			var kinds []string
+			if err := json.Unmarshal(value, &kinds); err != nil {
+				return in, fmt.Errorf("%w: %s must be a list of agent kinds", ErrInvalid, key)
+			}
+			in.otherModels = &kinds
 		case config.KeyQuietHours:
 			var q config.QuietHours
 			if err := json.Unmarshal(value, &q); err != nil {
@@ -650,6 +662,13 @@ func (o *Orchestrator) UpdateSettings(ctx context.Context, raw map[string]json.R
 		}
 		if in.agents != nil {
 			setAgentsOverride(next, file, *in.agents)
+		}
+		if in.otherModels != nil {
+			next.AgentsOtherModels = nil
+			if !config.SameAgentKinds(*in.otherModels, file.Agents.OtherModels) {
+				kinds := append([]string{}, *in.otherModels...)
+				next.AgentsOtherModels = &kinds
+			}
 		}
 		if in.modules != nil {
 			setModulesOverride(next, file, *in.modules)
@@ -1110,6 +1129,8 @@ func scalarValue(c *config.Config, key string) any {
 		return c.Runtime.Backend
 	case config.KeyAgentsAllowed:
 		return append([]string{}, c.Agents.Allowed...)
+	case config.KeyAgentsOtherModels:
+		return append([]string{}, c.Agents.OtherModels...)
 	case config.KeyQuietHours:
 		return c.Notifications.QuietHours.Clone()
 	case config.KeyDesktop:

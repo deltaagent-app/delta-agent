@@ -14,7 +14,8 @@ Most keys are read once at start-up. A few can also be changed from **Settings**
 
 | Setting | config.toml key | Applies |
 | --- | --- | --- |
-| Agent platforms | `[agents] allowed` | to new tasks and the top bar's usage; tasks already created keep running |
+| Subscriptions | `[agents] allowed` | to new tasks and the top bar's usage; tasks already created keep running |
+| Other models | `[agents] other_models` | to the model menus of Claude Code and Codex and to automatic choice; tasks that already use such a model keep it |
 | Modules | `[modules] enabled` | the rail and dialogs at once; to tasks created afterwards (see [Modules](/docs/user/concepts/modules.md#modules)) |
 | Active runs, per repository | `[queue] max_concurrent`, `max_per_repo` | immediately; a raised limit admits queued tasks |
 | Worktrees | `[git] worktrees` | to new tasks and fresh runs; existing worktrees stay reviewable and mergeable |

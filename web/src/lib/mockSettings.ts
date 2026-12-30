@@ -68,6 +68,8 @@ export interface SettingsMock {
   desktop(): DesktopRouting;
   /** Extra fields GET /api/settings carries. */
   view(): Pick<Settings, "editable" | "webhook_settings" | "restart_required" | "history" | "modules">;
+  /** Whether kind runs and its menu also offers another subscription's models. */
+  offersOtherModels(kind: string): boolean;
   /** The modules on globally, in catalogue order. */
   modules(): ModuleKey[];
   /**
@@ -106,6 +108,8 @@ const QUIET = "notifications.quiet_hours";
 const PUBLIC_URL = "notifications.public_url";
 const DESKTOP = "notifications.desktop";
 const AGENTS = "agents.allowed";
+const OTHER_MODELS = "agents.other_models";
+const OTHER_MODEL_AGENTS = ["claude", "codex"];
 const MODULES = "modules.enabled";
 const BUILTIN_AGENTS = ["claude", "codex", "opencode", "agy"];
 
@@ -186,7 +190,7 @@ const RESTART_REQUIRED = [
 ];
 const EVENTS = ["needs_input", "review", "done", "failed", "schedule_blocked", "pause", "spend_alert", "bake_off_ready", "agent_schedule", "agent_waiting"];
 const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
-const EDITABLE_LIST = [BACKEND, ...SCALAR_KEYS, AGENTS, MODULES, WEBHOOKS, QUIET, DESKTOP, PUBLIC_URL].join(", ");
+const EDITABLE_LIST = [BACKEND, ...SCALAR_KEYS, AGENTS, OTHER_MODELS, MODULES, WEBHOOKS, QUIET, DESKTOP, PUBLIC_URL].join(", ");
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 interface FileDestination {
@@ -268,6 +272,8 @@ export function createSettingsMock(deps: SettingsMockDeps): SettingsMock {
   const fileAgents = [...deps.settings.allowed_agents];
   const fileDefaultAgent = deps.settings.default_agent;
   let agentsOverride: string[] | null = null;
+  // config.toml lists no [agents] other_models: each app offers its own only.
+  let otherModelsOverride: string[] | null = null;
 
   // config.toml without [modules]: an upgraded install with every module on.
   // newInstall() swaps in the starter set a new install's file lists.
@@ -369,6 +375,12 @@ export function createSettingsMock(deps: SettingsMockDeps): SettingsMock {
         file_value: [...fileAgents],
         source: agentsOverride ? "override" : "file",
         updated_at: agentsOverride ? updated.get(AGENTS) : undefined,
+      },
+      [OTHER_MODELS]: {
+        value: [...(otherModelsOverride ?? [])],
+        file_value: [],
+        source: otherModelsOverride ? "override" : "file",
+        updated_at: otherModelsOverride ? updated.get(OTHER_MODELS) : undefined,
       },
       [MODULES]: {
         value: effectiveModules(),
@@ -545,6 +557,17 @@ export function createSettingsMock(deps: SettingsMockDeps): SettingsMock {
     return same ? null : kinds;
   }
 
+  /** Validates an agents.other_models list; null when every switch is off, as in the file. */
+  function parseOtherModels(raw: unknown): string[] | null {
+    if (!Array.isArray(raw)) throw new Invalid(`${OTHER_MODELS} must be a list of agent kinds`);
+    const unknown = raw.find((kind) => !OTHER_MODEL_AGENTS.includes(kind));
+    if (unknown !== undefined) {
+      throw new Invalid(`${OTHER_MODELS}: "${unknown}" cannot run another subscription's models (choose from ${OTHER_MODEL_AGENTS.join(", ")})`);
+    }
+    const kinds = OTHER_MODEL_AGENTS.filter((kind) => raw.includes(kind));
+    return kinds.length ? kinds : null;
+  }
+
   /** Validates a modules.enabled list; null when it names the file's set. */
   function parseModules(raw: unknown): ModuleKey[] | null {
     if (raw === null) {
@@ -657,7 +680,7 @@ export function createSettingsMock(deps: SettingsMockDeps): SettingsMock {
     edit: (
       scalars: Map<ScalarKey, number | boolean>,
       dests: Map<string, DestinationOverride>,
-      agents: { override: string[] | null },
+      agents: { override: string[] | null; otherModels: string[] | null },
       backend: { override: RuntimeBackend | null },
       notify: { quiet: QuietHours | null; publicUrl: string | null; desktop: DesktopRouting | null },
       modules: { override: ModuleKey[] | null },
@@ -665,7 +688,7 @@ export function createSettingsMock(deps: SettingsMockDeps): SettingsMock {
   ): MockResponse {
     const nextScalars = new Map(scalarOverrides);
     const nextDests = new Map([...destinationOverrides].map(([k, v]) => [k, { ...v }]));
-    const nextAgents = { override: agentsOverride ? [...agentsOverride] : null };
+    const nextAgents = { override: agentsOverride ? [...agentsOverride] : null, otherModels: otherModelsOverride };
     const nextBackend = { override: backendOverride };
     const nextNotify = { quiet: quietOverride, publicUrl: publicUrlOverride, desktop: desktopOverride };
     const nextModules = { override: modulesOverride ? [...modulesOverride] : null };
@@ -698,6 +721,15 @@ export function createSettingsMock(deps: SettingsMockDeps): SettingsMock {
       });
       if (nextAgents.override) updated.set(AGENTS, stamp);
       else updated.delete(AGENTS);
+    }
+    if (JSON.stringify(otherModelsOverride) !== JSON.stringify(nextAgents.otherModels)) {
+      record(OTHER_MODELS, action, {
+        source: nextAgents.otherModels ? "override" : "file",
+        from: otherModelsOverride ?? [],
+        to: nextAgents.otherModels ?? [],
+      });
+      if (nextAgents.otherModels) updated.set(OTHER_MODELS, stamp);
+      else updated.delete(OTHER_MODELS);
     }
     if (JSON.stringify(modulesOverride) !== JSON.stringify(nextModules.override)) {
       record(MODULES, action, {
@@ -773,6 +805,7 @@ export function createSettingsMock(deps: SettingsMockDeps): SettingsMock {
     scalarOverrides = nextScalars;
     destinationOverrides = nextDests;
     agentsOverride = nextAgents.override;
+    otherModelsOverride = nextAgents.otherModels;
     backendOverride = nextBackend.override;
     quietOverride = nextNotify.quiet;
     publicUrlOverride = nextNotify.publicUrl;
@@ -819,6 +852,10 @@ export function createSettingsMock(deps: SettingsMockDeps): SettingsMock {
           agents.override = parseAgents(raw);
           continue;
         }
+        if (key === OTHER_MODELS) {
+          agents.otherModels = parseOtherModels(raw);
+          continue;
+        }
         if (key === WEBHOOKS) {
           if (raw === null) {
             throw new Invalid(`${key}: null is not a value; POST /api/settings/reset returns a setting to config.toml`);
@@ -849,6 +886,7 @@ export function createSettingsMock(deps: SettingsMockDeps): SettingsMock {
         else if (key === DESKTOP) notify.desktop = null;
         else if (SCALAR_KEYS.includes(key as ScalarKey)) scalars.delete(key as ScalarKey);
         else if (key === AGENTS) agents.override = null;
+        else if (key === OTHER_MODELS) agents.otherModels = null;
         else if (key === WEBHOOKS) dests.clear();
         else if (key.startsWith(`${WEBHOOKS}.`)) dests.delete(key.slice(WEBHOOKS.length + 1));
         else refuseKey(key);
@@ -890,7 +928,7 @@ export function createSettingsMock(deps: SettingsMockDeps): SettingsMock {
         timezone: "Europe/Amsterdam",
       };
       updated.set(QUIET, deps.minutesAgo(60 * 50));
-      // OpenCode was removed from the page, so it waits under Add platform.
+      // OpenCode was removed from the page, so it can be added again.
       agentsOverride = fileAgents.filter((kind) => kind !== "opencode");
       updated.set(AGENTS, deps.minutesAgo(30));
       history.push(
@@ -953,6 +991,10 @@ export function createSettingsMock(deps: SettingsMockDeps): SettingsMock {
         history: history.map((e) => ({ ...e })),
         modules: MOCK_MODULES.map((module) => ({ ...module })),
       };
+    },
+    /** Whether kind runs and its menu also offers another subscription's models. */
+    offersOtherModels(kind) {
+      return effectiveAgents().includes(kind) && (otherModelsOverride ?? []).includes(kind);
     },
     modules() {
       return effectiveModules();

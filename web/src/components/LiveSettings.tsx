@@ -58,6 +58,8 @@ export function settingLabel(key: string): string {
       return t("liveSettings.setting.runtimeBackend");
     case "agents.allowed":
       return t("liveSettings.setting.agents");
+    case "agents.other_models":
+      return t("otherModels.title");
     case "notifications.webhooks":
       return t("liveSettings.setting.webhooks");
     case "notifications.quiet_hours":

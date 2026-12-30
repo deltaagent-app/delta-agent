@@ -4549,6 +4549,10 @@
             "description": "Model is the id of the listed model the family means now, and Version\nits version.",
             "type": "string"
           },
+          "plan": {
+            "description": "Plan is the plan of its models (AgentModelOption.Plan).",
+            "type": "string"
+          },
           "version": {
             "type": "string"
           }
@@ -4590,6 +4594,10 @@
             "type": "string"
           },
           "label": {
+            "type": "string"
+          },
+          "plan": {
+            "description": "Plan names the subscription that pays when it is not the agent's own\n(OpenCode Go for a model of its in Claude Code).",
             "type": "string"
           },
           "version": {
@@ -8378,6 +8386,38 @@
             ],
             "type": "object"
           },
+          "agents.other_models": {
+            "description": "AgentsOtherModels are the agent platforms whose model menu also offers\nanother subscription's models.",
+            "properties": {
+              "file_value": {
+                "description": "FileValue is config.toml's value (after defaults): what a reset\nreturns to.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "source": {
+                "description": "Source is \"file\" or \"override\".",
+                "type": "string"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "value": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "file_value",
+              "source",
+              "value"
+            ],
+            "type": "object"
+          },
           "auth.oidc": {
             "description": "AuthOIDC is single sign-on's provider, never its client secret.",
             "properties": {
@@ -8795,6 +8835,7 @@
         },
         "required": [
           "agents.allowed",
+          "agents.other_models",
           "auth.oidc",
           "auth.require",
           "git.worktrees",
@@ -16181,7 +16222,7 @@
             "type": "string"
           },
           "configured": {
-            "description": "Configured is the platform added under Settings \u003e Agent platforms or [agents]\nallowed: only configured platforms run tasks.",
+            "description": "Configured is the platform added under Settings \u003e Subscriptions or [agents]\nallowed: only configured platforms run tasks.",
             "type": "boolean"
           },
           "install": {

@@ -1,5 +1,6 @@
 import { Switch } from "@astryxdesign/core/Switch";
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -38,10 +39,11 @@ import {
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CopyButton } from "../components/CopyButton";
 import { AgentBadge } from "../components/AgentBadge";
-import { AgentPlatformsRow } from "../components/AgentPlatforms";
+import { AgentAppsRow, SubscriptionPlans } from "../components/AgentPlatforms";
 import { AgentBillingSettings } from "../components/AgentBillingSettings";
 import { AgentAccountDefaults } from "../components/AgentAccountDefaults";
 import { AgentLoginSettings } from "../components/AgentLoginSettings";
+import { OtherModelsSettings } from "../components/OtherModelsSettings";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import { Skeleton } from "../components/Skeleton";
@@ -70,6 +72,7 @@ import { formatDurationSeconds, formatList } from "../lib/format";
 import { useLocation } from "../lib/router";
 import { useServerEvents } from "../lib/serverEvents";
 import { Button } from "@astryxdesign/core/Button";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { PlainButton, TextInput } from "../lib/astryx";
@@ -260,6 +263,18 @@ export function Settings({
   });
   const activeSection = useActiveSection(sections.map((section) => section.id));
 
+  // The parts of Subscriptions a person or a link has opened.
+  const [openParts, setOpenParts] = useState<ReadonlySet<string>>(new Set());
+  const setPartOpen = useCallback((part: string, open: boolean) => {
+    setOpenParts((current) => {
+      if (current.has(part) === open) return current;
+      const next = new Set(current);
+      if (open) next.add(part);
+      else next.delete(part);
+      return next;
+    });
+  }, []);
+
   // A link such as /settings#secrets opens on that section once it is drawn.
   const { hash } = useLocation();
   const settingsLoaded = Boolean(settings);
@@ -267,6 +282,8 @@ export function Settings({
     const named = hash.replace(/^#/, "");
     const id = RENAMED_SECTIONS[named] ?? named;
     if (!id || !settingsLoaded) return;
+    const part = SUBSCRIPTION_PARTS[id];
+    if (part) setPartOpen(part, true);
     const frame = window.requestAnimationFrame(() => jumpTo(id));
     // Panels above it may still be loading; land again once they settle.
     const settle = window.setTimeout(() => jumpTo(id), 700);
@@ -274,7 +291,7 @@ export function Settings({
       window.cancelAnimationFrame(frame);
       window.clearTimeout(settle);
     };
-  }, [hash, settingsLoaded]);
+  }, [hash, settingsLoaded, setPartOpen]);
 
   return (
     <section className="page page--settings">
@@ -462,375 +479,403 @@ export function Settings({
                 </p>
               </section>
 
-              <section className="settings-panel" id="agent-platforms" aria-labelledby="settings-agents">
+              <section className="settings-panel" id={SUBSCRIPTIONS_SECTION} aria-labelledby="settings-subscriptions">
                 <PanelHead
-                  id="settings-agents"
-                  title={t("settings.agents.title")}
-                  tag={t("settings.agents.tag", { count: settings.allowed_agents.length })}
+                  id="settings-subscriptions"
+                  title={t("subscriptions.title")}
+                  tag={t("subscriptions.tag", { count: settings.editable?.["agents.allowed"]?.value.length ?? settings.allowed_agents.length })}
                 />
-                <dl className="settings-rows">
-                  {admin ? (
-                    <AgentPlatformsRow
-                      settings={settings}
-                      agents={agentsApi.data?.agents}
-                      platforms={agentsApi.data?.platforms}
-                      onSettings={setSettings}
-                      onChanged={refreshAgents}
-                    />
+                <p className="settings-note settings-note--lead">{t("subscriptions.lede")}</p>
+                <SubscriptionPlans
+                  settings={settings}
+                  agents={agentsApi.data?.agents}
+                  platforms={agentsApi.data?.platforms}
+                  editable={admin}
+                  restriction={adminRestriction}
+                  onSettings={setSettings}
+                  onChanged={refreshAgents}
+                />
+
+                <SettingsDisclosure
+                  id={MODEL_PREFERENCES_SECTION}
+                  title={t("modelPreferences.title")}
+                  tag={viewer.accounts ? t("modelPreferences.tag") : undefined}
+                  hint={t("modelPreferences.hint")}
+                  open={openParts.has(MODEL_PREFERENCES_SECTION)}
+                  onOpenChange={(open) => setPartOpen(MODEL_PREFERENCES_SECTION, open)}
+                >
+                  <ModelPreferenceSettings agents={configuredAgents} />
+                </SettingsDisclosure>
+
+                <SettingsDisclosure
+                  id={ADVANCED_PART}
+                  title={t("subscriptions.advanced.title")}
+                  hint={t("subscriptions.advanced.hint")}
+                  open={openParts.has(ADVANCED_PART)}
+                  onOpenChange={(open) => setPartOpen(ADVANCED_PART, open)}
+                >
+                  {admin ? <OtherModelsSettings settings={settings} onSettings={setSettings} /> : null}
+
+                  {claudeConfigured ? (
+                    <>
+                    <h3 className="settings-subhead settings-anchor" id="settings-claude-accounts" tabIndex={-1}>
+                      {t("settings.claude.title")}
+                    </h3>
+                    <p className="settings-note">
+                      {tRich("settings.claude.note", {
+                        code: (chunks) => <code className="code-inline">{chunks}</code>,
+                      })}
+                    </p>
+
+                    {claudeAccountsApi.loading && !claudeAccountsApi.data ? (
+                      <div className="settings-rows settings-rows--loading" aria-hidden="true">
+                        <Skeleton width="58%" height={12} />
+                        <Skeleton width="76%" height={11} />
+                      </div>
+                    ) : claudeAccountsApi.data ? (
+                      <dl className="settings-rows">
+                        {claudeAccounts.map((account) => (
+                          <div className="settings-row" key={account.id}>
+                            <dt>
+                              {claudeAccountName(account)}
+                              {account.default ? (
+                                <span className="tag-chip tag-chip--accent">{t("settings.claude.default")}</span>
+                              ) : null}
+                            </dt>
+                            <dd className="settings-row__stack">
+                              {account.config_dir ? (
+                                <span className="mono settings-truncate" title={account.config_dir}>
+                                  {account.config_dir}
+                                </span>
+                              ) : (
+                                <span className="settings-claude-configless">
+                                  {t("settings.claude.configLess")}
+                                </span>
+                              )}
+                              <span className="tag-chip">
+                                {account.signed_in ? t("settings.claude.signedIn") : t("settings.claude.notSignedIn")}
+                              </span>
+                              {admin && !account.default ? (
+                                <PlainButton
+                                  label={t("common.remove")}
+                                  className="link-button"
+                                  onClick={() => {
+                                    setDeleteError(null);
+                                    setAccountToDelete(account);
+                                  }}
+                                />
+                              ) : null}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    ) : (
+                      <div className="field-inline-error" role="status">
+                        <span>{t("settings.claude.error.load")}</span>
+                        <PlainButton
+                          label={t("common.retry")}
+                          className="link-button"
+                          onClick={claudeAccountsApi.refresh}
+                        />
+                      </div>
+                    )}
+
+                    {admin ? (
+                      <div className="settings-claude-add">
+                        <SegmentedControl
+                          label={t("settings.claude.mode.label")}
+                          size="sm"
+                          value={accountMode}
+                          isDisabled={accountBusy}
+                          onChange={(next) => {
+                            setAccountMode(next === "token" ? "token" : "dir");
+                            setAccountError(null);
+                          }}
+                        >
+                          <SegmentedControlItem value="dir" label={t("settings.claude.mode.dir")} />
+                          <SegmentedControlItem value="token" label={t("settings.claude.mode.token")} />
+                        </SegmentedControl>
+                        <div
+                          className={`settings-account-add field-row${
+                            accountMode === "token" ? " settings-account-add--token" : ""
+                          }`}
+                        >
+                          <TextInput
+                            label={t("settings.claude.field.label")}
+                            isOptional={accountMode === "dir"}
+                            isRequired={accountMode === "token"}
+                            value={accountLabel}
+                            onChange={(value) => {
+                              setAccountLabel(value);
+                              setAccountError(null);
+                            }}
+                            placeholder={t("settings.claude.field.labelPlaceholder")}
+                            maxLength={60}
+                            isDisabled={accountBusy}
+                          />
+                          {accountMode === "dir" ? (
+                            <TextInput
+                              label={t("settings.claude.field.dir")}
+                              description={t("settings.claude.field.dirDescription")}
+                              controlClassName="input--mono"
+                              value={accountDir}
+                              onChange={(value) => {
+                                setAccountDir(value);
+                                setAccountError(null);
+                              }}
+                              placeholder="~/.claude-work"
+                              hasSpellCheck={false}
+                              autoCapitalize="off"
+                              autoComplete="off"
+                              isDisabled={accountBusy}
+                            />
+                          ) : (
+                            <>
+                              <Selector
+                                label={t("settings.claude.field.method")}
+                                isRequired
+                                value={accountMethod}
+                                onChange={(next) => {
+                                  setAccountMethod(next === "api_key" ? "api_key" : "oauth_token");
+                                  setAccountError(null);
+                                }}
+                                isDisabled={accountBusy}
+                                options={[
+                                  { value: "oauth_token", label: t("agentLogins.dialog.tokenLabel") },
+                                  { value: "api_key", label: t("agentLogins.dialog.keyLabel") },
+                                ]}
+                              />
+                              <TextInput
+                                type="password"
+                                label={
+                                  accountMethod === "api_key"
+                                    ? t("agentLogins.dialog.keyField")
+                                    : t("agentLogins.dialog.tokenField")
+                                }
+                                description={
+                                  accountMethod === "api_key"
+                                    ? t("settings.claude.field.keyDescription")
+                                    : t("settings.claude.field.tokenDescription")
+                                }
+                                isRequired
+                                controlClassName="input--mono"
+                                value={accountValue}
+                                onChange={(value) => {
+                                  setAccountValue(value);
+                                  setAccountError(null);
+                                }}
+                                placeholder={
+                                  accountMethod === "api_key" ? "sk-ant-api03-…" : "sk-ant-oat01-…"
+                                }
+                                autoComplete="off"
+                                hasSpellCheck={false}
+                                isDisabled={accountBusy}
+                              />
+                            </>
+                          )}
+                          <Button
+                            label={accountBusy ? t("settings.claude.adding") : t("settings.claude.add")}
+                            isDisabled={
+                              accountBusy ||
+                              (accountMode === "dir"
+                                ? !accountDir.trim()
+                                : !accountLabel.trim() || !accountValue.trim())
+                            }
+                            onClick={() => void addClaudeAccount()}
+                          />
+                        </div>
+                      </div>
+                    ) : null}
+                    {admin && accountError ? (
+                      <p className="field-error" role="alert">
+                        <ErrorText message={accountError} />
+                      </p>
+                    ) : null}
+                    {additionalClaudeAccounts.length ? (
+                      <p className="settings-note">
+                        {t("settings.claude.additional", { count: additionalClaudeAccounts.length })}
+                      </p>
+                    ) : null}
+                    </>
                   ) : null}
-                  {settings.allowed_agents.length ? (
+
+                  <AgentAccountDefaults
+                    editable={admin}
+                    restriction={adminRestriction}
+                    platforms={agentsApi.data?.platforms}
+                    agents={agentsApi.data?.agents}
+                    refreshKey={`${settings.allowed_agents.join(",")}|${claudeAccounts
+                      .map((account) => `${account.id}:${account.label}`)
+                      .join(",")}`}
+                  />
+
+                  {admin ? (
+                    <>
+                      <AgentLoginSettings
+                        claudeAccounts={claudeAccounts}
+                        refreshKey={`${settings.allowed_agents.join(",")}|${claudeAccounts
+                          .map((account) => `${account.id}:${account.label}`)
+                          .join(",")}`}
+                      />
+
+                      <AgentBillingSettings
+                        refreshKey={`${settings.allowed_agents.join(",")}|${claudeAccounts
+                          .map((account) => `${account.id}:${account.label}`)
+                          .join(",")}`}
+                      />
+                    </>
+                  ) : null}
+
+                  <h3 className="settings-subhead" id="settings-apps">
+                    {t("settings.agents.title")}
+                  </h3>
+                  <dl className="settings-rows">
+                    {admin ? (
+                      <AgentAppsRow
+                        settings={settings}
+                        agents={agentsApi.data?.agents}
+                        platforms={agentsApi.data?.platforms}
+                        onSettings={setSettings}
+                        onChanged={refreshAgents}
+                      />
+                    ) : null}
+                    {settings.allowed_agents.length ? (
+                      <div className="settings-row">
+                        <dt>{t("settings.agents.default")}</dt>
+                        <dd>
+                          <AgentBadge kind={settings.default_agent} />
+                        </dd>
+                      </div>
+                    ) : null}
                     <div className="settings-row">
-                      <dt>{t("settings.agents.default")}</dt>
+                      <dt>{t("settings.agents.sharedCheckout")}</dt>
                       <dd>
-                        <AgentBadge kind={settings.default_agent} />
+                        {tRich("settings.agents.sharedCheckoutValue", {
+                          count: settings.concurrency_warning,
+                          strong: (chunks) => <strong className="mono">{chunks}</strong>,
+                        })}
                       </dd>
                     </div>
-                  ) : null}
-                  <div className="settings-row">
-                    <dt>{t("settings.agents.sharedCheckout")}</dt>
-                    <dd>
-                      {tRich("settings.agents.sharedCheckoutValue", {
-                        count: settings.concurrency_warning,
-                        strong: (chunks) => <strong className="mono">{chunks}</strong>,
-                      })}
-                    </dd>
-                  </div>
-                </dl>
+                  </dl>
 
-                <h3 className="settings-subhead" id="settings-capabilities">
-                  {t("settings.capabilities.title")}
-                </h3>
-                {agentsApi.loading && !agentsApi.data ? (
-                  <div className="capability-matrix capability-matrix--loading" aria-hidden="true">
-                    {[0, 1, 2].map((index) => (
-                      <Skeleton key={index} width="100%" height={30} />
-                    ))}
-                  </div>
-                ) : agentsApi.data ? (
-                  configuredAgents.length ? (
-                    <CapabilityScroll>
-                      <div
-                        className="capability-matrix"
-                        role="table"
-                        aria-labelledby="settings-capabilities"
-                        style={{ "--capability-count": KNOWN_CAPABILITIES.length } as CSSProperties}
-                      >
-                        <div className="capability-row capability-row--head" role="row">
-                          <span role="columnheader">{t("settings.capabilities.agent")}</span>
-                          <span role="columnheader">{t("settings.capabilities.transcript")}</span>
-                          {KNOWN_CAPABILITIES.map((capability) => (
-                            <span
-                              role="columnheader"
-                              className="capability-row__cap"
-                              key={capability}
-                              title={capabilityTitle(capability)}
-                            >
-                              {capabilityLabel(capability)}
-                            </span>
-                          ))}
-                        </div>
-                        {configuredAgents.map((agent) => {
-                          const extra = agent.capabilities.filter(
-                            (capability) => !KNOWN_CAPABILITIES.includes(capability),
-                          );
-                          return (
-                            <div className="capability-row" role="row" key={agent.kind}>
-                              <span className="capability-row__agent" role="rowheader">
-                                <AgentBadge kind={agent.kind} label={agent.label} />
-                                {agent.custom ? (
-                                  <span className="capability-row__custom">{t("agentPlatforms.custom.label")}</span>
-                                ) : null}
-                                {extra.length ? (
-                                  <span className="capability-row__extra">
-                                    {t("settings.capabilities.also", { list: formatList(extra.map(capabilityLabel)) })}
-                                  </span>
-                                ) : null}
-                              </span>
-                              <span role="cell">
-                                <span
-                                  className="transcript-badge"
-                                  data-mode={agent.transcripts}
-                                  title={
-                                    agent.transcripts === "native"
-                                      ? t("settings.capabilities.transcriptNativeTitle")
-                                      : t("settings.capabilities.transcriptNoneTitle")
-                                  }
-                                >
-                                  {agent.transcripts === "native"
-                                    ? t("settings.capabilities.transcriptNative")
-                                    : t("settings.capabilities.transcriptNone")}
-                                </span>
-                              </span>
-                              {KNOWN_CAPABILITIES.map((capability) => {
-                                const on = agent.capabilities.includes(capability);
-                                return (
-                                  <span
-                                    role="cell"
-                                    className="capability-cell"
-                                    key={capability}
-                                    title={t("settings.capabilities.cellTitle", {
-                                      capability: capabilityTitle(capability),
-                                      state: on ? "yes" : "no",
-                                    })}
-                                  >
-                                    {on ? (
-                                      <Icon name="check" size={16} className="capability-mark" />
-                                    ) : (
-                                      <span className="capability-mark capability-mark--none" aria-hidden="true">
-                                        —
-                                      </span>
-                                    )}
-                                    <span className="sr-only">
-                                      {on
-                                        ? t("settings.capabilities.supported")
-                                        : t("settings.capabilities.notSupported")}
-                                    </span>
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </CapabilityScroll>
-                  ) : (
-                    <p className="settings-empty">
-                      {t("settings.capabilities.empty")}
-                    </p>
-                  )
-                ) : (
-                  <div className="field-inline-error" role="status">
-                    <span>{t("settings.capabilities.error")}</span>
-                    <PlainButton label={t("common.retry")} className="link-button" onClick={agentsApi.refresh} />
-                  </div>
-                )}
-
-                <p className="settings-note">
-                  {tRich("settings.agents.note1", {
-                    code: (chunks) => <code className="code-inline">{chunks}</code>,
-                  })}
-                </p>
-                <p className="settings-note">
-                  {t("settings.agents.note2")}
-                </p>
-
-                {claudeConfigured ? (
-                  <>
-                  <h3 className="settings-subhead" id="settings-claude-accounts">
-                    {t("settings.claude.title")}
+                  <h3 className="settings-subhead" id="settings-capabilities">
+                    {t("settings.capabilities.title")}
                   </h3>
-                  <p className="settings-note">
-                    {tRich("settings.claude.note", {
-                      code: (chunks) => <code className="code-inline">{chunks}</code>,
-                    })}
-                  </p>
-
-                  {claudeAccountsApi.loading && !claudeAccountsApi.data ? (
-                    <div className="settings-rows settings-rows--loading" aria-hidden="true">
-                      <Skeleton width="58%" height={12} />
-                      <Skeleton width="76%" height={11} />
-                    </div>
-                  ) : claudeAccountsApi.data ? (
-                    <dl className="settings-rows">
-                      {claudeAccounts.map((account) => (
-                        <div className="settings-row" key={account.id}>
-                          <dt>
-                            {claudeAccountName(account)}
-                            {account.default ? (
-                              <span className="tag-chip tag-chip--accent">{t("settings.claude.default")}</span>
-                            ) : null}
-                          </dt>
-                          <dd className="settings-row__stack">
-                            {account.config_dir ? (
-                              <span className="mono settings-truncate" title={account.config_dir}>
-                                {account.config_dir}
-                              </span>
-                            ) : (
-                              <span className="settings-claude-configless">
-                                {t("settings.claude.configLess")}
-                              </span>
-                            )}
-                            <span className="tag-chip">
-                              {account.signed_in ? t("settings.claude.signedIn") : t("settings.claude.notSignedIn")}
-                            </span>
-                            {admin && !account.default ? (
-                              <PlainButton
-                                label={t("common.remove")}
-                                className="link-button"
-                                onClick={() => {
-                                  setDeleteError(null);
-                                  setAccountToDelete(account);
-                                }}
-                              />
-                            ) : null}
-                          </dd>
-                        </div>
+                  {agentsApi.loading && !agentsApi.data ? (
+                    <div className="capability-matrix capability-matrix--loading" aria-hidden="true">
+                      {[0, 1, 2].map((index) => (
+                        <Skeleton key={index} width="100%" height={30} />
                       ))}
-                    </dl>
+                    </div>
+                  ) : agentsApi.data ? (
+                    configuredAgents.length ? (
+                      <CapabilityScroll>
+                        <div
+                          className="capability-matrix"
+                          role="table"
+                          aria-labelledby="settings-capabilities"
+                          style={{ "--capability-count": KNOWN_CAPABILITIES.length } as CSSProperties}
+                        >
+                          <div className="capability-row capability-row--head" role="row">
+                            <span role="columnheader">{t("settings.capabilities.agent")}</span>
+                            <span role="columnheader">{t("settings.capabilities.transcript")}</span>
+                            {KNOWN_CAPABILITIES.map((capability) => (
+                              <span
+                                role="columnheader"
+                                className="capability-row__cap"
+                                key={capability}
+                                title={capabilityTitle(capability)}
+                              >
+                                {capabilityLabel(capability)}
+                              </span>
+                            ))}
+                          </div>
+                          {configuredAgents.map((agent) => {
+                            const extra = agent.capabilities.filter(
+                              (capability) => !KNOWN_CAPABILITIES.includes(capability),
+                            );
+                            return (
+                              <div className="capability-row" role="row" key={agent.kind}>
+                                <span className="capability-row__agent" role="rowheader">
+                                  <AgentBadge kind={agent.kind} label={agent.label} />
+                                  {agent.custom ? (
+                                    <span className="capability-row__custom">{t("agentPlatforms.custom.label")}</span>
+                                  ) : null}
+                                  {extra.length ? (
+                                    <span className="capability-row__extra">
+                                      {t("settings.capabilities.also", { list: formatList(extra.map(capabilityLabel)) })}
+                                    </span>
+                                  ) : null}
+                                </span>
+                                <span role="cell">
+                                  <span
+                                    className="transcript-badge"
+                                    data-mode={agent.transcripts}
+                                    title={
+                                      agent.transcripts === "native"
+                                        ? t("settings.capabilities.transcriptNativeTitle")
+                                        : t("settings.capabilities.transcriptNoneTitle")
+                                    }
+                                  >
+                                    {agent.transcripts === "native"
+                                      ? t("settings.capabilities.transcriptNative")
+                                      : t("settings.capabilities.transcriptNone")}
+                                  </span>
+                                </span>
+                                {KNOWN_CAPABILITIES.map((capability) => {
+                                  const on = agent.capabilities.includes(capability);
+                                  return (
+                                    <span
+                                      role="cell"
+                                      className="capability-cell"
+                                      key={capability}
+                                      title={t("settings.capabilities.cellTitle", {
+                                        capability: capabilityTitle(capability),
+                                        state: on ? "yes" : "no",
+                                      })}
+                                    >
+                                      {on ? (
+                                        <Icon name="check" size={16} className="capability-mark" />
+                                      ) : (
+                                        <span className="capability-mark capability-mark--none" aria-hidden="true">
+                                          —
+                                        </span>
+                                      )}
+                                      <span className="sr-only">
+                                        {on
+                                          ? t("settings.capabilities.supported")
+                                          : t("settings.capabilities.notSupported")}
+                                      </span>
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </CapabilityScroll>
+                    ) : (
+                      <p className="settings-empty">
+                        {t("settings.capabilities.empty")}
+                      </p>
+                    )
                   ) : (
                     <div className="field-inline-error" role="status">
-                      <span>{t("settings.claude.error.load")}</span>
-                      <PlainButton
-                        label={t("common.retry")}
-                        className="link-button"
-                        onClick={claudeAccountsApi.refresh}
-                      />
+                      <span>{t("settings.capabilities.error")}</span>
+                      <PlainButton label={t("common.retry")} className="link-button" onClick={agentsApi.refresh} />
                     </div>
                   )}
 
-                  {admin ? (
-                    <div className="settings-claude-add">
-                      <SegmentedControl
-                        label={t("settings.claude.mode.label")}
-                        size="sm"
-                        value={accountMode}
-                        isDisabled={accountBusy}
-                        onChange={(next) => {
-                          setAccountMode(next === "token" ? "token" : "dir");
-                          setAccountError(null);
-                        }}
-                      >
-                        <SegmentedControlItem value="dir" label={t("settings.claude.mode.dir")} />
-                        <SegmentedControlItem value="token" label={t("settings.claude.mode.token")} />
-                      </SegmentedControl>
-                      <div
-                        className={`settings-account-add field-row${
-                          accountMode === "token" ? " settings-account-add--token" : ""
-                        }`}
-                      >
-                        <TextInput
-                          label={t("settings.claude.field.label")}
-                          isOptional={accountMode === "dir"}
-                          isRequired={accountMode === "token"}
-                          value={accountLabel}
-                          onChange={(value) => {
-                            setAccountLabel(value);
-                            setAccountError(null);
-                          }}
-                          placeholder={t("settings.claude.field.labelPlaceholder")}
-                          maxLength={60}
-                          isDisabled={accountBusy}
-                        />
-                        {accountMode === "dir" ? (
-                          <TextInput
-                            label={t("settings.claude.field.dir")}
-                            description={t("settings.claude.field.dirDescription")}
-                            controlClassName="input--mono"
-                            value={accountDir}
-                            onChange={(value) => {
-                              setAccountDir(value);
-                              setAccountError(null);
-                            }}
-                            placeholder="~/.claude-work"
-                            hasSpellCheck={false}
-                            autoCapitalize="off"
-                            autoComplete="off"
-                            isDisabled={accountBusy}
-                          />
-                        ) : (
-                          <>
-                            <Selector
-                              label={t("settings.claude.field.method")}
-                              isRequired
-                              value={accountMethod}
-                              onChange={(next) => {
-                                setAccountMethod(next === "api_key" ? "api_key" : "oauth_token");
-                                setAccountError(null);
-                              }}
-                              isDisabled={accountBusy}
-                              options={[
-                                { value: "oauth_token", label: t("agentLogins.dialog.tokenLabel") },
-                                { value: "api_key", label: t("agentLogins.dialog.keyLabel") },
-                              ]}
-                            />
-                            <TextInput
-                              type="password"
-                              label={
-                                accountMethod === "api_key"
-                                  ? t("agentLogins.dialog.keyField")
-                                  : t("agentLogins.dialog.tokenField")
-                              }
-                              description={
-                                accountMethod === "api_key"
-                                  ? t("settings.claude.field.keyDescription")
-                                  : t("settings.claude.field.tokenDescription")
-                              }
-                              isRequired
-                              controlClassName="input--mono"
-                              value={accountValue}
-                              onChange={(value) => {
-                                setAccountValue(value);
-                                setAccountError(null);
-                              }}
-                              placeholder={
-                                accountMethod === "api_key" ? "sk-ant-api03-…" : "sk-ant-oat01-…"
-                              }
-                              autoComplete="off"
-                              hasSpellCheck={false}
-                              isDisabled={accountBusy}
-                            />
-                          </>
-                        )}
-                        <Button
-                          label={accountBusy ? t("settings.claude.adding") : t("settings.claude.add")}
-                          isDisabled={
-                            accountBusy ||
-                            (accountMode === "dir"
-                              ? !accountDir.trim()
-                              : !accountLabel.trim() || !accountValue.trim())
-                          }
-                          onClick={() => void addClaudeAccount()}
-                        />
-                      </div>
-                    </div>
-                  ) : null}
-                  {admin && accountError ? (
-                    <p className="field-error" role="alert">
-                      <ErrorText message={accountError} />
-                    </p>
-                  ) : null}
-                  {additionalClaudeAccounts.length ? (
-                    <p className="settings-note">
-                      {t("settings.claude.additional", { count: additionalClaudeAccounts.length })}
-                    </p>
-                  ) : null}
-                  </>
-                ) : null}
-
-                <AgentAccountDefaults
-                  editable={admin}
-                  restriction={adminRestriction}
-                  platforms={agentsApi.data?.platforms}
-                  agents={agentsApi.data?.agents}
-                  refreshKey={`${settings.allowed_agents.join(",")}|${claudeAccounts
-                    .map((account) => `${account.id}:${account.label}`)
-                    .join(",")}`}
-                />
-
-                {admin ? (
-                  <>
-                    <AgentLoginSettings
-                      claudeAccounts={claudeAccounts}
-                      refreshKey={`${settings.allowed_agents.join(",")}|${claudeAccounts
-                        .map((account) => `${account.id}:${account.label}`)
-                        .join(",")}`}
-                    />
-
-                    <AgentBillingSettings
-                      refreshKey={`${settings.allowed_agents.join(",")}|${claudeAccounts
-                        .map((account) => `${account.id}:${account.label}`)
-                        .join(",")}`}
-                    />
-                  </>
-                ) : null}
+                  <p className="settings-note">
+                    {tRich("settings.agents.note1", {
+                      code: (chunks) => <code className="code-inline">{chunks}</code>,
+                    })}
+                  </p>
+                  <p className="settings-note">
+                    {t("settings.agents.note2")}
+                  </p>
+                </SettingsDisclosure>
               </section>
-
-              <ModelPreferenceSettings
-                heading={(title, tag) => (
-                  <PanelHead id={`settings-${MODEL_PREFERENCES_SECTION}`} title={title} tag={tag} />
-                )}
-                agents={configuredAgents}
-              />
 
               {connectionsOn ? <CredentialSettings /> : null}
 
@@ -1357,10 +1402,66 @@ function PanelHead({ id, title, tag }: { id: string; title: string; tag?: string
   );
 }
 
+/** A part of a panel that stays closed until someone wants it. */
+function SettingsDisclosure({
+  id,
+  title,
+  tag,
+  hint,
+  open,
+  onOpenChange,
+  children,
+}: {
+  id: string;
+  title: string;
+  tag?: string;
+  /** What is inside, while it is closed. */
+  hint: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+}): ReactNode {
+  return (
+    <Collapsible
+      id={id}
+      className="settings-disclosure"
+      chevronPosition="start"
+      isOpen={open}
+      onOpenChange={onOpenChange}
+      trigger={
+        <span className="settings-disclosure__head">
+          <span className="settings-disclosure__title">
+            {title}
+            {tag ? <span className="settings-panel__tag">{tag}</span> : null}
+          </span>
+          <span className="settings-disclosure__hint">{hint}</span>
+        </span>
+      }
+    >
+      {children}
+    </Collapsible>
+  );
+}
+
+const SUBSCRIPTIONS_SECTION = "subscriptions";
+const ADVANCED_PART = "advanced";
+
 /** Old section anchors, kept so a saved link still lands. */
 const RENAMED_SECTIONS: Record<string, string> = {
   herdr: "runtime",
-  agents: "agent-platforms",
+  agents: SUBSCRIPTIONS_SECTION,
+  "agent-platforms": SUBSCRIPTIONS_SECTION,
+};
+
+/** The collapsed part of Subscriptions each anchor sits in; a link to it opens the part. */
+const SUBSCRIPTION_PARTS: Record<string, string> = {
+  [MODEL_PREFERENCES_SECTION]: MODEL_PREFERENCES_SECTION,
+  [ADVANCED_PART]: ADVANCED_PART,
+  "other-models": ADVANCED_PART,
+  "settings-claude-accounts": ADVANCED_PART,
+  "account-defaults": ADVANCED_PART,
+  "sign-ins": ADVANCED_PART,
+  billing: ADVANCED_PART,
 };
 
 function sectionList(): { id: string; label: string }[] {
@@ -1369,8 +1470,7 @@ function sectionList(): { id: string; label: string }[] {
     { id: "health", label: t("settings.section.health") },
     { id: "modules", label: t("moduleSettings.title") },
     { id: "runtime", label: t("settings.runtime.title") },
-    { id: "agent-platforms", label: t("settings.agents.title") },
-    { id: MODEL_PREFERENCES_SECTION, label: t("modelPreferences.title") },
+    { id: SUBSCRIPTIONS_SECTION, label: t("subscriptions.title") },
     { id: "connections", label: t("nav.connections") },
     { id: "secrets", label: t("settings.section.secrets") },
     { id: "registries", label: t("registryLogins.title") },
