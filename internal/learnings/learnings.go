@@ -172,7 +172,7 @@ func parsePayload(raw string) []Proposal {
 	if err := json.Unmarshal([]byte(strings.TrimSpace(raw)), &p); err != nil {
 		return nil
 	}
-	out := make([]Proposal, 0, len(p.Memories)+len(p.Skills))
+	out := make([]Proposal, 0, maxMemories+maxSkills)
 	for _, m := range p.Memories {
 		if len(out) >= maxMemories+maxSkills {
 			break

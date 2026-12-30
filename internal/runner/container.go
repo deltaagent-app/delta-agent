@@ -358,12 +358,12 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 		spec.SandboxProfile, out.SandboxProfile = profile, profile
 	}
 	if rt.NeedsPasswd() {
-		passwd, group, err := container.WritePasswd(r.containerDir(), home)
+		userFile, groupFile, err := container.WriteUserFiles(r.containerDir(), home)
 		if err != nil {
 			writeContainerError(w, err)
 			return
 		}
-		spec.Passwd, spec.Group = passwd, group
+		spec.UserFile, spec.GroupFile = userFile, groupFile
 	}
 	if out.Opts, err = container.RunOptions(rt, spec); err != nil {
 		writeContainerError(w, err)
@@ -570,11 +570,11 @@ func (r *Runner) oneShotSpec(ctx context.Context, rt container.Runtime, p runner
 		spec.Mounts = append(mounts, spec.Mounts...)
 	}
 	if rt.NeedsPasswd() {
-		passwd, group, err := container.WritePasswd(r.containerDir(), home)
+		userFile, groupFile, err := container.WriteUserFiles(r.containerDir(), home)
 		if err != nil {
 			return container.Spec{}, false, err
 		}
-		spec.Passwd, spec.Group = passwd, group
+		spec.UserFile, spec.GroupFile = userFile, groupFile
 	}
 	switch {
 	case gatewayRun != "":

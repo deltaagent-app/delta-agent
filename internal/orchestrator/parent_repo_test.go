@@ -53,6 +53,14 @@ func TestChildTasksKeepTheParentFolderAfterTheProjectMoved(t *testing.T) {
 	// A task a person started in the project's new folder.
 	moved := startedTask(t, o, CreateTaskInput{Prompt: "new work", ProjectID: project.ID, AgentKind: "claude"})
 	other := createTestProject(t, o, "Borealis", t.TempDir())
+	link := filepath.Join(newDir, "link")
+	if err := os.Symlink(other.Path, link); err != nil {
+		t.Fatal(err)
+	}
+	dangling := filepath.Join(newDir, "dangling")
+	if err := os.Symlink(filepath.Join(other.Path, "missing"), dangling); err != nil {
+		t.Fatal(err)
+	}
 	for name, tc := range map[string]struct {
 		parent, repo string
 		runner       *string
@@ -60,6 +68,10 @@ func TestChildTasksKeepTheParentFolderAfterTheProjectMoved(t *testing.T) {
 	}{
 		"unrelated folder":         {parent: parent.ID, repo: t.TempDir()},
 		"another project's folder": {parent: parent.ID, repo: other.Path},
+		"folder that is not there": {parent: parent.ID, repo: filepath.Join(t.TempDir(), "missing")},
+		"link out of the project":  {parent: moved.ID, repo: link},
+		"missing, through a link":  {parent: moved.ID, repo: filepath.Join(link, "missing")},
+		"link to nothing":          {parent: moved.ID, repo: dangling},
 		"below the old folder":     {parent: parent.ID, repo: below},
 		"above the old folder":     {parent: parent.ID, repo: filepath.Dir(oldDir)},
 		"old folder, no parent":    {repo: oldDir},
@@ -73,6 +85,37 @@ func TestChildTasksKeepTheParentFolderAfterTheProjectMoved(t *testing.T) {
 		})
 		if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "folder or its worktrees") {
 			t.Errorf("%s: err = %v, want a refused repo_path", name, err)
+		}
+	}
+}
+
+// A project reached through a link, and a runner's folder that is not on this
+// machine, still count as the project's own.
+func TestLimitedCallerKeepsAProjectBehindALink(t *testing.T) {
+	o, project, _, _ := newSubtaskTest(t)
+	base := t.TempDir()
+	link := filepath.Join(base, "link")
+	if err := os.Symlink(project.Path, link); err != nil {
+		t.Fatal(err)
+	}
+	below := filepath.Join(project.Path, "below")
+	if err := os.Mkdir(below, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	limited := AccountCaller(model.User{Projects: []model.ProjectGrant{{ProjectID: project.ID}}})
+	for root, paths := range map[string][]string{
+		link:           {link, below, filepath.Join(link, "below"), filepath.Join(link, "missing")},
+		"/runner/work": {"/runner/work", "/runner/work/api"},
+	} {
+		p := *project
+		p.Path = root
+		for _, path := range paths {
+			if err := o.checkCallerRepoPath(t.Context(), limited, &p, path); err != nil {
+				t.Errorf("%s in a project at %s: %v", path, root, err)
+			}
+		}
+		if err := o.checkCallerRepoPath(t.Context(), limited, &p, base); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s in a project at %s = %v, want ErrInvalid", base, root, err)
 		}
 	}
 }

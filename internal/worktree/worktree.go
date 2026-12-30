@@ -289,7 +289,7 @@ func (m *Manager) create(ctx context.Context, repo, taskID, branch, existingBase
 		if !reattaching {
 			return nil, fmt.Errorf("%w: %s", ErrBranchMissing, branch)
 		}
-		out, err := git(ctx, root, "merge-base", existingBase, "refs/heads/"+branch)
+		out, err := git(ctx, root, "merge-base", "--", existingBase, "refs/heads/"+branch)
 		if err != nil || strings.TrimSpace(out) == "" {
 			// Unrelated histories: the diff starts at the branch's own head.
 			out, err = git(ctx, root, "rev-parse", "--verify", "refs/heads/"+branch+"^{commit}")

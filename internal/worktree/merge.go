@@ -17,6 +17,9 @@ func (m *Manager) Merge(ctx context.Context, repo, branch string) error {
 	if branch == "" {
 		return fmt.Errorf("%w: branch is required", ErrBranchMissing)
 	}
+	if !validBranchName(branch) {
+		return fmt.Errorf("%w: %q", ErrBranchMissing, branch)
+	}
 	root, err := m.repoRoot(ctx, repo)
 	if err != nil {
 		return err

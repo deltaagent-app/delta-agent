@@ -317,8 +317,9 @@ func projectRunnerFolder(project *model.Project) string {
 // project's working directory stands for the project's runner_path there
 // (when the project runs on this runner or on a pool), or for the parent's
 // folder when the task follows its parent onto the runner; "~" is the
-// runner's home, and a connected runner must have the folder.
-func (o *Orchestrator) runnerRepo(ctx context.Context, runnerID, raw, parentRepo string, project *model.Project) (string, error) {
+// runner's home, and a connected runner must have the folder. allowed refuses
+// one the caller may not name, before the answer tells whether it exists.
+func (o *Orchestrator) runnerRepo(ctx context.Context, runnerID, raw, parentRepo string, project *model.Project, allowed func(repo string) error) (string, error) {
 	repo := strings.TrimSpace(raw)
 	if project != nil && repo == project.Path {
 		switch {
@@ -338,6 +339,9 @@ func (o *Orchestrator) runnerRepo(ctx context.Context, runnerID, raw, parentRepo
 	}
 	if !strings.HasPrefix(repo, "/") && !(len(repo) > 2 && repo[1] == ':') {
 		return "", fmt.Errorf("%w: repo_path %s must be an absolute path on the runner", ErrInvalid, repo)
+	}
+	if err := allowed(repo); err != nil {
+		return "", err
 	}
 	if connected {
 		exists, err := o.runnerPathExists(ctx, runnerID, repo)

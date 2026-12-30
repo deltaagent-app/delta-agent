@@ -50,6 +50,11 @@ func TestFastForwardToExactlyTheCommitThatWasRead(t *testing.T) {
 	if p = pointOf(t, repo, ""); p.Head != to || p.Behind != 1 || p.Changed != 0 {
 		t.Fatalf("after = %+v", p)
 	}
+	for _, to := range []string{"", "--force", "origin/main"} {
+		if err := MoveCheckout(ctx, CheckoutMove{Dir: repo, Branch: "main", Head: p.Head, To: to}); !errors.Is(err, ErrMoved) {
+			t.Fatalf("a move to %q, which is no commit: %v", to, err)
+		}
+	}
 	move.To = p.Target
 	if err := MoveCheckout(ctx, move); !errors.Is(err, ErrMoved) {
 		t.Fatalf("a move from an older commit: %v", err)

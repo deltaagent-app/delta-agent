@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -144,8 +145,8 @@ func projectIDOf(p *model.Project) string {
 // the project's folder (or a folder below it) and the project's worktrees are
 // allowed. paths are the spellings to check (the request's raw path and the
 // resolved one, which may have expanded ~ or mapped project.Path to the
-// project's runner folder). Unrestricted callers may name any folder, as
-// before.
+// project's runner folder). A link in the project counts as the folder it
+// leads to. Unrestricted callers may name any folder, as before.
 func (o *Orchestrator) checkCallerRepoPath(ctx context.Context, c Caller, project *model.Project, paths ...string) error {
 	if !c.limited() {
 		return nil
@@ -186,14 +187,40 @@ func (o *Orchestrator) checkCallerRepoPath(ctx context.Context, c Caller, projec
 			candidates = append(candidates, expanded)
 		}
 		for _, cand := range candidates {
+			real, ok := realFolder(cand)
+			if !ok {
+				continue
+			}
 			for _, root := range roots {
-				if worktree.Within(root, cand) {
+				if realRoot, ok := realFolder(root); ok && worktree.Within(realRoot, real) {
 					return nil
 				}
 			}
 		}
 	}
 	return fmt.Errorf("%w: repo_path %s is not in project %s's folder or its worktrees", ErrInvalid, named, project.Name)
+}
+
+// realFolder follows the links in path as far as it exists here: a folder that
+// is missing, or that is on a runner, keeps the rest of its name. False means
+// a link that leads nowhere, which says nothing about where it would lead.
+func realFolder(path string) (string, bool) {
+	if strings.TrimSpace(path) == "" {
+		return "", false
+	}
+	rest := ""
+	for dir := filepath.Clean(path); ; dir = filepath.Dir(dir) {
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			return filepath.Join(real, rest), true
+		}
+		if _, err := os.Lstat(dir); err == nil {
+			return "", false
+		}
+		if filepath.Dir(dir) == dir {
+			return filepath.Clean(path), true
+		}
+		rest = filepath.Join(filepath.Base(dir), rest)
+	}
 }
 
 // isParentRepo reports whether repo, resolved for a new task placed at pl, is

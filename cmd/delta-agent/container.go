@@ -258,11 +258,11 @@ func homeContainerSpec(cfg config.Config, rt container.Runtime) (container.Spec,
 		spec.Network = container.NetworkHost
 	}
 	if rt.NeedsPasswd() {
-		passwd, group, err := container.WritePasswd(filepath.Join(cfg.Storage.DataDir, "container"), home)
+		userFile, groupFile, err := container.WriteUserFiles(filepath.Join(cfg.Storage.DataDir, "container"), home)
 		if err != nil {
 			return container.Spec{}, err
 		}
-		spec.Passwd, spec.Group = passwd, group
+		spec.UserFile, spec.GroupFile = userFile, groupFile
 	}
 	return spec, nil
 }

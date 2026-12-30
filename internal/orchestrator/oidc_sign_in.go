@@ -147,7 +147,7 @@ func (o *Orchestrator) OIDCStatus(ctx context.Context) OIDCStatus {
 // never send the browser elsewhere.
 func CleanNext(next string) string {
 	if next == "" || len(next) > maxNext || next[0] != '/' || strings.HasPrefix(next, "//") ||
-		strings.ContainsAny(next, "\\\r\n\t") {
+		strings.HasPrefix(next, `/\`) || strings.ContainsAny(next, "\\\r\n\t") {
 		return "/"
 	}
 	u, err := url.Parse(next)
