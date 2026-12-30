@@ -1,7 +1,7 @@
 -- Replies whose artifact, learnings or issue blocks were handled.
 --
 -- Additive, in-place upgrade. A run's log is read from its start again after
--- a restart, a reconcile or a runner's reconnect. An artifact block was then
+-- the server restarted. An artifact block was then
 -- applied once more: a second artifact without a key, an older version
 -- brought back, a person's edit replaced. A row here says how many blocks of
 -- one reply were handled, in order, and whether all were. It is keyed by the
