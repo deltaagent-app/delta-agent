@@ -996,14 +996,13 @@ the site shows of the app stays here:
 | `docs/user/assets/` | its images, and the picture for shared links (`demo.png`) |
 | `web/` (`npm run build:demo`) | the demo |
 
-The website's `app.json` names one commit of this repository, usually a
-release's. So a change to the documentation is not on the site when it is merged
-here, but when the website takes a commit that has it. **After each release**,
-in a checkout of the website:
-
-```bash
-scripts/site.sh pin v1.4.2      # then build, check and deploy: its README.md
-```
+The website shows the documentation of releases. So a change to it is not on
+the site when it is merged here, but with the next release: within about two
+hours of publishing one, the website's own workflow takes it, builds, checks and
+deploys. The release before it stays in the site's version menu. A pre-release
+counts only until there is a stable release, and a fix of an older line has to
+be added by hand. To have a release on the site at once, or to follow a failed
+run, see "Deploying from GitHub" in the website's README.md.
 
 To see a page as the site shows it while you write, build the website from your
 checkout: `APP_DIR=<this checkout> scripts/site.sh build`, then
