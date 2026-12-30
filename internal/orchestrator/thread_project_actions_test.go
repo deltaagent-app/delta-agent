@@ -555,6 +555,128 @@ func TestCloneActionFailsAndStops(t *testing.T) {
 	waitAction(t, o, chatOwner, auto, model.ActionDone)
 }
 
+// A finished clone releases its folder and running slot before its action or
+// plan is settled, so an immediate retry never collides with the old job.
+func TestCloneJobReleasedBeforeSettle(t *testing.T) {
+	o, root := projectWorld(t)
+	fake := newFakeClone(o)
+	ctx := t.Context()
+
+	c, err := o.checkClone(ctx, CloneInput{URL: atlasURL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	work, err := openFolder(c.newFolder, "act_first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	settled := make(chan struct{})
+	retryDone := make(chan struct{})
+	firstID := make(chan string, 1)
+	var settleState string
+	var retryErr error
+	first, err := o.startClone(c, &cloneAction{
+		id: "act_first", owner: chatOwner, thread: "thr_test", dir: work.dir,
+		end: func(_ context.Context, err error) (func(), error) {
+			work.discard()
+			return func() {
+				defer close(settled)
+				id := <-firstID
+				if job, getErr := o.GetCloneJob(id); getErr != nil {
+					retryErr = getErr
+					return
+				} else {
+					settleState = job.State
+				}
+				retryWork, openErr := openFolder(c.newFolder, "act_retry")
+				if openErr != nil {
+					retryErr = openErr
+					return
+				}
+				if _, retryErr = o.startClone(c, &cloneAction{
+					id: "act_retry", owner: chatOwner, thread: "thr_test", dir: retryWork.dir,
+					end: func(_ context.Context, _ error) (func(), error) {
+						retryWork.discard()
+						close(retryDone)
+						return nil, nil
+					},
+				}); retryErr != nil {
+					retryWork.discard()
+					close(retryDone)
+				}
+			}, err
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstID <- first.ID
+	fake.waitStarted(t)
+	fake.release <- fmt.Errorf("%w: the host could not be reached", worktree.ErrClone)
+	<-settled
+	if settleState != CloneFailed || retryErr != nil {
+		t.Fatalf("during settle: state=%q, retryErr=%v", settleState, retryErr)
+	}
+	fake.waitStarted(t)
+	fake.release <- nil
+	<-retryDone
+	if _, err := o.CancelCloneJob(ctx, first.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// endActionClone and endPlanClone leave the card/plan in flight until
+	// the returned settle step runs.
+	thread := agentThread(t, o, chatOwner, model.AutonomyManage)
+	actingTurn(t, o, chatOwner, thread, cloneCall())
+	actID := lastAction(t, o, chatOwner, thread).ID
+	act, err := o.st.MoveAgentAction(ctx, chatOwner, thread, actID, model.ActionWaiting, model.ActionRunning, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var in createProjectInput
+	if err := json.Unmarshal(act.Input, &in); err != nil {
+		t.Fatal(err)
+	}
+	actWork, err := openFolder(c.newFolder, actID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settleAct, jobErr := o.endActionClone(ctx, chatOwner, thread, actID, in, actWork, fmt.Errorf("%w: boom", worktree.ErrClone))
+	if settleAct == nil || !strings.Contains(jobErr.Error(), "boom") {
+		t.Fatalf("endActionClone: settle=%v, err=%v", settleAct != nil, jobErr)
+	}
+	if cur := lastAction(t, o, chatOwner, thread); cur.State != model.ActionRunning {
+		t.Fatalf("action settled before settle(): %+v", cur)
+	}
+	settleAct()
+	if cur := lastAction(t, o, chatOwner, thread); cur.State != model.ActionWaiting || !strings.Contains(cur.Error, "boom") {
+		t.Fatalf("action after settle(): %+v", cur)
+	}
+	noProjectMade(t, o, thread, root)
+
+	planThread := agentThread(t, o, chatOwner, model.AutonomyManage)
+	plan := drafted(t, o, chatOwner, planThread, draftWithProject(map[string]any{"start": "clone", "url": atlasURL}, threeSteps()...))
+	if _, mine, err := o.st.BeginPlanProject(ctx, chatOwner, planThread, plan.ID, plan.Revision, store.PlanStart{Level: model.AutonomyManage}); err != nil || !mine {
+		t.Fatalf("begin plan: mine=%v, err=%v", mine, err)
+	}
+	planWork, err := openFolder(c.newFolder, plan.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settlePlan, jobErr := o.endPlanClone(ctx, chatOwner, planThread, plan.ID, in, planWork, fmt.Errorf("%w: boom", worktree.ErrClone))
+	if settlePlan == nil || !strings.Contains(jobErr.Error(), "boom") {
+		t.Fatalf("endPlanClone: settle=%v, err=%v", settlePlan != nil, jobErr)
+	}
+	if cur := planIn(t, o, chatOwner, planThread); cur.State != model.PlanCreating {
+		t.Fatalf("plan settled before settle(): %+v", cur)
+	}
+	settlePlan()
+	if cur := planIn(t, o, chatOwner, planThread); cur.State != model.PlanDraft || !strings.Contains(cur.Error, "boom") {
+		t.Fatalf("plan after settle(): %+v", cur)
+	}
+	noProjectMade(t, o, planThread, root)
+}
+
 // What changed while git was busy counts: a folder that appeared stays and
 // keeps the project from being made, and so does a role that was taken.
 func TestCloneActionChecksAgainAtTheEnd(t *testing.T) {
