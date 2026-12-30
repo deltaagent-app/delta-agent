@@ -573,38 +573,6 @@ Intro text.
 	}
 }
 
-func copyTestTree(t *testing.T, src, dst string) {
-	t.Helper()
-	err := filepath.WalkDir(src, func(name string, entry os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(src, name)
-		if err != nil {
-			return err
-		}
-		target := filepath.Join(dst, rel)
-		if entry.IsDir() {
-			return os.MkdirAll(target, 0o755)
-		}
-		data, err := os.ReadFile(name)
-		if err != nil {
-			return err
-		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(target, data, info.Mode().Perm())
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 func writeTestScript(t *testing.T, root, rel, body string) {
 	t.Helper()
 	name := filepath.Join(root, filepath.FromSlash(rel))
@@ -616,10 +584,9 @@ func writeTestScript(t *testing.T, root, rel, body string) {
 	}
 }
 
-// scripts/release.sh build ships the static documentation site as its own
-// versioned archive, built from docs/site.json by cmd/docs and listed in
-// SHA256SUMS next to the binary archives.
-func TestReleaseBuildShipsDocsSite(t *testing.T) {
+// scripts/release.sh build makes a release's files for one target, with the
+// repository's address and the version filled in and SHA256SUMS over them.
+func TestReleaseBuildFiles(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -628,42 +595,14 @@ func TestReleaseBuildShipsDocsSite(t *testing.T) {
 	copyReleaseScript(t, root, "install.sh")
 	copyReleaseScript(t, root, "version.sh")
 	writeTestScript(t, root, "scripts/notices.sh", "#!/bin/sh\nmkdir -p internal/api/dist\nprintf 'notices\\n' > internal/api/dist/THIRD-PARTY-NOTICES.txt\n")
-	copyTestTree(t, filepath.Join("..", "..", "internal", "docssite"), filepath.Join(root, "internal", "docssite"))
-	copyTestTree(t, filepath.Join("..", "..", "cmd", "docs"), filepath.Join(root, "cmd", "docs"))
-	if data, err := os.ReadFile(filepath.Join("..", "..", "go.sum")); err != nil {
-		t.Fatal(err)
-	} else if err := os.WriteFile(filepath.Join(root, "go.sum"), data, 0o644); err != nil {
-		t.Fatal(err)
-	}
 	for rel, body := range map[string]string{
-		"go.mod":                  "module deltaagent.app/delta-agent\n\ngo 1.27.4\n\nrequire github.com/yuin/goldmark v1.8.8\n",
+		"go.mod":                  "module deltaagent.app/delta-agent\n\ngo 1.27.4\n",
 		"cmd/delta-agent/main.go": "package main\n\nvar version = \"dev\"\n\nfunc main() {}\n",
 		"web/dist/index.html":     "<!doctype html><title>Delta Agent</title>\n",
 		"README.md":               "# Delta Agent\n",
 		"LICENSE":                 "EUPL\n",
 		"CHANGELOG.md":            "# Changelog\n\n## 1.4.2\n\n- A [change](docs/user/start.md#x), [license](LICENSE), [site](https://example.com/docs/).\n",
-		"docs/site.json": `{
-  "title": "Delta Agent",
-  "tagline": "A local control plane for coding agents.",
-  "description": "Test documentation.",
-  "repo_url": "https://gitlab.example.com/group/repo",
-  "assets": "docs/user/assets",
-  "home_source": "docs/user/index.md",
-  "install": "echo install",
-  "sections": [
-    {
-      "slug": "start",
-      "title": "Start",
-      "pages": [
-        {"slug": "index", "title": "Start here", "source": "docs/user/start.md"}
-      ]
-    }
-  ]
-}`,
-		"docs/user/index.md":        "# Delta Agent\n\nWelcome to the documentation.\n",
-		"docs/user/start.md":        "# Start here\n\n## Install\n\nRun the installer.\n",
-		"docs/user/assets/demo.png": "PNG\n",
-		".gitignore":                "/release/\n",
+		".gitignore":              "/release/\n",
 	} {
 		name := filepath.Join(root, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
@@ -692,10 +631,6 @@ func TestReleaseBuildShipsDocsSite(t *testing.T) {
 		t.Fatalf("release.sh build: %v\n%s", err, out)
 	}
 	release := filepath.Join(root, "release")
-	docsArchive := filepath.Join(release, "delta-agent-docs_1.4.2_static.tar.gz")
-	if _, err := os.Stat(docsArchive); err != nil {
-		t.Fatalf("missing docs archive: %v\n%s", err, out)
-	}
 	binArchive := filepath.Join(release, "delta-agent_1.4.2_linux_amd64.tar.gz")
 	if _, err := os.Stat(binArchive); err != nil {
 		t.Fatalf("missing binary archive: %v", err)
@@ -721,57 +656,14 @@ func TestReleaseBuildShipsDocsSite(t *testing.T) {
 		"/blob/v1.4.2/LICENSE), [site](https://example.com/docs/)."; !strings.Contains(notes, want) {
 		t.Errorf("release notes lack %q:\n%s", want, notes)
 	}
-	listing, err := runScript(t, root, nil, "tar", "-tzf", docsArchive)
-	if err != nil {
-		t.Fatalf("list docs archive: %v\n%s", err, listing)
-	}
-	for _, want := range []string{
-		"delta-agent-docs_1.4.2_static/index.html",
-		"delta-agent-docs_1.4.2_static/start/index.html",
-		"delta-agent-docs_1.4.2_static/assets/docs.css",
-		"delta-agent-docs_1.4.2_static/assets/docs.js",
-		"delta-agent-docs_1.4.2_static/assets/demo.png",
-		"delta-agent-docs_1.4.2_static/assets/search-index.js",
-	} {
-		found := false
-		for _, line := range strings.Split(listing, "\n") {
-			if strings.TrimPrefix(line, "./") == want {
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Errorf("docs archive lacks %s:\n%s", want, listing)
-		}
-	}
-
-	extract := t.TempDir()
-	if out, err := runScript(t, extract, nil, "tar", "-xzf", docsArchive); err != nil {
-		t.Fatalf("extract docs archive: %v\n%s", err, out)
-	}
-	index, err := os.ReadFile(filepath.Join(extract, "delta-agent-docs_1.4.2_static", "index.html"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(index), "1.4.2") || !strings.Contains(string(index), "Welcome to the documentation") {
-		t.Errorf("archived site index is not the versioned documentation:\n%s", index)
-	}
-	start, err := os.ReadFile(filepath.Join(extract, "delta-agent-docs_1.4.2_static", "start", "index.html"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(start), `id="install"`) || !strings.Contains(string(start), "Run the installer.") {
-		t.Errorf("archived start page is incomplete:\n%s", start)
-	}
-
 	sums, err := os.ReadFile(filepath.Join(release, "SHA256SUMS"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256(mustReadFile(t, docsArchive))
-	wantSum := hex.EncodeToString(sum[:]) + "  delta-agent-docs_1.4.2_static.tar.gz\n"
+	sum := sha256.Sum256(mustReadFile(t, binArchive))
+	wantSum := hex.EncodeToString(sum[:]) + "  delta-agent_1.4.2_linux_amd64.tar.gz\n"
 	if !strings.Contains(string(sums), wantSum) {
-		t.Errorf("SHA256SUMS does not list the docs archive's sum:\n%s\nwant line: %s", sums, wantSum)
+		t.Errorf("SHA256SUMS does not list the binary archive's sum:\n%s\nwant line: %s", sums, wantSum)
 	}
 }
 

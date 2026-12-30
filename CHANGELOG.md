@@ -34,6 +34,12 @@ the upgrade notes from (docs/development.md, "Releasing Delta Agent").
   remove the separate account agents can run as. They replace
   `sudo scripts/agent-user-setup.sh`, which a release did not contain.
 
+### Removed
+
+- A release no longer has the offline documentation archive
+  (`delta-agent-docs_<version>_static.tar.gz`). Read the documentation on
+  [deltaagent.app](https://deltaagent.app/), or as Markdown under `docs/user/`.
+
 ### Changed
 
 - **Accepting an agent's schedule or trigger needs a signed-in session.** This is

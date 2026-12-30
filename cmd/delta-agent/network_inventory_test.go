@@ -68,7 +68,6 @@ var networkSites = map[string]string{
 	"internal/servetls/servetls.go":                  "ACME acme.Client autocert.Manager",
 	"internal/termhost/attachclient.go":              "Runtime DialContext DialContext",
 	"internal/tunnel/tunnel.go":                      "Runners DialContext Do http.Client http.Client http.Client http.NewRequest http.NewRequestWithContext http.Transport http.Transport",
-	"internal/docssite/static/docs.js":               "Website fetch",
 	"web/src/hooks/useEventStream.ts":                "Panel EventSource",
 	"web/src/lib/api.ts":                             "Panel fetch fetch fetch fetch fetch",
 	"web/src/lib/push.ts":                            "Push pushManager.subscribe",

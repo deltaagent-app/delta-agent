@@ -149,15 +149,8 @@ without pointing an agent at your own code.
 ## Documentation
 
 The user documentation lives under [`docs/user/`](docs/user/index.md), with a
-generated [configuration reference](docs/configuration.md), and builds into a
-static, fully offline site:
-
-```bash
-make docs     # writes docs/site-dist/index.html (search, dark/light, no network)
-```
-
-Every release ships the same site as `delta-agent-docs_<version>_static.tar.gz`
-beside the binaries, in `SHA256SUMS`.
+generated [configuration reference](docs/configuration.md).
+[deltaagent.app](https://deltaagent.app/) shows the same pages with search.
 
 | Read | For |
 | --- | --- |

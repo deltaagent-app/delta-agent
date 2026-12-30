@@ -18,9 +18,6 @@
 #   delta-agent_<version>_<os>_<arch>.tar.gz  linux and darwin, amd64 and arm64:
 #                                          the static binary, README, CHANGELOG,
 #                                          THIRD-PARTY-NOTICES.txt
-#   delta-agent-docs_<version>_static.tar.gz
-#                                          the offline documentation site built
-#                                          from docs/site.json by cmd/docs
 #   install.sh                             the installer, its location filled in
 #   delta-agent.rb                            the Homebrew formula
 #   SHA256SUMS                             the sums of all of the above
@@ -369,19 +366,6 @@ cmd_build() {
 		fi
 	done
 
-	# The static documentation site, versioned with the release. It is not
-	# target-specific: one archive carries every page, asset and the demo image.
-	docs_name="delta-agent-docs_${version}_static"
-	say "building $docs_name"
-	docs_stage="$RELEASE_DIR/.stage/$docs_name"
-	mkdir -p "$docs_stage"
-	go run ./cmd/docs -out "$docs_stage" -version "$version"
-	if [ "$gnu_tar" = 1 ]; then
-		tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
-			-cf - -C "$RELEASE_DIR/.stage" "$docs_name" | gzip -n -9 >"$RELEASE_DIR/$docs_name.tar.gz"
-	else
-		tar -cf - -C "$RELEASE_DIR/.stage" "$docs_name" | gzip -n -9 >"$RELEASE_DIR/$docs_name.tar.gz"
-	fi
 	rm -rf "$RELEASE_DIR/.stage"
 
 	fill scripts/install.sh >"$RELEASE_DIR/install.sh"
