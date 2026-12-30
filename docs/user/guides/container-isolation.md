@@ -110,7 +110,7 @@ started with others, and would otherwise run the container on another engine
 passed into the container. The image is built (or a custom
 one pulled) before the agent is typed; its output goes to
 `<data dir>/container/build.log`. Codex's flag probe and OpenCode's
-`opencode api` calls (model list, a session with a chosen model) run in a
+`opencode api` calls (model list, default model, a new session) run in a
 container too, so they read the container's own CLIs and data. Containers
 are named `delta-agent-<run id>` and labelled with the instance, task and run.
 Stopping a task removes its container at once (closing the pane hangs up

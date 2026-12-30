@@ -1554,8 +1554,8 @@ interface PermissionModes {
 // that provider, OpenAI's (openai/*) where OpenCode is signed in to it
 // (ChatGPT), and Claude Agent's (claude-agent/*, efforts low to max) where it
 // has a Claude Agent connection: OpenCode's background service lists them
-// when it is signed in to a provider itself, else a private `opencode api model.list
-// --standalone` with the provider's variable (MISTRAL_API_KEY,
+// when it is signed in to a provider itself, else a private `opencode serve`
+// with the provider's variable (MISTRAL_API_KEY,
 // GOOGLE_GENERATIVE_AI_API_KEY) set to a placeholder does.
 // agy lists models from `agy models` TSV (`id<TAB>label`), grouping effort
 // variants whose id and label end with the same agy effort level
