@@ -5,6 +5,7 @@ import { diagramMayFetch, type MarkdownImages } from "../lib/markdownImages";
 import { useAppliedTheme } from "../lib/theme";
 import { CopyButton } from "./CopyButton";
 import { Icon } from "./Icon";
+import { MermaidViewer } from "./MermaidViewer";
 import { t } from "../i18n";
 
 /*
@@ -235,6 +236,7 @@ export function MermaidDiagram({
   const [svg, setSvg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showSource, setShowSource] = useState(false);
+  const [enlarged, setEnlarged] = useState(false);
   // The source the person chose to draw; changed text asks again.
   const [allowed, setAllowed] = useState<string | null>(null);
   const held = images === "link" && allowed !== source && diagramMayFetch(source);
@@ -294,6 +296,17 @@ export function MermaidDiagram({
           {svg !== null && !held ? (
             <PlainButton
               className="mermaid-block__toggle"
+              onClick={() => setEnlarged(true)}
+              aria-haspopup="dialog"
+              tooltip={t("mermaidDiagram.enlarge.tooltip")}
+            >
+              <Icon name="expand" size={13} />
+              {t("mermaidDiagram.enlarge")}
+            </PlainButton>
+          ) : null}
+          {svg !== null && !held ? (
+            <PlainButton
+              className="mermaid-block__toggle"
               onClick={() => setShowSource((value) => !value)}
               aria-pressed={showSource}
               tooltip={showSource ? t("mermaidDiagram.showDiagram") : t("mermaidDiagram.showSource")}
@@ -330,6 +343,9 @@ export function MermaidDiagram({
           <Icon name="warning" size={13} />
           <span>{t("mermaidDiagram.notDrawn", { error: firstLine(error) })}</span>
         </p>
+      ) : null}
+      {enlarged && svg !== null && !held ? (
+        <MermaidViewer svg={svg} onClose={() => setEnlarged(false)} />
       ) : null}
     </div>
   );

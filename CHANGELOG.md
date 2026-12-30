@@ -33,6 +33,8 @@ the upgrade notes from (docs/development.md, "Releasing Delta Agent").
 - `delta-agent agent-user setup` and `delta-agent agent-user remove` set up and
   remove the separate account agents can run as. They replace
   `sudo scripts/agent-user-setup.sh`, which a release did not contain.
+- **Enlarge a diagram.** A Mermaid diagram in a reply has an **Enlarge** button
+  that opens it in a large window at a readable size, with zoom and scrolling.
 
 ### Removed
 

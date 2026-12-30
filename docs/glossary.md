@@ -84,7 +84,9 @@ it made, its [checks](#check) and [definition of done](#definition-of-done),
 its [runs](#run) and timeline, and any [subtasks](#subtask),
 [learnings](#learning) and [artifacts](#artifact) it produced. Reply in the
 composer to start another [turn](#turn); **Mark done** is yours, unless an agent
-on Autopilot may [finish it by itself](#finished-by-an-agent).
+on Autopilot may [finish it by itself](#finished-by-an-agent). **Enlarge** above
+a diagram in a reply opens it in a large window at a readable size, where you
+can zoom and scroll.
 
 ### Issues
 

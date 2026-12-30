@@ -11,6 +11,8 @@ export type IconName =
   | "archive"
   | "settings"
   | "plus"
+  | "minus"
+  | "expand"
   | "help"
   | "terminal"
   | "copy"
@@ -248,6 +250,8 @@ const paths: Record<IconName, ReactNode> = {
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
+  expand: <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />,
   help: (
     <>
       <circle cx="12" cy="12" r="9" />

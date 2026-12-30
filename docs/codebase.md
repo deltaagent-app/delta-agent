@@ -1267,7 +1267,7 @@ Component groups:
   usage-held queued task; labels from `queueHoldLabel` in `lib/format.ts`),
   `SwitchTaskDialog` (subscription and model picker for a task that hit a usage
   limit, opened from the task notice or More menu), `BriefBox`, `Composer`, `SkillMenu`, `Conversation`, `MessageBlock`, `OpenQuestions`,
-  `Markdown` (+ `MermaidDiagram`, lazy-loaded), `ApprovalBar`, `Dialog`, `TerminalDrawer`, `DiffBlock`,
+  `Markdown` (+ `MermaidDiagram`, lazy-loaded, and `MermaidViewer`, its enlarged view), `ApprovalBar`, `Dialog`, `TerminalDrawer`, `DiffBlock`,
   `TaskChanges` (Changes tab, review bar) with `ReviewDiff` (per-file diff, line and file
   comments), `LineDiagram`, `SubtaskLamps` (a parent's small family lamps on
   the dashboard's running list and the Tasks list).
