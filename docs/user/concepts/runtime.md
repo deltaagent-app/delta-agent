@@ -8,11 +8,11 @@ a public interface, so it says which versions it was tested with.
 [docs/compatibility.md](/docs/compatibility.md)
 lists each CLI's range and every screen it was tested against.
 
-- **Settings → Agent platforms** shows each installed CLI's version and
+- **Settings → Subscriptions** shows each installed CLI's version and
   "tested with 2.1.0–2.1.x"; a version outside that range is marked with
   what to expect. `delta-agent doctor` and Settings → Health warn on a version
   outside the range, with the update command for one older than supported.
-- With container isolation, **Agent platforms** shows versions from the
+- With container isolation, **Settings → Subscriptions → Advanced** shows versions from the
   default image as soon as it is available. You can run
   `delta-agent container build` before the first task. Settings also picks up
   a rebuild under the same tag.

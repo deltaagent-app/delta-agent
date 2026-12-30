@@ -41,7 +41,7 @@ func (c Cleaner) inUseSince(ctx context.Context, dir, sessionID string, sessionS
 			continue
 		}
 		info, err := entry.Info()
-		if errors.Is(err, fs.ErrNotExist) {
+		if processGone(err) {
 			continue
 		}
 		if err != nil {
@@ -56,7 +56,7 @@ func (c Cleaner) inUseSince(ctx context.Context, dir, sessionID string, sessionS
 		// for an explicit session/path reference before requiring the deeper
 		// same-user inspection below (the scratch directory itself is mode 0700).
 		cmdline, err := os.ReadFile(filepath.Join(c.ProcRoot, entry.Name(), "cmdline"))
-		if errors.Is(err, fs.ErrNotExist) {
+		if processGone(err) {
 			continue
 		}
 		if err != nil {
@@ -73,7 +73,7 @@ func (c Cleaner) inUseSince(ctx context.Context, dir, sessionID string, sessionS
 			continue
 		}
 		used, err := processUsesSince(ctx, filepath.Join(c.ProcRoot, entry.Name()), dir, sessionID, sessionStartedAt)
-		if errors.Is(err, fs.ErrNotExist) {
+		if processGone(err) {
 			continue // the process exited while it was being inspected
 		}
 		if err != nil {
@@ -84,6 +84,14 @@ func (c Cleaner) inUseSince(ctx context.Context, dir, sessionID string, sessionS
 		}
 	}
 	return pids, nil
+}
+
+// processGone reports whether err means the process exited during the scan.
+// Opening a path under a missing /proc/<pid> gives ENOENT, but a process that
+// exits between the path lookup and the open or read gives ESRCH, which
+// fs.ErrNotExist does not match.
+func processGone(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ESRCH)
 }
 
 func processUses(ctx context.Context, proc, dir, sessionID string) (bool, error) {

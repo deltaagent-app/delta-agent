@@ -14,7 +14,7 @@ enabled = true
 ```
 
 Restart Delta Agent. A Claude account whose sign-in Delta Agent holds (Settings →
-Agents → Sign-ins, see [Sign-ins Delta Agent holds](/docs/user/concepts/sign-ins.md))
+Subscriptions → Advanced → Sign-ins, see [Sign-ins Delta Agent holds](/docs/user/concepts/sign-ins.md))
 needs nothing more: its runs use that sign-in in the container too. Sign
 every other agent in once inside the container home (`claude` asks on its
 first start; leave it with `/exit`). For Antigravity CLI, `delta-agent container
@@ -110,7 +110,7 @@ started with others, and would otherwise run the container on another engine
 passed into the container. The image is built (or a custom
 one pulled) before the agent is typed; its output goes to
 `<data dir>/container/build.log`. Codex's flag probe and OpenCode's
-`opencode api` calls (model list, a session with a chosen model) run in a
+`opencode api` calls (model list, default model, a new session) run in a
 container too, so they read the container's own CLIs and data. Containers
 are named `delta-agent-<run id>` and labelled with the instance, task and run.
 Stopping a task removes its container at once (closing the pane hangs up

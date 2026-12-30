@@ -573,6 +573,91 @@ Intro text.
 	}
 }
 
+// Every change has its own file in changelog.d/, so two branches never edit the
+// same lines; scripts/release.sh changelog folds them into CHANGELOG.md.
+func TestReleaseChangelogFolds(t *testing.T) {
+	root := t.TempDir()
+	script := copyReleaseScript(t, root, "release.sh")
+	write := func(rel, body string) {
+		t.Helper()
+		name := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const older = "## 1.4.2 - 2026-12-01\n\n- A fix.\n"
+	write("CHANGELOG.md", "# Changelog\n\nIntro text.\n\n"+older)
+	write("changelog.d/README.md", "# Not an entry\n")
+	if out, err := runScript(t, root, nil, "sh", script, "changelog"); err != nil || out != "" {
+		t.Errorf("no entries = %q, %v", out, err)
+	}
+	if out, err := runScript(t, root, nil, "sh", script, "changelog", "v1.5.0"); err == nil || !strings.Contains(out, "no entries") {
+		t.Errorf("a version without entries: err %v\n%s", err, out)
+	}
+
+	write("changelog.d/b.md", "### Fixed\n\n- B, with a \\n and an & kept.\n\n  Its second paragraph.\n\n- B2.\n\n### Upgrade notes\n\n- Do B.\n")
+	write("changelog.d/a.md", "### Fixed\n- A.") // no blank line, no newline at the end
+	write("changelog.d/c.md", "### Added\r\n\r\n- C.\r\n")
+	want := "### Added\n\n- C.\n\n### Fixed\n\n- A.\n- B, with a \\n and an & kept.\n\n  Its second paragraph.\n- B2.\n\n### Upgrade notes\n\n- Do B."
+	if out, err := runScript(t, root, nil, "sh", script, "changelog"); err != nil || out != want {
+		t.Fatalf("changelog = %v\n%s\nwant\n%s", err, out, want)
+	}
+
+	// Nothing is written or deleted when the section cannot be made.
+	for name, tc := range map[string]struct{ file, body, version, want string }{
+		"unknown heading":  {"changelog.d/bad.md", "### Bugs\n\n- X.\n", "v1.5.0", "bad.md"},
+		"no heading":       {"changelog.d/bad.md", "- X.\n", "v1.5.0", "before the first"},
+		"not a list":       {"changelog.d/bad.md", "### Fixed\n\nX.\n", "v1.5.0", "starts with"},
+		"empty heading":    {"changelog.d/bad.md", "### Added\n\n### Fixed\n\n- X.\n", "v1.5.0", "has no entry"},
+		"empty file":       {"changelog.d/bad.md", "", "v1.5.0", "is empty"},
+		"blank file":       {"changelog.d/bad.md", "\n", "v1.5.0", "no \"### \" heading"},
+		"existing section": {"", "", "v1.4.2", "already has a section"},
+		"not a version":    {"", "", "1.5.0", "version tag"},
+	} {
+		if tc.file != "" {
+			write(tc.file, tc.body)
+		}
+		if out, err := runScript(t, root, nil, "sh", script, "changelog", tc.version); err == nil || !strings.Contains(out, tc.want) {
+			t.Errorf("%s: err %v, want %q in\n%s", name, err, tc.want, out)
+		}
+		if tc.file != "" {
+			if err := os.Remove(filepath.Join(root, filepath.FromSlash(tc.file))); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	if out, err := runScript(t, root, nil, "sh", script, "changelog", "v1.5.0"); err != nil {
+		t.Fatalf("changelog v1.5.0: %v\n%s", err, out)
+	}
+	if out, err := runScript(t, root, nil, "sh", script, "notes", "v1.5.0"); err != nil || out != want {
+		t.Errorf("notes v1.5.0 = %v\n%s\nwant\n%s", err, out, want)
+	}
+	body := string(mustReadFile(t, filepath.Join(root, "CHANGELOG.md")))
+	if !strings.HasPrefix(body, "# Changelog\n\nIntro text.\n\n## 1.5.0 - ") || !strings.HasSuffix(body, "- Do B.\n\n"+older) {
+		t.Errorf("CHANGELOG.md =\n%s", body)
+	}
+	left, err := filepath.Glob(filepath.Join(root, "changelog.d", "*"))
+	if err != nil || len(left) != 1 || filepath.Base(left[0]) != "README.md" {
+		t.Errorf("left in changelog.d: %v, %v", left, err)
+	}
+}
+
+// This repository's own entries fold, and CHANGELOG.md has no Unreleased
+// section, where parallel branches would conflict again.
+func TestChangelogEntriesAreValid(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runScript(t, root, nil, "sh", filepath.Join(root, "scripts", "release.sh"), "changelog"); err != nil {
+		t.Errorf("scripts/release.sh changelog: %v\n%s\nSee changelog.d/README.md.", err, out)
+	}
+}
+
 func writeTestScript(t *testing.T, root, rel, body string) {
 	t.Helper()
 	name := filepath.Join(root, filepath.FromSlash(rel))
@@ -624,6 +709,17 @@ func TestReleaseBuildFiles(t *testing.T) {
 	git("init", "-q")
 	git("add", "-A")
 	git("commit", "-qm", "Release 1.4.2")
+
+	// An entry left in changelog.d/ would be missing from the release's notes.
+	writeTestScript(t, root, "changelog.d/late.md", "### Fixed\n\n- Late.\n")
+	git("add", "-A")
+	git("commit", "-qm", "A late entry")
+	git("tag", "v1.4.2")
+	if out, err := runScript(t, root, []string{"TARGETS=linux/amd64", "SKIP_WEB=1"}, "sh", script, "build", "v1.4.2"); err == nil || !strings.Contains(out, "changelog.d/ still has entries") {
+		t.Errorf("build with an entry left: err %v\n%s", err, out)
+	}
+	git("tag", "-d", "v1.4.2")
+	git("reset", "-q", "--hard", "HEAD~1")
 	git("tag", "v1.4.2")
 
 	out, err := runScript(t, root, []string{"TARGETS=linux/amd64", "SKIP_WEB=1", "RELEASE_URL=" + testReleaseURL}, "sh", script, "build", "v1.4.2")

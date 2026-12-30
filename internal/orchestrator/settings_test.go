@@ -637,7 +637,7 @@ func TestSettingsAgentPlatformsAreAddedAndRemovedLive(t *testing.T) {
 		t.Fatalf("no platform = %+v", view.Editable.AgentsAllowed)
 	}
 	if err := errAgentNotEnabled(o.conf().DefaultAgentKind()); !errors.Is(err, ErrInvalid) ||
-		!strings.Contains(err.Error(), "Settings > Agent platforms") {
+		!strings.Contains(err.Error(), "Settings > Subscriptions") {
 		t.Fatalf("refusal = %v", err)
 	}
 
@@ -672,5 +672,40 @@ func TestSettingsAgentPlatformsAreAddedAndRemovedLive(t *testing.T) {
 	}
 	if !o.conf().AllowedAgent("claude") || o.conf().AllowedAgent("codex") {
 		t.Fatalf("a refused change applied: %v", o.conf().AgentKinds())
+	}
+}
+
+// TestOtherModelsSetting: the switches are off by default, apply at once,
+// survive a restart and reset to config.toml.
+func TestOtherModelsSetting(t *testing.T) {
+	ctx := context.Background()
+	file := settingsFile(t)
+	file.Agents.Allowed = []string{"claude", "codex"}
+	st := newTestStore(t)
+	o := newSettingsOrchestrator(t, file, st)
+	view, err := o.UpdateSettings(ctx, patch(t, map[string]any{config.KeyAgentsOtherModels: []string{"codex", "claude"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ed := view.Editable.AgentsOtherModels
+	if strings.Join(ed.Value, ",") != "claude,codex" || ed.FileValue == nil || len(ed.FileValue) != 0 || ed.Source != "override" {
+		t.Fatalf("agents.other_models = %+v", ed)
+	}
+	again := newSettingsOrchestrator(t, file, st)
+	if !again.conf().OffersOtherModels("claude") || !again.conf().OffersOtherModels("codex") {
+		t.Fatalf("after a restart = %v", again.conf().Agents.OtherModels)
+	}
+	view, err = o.UpdateSettings(ctx, patch(t, map[string]any{config.KeyAgentsOtherModels: []string{}}))
+	if err != nil || view.Editable.AgentsOtherModels.Source != "file" || o.conf().OffersOtherModels("claude") {
+		t.Fatalf("switched off = %+v, %v", view.Editable.AgentsOtherModels, err)
+	}
+	for name, body := range map[string]map[string]json.RawMessage{
+		"other agent": patch(t, map[string]any{config.KeyAgentsOtherModels: []string{"opencode"}}),
+		"not a list":  patch(t, map[string]any{config.KeyAgentsOtherModels: true}),
+		"null":        {config.KeyAgentsOtherModels: json.RawMessage("null")},
+	} {
+		if _, err := o.UpdateSettings(ctx, body); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: UpdateSettings = %v, want ErrInvalid", name, err)
+		}
 	}
 }

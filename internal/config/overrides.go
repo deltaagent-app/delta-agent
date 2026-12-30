@@ -32,6 +32,9 @@ const (
 	KeyRuntimeBackend = "runtime.backend"
 	// KeyAgentsAllowed is the list of agent platforms tasks may use.
 	KeyAgentsAllowed = "agents.allowed"
+	// KeyAgentsOtherModels is the list of agent platforms whose model menu
+	// also offers another subscription's models.
+	KeyAgentsOtherModels = "agents.other_models"
 	// KeyModulesEnabled is the global list of optional modules that are on.
 	KeyModulesEnabled = "modules.enabled"
 	// KeyWebhooks is the whole destination list. One destination's override
@@ -73,7 +76,7 @@ func ObjectSettingKeys() []string {
 // ListSettingKeys are the editable settings whose value is a list, in display
 // order.
 func ListSettingKeys() []string {
-	return []string{KeyAgentsAllowed, KeyModulesEnabled}
+	return []string{KeyAgentsAllowed, KeyAgentsOtherModels, KeyModulesEnabled}
 }
 
 // RestartSettings are read once at start-up and stay file-only: the listener,
@@ -114,6 +117,9 @@ type Overrides struct {
 	// AgentsAllowed replaces [agents] allowed. A non-nil empty list is an
 	// override too: no agent platform is configured.
 	AgentsAllowed *[]string
+	// AgentsOtherModels replaces [agents] other_models. A non-nil empty list
+	// is an override too: every switch is off.
+	AgentsOtherModels *[]string
 	// QuietHours replaces [notifications.quiet_hours] whole.
 	QuietHours *QuietHours
 	// PublicURL replaces [notifications] public_url.
@@ -185,6 +191,13 @@ func (ov Overrides) Clone() Overrides {
 		}
 		out.AgentsAllowed = &kinds
 	}
+	if ov.AgentsOtherModels != nil {
+		kinds := cloneStrings(*ov.AgentsOtherModels)
+		if kinds == nil {
+			kinds = []string{}
+		}
+		out.AgentsOtherModels = &kinds
+	}
 	if ov.ModulesEnabled != nil {
 		keys := cloneStrings(*ov.ModulesEnabled)
 		if keys == nil {
@@ -236,6 +249,8 @@ func (ov Overrides) Has(key string) bool {
 		return ov.RuntimeBackend != nil
 	case KeyAgentsAllowed:
 		return ov.AgentsAllowed != nil
+	case KeyAgentsOtherModels:
+		return ov.AgentsOtherModels != nil
 	case KeyQuietHours:
 		return ov.QuietHours != nil
 	case KeyPublicURL:
@@ -283,6 +298,8 @@ func (ov *Overrides) Clear(key string) error {
 		ov.RuntimeBackend = nil
 	case KeyAgentsAllowed:
 		ov.AgentsAllowed = nil
+	case KeyAgentsOtherModels:
+		ov.AgentsOtherModels = nil
 	case KeyQuietHours:
 		ov.QuietHours = nil
 	case KeyPublicURL:
@@ -355,6 +372,8 @@ func (ov Overrides) Encode(key string) ([]byte, error) {
 		v = ov.RuntimeBackend
 	case KeyAgentsAllowed:
 		v = ov.AgentsAllowed
+	case KeyAgentsOtherModels:
+		v = ov.AgentsOtherModels
 	case KeyQuietHours:
 		v = ov.QuietHours
 	case KeyPublicURL:
@@ -413,6 +432,14 @@ func (ov *Overrides) Decode(key string, raw []byte) error {
 		}
 		if *ov.AgentsAllowed == nil {
 			*ov.AgentsAllowed = []string{}
+		}
+		return nil
+	case KeyAgentsOtherModels:
+		if err := decodeInto(raw, &ov.AgentsOtherModels); err != nil {
+			return err
+		}
+		if *ov.AgentsOtherModels == nil {
+			*ov.AgentsOtherModels = []string{}
 		}
 		return nil
 	case KeyQuietHours:
@@ -520,6 +547,13 @@ func (ov Overrides) Apply(base Config) (Config, error) {
 		}
 		c.Agents.Allowed = kinds
 	}
+	if ov.AgentsOtherModels != nil {
+		kinds, err := validateOtherModels(*ov.AgentsOtherModels)
+		if err != nil {
+			return base, err
+		}
+		c.Agents.OtherModels = kinds
+	}
 	if ov.QuietHours != nil {
 		c.Notifications.QuietHours = ov.QuietHours.Clone()
 	}
@@ -589,6 +623,28 @@ func validateAllowedAgents(kinds []string, base Config) ([]string, error) {
 		}
 		seen[kind] = true
 		out = append(out, kind)
+	}
+	return out, nil
+}
+
+// otherModelKinds are the agent platforms that can run another
+// subscription's models, in display order.
+var otherModelKinds = []string{"claude", "codex"}
+
+// validateOtherModels checks an [agents] other_models list and returns it in
+// display order without repeats.
+func validateOtherModels(kinds []string) ([]string, error) {
+	for _, kind := range kinds {
+		if !slices.Contains(otherModelKinds, strings.TrimSpace(kind)) {
+			return nil, fmt.Errorf("config: %s: %q cannot run another subscription's models (choose from %s)",
+				KeyAgentsOtherModels, kind, strings.Join(otherModelKinds, ", "))
+		}
+	}
+	out := []string{}
+	for _, kind := range otherModelKinds {
+		if slices.ContainsFunc(kinds, func(k string) bool { return strings.TrimSpace(k) == kind }) {
+			out = append(out, kind)
+		}
 	}
 	return out, nil
 }
@@ -704,6 +760,7 @@ func (c Config) Clone() Config {
 	out.Server.AllowedHosts = cloneStrings(c.Server.AllowedHosts)
 	out.Pricing.Refresh = clonePtr(c.Pricing.Refresh)
 	out.Agents.Allowed = cloneStrings(c.Agents.Allowed)
+	out.Agents.OtherModels = cloneStrings(c.Agents.OtherModels)
 	out.Agents.Learnings = clonePtr(c.Agents.Learnings)
 	out.Agents.Subtasks = clonePtr(c.Agents.Subtasks)
 	if c.Agents.Custom != nil {

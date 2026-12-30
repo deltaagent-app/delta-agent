@@ -58,6 +58,11 @@ import (
 // The work counts against the Go plan: its billing and its queue holds are
 // OpenCode's (planAccount).
 //
+// Each app's menu offers its own models only, until a person switches the
+// others on for it ([agents] other_models, OffersOtherModels). The switch
+// decides what menus and the automatic choice offer; work that already names
+// such a model keeps running while the key is held.
+//
 // Plans do not travel the other way. Anthropic permits a Claude plan's
 // sign-in in Claude Code itself only (code.claude.com/docs/en/
 // legal-and-compliance), and OpenAI names no client but its own for a
@@ -279,14 +284,14 @@ func (o *Orchestrator) runProviderLogin(ctx context.Context, kind string, p agen
 	}
 	r, err := o.st.GetAgentLogin(ctx, transcript.AgentOpenCode, p.ID)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil, fmt.Errorf("the task runs %s/%s and Delta Agent holds no %s API key: store one under Settings › Agent platforms › Sign-ins",
+		return nil, fmt.Errorf("the task runs %s/%s and Delta Agent holds no %s API key: store one under Settings › Subscriptions › Advanced › Other models",
 			p.ID, mdl, p.Label)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read the %s key Delta Agent holds: %w", p.Label, err)
 	}
 	if r.Method != model.LoginAPIKey {
-		return nil, fmt.Errorf("the %s sign-in Delta Agent holds has an unknown method %q; enter it again under Settings › Agent platforms", p.Label, r.Method)
+		return nil, fmt.Errorf("the %s sign-in Delta Agent holds has an unknown method %q; enter it again under Settings › Subscriptions › Advanced", p.Label, r.Method)
 	}
 	box, err := o.sealer()
 	if errors.Is(err, ErrSecretsLocked) {
@@ -299,7 +304,7 @@ func (o *Orchestrator) runProviderLogin(ctx context.Context, kind string, p agen
 	value, err := box.Open(r.Sealed)
 	if err != nil {
 		return nil, fmt.Errorf("the %s API key Delta Agent holds cannot be opened with this secrets key: "+
-			"enter it again under Settings › Agent platforms", p.Label)
+			"enter it again under Settings › Subscriptions › Advanced", p.Label)
 	}
 	return providerLogin(kind, p, mdl, value), nil
 }
@@ -439,7 +444,7 @@ func (o *Orchestrator) providerModels(ctx context.Context, p agentProvider) ([]p
 func (o *Orchestrator) providerModelOptions(kind string, p agentProvider, models []providerModel) []AgentModelOption {
 	out := make([]AgentModelOption, 0, len(models))
 	for _, m := range models {
-		opt := AgentModelOption{ID: p.ID + "/" + m.ID, Label: m.Name}
+		opt := AgentModelOption{ID: p.ID + "/" + m.ID, Label: m.Name, Plan: p.Label}
 		if known, ok := o.catalog().Derive(modelcatalog.Listed{ID: m.ID, Name: m.Name, Family: m.Family, Status: m.Status}); ok {
 			opt.Family, opt.Version = known.Family, known.Version
 		}

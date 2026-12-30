@@ -43,7 +43,7 @@ Once an admin sets up
 [dictation](/docs/user/guides/voice.md), the microphone beside Send turns
 speech into text you edit before sending, and a reply's speaker button
 reads it aloud. Replies need Claude enabled under
-**Settings → Agent platforms** and a
+**Settings → Subscriptions** and a
 [supported Linux host](/docs/runtime-model.md#private-agent-turns).
 
 Choose **Work** for projects, tasks and Git. To switch back on a phone,
@@ -90,5 +90,5 @@ project exists; **Settings → Run setup** opens it again, as do the dashboard's
 notices when no agent CLI is enabled or the runtime is down.
 
 No agent platform is used until it is enabled, in the wizard, under
-**Settings → Agent platforms** or in `[agents] allowed`. Being installed is not
+**Settings → Subscriptions** or in `[agents] allowed`. Being installed is not
 enough, and only enabled platforms show usage in the top bar.

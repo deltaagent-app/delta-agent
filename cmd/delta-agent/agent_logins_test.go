@@ -49,7 +49,7 @@ func TestContainerSignInCheck(t *testing.T) {
 		return c
 	}
 	if c := check("claude", 0); c.Status != health.Warn || c.Fix == nil || c.Fix.Link == "" ||
-		!strings.Contains(c.Fix.Text, "Settings › Agent platforms") || c.Fix.Command != "delta-agent container login claude" {
+		!strings.Contains(c.Fix.Text, "Settings › Subscriptions › Advanced") || c.Fix.Command != "delta-agent container login claude" {
 		t.Errorf("claude, none = %+v", c)
 	}
 	if c := check("codex", 0); c.Status != health.Warn || c.Fix == nil || c.Fix.Command != "delta-agent container login codex" || c.Fix.Link != "" {
@@ -84,7 +84,7 @@ func TestWithHeldSignIns(t *testing.T) {
 	}
 	c := withHeldSignIns(out, 2)
 	if c.Status != health.Info || !strings.HasPrefix(c.Summary, "Delta Agent holds the sign-in for 2 accounts; ") ||
-		c.Fix.Link == "" || !strings.Contains(c.Fix.Text, "Settings › Agent platforms") || c.Fix.Command != "claude" {
+		c.Fix.Link == "" || !strings.Contains(c.Fix.Text, "Settings › Subscriptions › Advanced") || c.Fix.Command != "claude" {
 		t.Errorf("held, signed out = %+v", c)
 	}
 	in := health.Check{Status: health.OK, Summary: "Claude Code is signed in"}

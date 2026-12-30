@@ -770,6 +770,27 @@ one or close without a winner. Tick **Bake-off** in New task.
 
 ## Agents
 
+### Subscription
+
+A plan you pay for that tasks run on, added under Settings → Subscriptions.
+Each runs in its own [agent platform](#agent-platform) and offers its own
+models: Claude in Claude Code, ChatGPT in Codex, Google AI in Antigravity CLI
+and OpenCode in OpenCode. Only added subscriptions run tasks and show their
+usage in the top bar. **Advanced** on the same screen holds
+[other models](#other-models), extra [Claude accounts](#claude-account) and
+their config folders, account defaults, [held sign-ins](#held-sign-in) and API
+keys, [billing](#billing-mode) and the installed versions.
+[Docs: Sign-ins](user/concepts/sign-ins.md)
+
+### Other models
+
+The models of another [subscription](#subscription) in Claude Code or Codex:
+those of OpenCode Go. Off by default, with a switch per app under Settings →
+Subscriptions → Advanced; switching one on asks for that plan's API key. The
+model menu shows them in a group of their own that names the plan that pays.
+Switched off, tasks that already use such a model keep it.
+[Docs: OpenCode Go in Claude Code and Codex](user/concepts/sign-ins.md#opencode-go-in-claude-code-and-codex)
+
 ### Agent account
 
 The subscription or login a [task](#task) runs on: a Claude account, ChatGPT,
@@ -777,14 +798,14 @@ OpenCode Go, OpenCode's Mistral or Google Gemini plan, Antigravity CLI or a
 configured custom agent. Pick one in New task, Edit task, Start issue or a
 [bake-off](#bake-off) contender, and pick its
 [agent platform](#agent-platform) to override the account's default platform
-from Settings → Agent platforms → Account defaults. An account can also have
+from Settings → Subscriptions → Advanced → Account defaults. An account can also have
 a default model and effort there, which its new tasks start with.
 [Docs: Account and platform](user/concepts/tasks.md#account-and-platform)
 
 ### Agent platform
 
 The program that does the work: Claude Code, Codex, OpenCode or Antigravity
-CLI, also called the CLI. Add one under Settings → Agent platforms before
+CLI, also called the CLI. Add one under Settings → Subscriptions before
 tasks can use it; each [agent account](#agent-account) starts new tasks on its
 default platform chosen there, which a task may override. The top bar shows
 the plan usage of the ones with a reading. Each CLI's conversation is read
@@ -793,7 +814,7 @@ from its own session log.
 ### Tested versions
 
 The versions of an [agent platform](#agent-platform) Delta Agent was tested
-with, such as 2.1.0–2.1.x. Settings → Agent platforms, `delta-agent doctor` and
+with, such as 2.1.0–2.1.x. Settings → Subscriptions, `delta-agent doctor` and
 each [run](#run) say when the installed version is outside them: a newer one
 usually works, but a changed screen can leave a dialog
 [not recognised](#not-recognised).
@@ -836,7 +857,8 @@ for a sub-issue of the parent's [issue](#issue) sends its outcome by itself.
 A Claude Code login (its config folder, or a sign-in Delta Agent holds) that
 Claude tasks can run as, and OpenCode tasks on a [Claude Agent](#claude-agent)
 model. It is an [agent account](#agent-account): add accounts under Settings →
-Agent platforms; a task or [template](#template) picks one, and a task may run it on Claude Code or OpenCode. Accounts with
+Subscriptions → Advanced; a task or [template](#template) picks one, and a
+task may run it on Claude Code or OpenCode. Accounts with
 stored sign-ins can share one config folder, and an account can be added with
 only a stored sign-in and no config folder at all; such an account runs only
 on that sign-in, never on `~/.claude`. Each account reports its own plan usage
@@ -866,7 +888,7 @@ An account added with only a held sign-in has no config folder. A
 Mistral or Gemini API key that every OpenCode run gets for
 that provider's models (a Gemini key spends a Google AI Pro or Ultra plan's
 monthly API credits), or an OpenCode Go API key with which Claude Code and Codex run
-OpenCode Go's models. Store one under Settings → Agent platforms → Sign-ins;
+[other models](#other-models). Store one under Settings → Subscriptions → Advanced → Sign-ins;
 without one, each [runtime](#runtime) signs in on its own (Codex, OpenCode and
 Antigravity CLI only sign in that way; Delta Agent cannot hold their own sign-in).
 [Docs: Sign-ins Delta Agent holds](user/concepts/sign-ins.md#sign-ins-delta-agent-holds)
@@ -890,7 +912,7 @@ its [run](#run) the exact version.
 
 Your own order of [agent accounts](#agent-account) and
 [model families](#model-family), and what must never be used for your work,
-under Settings → Subscriptions and models. Set it for all your work, for one
+under Settings → Subscriptions → Your order and blocks. Set it for all your work, for one
 project or for one of [your agents](user/concepts/agent-mode.md#your-agents). A
 block for all your work cannot be lifted for one of them. You can still pick
 something blocked by hand; Delta Agent marks it.
@@ -1377,8 +1399,8 @@ the limits for all of Delta Agent, and a reached one refuses them.
 
 ### Billing mode
 
-How a plan that pays for work is paid for, set under Settings → Agents →
-Billing: **API key** (billed per token) or **Subscription** (a plan, such as
+How a plan that pays for work is paid for, set under Settings →
+Subscriptions → Advanced → Billing: **API key** (billed per token) or **Subscription** (a plan, such as
 Claude Max or ChatGPT, that costs nothing per token). Each Claude account,
 ChatGPT (Codex and OpenCode's OpenAI models), OpenCode Go (also Claude Code
 and Codex on its models), OpenCode's Mistral and Google Gemini plans, and

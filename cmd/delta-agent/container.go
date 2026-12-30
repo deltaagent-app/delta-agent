@@ -28,7 +28,7 @@ const containerUsage = `Usage:
   delta-agent container login [AGENT]    sign AGENT (claude, codex, opencode, agy; default claude)
                                       in inside a container, into the container home; not
                                       needed for a Claude account Delta Agent holds a sign-in
-                                      for (Settings › Agent platforms)
+                                      for (Settings › Subscriptions › Advanced)
   delta-agent container shell [--project P]
                                       open a shell in a container with the container home,
                                       in project P's image when given
@@ -129,7 +129,7 @@ func runContainer(args []string) {
 		cmd := container.LoginCommand(kind, interactiveHostNetwork(rt))
 		cmd[0] = bin
 		if n := heldAgentLogins(ctx, cfg)[kind]; n > 0 {
-			fmt.Printf("Delta Agent holds a sign-in for %d %s account(s) (Settings › Agent platforms), which their runs use in every runtime. "+
+			fmt.Printf("Delta Agent holds a sign-in for %d %s account(s) (Settings › Subscriptions › Advanced), which their runs use in every runtime. "+
 				"This signs the container home in for the accounts without one.\n", n, kind)
 		}
 		switch {

@@ -178,20 +178,35 @@ func TestListAgentBillingPlansFollowConfiguredAgents(t *testing.T) {
 		return out
 	}
 	for _, tc := range []struct {
-		allowed []string
-		want    []string
+		allowed, other []string
+		want           []string
 	}{
-		{[]string{"claude"}, []string{"claude:default:Default", "opencode::OpenCode Go"}},
-		{[]string{"codex"}, []string{"codex::ChatGPT", "opencode::OpenCode Go"}},
-		{[]string{"opencode"}, []string{"codex::ChatGPT", "opencode::OpenCode Go", "opencode:mistral:Mistral", "opencode:google:Google Gemini"}},
-		{[]string{"agy"}, []string{"agy::Antigravity CLI"}},
+		{[]string{"claude"}, nil, []string{"claude:default:Default"}},
+		{[]string{"codex"}, nil, []string{"codex::ChatGPT"}},
+		{[]string{"claude"}, []string{"claude"}, []string{"claude:default:Default", "opencode::OpenCode Go"}},
+		{[]string{"codex"}, []string{"codex"}, []string{"codex::ChatGPT", "opencode::OpenCode Go"}},
+		// The switch of an app that is not added offers nothing.
+		{[]string{"codex"}, []string{"claude"}, []string{"codex::ChatGPT"}},
+		{[]string{"opencode"}, nil, []string{"codex::ChatGPT", "opencode::OpenCode Go", "opencode:mistral:Mistral", "opencode:google:Google Gemini"}},
+		{[]string{"agy"}, nil, []string{"agy::Antigravity CLI"}},
 	} {
 		c := *o.conf()
-		c.Agents.Allowed = tc.allowed
+		c.Agents.Allowed, c.Agents.OtherModels = tc.allowed, tc.other
 		o.cfg.Store(&c)
 		if got := keys(); !slices.Equal(got, tc.want) {
 			t.Errorf("allowed %v: list = %v, want %v", tc.allowed, got, tc.want)
 		}
+	}
+	// Work that already names a Go model runs on a held key with the switch
+	// off, so its plan stays listed.
+	c := *o.conf()
+	c.Agents.Allowed, c.Agents.OtherModels = []string{"claude"}, nil
+	o.cfg.Store(&c)
+	if _, err := o.SetAgentLogin(ctx, AgentLoginInput{Kind: "opencode", Account: "opencode-go", Method: model.LoginAPIKey, Value: heldGoKey}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := keys(), []string{"claude:default:Default", "opencode::OpenCode Go"}; !slices.Equal(got, want) {
+		t.Errorf("with a held key: list = %v, want %v", got, want)
 	}
 }
 

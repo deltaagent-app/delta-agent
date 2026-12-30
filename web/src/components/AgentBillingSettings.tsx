@@ -105,7 +105,7 @@ export function AgentBillingSettings({ refreshKey }: { refreshKey: string }): Re
   const accounts = billing.data?.accounts ?? [];
 
   return (
-    <div id="billing">
+    <div id="billing" className="settings-anchor">
       <h3 className="settings-subhead" id="settings-billing">
         {t("agentBillingSettings.title")}
       </h3>

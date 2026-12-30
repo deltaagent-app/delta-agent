@@ -25,8 +25,8 @@ What Delta Agent does with the version it finds:
 - Every run records the version of the CLI it started, shown in the task's
   Run panel and in a screen capture.
 - A version **older** than supported may lack a flag or a log format Delta Agent
-  relies on: `delta-agent doctor`, Settings › Health and Settings › Agent
-  platforms warn, and the task's conversation says so with the update command.
+  relies on: `delta-agent doctor`, Settings › Health and Settings ›
+  Subscriptions warn, and the task's conversation says so with the update command.
 - A version **newer** than tested usually works. The same places warn, and the
   conversation says it once per task, so a task that misbehaves (approvals not
   shown, no conversation) points at the likely cause.

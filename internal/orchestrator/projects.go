@@ -506,8 +506,8 @@ func (o *Orchestrator) storeProject(ctx context.Context, p model.Project, by pro
 }
 
 // UpdateProject applies a partial update. Moving a project's working directory
-// does not rewrite the repo_path of tasks that already ran: their history keeps
-// the checkout they actually used.
+// does not rewrite the repo_path of existing tasks: they, their follow-ups and
+// their subtasks keep the checkout they were created with (isParentRepo).
 func (o *Orchestrator) UpdateProject(ctx context.Context, id string, in ProjectInput) (*model.Project, error) {
 	if in.NewFolder {
 		return nil, fmt.Errorf("%w: new_folder is for creating a project", ErrInvalid)

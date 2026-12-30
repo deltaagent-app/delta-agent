@@ -26,7 +26,7 @@ const claudeRunReportReason = "Read from this account's own runs. Use outside De
 // claudeHeldRejectedReason is a held token that no longer works. A run's
 // reading never hides it.
 const claudeHeldRejectedReason = "Anthropic rejected the token Delta Agent holds for this account. " +
-	"Store a new token under Settings › Agent platforms."
+	"Store a new token under Settings › Subscriptions › Advanced."
 
 // ParseClaudeStatusLine reads the plan usage in the JSON Claude Code gives its
 // status line command. apiMS is the time the session has spent in model calls:

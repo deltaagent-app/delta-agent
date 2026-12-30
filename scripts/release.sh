@@ -6,6 +6,10 @@
 #
 #   scripts/release.sh build [vX.Y.Z]    build the release files into release/
 #   scripts/release.sh notes vX.Y.Z      print that version's CHANGELOG.md section
+#   scripts/release.sh changelog [vX.Y.Z]
+#                                        print the entries in changelog.d/; with
+#                                        a version, write them into CHANGELOG.md
+#                                        as its section and delete their files
 #   scripts/release.sh changes           what an upgrade note must cover: the
 #                                        migrations, config and API changes since
 #                                        the last release tag
@@ -26,8 +30,8 @@
 #   RELEASE_NOTES.md                       the release's description
 #
 # With a version tag (the argument, or the workflow's tag) the tag must be the
-# commit checked out, the tree clean, and CHANGELOG.md must have a section
-# for it. Without one it is a try-out build named by scripts/version.sh.
+# commit checked out, the tree clean, CHANGELOG.md must have a section for it
+# and changelog.d/ no entry left. Without one it is a try-out build named by scripts/version.sh.
 #
 # Environment:
 #   TARGETS       default "linux/amd64 linux/arm64 darwin/amd64 darwin/arm64"
@@ -123,6 +127,101 @@ cmd_notes() {
 	body="$(changelog_section "${ref#v}")"
 	[ -n "$body" ] || die "CHANGELOG.md has no section \"## ${ref#v}\""
 	printf '%s\n' "$body"
+}
+
+# changelog_files lists the entries in changelog.d/, one path per line.
+changelog_files() {
+	for f in changelog.d/*.md; do
+		[ -e "$f" ] && [ "$f" != changelog.d/README.md ] || continue
+		printf '%s\n' "$f"
+	done
+}
+
+# changelog_entries prints the entries of changelog.d/ as one section's body:
+# grouped under each heading, in the order of the file names. It fails on a file
+# that would not fold cleanly.
+changelog_entries() {
+	set --
+	while IFS= read -r f; do
+		[ -n "$f" ] || continue
+		[ -s "$f" ] || die "$f is empty"
+		set -- "$@" "$f"
+	done <<EOF
+$(changelog_files)
+EOF
+	[ $# -gt 0 ] || return 0
+	awk '
+		function bad(file, why) {
+			print "release: " file ": " why | "cat >&2"
+			failed = 1
+		}
+		function close_group() {
+			if (last != "" && !filled) bad(last, (group == "" ? "no \"### \" heading" : "\"### " group "\" has no entry"))
+		}
+		BEGIN {
+			n = split("Added|Changed|Removed|Fixed|Security|Upgrade notes", order, "|")
+			for (i = 1; i <= n; i++) known[order[i]] = 1
+		}
+		FNR == 1 { close_group(); last = FILENAME; group = ""; filled = 0; gap = 0 }
+		{ sub(/[ \t\r]+$/, "") }
+		/^#/ {
+			if (group != "") close_group()
+			group = substr($0, 5); filled = 0; gap = 0
+			if ($0 !~ /^### / || !(group in known)) {
+				bad(FILENAME, "\"" $0 "\" is not one of ### Added, Changed, Removed, Fixed, Security, Upgrade notes")
+				filled = 1
+			}
+			next
+		}
+		$0 == "" { gap = 1; next }
+		group == "" { if (!filled) bad(FILENAME, "text before the first \"### \" heading"); filled = 1; next }
+		!filled && !/^- / { bad(FILENAME, "an entry under \"### " group "\" starts with \"- \"") }
+		{
+			# A blank line stays inside an entry, not between two.
+			if (gap && filled && !/^- /) body[group] = body[group] "\n"
+			body[group] = body[group] $0 "\n"
+			filled = 1; gap = 0
+		}
+		END {
+			close_group()
+			if (failed) exit 1
+			for (i = 1; i <= n; i++) {
+				if (body[order[i]] == "") continue
+				printf "%s### %s\n\n%s", sep, order[i], body[order[i]]
+				sep = "\n"
+			}
+		}
+	' "$@"
+}
+
+cmd_changelog() {
+	ref="${1:-}"
+	if grep -Eiq '^## \[?Unreleased' CHANGELOG.md; then
+		die "CHANGELOG.md has an Unreleased section: move its entries to files in changelog.d/ (changelog.d/README.md)"
+	fi
+	entries="$(changelog_entries)" || exit 1
+	if [ -z "$ref" ]; then
+		[ -z "$entries" ] || printf '%s\n' "$entries"
+		return 0
+	fi
+	is_tag "$ref" || die "changelog needs a version tag (v1.4.2)"
+	version="${ref#v}"
+	[ -n "$entries" ] || die "changelog.d/ has no entries"
+	[ -z "$(changelog_section "$version")" ] ||
+		die "CHANGELOG.md already has a section \"## $version\": add the output of scripts/release.sh changelog to it by hand, then delete the files"
+	new="$(mktemp)"
+	SECTION="## $version - $(date -u +%Y-%m-%d)
+
+$entries" awk '
+		!done && /^## / { print ENVIRON["SECTION"] "\n"; done = 1 }
+		{ print }
+		END { if (!done) print "\n" ENVIRON["SECTION"] }
+	' CHANGELOG.md >"$new"
+	cat "$new" >CHANGELOG.md
+	rm -f "$new"
+	changelog_files | while IFS= read -r f; do rm -f "$f"; done
+	say "wrote \"## $version\" in CHANGELOG.md and deleted its files in changelog.d/"
+	say "now check its upgrade notes against scripts/release.sh changes"
 }
 
 cmd_changes() {
@@ -298,6 +397,8 @@ cmd_build() {
 		version="${ref#v}"
 		[ -n "$(changelog_section "$version")" ] ||
 			die "CHANGELOG.md has no section \"## $version\": write its notes and upgrade notes first"
+		[ -z "$(changelog_files)" ] ||
+			die "changelog.d/ still has entries that $version would leave out: run scripts/release.sh changelog $ref first"
 	else
 		version="$(scripts/version.sh)"
 	fi
@@ -494,8 +595,9 @@ cmd_tap() {
 case "${1:-}" in
 build) shift; cmd_build "$@" ;;
 notes) shift; cmd_notes "$@" ;;
+changelog) shift; cmd_changelog "$@" ;;
 changes) shift; cmd_changes "$@" ;;
 publish) cmd_publish ;;
 tap) cmd_tap ;;
-*) die "usage: scripts/release.sh build [vX.Y.Z] | notes vX.Y.Z | changes | publish | tap" ;;
+*) die "usage: scripts/release.sh build [vX.Y.Z] | notes vX.Y.Z | changelog [vX.Y.Z] | changes | publish | tap" ;;
 esac

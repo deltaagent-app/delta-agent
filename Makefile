@@ -6,7 +6,7 @@ DIST    := internal/api/dist
 # pre-release between tags (scripts/version.sh). A release takes its tag's.
 VERSION := $(shell scripts/version.sh 2>/dev/null || echo 0.0.0-dev)
 
-.PHONY: all build web deps test race race-changed vet fmt doctor run clean verify check-private docs smoke pricing cross messages config-docs compat compat-latest agent-compat audit audit-go audit-web release
+.PHONY: all build web deps test race race-changed vet fmt doctor run clean verify verify-docs check-private docs smoke pricing cross messages config-docs compat compat-latest agent-compat audit audit-go audit-web release
 
 all: build
 
@@ -135,6 +135,21 @@ check-private:
 
 verify: check-private vet test build
 	@echo "verify: ok"
+
+# The checks for a change to documentation alone (scripts/docs-only.sh), which
+# CI runs in place of the full ones: private text, the docs' links, and the
+# tests that read a documentation file. Add a new one of those here; the last
+# two commands read docs/glossary.md, which the UI's Help shows.
+DOCS_TESTS := TestReleaseNotes TestChangelogEntriesAreValid TestOutboundInventory TestServerEventTypesMatchBrowser TestUpdatesWhatsNewRoutes TestConfigurationReference TestCompatibilityMatrix
+DOCS_TEST_PACKAGES := . ./cmd/delta-agent ./internal/api ./internal/config ./internal/prompt
+empty :=
+space := $(empty) $(empty)
+
+verify-docs: check-private docs deps
+	go test -trimpath -count=1 -run '^($(subst $(space),|,$(DOCS_TESTS)))$$' $(DOCS_TEST_PACKAGES)
+	cd $(WEB) && node --test scripts/i18n.test.mjs
+	cd $(WEB) && npm run i18n:check
+	@echo "verify-docs: ok"
 
 # Cross-compile the binary and vet every package (tests included) for the
 # non-Linux targets, so a Unix-only syscall in shared code fails here instead

@@ -55,8 +55,9 @@ func billingAccount(task model.Task) [2]string {
 
 // ListAgentBilling lists every plan Delta Agent can start work on, with its
 // billing mode: each Claude account while Claude is configured; ChatGPT while
-// Codex or OpenCode is configured; OpenCode Go while any of the three is
-// configured (Claude Code and Codex can run its models too); OpenCode's
+// Codex or OpenCode is configured; OpenCode Go while OpenCode is, or while
+// Claude Code or Codex offers its models (Other models) or may still run them
+// on the key Delta Agent holds; OpenCode's
 // Mistral and Google plans while OpenCode is configured; and Antigravity CLI
 // while agy is configured. Custom agents report no cost and are not listed.
 // Plan is the subscription the usage reading last reported for the plan, if
@@ -99,7 +100,8 @@ func (o *Orchestrator) ListAgentBilling(ctx context.Context) ([]model.AgentBilli
 	if codexAllowed || openCodeAllowed {
 		add(transcript.AgentCodex, "", planName(transcript.AgentCodex, ""))
 	}
-	if openCodeAllowed || claudeAllowed || codexAllowed {
+	if openCodeAllowed || cfg.OffersOtherModels(transcript.AgentClaude) || cfg.OffersOtherModels(transcript.AgentCodex) ||
+		((claudeAllowed || codexAllowed) && len(o.heldAgentProviders(ctx)) > 0) {
 		add(transcript.AgentOpenCode, "", planName(transcript.AgentOpenCode, ""))
 	}
 	if openCodeAllowed {

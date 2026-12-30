@@ -72,7 +72,7 @@ type SetupAgent struct {
 	Installed bool `json:"installed"`
 	// Path is where it was found on PATH.
 	Path string `json:"path,omitempty"`
-	// Configured is the platform added under Settings > Agent platforms or [agents]
+	// Configured is the platform added under Settings > Subscriptions or [agents]
 	// allowed: only configured platforms run tasks.
 	Configured bool   `json:"configured"`
 	Version    string `json:"version,omitempty"`

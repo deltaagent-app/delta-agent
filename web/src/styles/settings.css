@@ -242,7 +242,7 @@
   line-height: 1.6;
 }
 
-/* Settings › Agent platforms › Sign-ins (components/AgentLoginSettings.tsx): per
+/* Settings › Subscriptions › Advanced › Sign-ins (components/AgentLoginSettings.tsx): per
  * account, the sign-in Platform holds and, per runtime, where a run signs in. */
 .agent-login {
   display: flex;
@@ -410,7 +410,88 @@
   line-height: 1.55;
 }
 
-/* Agent platforms: the configured list, then the add picker and source. */
+/* Settings › Subscriptions: one line per plan (components/AgentPlatforms.tsx). */
+.plan-list {
+  display: flex;
+  flex-direction: column;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  min-height: 56px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.plan:last-child {
+  border-bottom: 0;
+}
+
+.plan__copy {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.plan__name {
+  line-height: 1.4;
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.plan__app {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.plan__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+}
+
+/* A part of a panel that stays closed until someone wants it. */
+.settings-disclosure {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  scroll-margin-top: calc(var(--topbar-height) + var(--usage-float-height) + 20px);
+}
+
+.settings-disclosure__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  text-align: start;
+}
+
+.settings-disclosure__title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  color: var(--text);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.settings-disclosure__hint {
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+/* The apps the added plans run in: their versions and where the list comes from. */
 .agent-platforms {
   display: flex;
   flex-direction: column;
@@ -489,22 +570,6 @@
   align-items: center;
   gap: 8px 12px;
   margin-top: 12px;
-}
-
-.agent-platforms__add {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.agent-platforms__select {
-  min-width: 190px;
-}
-
-.agent-platforms__all {
-  color: var(--muted);
-  font-size: var(--fs-12);
 }
 
 .settings-warning {
@@ -1801,11 +1866,6 @@
     margin-left: 0;
   }
 
-  .agent-platforms__add,
-  .agent-platforms__select {
-    width: 100%;
-  }
-
   .webhook-dest__actions {
     justify-content: flex-start;
     width: 100%;
@@ -2556,7 +2616,7 @@
   margin-top: 12px;
 }
 
-/* Settings › Subscriptions and models (components/ModelPreferenceSettings.tsx):
+/* Settings › Subscriptions › Your order and blocks (components/ModelPreferenceSettings.tsx):
    one row per subscription or model family, with its place in the order. */
 .preference-scope {
   max-width: 420px;

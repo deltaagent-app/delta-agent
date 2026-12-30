@@ -195,7 +195,8 @@ behind the orchestrator (it only references their types and sentinel errors).
    orchestrator (`internal/orchestrator/project_scope.go`): every row
    must belong to the request's project for every caller (unfiled rows are not
    shared), and a limited person or agent may name as `repo_path` only the
-   project's folder, below it or one of its worktrees. The guard then puts the
+   project's folder, below it or one of its worktrees, or for a follow-up or
+   subtask exactly its parent's folder. The guard then puts the
    caller on the request context and, for a person, a `model.Actor`
    (`model.WithActor`), which the store stamps on every timeline event and on
    user/system messages written under that context.
@@ -2480,7 +2481,8 @@ Single-page React app, no SSR, served from `internal/api/dist`:
   through an agent started there. Body references to rows and checkout
   folders stay in that project too: another project's row, or an
   unfiled legacy row, is `400 invalid_input` for every caller, and a limited
-  caller may name only the project's folder or its worktrees as `repo_path`.
+  caller may name only the project's folder or its worktrees as `repo_path`
+  (a follow-up or subtask also its parent's folder).
   What an agent still reads outside it is
   the `scopeNone` routes: agents and models, settings, plan limits, health,
   the names of connections and runners, the SSE stream's ids.

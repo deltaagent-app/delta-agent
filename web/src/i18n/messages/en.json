@@ -750,7 +750,7 @@
     "defaultMessage": "Weeks shown"
   },
   "agentAccountDefaults.empty": {
-    "defaultMessage": "No accounts are available. Add and enable an agent platform or sign in to an account first."
+    "defaultMessage": "No accounts are available. Add a subscription first."
   },
   "agentAccountDefaults.error.load": {
     "defaultMessage": "Could not load account defaults."
@@ -3525,7 +3525,7 @@
     "description": "What the agent level Manage means."
   },
   "agentBillingSettings.empty": {
-    "defaultMessage": "Add an agent platform above to choose how it is billed."
+    "defaultMessage": "Add a subscription above to choose how it is billed."
   },
   "agentBillingSettings.error.load": {
     "defaultMessage": "Could not load billing modes."
@@ -3667,12 +3667,12 @@
     "description": "Agent chat: a turn failed because no Claude sign-in was available."
   },
   "agentChat.failure.credentialsLink": {
-    "defaultMessage": "Open Agent platforms",
+    "defaultMessage": "Open Subscriptions",
     "description": "Agent chat: link to the settings where an admin turns on or signs in Claude Code."
   },
   "agentChat.failure.disabled": {
-    "defaultMessage": "Claude is not turned on, so no agent can reply. An admin can turn it on under Agent platforms.",
-    "description": "Agent chat: a turn failed because Claude is not among the agents turned on in Settings › Agent platforms."
+    "defaultMessage": "Claude is not turned on, so no agent can reply. An admin can turn it on under Subscriptions.",
+    "description": "Agent chat: a turn failed because Claude is not among the agents turned on in Settings › Subscriptions."
   },
   "agentChat.failure.interrupted": {
     "defaultMessage": "The reply was cut off: the server restarted or the reply took too long. Retry, or ask for a shorter answer.",
@@ -5566,7 +5566,7 @@
     "description": "A kind of sign-in. claude setup-token is a command and stays as it is."
   },
   "agentLogins.empty": {
-    "defaultMessage": "Add an agent platform above to see how its runs sign in."
+    "defaultMessage": "Add a subscription above to see how its runs sign in."
   },
   "agentLogins.error.keyRequired": {
     "defaultMessage": "Paste the API key."
@@ -5586,19 +5586,15 @@
     "description": "{agent} is the agent (Codex, OpenCode, Antigravity CLI)."
   },
   "agentLogins.note": {
-    "defaultMessage": "Delta Agent can hold a Claude account's sign-in and give it to every run of that account, whether it runs on this machine, in a container or as the agent user, so switching runtimes needs no new sign-in and the task's account applies everywhere. An account added without a config directory runs only this way. It can also hold a Mistral or Gemini API key for OpenCode, which every OpenCode run then uses for that provider's models, and an OpenCode Go API key, with which Claude Code and Codex run OpenCode Go's models. Without one, each runtime signs in on its own, and in a container every account shares the container home's sign-in."
+    "defaultMessage": "Delta Agent can hold a Claude account's sign-in and give it to every run of that account, whether it runs on this machine, in a container or as the agent user, so switching runtimes needs no new sign-in and the task's account applies everywhere. An account added without a config directory runs only this way. It can also hold a Mistral or Gemini API key for OpenCode, which every OpenCode run then uses for that provider's models, and an OpenCode Go API key, with which Claude Code and Codex run OpenCode Go's models once Other models is on. Without one, each runtime signs in on its own, and in a container every account shares the container home's sign-in."
   },
   "agentLogins.otherAgents.held": {
     "defaultMessage": "Claude Code and Codex tasks on a {provider} model run on this key, and on nothing else: never on a Claude account's or a ChatGPT sign-in. OpenCode keeps its own sign-in.",
     "description": "{provider} is a model provider (OpenCode Go)."
   },
   "agentLogins.otherAgents.none": {
-    "defaultMessage": "Store the key to run {provider} models in Claude Code and Codex. Tasks that choose one do not start without it. OpenCode keeps its own sign-in.",
+    "defaultMessage": "Store the key to run {provider} models in Claude Code and Codex, then switch on Other models above. Tasks that choose one do not start without it. OpenCode keeps its own sign-in.",
     "description": "{provider} is a model provider (OpenCode Go)."
-  },
-  "agentLogins.otherAgentsLabel": {
-    "defaultMessage": "{provider} for {agents}",
-    "description": "Row label for a key other agents use. {provider} is a model provider (OpenCode Go); {agents} is a list of agents (Claude and Codex)."
   },
   "agentLogins.remove.busy": {
     "defaultMessage": "Removing…"
@@ -5679,7 +5675,7 @@
     "description": "Status tag for a Claude account with no config directory and no stored sign-in: it cannot start."
   },
   "agentLogins.title": {
-    "defaultMessage": "Sign-ins"
+    "defaultMessage": "Sign-ins and API keys"
   },
   "agentLogins.toast.removed": {
     "defaultMessage": "Sign-in removed for {account}",
@@ -5765,11 +5761,11 @@
     "description": "Hint under the model picker."
   },
   "agentModelFields.hint.claude": {
-    "defaultMessage": "Claude model version, or an OpenCode Go model while Delta Agent holds the OpenCode Go key.",
+    "defaultMessage": "Claude model version.",
     "description": "Hint under the model picker."
   },
   "agentModelFields.hint.codex": {
-    "defaultMessage": "Models from codex’s model picker, and OpenCode Go’s while Delta Agent holds the OpenCode Go key.",
+    "defaultMessage": "Models from codex’s model picker.",
     "description": "Hint under the model picker."
   },
   "agentModelFields.hint.opencode": {
@@ -5831,6 +5827,10 @@
   "agentModelFields.section.pinned": {
     "defaultMessage": "One version",
     "description": "Heading above the exact model versions in the model picker."
+  },
+  "agentModelFields.section.plan": {
+    "defaultMessage": "Other models, paid by {plan}",
+    "description": "Heading above the models another subscription pays for. {plan} is that subscription (OpenCode Go)."
   },
   "agentModelFields.unlisted": {
     "defaultMessage": "{model} is not in the current model list.",
@@ -6420,31 +6420,6 @@
     "defaultMessage": "Cannot start now, and tries again by itself. {text}",
     "description": "Agent chat, the outline of a plan (an issue with ordered sub-issues that the agent drafted): why the work on an issue does not start yet. {text} is the server’s reason."
   },
-  "agentPlatforms.add.all": {
-    "defaultMessage": "Every platform is added."
-  },
-  "agentPlatforms.add.button": {
-    "defaultMessage": "Add platform"
-  },
-  "agentPlatforms.add.selectLabel": {
-    "defaultMessage": "Agent platform to add",
-    "description": "Accessible label of a selector."
-  },
-  "agentPlatforms.confirm.confirm": {
-    "defaultMessage": "Remove platform",
-    "description": "Confirm button of the dialog."
-  },
-  "agentPlatforms.confirm.description": {
-    "defaultMessage": "New tasks can no longer use it and the top bar stops showing its usage. Tasks already created keep running. Schedules, templates and triggers that name it refuse new tasks until it is added again."
-  },
-  "agentPlatforms.confirm.title": {
-    "defaultMessage": "Remove {name}?",
-    "description": "Dialog title. {name} is the agent platform's name."
-  },
-  "agentPlatforms.confirm.titleFallback": {
-    "defaultMessage": "Remove platform?",
-    "description": "Dialog title when no platform name is known."
-  },
   "agentPlatforms.custom.label": {
     "defaultMessage": "custom",
     "description": "Small chip on an agent platform defined by the user in the config file."
@@ -6453,7 +6428,7 @@
     "defaultMessage": "Defined in config.toml [[agents.custom]], which always allows it"
   },
   "agentPlatforms.empty": {
-    "defaultMessage": "No agent platform is configured, so no task can start. Add the ones you use."
+    "defaultMessage": "No subscription is added yet."
   },
   "agentPlatforms.installed.container": {
     "defaultMessage": "container image",
@@ -6474,19 +6449,11 @@
     "description": "Small chip: the agent's executable is found on the PATH environment variable."
   },
   "agentPlatforms.label": {
-    "defaultMessage": "Platforms",
-    "description": "Settings row label: the agent platforms (Claude, Codex, …) tasks may use."
-  },
-  "agentPlatforms.option.notOnPath": {
-    "defaultMessage": "{label} (not on PATH)",
-    "description": "Selector option. {label} is the platform's name. PATH is the environment variable."
-  },
-  "agentPlatforms.remove.aria": {
-    "defaultMessage": "Remove {name}",
-    "description": "Accessible label of a button. {name} is the agent platform's name."
+    "defaultMessage": "Versions",
+    "description": "Settings row label: the installed version of each app."
   },
   "agentPlatforms.reset.aria": {
-    "defaultMessage": "Reset agent platforms to the config.toml list, {hasList, select, yes {{list}} other {none}}",
+    "defaultMessage": "Reset subscriptions to the config.toml list, {hasList, select, yes {{list}} other {none}}",
     "description": "{list} is the list of platform names in the config file."
   },
   "agentPlatforms.reset.label": {
@@ -6497,16 +6464,8 @@
     "defaultMessage": "Use config.toml’s list: {hasList, select, yes {{list}} other {none}}",
     "description": "{list} is the list of platform ids in the config file."
   },
-  "agentPlatforms.toast.added": {
-    "defaultMessage": "{name} added. New tasks can use it and the top bar shows its usage.",
-    "description": "Toast. {name} is the agent platform's name."
-  },
-  "agentPlatforms.toast.removed": {
-    "defaultMessage": "{name} removed.",
-    "description": "Toast. {name} is the agent platform's name."
-  },
   "agentPlatforms.toast.reset": {
-    "defaultMessage": "Agent platforms reset to config.toml.",
+    "defaultMessage": "Subscriptions reset to config.toml.",
     "description": "Toast. config.toml is the configuration file name."
   },
   "agentPlatforms.version.newer": {
@@ -10747,8 +10706,8 @@
     "description": "Hint under the effort picker."
   },
   "chatModel.failure.codexDisabled": {
-    "defaultMessage": "Codex is not turned on, so it can’t reply. An admin can turn it on under Agent platforms.",
-    "description": "Why a reply failed: Codex is not among the agents turned on in Settings › Agent platforms."
+    "defaultMessage": "Codex is not turned on, so it can’t reply. An admin can turn it on under Subscriptions.",
+    "description": "Why a reply failed: Codex is not among the agents turned on in Settings › Subscriptions."
   },
   "chatModel.failure.codexFailed": {
     "defaultMessage": "Codex could not answer. Retry in a moment.",
@@ -10791,7 +10750,7 @@
     "description": "Hint under the model picker."
   },
   "chatModel.none": {
-    "defaultMessage": "There is no account you can use here. Check what you blocked in Settings › Subscriptions and models.",
+    "defaultMessage": "There is no account you can use here. Check what you blocked in Settings › Subscriptions › Your order and blocks.",
     "description": "Warning in the chat model dialog when no account is left to choose."
   },
   "chatModel.now": {
@@ -10815,7 +10774,7 @@
     "description": "Tooltip of the button by the composer."
   },
   "chatModel.problem.accountBlocked": {
-    "defaultMessage": "You blocked what this would run on. Choose another, or change it in Settings › Subscriptions and models.",
+    "defaultMessage": "You blocked what this would run on. Choose another, or change it in Settings › Subscriptions › Your order and blocks.",
     "description": "Why a chat cannot run on its choice."
   },
   "chatModel.problem.accountNotAllowed": {
@@ -10831,7 +10790,7 @@
     "description": "Why a chat cannot run on its choice."
   },
   "chatModel.problem.blocked": {
-    "defaultMessage": "You blocked the account or the model this would run on. Choose another, or change it in Settings › Subscriptions and models.",
+    "defaultMessage": "You blocked the account or the model this would run on. Choose another, or change it in Settings › Subscriptions › Your order and blocks.",
     "description": "Why a message was refused, when it is not known which of the two."
   },
   "chatModel.problem.codexNotAllowed": {
@@ -10847,7 +10806,7 @@
     "description": "Why a chat cannot run on its choice."
   },
   "chatModel.problem.modelBlocked": {
-    "defaultMessage": "You blocked the model chosen here. Choose another, or change it in Settings › Subscriptions and models.",
+    "defaultMessage": "You blocked the model chosen here. Choose another, or change it in Settings › Subscriptions › Your order and blocks.",
     "description": "Why a chat cannot run on its choice."
   },
   "chatModel.problem.modelGone": {
@@ -11079,7 +11038,7 @@
     "description": "Hint under the Claude account picker when the chosen account has no config directory."
   },
   "claudeAccountField.hint.default": {
-    "defaultMessage": "The default account under ~/.claude. Add more accounts in Settings → Agent platforms.",
+    "defaultMessage": "The default account under ~/.claude. Add more accounts in Settings → Subscriptions.",
     "description": "Hint under the account picker."
   },
   "claudeAccountField.hint.inherit": {
@@ -18875,7 +18834,7 @@
     "defaultMessage": "New tasks may start in their own git worktree. Existing worktrees stay reviewable either way."
   },
   "liveSettings.setting.agents": {
-    "defaultMessage": "Agent platforms",
+    "defaultMessage": "Subscriptions",
     "description": "Name of a setting."
   },
   "liveSettings.setting.authOidc": {
@@ -19448,7 +19407,7 @@
     "description": "Where a block was set. {scope} is everywhere, project or agent; {also} is a second place, or none."
   },
   "modelPreferences.empty": {
-    "defaultMessage": "Nothing to choose from yet. Add an agent platform under Agent platforms first.",
+    "defaultMessage": "Nothing to choose from yet. Add a subscription above first.",
     "description": "Shown instead of the subscriptions or model families when no agent platform is set up."
   },
   "modelPreferences.families.failed": {
@@ -19457,7 +19416,7 @@
   },
   "modelPreferences.families.title": {
     "defaultMessage": "Model families",
-    "description": "Heading in Settings › Subscriptions and models."
+    "description": "Heading in Settings › Subscriptions › Your order and blocks."
   },
   "modelPreferences.family.notOffered": {
     "defaultMessage": "Not offered by any platform now",
@@ -19471,13 +19430,17 @@
     "defaultMessage": "{count, plural, one {# version of {family}} other {# versions of {family}}}{blocked, plural, =0 {} other {, # blocked}}",
     "description": "Opens the list of a family's versions. {blocked} counts the blocked ones."
   },
+  "modelPreferences.hint": {
+    "defaultMessage": "What Delta Agent uses first for your work, and what it must never use",
+    "description": "What the collapsed part “Your order and blocks” holds."
+  },
   "modelPreferences.lede": {
     "defaultMessage": "What Delta Agent may choose for your work when nobody picks by hand: your favourites in order, and what it must never use. These settings are yours alone and change nothing for other people.",
-    "description": "Introduction of Settings › Subscriptions and models."
+    "description": "Introduction of Settings › Subscriptions › Your order and blocks."
   },
   "modelPreferences.note": {
     "defaultMessage": "The order counts when an agent leaves the choice to Delta Agent: it takes what suits the work, follows your order, and passes over a subscription that is almost used up. A block also stops what an agent names for your work, and Agent chat. You can still pick something blocked yourself; the pickers mark it. A project’s own limits on accounts and cost always apply on top.",
-    "description": "Last note of Settings › Subscriptions and models."
+    "description": "Last note of Settings › Subscriptions › Your order and blocks."
   },
   "modelPreferences.order.add": {
     "defaultMessage": "Prefer",
@@ -19537,7 +19500,7 @@
   },
   "modelPreferences.others.title": {
     "defaultMessage": "Other models",
-    "description": "Heading in Settings › Subscriptions and models."
+    "description": "Heading in Settings › Subscriptions › Your order and blocks."
   },
   "modelPreferences.pick.marked": {
     "defaultMessage": "{label} · you blocked this",
@@ -19577,15 +19540,15 @@
   },
   "modelPreferences.subscriptions.title": {
     "defaultMessage": "Subscriptions",
-    "description": "Heading in Settings › Subscriptions and models."
+    "description": "Heading in Settings › Subscriptions › Your order and blocks."
   },
   "modelPreferences.tag": {
     "defaultMessage": "Only yours",
     "description": "Tag beside the heading: these settings are personal."
   },
   "modelPreferences.title": {
-    "defaultMessage": "Subscriptions and models",
-    "description": "Heading and index entry of a Settings section."
+    "defaultMessage": "Your order and blocks",
+    "description": "Heading of a collapsed part of Settings › Subscriptions: the person's own order of subscriptions and models, and what must not be used."
   },
   "modelPreferences.usage.old": {
     "defaultMessage": "Usage unknown · {percent} at the last reading, {when}",
@@ -21506,6 +21469,46 @@
     "defaultMessage": "Your new operator token",
     "description": "Dialog title: the operator token was made and is shown once."
   },
+  "otherModels.keyMissing": {
+    "defaultMessage": "No {plan} API key is stored, so none are listed.",
+    "description": "Warning under a switch that is on. {plan} is a subscription (OpenCode Go)."
+  },
+  "otherModels.limits": {
+    "defaultMessage": "{plan} pays for these models, so their use counts toward its limits, not those of your Claude or ChatGPT plan. The terms of {plan} apply. Claude Code and Codex are made for their own models, so another model may do less well in them.",
+    "description": "Short note on limits and terms. {plan} is a subscription (OpenCode Go)."
+  },
+  "otherModels.note": {
+    "defaultMessage": "Claude Code and Codex offer the models of their own plan. Switch this on to add {plan} models, which run on an API key of that plan. They stand in a group of their own in the model menu.",
+    "description": "{plan} is a subscription (OpenCode Go)."
+  },
+  "otherModels.row.off": {
+    "defaultMessage": "{app} offers its own models only.",
+    "description": "{app} is Claude Code or Codex."
+  },
+  "otherModels.row.on": {
+    "defaultMessage": "{app} also offers {plan} models.",
+    "description": "{app} is Claude Code or Codex; {plan} a subscription (OpenCode Go)."
+  },
+  "otherModels.row.title": {
+    "defaultMessage": "Other models in {app}",
+    "description": "Name of a switch. {app} is Claude Code or Codex."
+  },
+  "otherModels.storeKey": {
+    "defaultMessage": "Store the key",
+    "description": "Link that opens the dialog for the API key."
+  },
+  "otherModels.title": {
+    "defaultMessage": "Other models",
+    "description": "Subheading and setting name: models of another subscription in Claude Code and Codex."
+  },
+  "otherModels.toast.off": {
+    "defaultMessage": "{app} offers its own models only. Tasks that already use another model keep it.",
+    "description": "Toast. {app} is Claude Code or Codex."
+  },
+  "otherModels.toast.on": {
+    "defaultMessage": "{app} now also offers {plan} models.",
+    "description": "Toast. {app} is Claude Code or Codex; {plan} a subscription (OpenCode Go)."
+  },
   "packImportDialog.action.add": {
     "defaultMessage": "Add",
     "description": "Badge for a new item in pack preview."
@@ -22344,7 +22347,7 @@
     "description": "Error when a project is saved without a working directory."
   },
   "projectDialog.footerNote": {
-    "defaultMessage": "Moving the folder leaves past runs on their old checkout.",
+    "defaultMessage": "After a change of folder, existing tasks, their follow-ups and subtasks keep the old one.",
     "description": "Note at the foot of the dialog that edits a project."
   },
   "projectDialog.name.description": {
@@ -25742,7 +25745,7 @@
     "description": "Settings › Health: what it means when Delta Agent holds sign-ins for some of an agent CLI's accounts but the CLI itself is not signed in."
   },
   "server.health.agent.held.signedOut.fix": {
-    "defaultMessage": "{fix}, or store a sign-in for the account under Settings › Agent platforms",
+    "defaultMessage": "{fix}, or store a sign-in for the account under Settings › Subscriptions › Advanced",
     "description": "Settings › Health: a fix. {fix} is the check's own fix (such as signing the CLI in, in a terminal), worded by its own message."
   },
   "server.health.agent.inImage": {
@@ -25758,7 +25761,7 @@
     "description": "Settings › Health: what a missing agent CLI means."
   },
   "server.health.agent.missing.fix": {
-    "defaultMessage": "Install it, or remove it under Settings › Agent platforms",
+    "defaultMessage": "Install it, or remove it under Settings › Subscriptions",
     "description": "Settings › Health: a fix for a missing agent CLI."
   },
   "server.health.agent.missing.fix.custom": {
@@ -25766,7 +25769,7 @@
     "description": "Settings › Health: a fix for a missing custom agent CLI. [agents.custom] and config.toml are a setting and a file: keep them."
   },
   "server.health.agent.missing.fix.install": {
-    "defaultMessage": "Install {agent} (or remove it under Settings › Agent platforms)",
+    "defaultMessage": "Install {agent} (or remove it under Settings › Subscriptions)",
     "description": "Settings › Health: a fix for a missing agent CLI; the install command is shown beside it."
   },
   "server.health.agent.new": {
@@ -25870,7 +25873,7 @@
     "description": "Settings › Health: what it means that no agent CLI is installed. Claude Code, Codex, OpenCode and Antigravity CLI are product names; PATH is the search path: keep them."
   },
   "server.health.agents.noCLI.fix": {
-    "defaultMessage": "Install one, then add it under Settings › Agent platforms. This installs {agent}",
+    "defaultMessage": "Install one, then add it under Settings › Subscriptions. This installs {agent}",
     "description": "Settings › Health: a fix; the command that installs {agent}, a product name, is shown beside it."
   },
   "server.health.agents.none": {
@@ -25878,15 +25881,15 @@
     "description": "Settings › Health: a check's finding, in lower case like the other findings."
   },
   "server.health.agents.none.explain": {
-    "defaultMessage": "Tasks need Claude Code, Codex, OpenCode or Antigravity CLI. Being installed is not enough: Delta Agent uses the ones enabled under Settings › Agent platforms.",
+    "defaultMessage": "Tasks need Claude Code, Codex, OpenCode or Antigravity CLI. Being installed is not enough: Delta Agent uses the ones enabled under Settings › Subscriptions.",
     "description": "Settings › Health: what it means that no agent platform is enabled. Claude Code, Codex, OpenCode and Antigravity CLI are product names."
   },
   "server.health.agents.none.fix": {
-    "defaultMessage": "Add an agent platform under Settings › Agent platforms",
+    "defaultMessage": "Add an agent platform under Settings › Subscriptions",
     "description": "Settings › Health: a fix."
   },
   "server.health.agents.none.fix.command": {
-    "defaultMessage": "Add an agent platform under Settings › Agent platforms, or add the installed ones in config.toml and restart the server",
+    "defaultMessage": "Add an agent platform under Settings › Subscriptions, or add the installed ones in config.toml and restart the server",
     "description": "Settings › Health: a fix; the command that writes config.toml (a file name) is shown beside it."
   },
   "server.health.agents.signedOut": {
@@ -26066,7 +26069,7 @@
     "description": "Settings › Health: what it means when only some accounts have a sign-in Delta Agent holds. {agent} is a product name."
   },
   "server.health.container.held.homeSignedOut.fix": {
-    "defaultMessage": "Store a sign-in for that account under Settings › Agent platforms, or sign the container home in",
+    "defaultMessage": "Store a sign-in for that account under Settings › Subscriptions › Advanced, or sign the container home in",
     "description": "Settings › Health: a fix; the command that signs the container home in is shown beside it."
   },
   "server.health.container.home.later": {
@@ -26270,7 +26273,7 @@
     "description": "Settings › Health: an agent CLI is not signed in inside task containers. {kind} is the agent's kind."
   },
   "server.health.container.signedOut.claudeFix": {
-    "defaultMessage": "Store a sign-in under Settings › Agent platforms (one for every runtime), or sign it in inside a container",
+    "defaultMessage": "Store a sign-in under Settings › Subscriptions › Advanced (one for every runtime), or sign it in inside a container",
     "description": "Settings › Health: the fix when Claude Code is not signed in inside task containers; the command is shown beside it."
   },
   "server.health.container.signedOut.explain": {
@@ -26638,7 +26641,7 @@
     "description": "Settings › Health: a place in the panel a fix links to (the API token and remote access)."
   },
   "server.health.place.agents": {
-    "defaultMessage": "Settings › Agent platforms",
+    "defaultMessage": "Settings › Subscriptions",
     "description": "Settings › Health: a place in the panel a fix links to."
   },
   "server.health.place.backend": {
@@ -28470,7 +28473,7 @@
     "description": "Row label: the default agent."
   },
   "settings.agents.note1": {
-    "defaultMessage": "Only the platforms listed here run tasks and show their plan usage in the top bar; an installed agent is never added on its own. Adding or removing one applies at once and is stored on top of config.toml’s <code>[agents] allowed</code>, which is never rewritten. Removing one leaves tasks already created alone.",
+    "defaultMessage": "An installed app is never added on its own: only the subscriptions added above run tasks. Adding or removing one applies at once and is stored on top of config.toml’s <code>[agents] allowed</code>, which is never rewritten.",
     "description": "config.toml is a file name; [agents] allowed a config setting."
   },
   "settings.agents.note2": {
@@ -28484,13 +28487,9 @@
   "settings.agents.sharedCheckoutValue": {
     "defaultMessage": "Warn once <strong>{count}</strong> {count, plural, one {task is} other {tasks are}} live in the same checkout"
   },
-  "settings.agents.tag": {
-    "defaultMessage": "{count, plural, one {# platform} other {# platforms}}",
-    "description": "Small tag: number of agent platforms."
-  },
   "settings.agents.title": {
-    "defaultMessage": "Agent platforms",
-    "description": "Panel heading and section name."
+    "defaultMessage": "Apps",
+    "description": "Subheading: the apps the subscriptions run in (Claude Code, Codex, …)."
   },
   "settings.api.baseUrl": {
     "defaultMessage": "Base URL"
@@ -28739,7 +28738,7 @@
     "description": "Small chip."
   },
   "settings.claude.title": {
-    "defaultMessage": "Claude accounts",
+    "defaultMessage": "Extra Claude accounts",
     "description": "Subheading."
   },
   "settings.claude.toast.added": {
@@ -28850,8 +28849,8 @@
     "description": "Panel heading and section name: queue, worktree and alert settings of the server."
   },
   "settings.subtitle": {
-    "defaultMessage": "What this Delta Agent server is wired to, and whether it all works: Health runs the checks of {doctor} with a fix for each problem. Modules, the runtime, queue limits, worktrees, server alerts, retention, notifications (push devices, webhook destinations, quiet hours), connections and shared secrets change here and apply at once; agent platforms and Claude accounts are added under Agent platforms, and backups are taken under Data. Everything else comes from {path} and needs a restart.",
-    "description": "Page subtitle. {doctor} is the command name delta-agent doctor and {path} the config file's path, both shown in monospace. “Health”, “Agent platforms” and “Data” name sections of this page."
+    "defaultMessage": "What this Delta Agent server is wired to, and whether it all works: Health runs the checks of {doctor} with a fix for each problem. Modules, the runtime, queue limits, worktrees, server alerts, retention, notifications (push devices, webhook destinations, quiet hours), connections and shared secrets change here and apply at once; plans, accounts and API keys are added under Subscriptions, and backups are taken under Data. Everything else comes from {path} and needs a restart.",
+    "description": "Page subtitle. {doctor} is the command name delta-agent doctor and {path} the config file's path, both shown in monospace. “Health”, “Subscriptions” and “Data” name sections of this page."
   },
   "settings.templates.tag": {
     "defaultMessage": "task presets"
@@ -29112,7 +29111,7 @@
     "description": "Accessible name of the list of agent CLIs in the setup wizard."
   },
   "setupWizard.agents.noneChosen.body": {
-    "defaultMessage": "Without an enabled CLI no task can start. You can also add one later under Settings › Agent platforms.",
+    "defaultMessage": "Without an enabled CLI no task can start. You can also add one later under Settings › Subscriptions.",
     "description": "Warning body in the agents step when no CLI is ticked."
   },
   "setupWizard.agents.noneChosen.title": {
@@ -30723,6 +30722,73 @@
   },
   "startIssueDialog.worktree.on": {
     "defaultMessage": "A fresh branch outside your checkout."
+  },
+  "subscriptions.advanced.hint": {
+    "defaultMessage": "Other models, extra accounts and config folders, API keys, billing and app versions",
+    "description": "What the collapsed Advanced part of Settings › Subscriptions holds."
+  },
+  "subscriptions.advanced.title": {
+    "defaultMessage": "Advanced",
+    "description": "Heading of a collapsed part of Settings › Subscriptions."
+  },
+  "subscriptions.confirm.confirm": {
+    "defaultMessage": "Remove subscription",
+    "description": "Confirm button of the dialog."
+  },
+  "subscriptions.confirm.description": {
+    "defaultMessage": "New tasks can no longer run in {app} and the top bar stops showing its usage. Tasks already created keep running. Schedules, templates and triggers that name it refuse new tasks until you add it again.",
+    "description": "{app} is the app of a subscription (Claude Code)."
+  },
+  "subscriptions.confirm.title": {
+    "defaultMessage": "Remove {plan}?",
+    "description": "Dialog title. {plan} is a subscription (Claude, ChatGPT)."
+  },
+  "subscriptions.empty": {
+    "defaultMessage": "No subscription is added, so no task can start. Add one you have."
+  },
+  "subscriptions.lede": {
+    "defaultMessage": "Add the plans you have. Each one runs in its own app and offers its own models; tasks and the usage in the top bar follow what you add here.",
+    "description": "Introduction of Settings › Subscriptions."
+  },
+  "subscriptions.plan.add": {
+    "defaultMessage": "Add",
+    "description": "Button that adds a subscription."
+  },
+  "subscriptions.plan.addAria": {
+    "defaultMessage": "Add {plan}",
+    "description": "Accessible label of the Add button. {plan} is a subscription (Claude, ChatGPT)."
+  },
+  "subscriptions.plan.added": {
+    "defaultMessage": "Added",
+    "description": "State of a subscription in the list."
+  },
+  "subscriptions.plan.app": {
+    "defaultMessage": "Runs in {app}",
+    "description": "{app} is the app of a subscription (Claude Code, Codex, OpenCode, Antigravity CLI)."
+  },
+  "subscriptions.plan.notInstalled": {
+    "defaultMessage": "Runs in {app}, which is not installed on the server yet",
+    "description": "{app} is the app of a subscription."
+  },
+  "subscriptions.plan.removeAria": {
+    "defaultMessage": "Remove {plan}",
+    "description": "Accessible label of the Remove button. {plan} is a subscription (Claude, ChatGPT)."
+  },
+  "subscriptions.tag": {
+    "defaultMessage": "{count, plural, =0 {None added} one {# added} other {# added}}",
+    "description": "Small tag: number of added subscriptions."
+  },
+  "subscriptions.title": {
+    "defaultMessage": "Subscriptions",
+    "description": "Panel heading and section name: the paid plans (Claude, ChatGPT, …) tasks run on."
+  },
+  "subscriptions.toast.added": {
+    "defaultMessage": "{plan} added. New tasks can use it and the top bar shows its usage.",
+    "description": "Toast. {plan} is a subscription (Claude, ChatGPT)."
+  },
+  "subscriptions.toast.removed": {
+    "defaultMessage": "{plan} removed.",
+    "description": "Toast. {plan} is a subscription (Claude, ChatGPT)."
   },
   "subtasks.breakdown.done": {
     "defaultMessage": "{count} done",

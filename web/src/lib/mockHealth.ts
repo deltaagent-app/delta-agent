@@ -88,11 +88,11 @@ function checks(): HealthCheck[] {
       explain_msg: msg("agent.missing.explain", { agent: "Codex" }),
       detail: 'exec: "codex": executable file not found in $PATH',
       fix: {
-        text: "Install Codex (or remove it under Settings › Agent platforms)",
+        text: "Install Codex (or remove it under Settings › Subscriptions)",
         text_msg: msg("agent.missing.fix.install", { agent: "Codex" }),
         command: "npm install -g @openai/codex",
         link: "/settings#agents",
-        link_label: "Settings › Agent platforms",
+        link_label: "Settings › Subscriptions",
         link_label_msg: msg("place.agents"),
       },
     },

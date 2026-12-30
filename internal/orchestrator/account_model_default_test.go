@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/model"
 )
 
@@ -20,7 +21,9 @@ func setAccountDefault(t *testing.T, o *Orchestrator, kind, account, platform, m
 }
 
 func TestSetAgentAccountModelDefault(t *testing.T) {
-	o, _, _ := newPhase3Test(t, nil)
+	o, _, _ := newPhase3Test(t, func(c *config.Config) {
+		c.Agents.OtherModels = []string{"claude", "codex"}
+	})
 	ctx := context.Background()
 	work := addTestClaudeAccount(t, o, "Work")
 

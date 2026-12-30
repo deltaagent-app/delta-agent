@@ -8,12 +8,12 @@ with the container home's, as the agent user with that user's. Claude Code
 rewrites its credentials file on every refresh and the refresh token
 rotates, so one file cannot be shared between them. Instead Delta Agent can hold
 a Claude account's sign-in itself and give it to every run of that account,
-wherever it runs. Add a Claude account under **Settings → Agent platforms**:
+wherever it runs. Add a Claude account under **Settings → Subscriptions**:
 either with a config directory (its folder of Claude settings and
 transcripts), or with **Stored sign-in** (a token or API key), which needs only
 a label and stores the sign-in straight away, leaving the account with no
 config directory of its own. Set or replace a sign-in for any account under
-**Settings → Agent platforms → Sign-ins**; several accounts can share one
+**Settings → Subscriptions → Advanced → Sign-ins**; several accounts can share one
 config directory when each has its own stored sign-in:
 
 - **Token from `claude setup-token`**: run `claude setup-token` in your own
@@ -96,7 +96,7 @@ without signing OpenCode in on each runtime:
 
 1. In [Mistral Studio](https://console.mistral.ai/), signed in to the
    organization of your plan, create an API key (profile menu → API keys).
-2. Under **Settings → Agent platforms → Sign-ins**, choose **Store a sign-in**
+2. Under **Settings → Subscriptions → Advanced → Sign-ins**, choose **Store a sign-in**
    on **OpenCode · Mistral** and paste the key.
 3. Pick a `mistral/<model>` model for a task (the model menu lists Mistral's
    models while Delta Agent holds the key), or set one as OpenCode's default.
@@ -126,7 +126,7 @@ none. To run OpenCode on them:
 1. In [Google AI Studio](https://aistudio.google.com/), signed in to the
    plan's Google account, create an API key (**Get API key**) in a project on
    the billing account that receives the credits.
-2. Under **Settings → Agent platforms → Sign-ins**, choose **Store a sign-in**
+2. Under **Settings → Subscriptions → Advanced → Sign-ins**, choose **Store a sign-in**
    on **OpenCode · Google Gemini** and paste the key.
 3. Pick a `google/<model>` model for a task (the model menu lists Gemini's
    models while Delta Agent holds the key), or set one as OpenCode's default.
@@ -159,12 +159,20 @@ API.
 
 1. In the [OpenCode console](https://opencode.ai), in the workspace that
    subscribes to Go, create an API key.
-2. Under **Settings → Agent platforms → Sign-ins**, choose **Store a sign-in**
-   on **OpenCode Go for Claude and Codex** and paste the key.
+2. Under **Settings → Subscriptions → Advanced → Other models**, turn on the
+   switch for Claude Code, Codex or both, and paste the key when asked.
 3. Pick the **OpenCode Go** account, then Claude Code, Codex or OpenCode as its
-   agent platform, and an `opencode-go/<model>` model. Their model menus list
-   Go's chat models while Delta Agent holds the key, with the effort levels each
-   model takes (for Claude Code, those `--effort` has).
+   agent platform, and an `opencode-go/<model>` model. Go's chat models
+   stand in a group of their own, **Other models, paid by OpenCode Go**, with the
+   effort levels each model takes (for Claude Code, those `--effort` has).
+
+**Other models** is off on a new install: Claude Code and Codex then list only
+their own plan's models. An install that already held an OpenCode Go key starts
+with both switches on. Turning a switch off takes the models out of the menus
+and out of automatic choice; the key stays stored, and tasks, schedules and
+templates that already name such a model keep running on it. Remove the key
+under **Sign-ins and API keys** to stop that too. The setting is
+`[agents] other_models` in `config.toml`.
 
 - **Claude Code** gets `ANTHROPIC_BASE_URL` pointed at Go's Anthropic
   endpoint, the key as `ANTHROPIC_AUTH_TOKEN`, `--model <model>`, and the

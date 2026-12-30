@@ -834,8 +834,12 @@ type AgentsConfig struct {
 	// Allowed are the agent platforms tasks may use. Empty means none: a
 	// platform is added explicitly, here or from the settings page
 	// (KeyAgentsAllowed). Custom agents are always allowed.
-	Allowed []string      `toml:"allowed"`
-	Custom  []CustomAgent `toml:"custom"`
+	Allowed []string `toml:"allowed"`
+	// OtherModels are the agent platforms (claude, codex) whose model menu
+	// also offers another subscription's models, on the key Delta Agent holds
+	// for it. Empty means each app offers its own models only.
+	OtherModels []string      `toml:"other_models"`
+	Custom      []CustomAgent `toml:"custom"`
 	// Learnings asks runs with settings kept from an archived named agent to
 	// end with a structured block of memories and skills worth keeping. The platform turns those blocks into
 	// reviewable proposals; it never accepts them on its own.
@@ -1468,6 +1472,11 @@ func finalize(c Config) (Config, error) {
 		c.Agents.Default = "claude"
 	}
 	c.Agents.Allowed = cleanAgentKinds(c.Agents.Allowed)
+	other, err := validateOtherModels(c.Agents.OtherModels)
+	if err != nil {
+		return c, err
+	}
+	c.Agents.OtherModels = other
 	if n := c.Agents.AutocompactTokens; n != 0 && !ValidAutocompact(n) {
 		return c, fmt.Errorf("config: agents.autocompact_tokens %d is out of range: %d to %d (0 or unset: %d); no task's context may reach %d",
 			n, MinAutocompactTokens, MaxAutocompactTokens, DefaultAutocompactTokens, MaxAutocompactTokens)
@@ -2194,6 +2203,12 @@ func (c Config) AllowedAgent(kind string) bool {
 		}
 	}
 	return false
+}
+
+// OffersOtherModels reports whether kind may run and its model menu also
+// offers another subscription's models.
+func (c Config) OffersOtherModels(kind string) bool {
+	return c.AllowedAgent(kind) && slices.Contains(c.Agents.OtherModels, kind)
 }
 
 // DefaultAgentKind is the kind a task gets when nothing names one: [agents]

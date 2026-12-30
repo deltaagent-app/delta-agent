@@ -177,7 +177,7 @@ volume across restarts and image updates:
 
 - **Claude Code.** The simplest way needs no login in the container: run
   `claude setup-token` on any machine where you are signed in, and paste the
-  token into **Settings › Agents › Sign-ins**. Delta Agent holds it sealed and
+  token into **Settings › Subscriptions › Advanced › Sign-ins**. Delta Agent holds it sealed and
   gives it to every run ([Sign-ins Delta Agent holds](../user/concepts/sign-ins.md#sign-ins-delta-agent-holds)).
   Or sign in inside: `docker compose exec -it platform claude`, then `/login`;
   it prints a URL to open on any device and asks for the code it shows.
@@ -190,8 +190,8 @@ volume across restarts and image updates:
   `delta-agent container login agy` signs it in for a local `[container]`
   install (with `--no-browser` when the engine runs in a VM).
 
-Then enable the agents in the first-run setup (or Settings › Agent
-platforms). Git needs an identity, and SSH remotes need a key:
+Then enable the agents in the first-run setup (or Settings ›
+Subscriptions). Git needs an identity, and SSH remotes need a key:
 
 ```bash
 docker compose exec platform git config --global user.name "Your Name"

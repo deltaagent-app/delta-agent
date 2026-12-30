@@ -556,6 +556,47 @@ func TestCleanIgnoresUnrelatedUnreadableProcess(t *testing.T) {
 	})
 }
 
+// TestCleanSkipsProcessThatExitsDuringInspection takes its errors from the
+// kernel: a /proc file opened while its process lived answers ESRCH, not
+// ENOENT, once that process is reaped.
+func TestCleanSkipsProcessThatExitsDuringInspection(t *testing.T) {
+	for _, name := range []string{"cmdline", "stat", "environ", "maps"} {
+		t.Run(name, func(t *testing.T) {
+			child := exec.Command("sleep", "60")
+			if err := child.Start(); err != nil {
+				t.Skipf("start child: %v", err)
+			}
+			held, err := os.Open(fmt.Sprintf("/proc/%d/%s", child.Process.Pid, name))
+			_ = child.Process.Kill()
+			_ = child.Wait()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = held.Close() }()
+
+			c, repo, dir := testCleaner(t)
+			gone := filepath.Join(fakeProcess(t, c.ProcRoot, 500, 'S', "worker\x00"), name)
+			if err := os.Remove(gone); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(fmt.Sprintf("/proc/self/fd/%d", held.Fd()), gone); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.ReadFile(gone); !errors.Is(err, syscall.ESRCH) {
+				t.Fatalf("read %s of an exited process: err = %v, want ESRCH", name, err)
+			}
+			makeScratchpad(t, dir)
+
+			result, err := c.Clean(context.Background(), Request{
+				Workdir: repo, RepoPath: repo, SessionID: testSession,
+			})
+			if err != nil || result.Status != StatusCleaned {
+				t.Fatalf("result = %+v, err = %v; want StatusCleaned", result, err)
+			}
+		})
+	}
+}
+
 func TestCleanKeepsScratchpadForSessionUnreadableProcess(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("root can read non-dumpable processes and mode-000 proc fixtures")

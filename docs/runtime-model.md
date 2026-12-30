@@ -263,7 +263,10 @@ keeps the short invariants; this is the full text they summarise.
   `ANTHROPIC_API_KEY` blanked and an empty `apiKeyHelper`, because Claude
   Code sends any Anthropic key beside the token; Codex gets Go as a provider
   on its command line and the key in the variable it names. Without a held
-  key the start fails. Its plan holds and billing name the plan that pays
+  key the start fails. `agents.other_models` (off by default) decides only what
+  is offered: the menus, the account lists and automatic choice. A start never
+  reads it, so work that already names such a model keeps running while the key
+  is held. Its plan holds and billing name the plan that pays
   for the task's model (`planAccount`: OpenCode Go, Mistral, Google Gemini,
   ChatGPT or a Claude account, never another provider's plan); its Claude
   account still picks the config directory and project policy. Claude Code
@@ -706,7 +709,7 @@ and the new question, encoded as data on stdin, with the person's
 stopped; it counts as a pair, for later turns and reports alike, only once the
 person continues from it. A failed or interrupted attempt keeps no text.
 
-**Supported path.** Enable Claude under Agent platforms; [Codex](#replies-on-codex)
+**Supported path.** Add Claude under Settings › Subscriptions; [Codex](#replies-on-codex)
 is a second provider for who chooses it. Use native Claude
 Code on Linux amd64 with glibc, user namespaces, `/usr/bin/bwrap` (0.3.2 or
 later, for `--json-status-fd`) and the system CA bundle. With task scopes

@@ -309,3 +309,42 @@ func TestAgentsAllowedOverrideRoundTrip(t *testing.T) {
 		t.Fatal("SameAgentKinds compares sets")
 	}
 }
+
+func TestOtherModelsOverride(t *testing.T) {
+	base := overrideBase(t)
+	if len(base.Agents.OtherModels) != 0 {
+		t.Fatalf("default = %v, want every switch off", base.Agents.OtherModels)
+	}
+	base.Agents.Allowed = []string{"claude"}
+	kinds := []string{" codex", "claude", "codex"}
+	got, err := Overrides{AgentsOtherModels: &kinds}.Apply(base)
+	if err != nil || !reflect.DeepEqual(got.Agents.OtherModels, []string{"claude", "codex"}) {
+		t.Fatalf("Apply = %v, %v", got.Agents.OtherModels, err)
+	}
+	// The switch of an app that may not run offers nothing.
+	if !got.OffersOtherModels("claude") || got.OffersOtherModels("codex") || got.OffersOtherModels("opencode") {
+		t.Fatalf("offers with allowed %v = %v", got.Agents.Allowed, got.Agents.OtherModels)
+	}
+	bad := []string{"opencode"}
+	if _, err := (Overrides{AgentsOtherModels: &bad}).Apply(base); err == nil || !strings.Contains(err.Error(), KeyAgentsOtherModels) {
+		t.Fatalf("opencode = %v, want an agents.other_models error", err)
+	}
+
+	ov := Overrides{AgentsOtherModels: &kinds}
+	raw, err := ov.Encode(KeyAgentsOtherModels)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back Overrides
+	if err := back.Decode(KeyAgentsOtherModels, raw); err != nil || !reflect.DeepEqual(back.AgentsOtherModels, &kinds) {
+		t.Fatalf("round trip = %v, %v", back.AgentsOtherModels, err)
+	}
+	clone := ov.Clone()
+	(*clone.AgentsOtherModels)[0] = "claude"
+	if kinds[0] != " codex" {
+		t.Fatal("Clone shares the list")
+	}
+	if err := clone.Clear(KeyAgentsOtherModels); err != nil || clone.Has(KeyAgentsOtherModels) || !ov.Has(KeyAgentsOtherModels) {
+		t.Fatalf("Clear = %v", err)
+	}
+}

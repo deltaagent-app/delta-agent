@@ -82,6 +82,7 @@ reports no build has to be stopped by hand).
 | `make vet` | `go vet -trimpath ./...`, with less memory for the compiler (`BUILD_GOGC`, 25; `make vet BUILD_GOGC=100` is Go's default). Run it before `make test`, which then reuses its builds |
 | `make fmt` | `gofmt -w internal cmd` |
 | `make verify` | `check-private`, `vet`, `test`, full `build` |
+| `make verify-docs` | the checks for a change to documentation alone: `check-private`, `docs`, the Go tests that read a documentation file (`DOCS_TESTS` in the `Makefile`) and the glossary's |
 | `make check-private` | `scripts/check-private.sh`: no private ticket id or name in the working tree, by the deny file of [Keep private text out](#keep-private-text-out); passes when there is none |
 | `make cross` | `go build ./cmd/delta-agent` and `go vet ./...` for `GOOS=windows` and `darwin`, with `BUILD_GOGC` too (about 14 minutes on a cold cache; not part of `verify`) |
 | `make smoke` | `build-go`, then `scripts/smoke.sh` (Claude by default) |
@@ -99,6 +100,14 @@ host; use the wider race checks in AGENTS.md when a change calls for them.
 pull request from a fork can run it. `macos.yml` runs the tests on a Mac.
 `.github/workflows/release.yml` publishes a
 version tag ("Releasing Delta Agent").
+
+A pull request or queue entry that changes only documentation runs `make
+verify-docs` instead: `Verify` runs that, and the other required jobs pass
+without doing anything. `scripts/docs-only.sh` decides, in each job: Markdown at
+the top level and under `docs/` and `.github/`, `docs/site.json` and
+`docs/user/assets/` are documentation; any other path, or a comparison that
+fails, runs everything. So does every commit on `main`, which finds a test that
+reads a documentation file and is missing from `DOCS_TESTS`.
 
 Every action in a workflow is pinned to a commit, with its version in a comment.
 To update one, take the new tag's commit (`git ls-remote --tags
@@ -648,7 +657,7 @@ Delta Agent reads the CLIs' screens and private files, so the versions it was
 tested with are explicit: `agentcheck.Ranges` holds each CLI's
 oldest supported release and newest tested major.minor, and
 `docs/compatibility.md` lists them with every recorded screen. Doctor,
-Settings › Agent platforms and each run's status line warn outside the range.
+Settings › Subscriptions and each run's status line warn outside the range.
 To take a new release in:
 
 1. Run tasks on it and capture the screens Delta Agent depends on (a dialog of
@@ -737,6 +746,10 @@ change. Nobody pushes to it, admins included:
    squashes it into one commit and deletes the branch. A change that fails
    there leaves the queue; its pull request stays open.
 
+A change that users notice adds a file of its own in `changelog.d/`
+([its README](../changelog.d/README.md)), never a line in `CHANGELOG.md`: every
+branch would add it at the same place and conflict with the others.
+
 There is no need to update a branch that is merely behind `main`: the queue
 does that test. Update it when it conflicts.
 
@@ -751,8 +764,9 @@ GitHub enforces this with three rulesets (Settings › Rules):
 - Renaming a job in `ci.yml` means renaming it in the ruleset, or every pull
   request waits for a check that never comes.
 - The tests on a Mac (`macos.yml`) are not required, because GitHub's Macs can be
-  scarce. They run for `main` after a merge, and for a pull request that
-  changes code close to the system. A failure on `main` is the next thing to
+  scarce. They run for `main` after a merge that changes more than documentation
+  (`paths-ignore`, the list of `scripts/docs-only.sh`), and for a pull request
+  that changes code close to the system. A failure on `main` is the next thing to
   fix: the release workflow runs them too and publishes nothing without them.
   A job that GitHub cancels for lack of a Mac needs only a rerun (`gh run rerun
   <id> --failed`). For any other branch: `gh workflow run macos.yml --ref
@@ -817,8 +831,11 @@ prints the next patch's pre-release with the commit, `1.4.3-dev.3+g1a2b3c4`
 **To release:**
 
 1. On an up-to-date main, run `make verify` and `cd web && npm run typecheck`.
-2. Write the release's section in `CHANGELOG.md`: rename `## Unreleased`
-   to `## 1.4.2 - 2026-12-20` (or add the section), and fill in its
+2. Write the release's section in `CHANGELOG.md`: `scripts/release.sh
+   changelog v1.4.2` makes it from the files in `changelog.d/` and deletes them
+   (without a version it only prints it). When `CHANGELOG.md` already has a
+   section for the version, it refuses: add the printed entries by hand and
+   delete the files. Edit the section where it needs it, and complete its
    **Upgrade notes**. `scripts/release.sh changes` lists what they must
    cover: the migrations added since the last tag (and the schema versions
    they move between), changes under `internal/config`, changes to
@@ -834,7 +851,7 @@ The workflow then runs:
 
 | Job | What it does | May write |
 | --- | --- | --- |
-| `build` | refuses a tag that is not on `main` or may not be published; `scripts/release.sh build`: refuses a tag that is not the commit, a tree with changes, or a version without a `CHANGELOG.md` section; builds the UI once; cross-compiles the static binary (`CGO_ENABLED=0`, `-trimpath`, `-X main.version=1.4.2`, plus the releases' address `-X deltaagent.app/delta-agent/internal/updates.defaultReleasesURL=…` when `RELEASE_URL` is set) for linux/amd64, linux/arm64, darwin/amd64 and darwin/arm64; writes `release/` and, for the highest stable release, `latest.json` | nothing |
+| `build` | refuses a tag that is not on `main` or may not be published; `scripts/release.sh build`: refuses a tag that is not the commit, a tree with changes, a version without a `CHANGELOG.md` section, or an entry left in `changelog.d/`; builds the UI once; cross-compiles the static binary (`CGO_ENABLED=0`, `-trimpath`, `-X main.version=1.4.2`, plus the releases' address `-X deltaagent.app/delta-agent/internal/updates.defaultReleasesURL=…` when `RELEASE_URL` is set) for linux/amd64, linux/arm64, darwin/amd64 and darwin/arm64; writes `release/` and, for the highest stable release, `latest.json` | nothing |
 | `macos` | the tests on a Mac (`macos.yml`); `publish` waits for them and for `build` | nothing |
 | `publish` | attests the files' build provenance; `scripts/release.sh publish`: signs `SHA256SUMS` with cosign (keyless, as the workflow) and verifies the signature as install.sh will, then creates the GitHub release as a draft with every file attached, the `CHANGELOG.md` section and an install block as its notes, and publishes the draft | releases, attestations |
 | `tap` | `scripts/release.sh tap`: commits the formula to the Homebrew tap, for the highest stable release | the tap, with its own token |

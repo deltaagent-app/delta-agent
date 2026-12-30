@@ -60,14 +60,14 @@ export function FailureText({ code, admin, run }: { code: string | undefined; ad
       return (
         <>
           {run ? accountFailureText("credentials_unavailable", run) : t("agentChat.failure.credentials")}{" "}
-          {admin ? <Link to="/settings#agent-platforms">{t("agentChat.failure.credentialsLink")}</Link> : null}
+          {admin ? <Link to="/settings#sign-ins">{t("agentChat.failure.credentialsLink")}</Link> : null}
         </>
       );
     case "provider_disabled":
       return (
         <>
           {run?.kind === "codex" ? t("chatModel.failure.codexDisabled") : t("agentChat.failure.disabled")}{" "}
-          {admin ? <Link to="/settings#agent-platforms">{t("agentChat.failure.credentialsLink")}</Link> : null}
+          {admin ? <Link to="/settings#subscriptions">{t("agentChat.failure.credentialsLink")}</Link> : null}
         </>
       );
     case "isolation_unavailable":

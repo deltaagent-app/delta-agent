@@ -126,7 +126,8 @@ above their own role) and no access to the rest:
   template, dependency, parent and checkout names must belong to the request's
   project (an unfiled row belongs to no project and is not shared). A limited
   person's or agent's `repo_path` must be the project's folder, below it, or
-  one of its worktrees.
+  one of its worktrees. A follow-up or subtask may also use the folder of the
+  task it comes from.
 - Pages that add up every project (Across projects, the platform spend
   policy, the webhook delivery log, usage resets, a pause or stop of
   everything) are closed to them.
@@ -178,7 +179,7 @@ The agent CLI sign-ins of wherever it runs, whoever briefed it: your
 `~/.claude`, `~/.codex`, OpenCode's and Antigravity CLI's files on this
 machine, the container home, or the agent user's home. A team shares those subscriptions by default. To keep
 usage apart, an admin adds each person's Claude account under **Settings →
-Agent platforms**, either with a config directory or with only a stored
+Subscriptions → Advanced**, either with a config directory or with only a stored
 sign-in (see [Sign-ins Delta Agent holds](/docs/user/concepts/sign-ins.md)); a person then picks
 their own account when they brief a task, or a template pins it. Usage limits, billing and spend are counted per Claude account. Codex,
 OpenCode and Antigravity CLI keep one sign-in per runtime, so on one server

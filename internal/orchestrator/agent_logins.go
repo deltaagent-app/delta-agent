@@ -628,7 +628,7 @@ func (o *Orchestrator) heldClaudeLogin(ctx context.Context, task model.Task) (*r
 	if errors.Is(err, store.ErrNotFound) {
 		if account != "" && account != DefaultClaudeAccountID && strings.TrimSpace(task.AgentConfigDir) == "" {
 			return nil, fmt.Errorf("Claude account %s has no config directory, so it needs a sign-in Delta Agent holds: "+
-				"store a token from `claude setup-token` or an API key under Settings › Agent platforms", account)
+				"store a token from `claude setup-token` or an API key under Settings › Subscriptions › Advanced", account)
 		}
 		return nil, nil
 	}
@@ -646,7 +646,7 @@ func (o *Orchestrator) heldClaudeLogin(ctx context.Context, task model.Task) (*r
 	value, err := box.Open(r.Sealed)
 	if err != nil {
 		return nil, errors.New("the sign-in Delta Agent holds for this account cannot be opened with this secrets key: " +
-			"enter it again under Settings › Agent platforms")
+			"enter it again under Settings › Subscriptions › Advanced")
 	}
 	acct, err := o.claudeAccount(ctx, account)
 	if err != nil {
@@ -665,7 +665,7 @@ func (o *Orchestrator) heldClaudeLogin(ctx context.Context, task model.Task) (*r
 			settings: map[string]any{"apiKeyHelper": claudeAPIKeyHelper},
 		}, nil
 	}
-	return nil, fmt.Errorf("the sign-in Delta Agent holds for this account has an unknown method %q; enter it again under Settings › Agent platforms", r.Method)
+	return nil, fmt.Errorf("the sign-in Delta Agent holds for this account has an unknown method %q; enter it again under Settings › Subscriptions › Advanced", r.Method)
 }
 
 // runClaudeAgentLogin adds to login, the keys Delta Agent holds for OpenCode's

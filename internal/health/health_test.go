@@ -25,7 +25,7 @@ func TestFormat(t *testing.T) {
 	if got := Format(Check{Status: OK, Summary: "git 2.47", Fix: &Fix{Text: "x"}}); got != "OK    git 2.47\n" {
 		t.Fatalf("OK Format = %q", got)
 	}
-	if got := Format(Check{Status: Fail, Summary: "no agent", Fix: &Fix{Text: "Add one", Link: "/settings#agents", LinkLabel: "Settings › Agent platforms"}}); !strings.Contains(got, "fix: Add one (Settings › Agent platforms in the web UI)") {
+	if got := Format(Check{Status: Fail, Summary: "no agent", Fix: &Fix{Text: "Add one", Link: "/settings#agents", LinkLabel: "Settings › Subscriptions"}}); !strings.Contains(got, "fix: Add one (Settings › Subscriptions in the web UI)") {
 		t.Fatalf("link Format = %q", got)
 	}
 }
@@ -59,12 +59,12 @@ func TestVerdict(t *testing.T) {
 		t.Fatalf("ready verdict = %q", got)
 	}
 	p.Check(Check{Status: Fail, Summary: "git is not installed", Fix: &Fix{Text: "Install git", Command: "brew install git"}})
-	p.Check(Check{Status: Fail, Summary: "no agent platform is enabled", Fix: &Fix{Text: "Add one.", Link: "/settings#agents", LinkLabel: "Settings › Agent platforms"}})
+	p.Check(Check{Status: Fail, Summary: "no agent platform is enabled", Fix: &Fix{Text: "Add one.", Link: "/settings#agents", LinkLabel: "Settings › Subscriptions"}})
 	want := "Not ready. Fix this before the first task:\n" +
 		"  1. git is not installed\n" +
 		"     fix: Install git: brew install git\n" +
 		"  2. no agent platform is enabled\n" +
-		"     fix: Add one (Settings › Agent platforms in the web UI)\n"
+		"     fix: Add one (Settings › Subscriptions in the web UI)\n"
 	if got := p.Verdict(); got != want {
 		t.Fatalf("verdict =\n%s\nwant\n%s", got, want)
 	}
