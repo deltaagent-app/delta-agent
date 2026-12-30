@@ -403,7 +403,8 @@ function agentBillingList(): import("./api").AgentBilling[] {
   if (configured.has("codex") || configured.has("opencode")) {
     out.push(entry("codex", "", "ChatGPT"));
   }
-  if (configured.has("opencode") || configured.has("claude") || configured.has("codex")) {
+  const onHeldKey = agentLogins.has("opencode:opencode-go") && (configured.has("claude") || configured.has("codex"));
+  if (configured.has("opencode") || ["claude", "codex"].some((kind) => settingsMock.offersOtherModels(kind)) || onHeldKey) {
     out.push(entry("opencode", "", "OpenCode Go", "Go"));
   }
   if (configured.has("opencode")) {
@@ -478,8 +479,7 @@ function agentAccountList(): import("./api").AgentAccount[] {
   }
   const goKinds = [
     ...(configured.has("opencode") ? ["opencode"] : []),
-    ...(configured.has("claude") ? ["claude"] : []),
-    ...(configured.has("codex") ? ["codex"] : []),
+    ...["claude", "codex"].filter((kind) => settingsMock.offersOtherModels(kind)),
   ];
   if (goKinds.length) {
     out.push(entry("opencode", "", "OpenCode Go", [...goKinds]));
@@ -1523,7 +1523,7 @@ function mockSetup(): SetupStatus {
 }
 
 function notEnabled(kind: string): string {
-  return `agent kind "${kind}" is not enabled; add it under Settings > Agent platforms`;
+  return `agent kind "${kind}" is not enabled; add it under Settings > Subscriptions`;
 }
 
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
@@ -1638,6 +1638,7 @@ function withFamilies(menu: AgentModels): AgentModels {
         label: parseFamilyChoice(choice)?.label ?? family,
         model: model.id,
         version,
+        ...(model.plan ? { plan: model.plan } : {}),
       });
     }
     return { ...model, family, version };
@@ -1649,7 +1650,7 @@ function withFamilies(menu: AgentModels): AgentModels {
   };
 }
 
-/** OpenCode Go's models as Claude Code and Codex list them while its key is held. */
+/** OpenCode Go's models as Claude Code and Codex list them while its key is held and Other models is on. */
 const goModelsFor = (kind: string): AgentModels["models"] => [
   {
     id: "opencode-go/deepseek-v4-pro",
@@ -14988,10 +14989,10 @@ export async function mockRequest(
         return { status: 200, body: marked({ ...clone(models), default_model: "opencode-go/glm-5.3" }) };
       }
     }
-    if ((kind === "claude" || kind === "codex") && agentLogins.has("opencode:opencode-go")) {
+    if (settingsMock.offersOtherModels(kind) && agentLogins.has("opencode:opencode-go")) {
       return {
         status: 200,
-        body: marked({ ...clone(models), models: [...clone(models.models), ...goModelsFor(kind)] }),
+        body: marked({ ...clone(models), models: [...clone(models.models), ...goModelsFor(kind).map((model) => ({ ...model, plan: "OpenCode Go" }))] }),
       };
     }
     if (kind === "opencode") {

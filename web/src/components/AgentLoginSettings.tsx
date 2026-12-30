@@ -16,7 +16,7 @@ import {
   type ClaudeAccount,
 } from "../lib/api";
 import { PlainButton, TextInput } from "../lib/astryx";
-import { agentLabel, formatDateTime, formatList, formatRelative } from "../lib/format";
+import { formatDateTime, formatRelative } from "../lib/format";
 import { useServerEvents } from "../lib/serverEvents";
 import { AgentBadge } from "./AgentBadge";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -25,7 +25,7 @@ import { Icon } from "./Icon";
 import { Skeleton } from "./Skeleton";
 
 /*
- * Settings › Agent platforms › Sign-ins. Platform can hold a Claude
+ * Settings › Subscriptions › Advanced › Sign-ins and API keys. Platform can hold a Claude
  * account's sign-in (the long-lived token from `claude setup-token`, or an
  * API key) and give it to every run of that account, on this machine, in a
  * container or as the agent user, the API key of an OpenCode model provider
@@ -67,13 +67,7 @@ function isConfigLessClaude(
 
 function accountLabel(login: AgentLogin): string {
   if (login.kind === "claude") return `Claude · ${login.label}`;
-  if (isOtherAgentsKey(login)) {
-    return t("agentLogins.otherAgentsLabel", {
-      provider: login.label,
-      agents: formatList((login.used_by ?? []).map(agentLabel)),
-    });
-  }
-  if (isProviderKey(login)) return `OpenCode · ${login.label}`;
+  if (isProviderKey(login) && !isOtherAgentsKey(login)) return `OpenCode · ${login.label}`;
   return login.label;
 }
 
@@ -256,12 +250,15 @@ function storeHint(login: AgentLogin, otherAgents: boolean, provider: boolean): 
   return login.method ? t("agentLogins.dialog.replaceHint") : t("agentLogins.dialog.storeHint");
 }
 
-function AgentLoginDialog({
+export function AgentLoginDialog({
   login,
+  note,
   onClose,
   onSaved,
 }: {
   login: AgentLogin;
+  /** What to know before storing it, when it is asked for something else. */
+  note?: ReactNode;
   onClose: () => void;
   onSaved: () => void;
 }): ReactNode {
@@ -324,6 +321,7 @@ function AgentLoginDialog({
     >
       <form id={formId} onSubmit={submit} noValidate>
         <VStack gap={5}>
+          {note ? <p className="agent-login__muted">{note}</p> : null}
           {provider ? (
             <p className="agent-login__muted">
               {login.account === "mistral"
@@ -435,7 +433,7 @@ export function AgentLoginSettings({
   };
 
   return (
-    <div id="sign-ins">
+    <div id="sign-ins" className="settings-anchor">
       <h3 className="settings-subhead" id="settings-sign-ins">
         {t("agentLogins.title")}
       </h3>

@@ -1415,7 +1415,7 @@ func (o *Orchestrator) runAgentEnvOn(ctx context.Context, h *host, task model.Ta
 	if dir == "" && !held && claudeConfigDirEnv(task, run) != "" {
 		account := claudeAccountID(task)
 		return nil, fmt.Errorf("Claude account %s is not signed in on runner %s (no %s there): sign it in there, "+
-			"or let Delta Agent hold its sign-in under Settings › Agent platforms",
+			"or let Delta Agent hold its sign-in under Settings › Subscriptions › Advanced",
 			account, o.runnerName(ctx, task.RunnerID), h.claudeAccountDir(task.AgentConfigDir))
 	}
 	if dir != "" {

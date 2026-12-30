@@ -117,7 +117,7 @@ func TestAgentCLIVersionSources(t *testing.T) {
 	}
 }
 
-// Settings › Agent platforms shows a version once a probe read it, with the
+// Settings › Subscriptions shows a version once a probe read it, with the
 // tested range, and never waits for one.
 func TestAgentPlatformsShowVersion(t *testing.T) {
 	o, _ := setupOrchestrator(t, "claude", "codex")

@@ -1502,7 +1502,7 @@ interface AgentDescriptor {
 }
 
 // GET /api/agents platforms: every built-in platform, configured or not, for
-// the Settings page's Add platform picker. Custom kinds are not listed.
+// the subscriptions in Settings. Custom kinds are not listed.
 interface AgentPlatform {
   kind: "claude" | "codex" | "opencode" | "agy";
   label: string;
@@ -1547,7 +1547,8 @@ interface PermissionModes {
 // still takes any valid id for claude/codex/agy, because local lists go stale.
 // claude and codex also list OpenCode Go's chat models (opencode-go/*, read
 // from opencode.ai/inference/go/v1/models without a key, cached five
-// minutes) while Delta Agent holds the OpenCode Go key; claude's efforts are
+// minutes) while Delta Agent holds the OpenCode Go key and agents.other_models
+// lists the kind; each has plan "OpenCode Go". claude's efforts are
 // cut to --effort's levels. A failed read is `error`.
 // opencode lists only OpenCode Go (opencode-go/*) models, Mistral's
 // (mistral/*) and Google's (google/*) while Delta Agent holds OpenCode's key for
@@ -1570,6 +1571,7 @@ interface PermissionModes {
 interface AgentModelOption {
   id: string;                   // claude alias, codex slug, agy id, opencode-go/<model>, mistral/<model>, google/<model>, openai/<model> or claude-agent/<model>
   label?: string;
+  plan?: string;                // the other subscription that pays for it ("OpenCode Go"); absent for the agent's own models
   efforts?: string[];           // levels this model supports, when known
   default_effort?: string;
   family?: string;              // its family's key ("claude-opus") and version ("5.6"); absent for a
@@ -1583,6 +1585,7 @@ interface AgentModelFamily {
   model: string;                // id of the listed model it means now
   version: string;              // that model's version
   blocked?: PreferenceBlock;    // the caller blocked the family, or that version of it
+  plan?: string;                // as on AgentModelOption
 }
 // ?account=<claude account id> (claude only; empty = default account) reads
 // the defaults from that account's settings.json, the CLAUDE_CONFIG_DIR the
@@ -1743,6 +1746,7 @@ interface EditableSettings {
   "storage.trim_tool_output_days": SettingValue<number>; // >= 0; 0 = keep all tool output
   "runtime.backend": SettingValue<"herdr" | "direct">; // no active or starting task
   "agents.allowed": SettingValue<string[]>;        // the agent platforms tasks may use; [] = none
+  "agents.other_models": SettingValue<string[]>;   // of "claude" and "codex": which also offer OpenCode Go's models; [] = none
   "modules.enabled": SettingValue<ModuleKey[]>;    // modules on wherever a project does not choose; [] = none
   "notifications.quiet_hours": SettingValue<QuietHours>;
   "notifications.desktop": SettingValue<DesktopRouting>;
@@ -1791,6 +1795,7 @@ interface SettingsPatch {
   "storage.trim_tool_output_days"?: number;
   "runtime.backend"?: "herdr" | "direct";
   "agents.allowed"?: string[];  // the whole list; built-in kinds or ones config.toml lists
+  "agents.other_models"?: string[]; // the whole list; "claude" and "codex" only
   "modules.enabled"?: ModuleKey[]; // the whole list; stored in catalogue order
   "notifications.webhooks"?: WebhookPatch[];
   "notifications.quiet_hours"?: QuietHours; // the whole object
@@ -4342,7 +4347,8 @@ payloads). A policy save records `spend.policy_changed`.
 platforms it can run on and its default platform: Claude accounts (the
 default and every added one), ChatGPT, OpenCode Go, OpenCode's Mistral and
 Google Gemini plans, Antigravity CLI and configured custom agents, in that
-order when their kind or one of their platforms is enabled. Accounts with no
+order when their kind or one of their platforms is enabled. OpenCode Go lists
+Claude Code and Codex only while `agents.other_models` does. Accounts with no
 enabled platform are left out. `PUT /api/agent-accounts` chooses one account's
 default agent platform; only an admin, and only by a human, can (an agent's
 run token gets `403 human_gate`), because new tasks and bake-off contenders on
@@ -4494,8 +4500,9 @@ project's monthly limit, the platform's budgets and the task limit) and the
 alerts count only work billed by API key. `GET /api/agent-billing` lists each
 plan Delta Agent can start work on: each Claude account while Claude is
 configured; ChatGPT while Codex or OpenCode is configured (Codex tasks and
-OpenCode's `openai/<model>` sign-in); OpenCode Go while any of Claude, Codex or
-OpenCode is configured (Claude Code and Codex can run its models too);
+OpenCode's `openai/<model>` sign-in); OpenCode Go while
+OpenCode is configured, or Claude or Codex is and `agents.other_models` lists
+it or Delta Agent holds the Go key;
 OpenCode's Mistral and Google Gemini plans while OpenCode is configured; and
 Antigravity CLI while `agy` is configured (its runs record token usage but no
 cost). Custom agents report no cost and are not listed. The plan
@@ -8802,6 +8809,7 @@ and the server swaps in the new effective configuration at once. No restart.
 | `storage.trim_tool_output_days` | the same: a trim pass runs immediately when the value becomes or changes to a positive number, then every 24 h after retention's |
 | `runtime.backend` | the server builds the new runtime's client, moves its instance lock and ends any stale run the old runtime left; refused with `409 conflict` while any task is active, starting or holding a queue reservation |
 | `agents.allowed` | new tasks, schedules, templates and triggers, and the next `GET /api/limits`; tasks already created keep their agent |
+| `agents.other_models` | the next model menu, account list and automatic choice; a task, schedule or template that already names such a model keeps it |
 | `modules.enabled` | see [Modules](#modules): the rail at once, context composed from then on, guides at the next run start, the next schedule occurrence, trigger fire, subtask block and artifact, learnings or issue block |
 | `notifications.webhooks` | the next delivery; named destinations by `name`, the legacy `webhook_url` as `default` |
 | `notifications.quiet_hours` | the next notification; held notifications are released when the new value ends quiet time |
@@ -8824,7 +8832,7 @@ and the server swaps in the new effective configuration at once. No restart.
   added. The same kinds as the file, in any order, remove the override. A
   task, schedule, template or trigger naming a kind outside the list
   is refused with `400 invalid_input` ("is not enabled; add it under
-  Settings > Agent platforms").
+  Settings > Subscriptions").
 - A destination override replaces the file's destination of that name, adds a
   new one, or (`remove: true`) hides a file destination until it is reset.
   Override URLs are write-only: they are never returned, exported or put on

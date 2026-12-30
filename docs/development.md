@@ -648,7 +648,7 @@ Delta Agent reads the CLIs' screens and private files, so the versions it was
 tested with are explicit: `agentcheck.Ranges` holds each CLI's
 oldest supported release and newest tested major.minor, and
 `docs/compatibility.md` lists them with every recorded screen. Doctor,
-Settings › Agent platforms and each run's status line warn outside the range.
+Settings › Subscriptions and each run's status line warn outside the range.
 To take a new release in:
 
 1. Run tasks on it and capture the screens Delta Agent depends on (a dialog of

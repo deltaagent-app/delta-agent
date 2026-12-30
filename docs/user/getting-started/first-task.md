@@ -171,7 +171,7 @@ you finish or dismiss it. After that, press **New task** for the next one.
 Each blocker names the fix where it stops you:
 
 - no agent CLI installed or enabled → [Install](/docs/user/getting-started/install.md)
-  and **Settings → Agent platforms**;
+  and **Settings → Subscriptions**;
 - CLI not signed in → sign in with that CLI, or use a held
   [sign-in](/docs/user/concepts/sign-ins.md);
 - runtime missing or too old → switch under **Settings → Runtime** or update

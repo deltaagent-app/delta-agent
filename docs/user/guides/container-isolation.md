@@ -14,7 +14,7 @@ enabled = true
 ```
 
 Restart Delta Agent. A Claude account whose sign-in Delta Agent holds (Settings →
-Agents → Sign-ins, see [Sign-ins Delta Agent holds](/docs/user/concepts/sign-ins.md))
+Subscriptions → Advanced → Sign-ins, see [Sign-ins Delta Agent holds](/docs/user/concepts/sign-ins.md))
 needs nothing more: its runs use that sign-in in the container too. Sign
 every other agent in once inside the container home (`claude` asks on its
 first start; leave it with `/exit`). For Antigravity CLI, `delta-agent container

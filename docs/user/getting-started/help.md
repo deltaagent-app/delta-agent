@@ -15,7 +15,7 @@ Every word the panel uses has one meaning, written down once in
 The app reads the glossary when it is built, so the document and the panel
 never disagree. A translated panel shows the glossary's translation when one
 exists (`web/src/i18n/glossary/<locale>.md`), with English for any term it
-lacks. Two names are worth knowing: **Settings → Agent platforms** is
+lacks. Two names are worth knowing: **Settings → Subscriptions** is
 where Claude Code, Codex, OpenCode and Antigravity CLI are added and where
 each account's default agent platform, model and effort are chosen, while
 [agents](/docs/user/concepts/agent-mode.md) are made in Agent mode; **Settings →

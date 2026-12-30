@@ -108,15 +108,15 @@ func (o *Orchestrator) ListAgentAccounts(ctx context.Context) ([]model.AgentAcco
 		}
 		add(transcript.AgentCodex, "", planName(transcript.AgentCodex, ""), kinds...)
 	}
-	if openCodeAllowed || claudeAllowed || codexAllowed {
+	if openCodeAllowed || cfg.OffersOtherModels(transcript.AgentClaude) || cfg.OffersOtherModels(transcript.AgentCodex) {
 		var kinds []string
 		if openCodeAllowed {
 			kinds = append(kinds, transcript.AgentOpenCode)
 		}
-		if claudeAllowed {
+		if cfg.OffersOtherModels(transcript.AgentClaude) {
 			kinds = append(kinds, transcript.AgentClaude)
 		}
-		if codexAllowed {
+		if cfg.OffersOtherModels(transcript.AgentCodex) {
 			kinds = append(kinds, transcript.AgentCodex)
 		}
 		add(transcript.AgentOpenCode, "", planName(transcript.AgentOpenCode, ""), kinds...)

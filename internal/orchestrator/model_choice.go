@@ -79,6 +79,7 @@ func checkFamilyChoice(kind string, c modelcatalog.Choice) error {
 func modelFamilies(models []AgentModelOption) []AgentModelFamily {
 	byChoice := map[string][]modelcatalog.Model{}
 	var order []modelcatalog.Choice
+	plans := map[string]string{}
 	for _, m := range models {
 		if m.Family == "" {
 			continue
@@ -90,6 +91,7 @@ func modelFamilies(models []AgentModelOption) []AgentModelFamily {
 		c := modelcatalog.Choice{Provider: provider, Family: m.Family}
 		if byChoice[c.String()] == nil {
 			order = append(order, c)
+			plans[c.String()] = m.Plan
 		}
 		byChoice[c.String()] = append(byChoice[c.String()], modelcatalog.Model{ID: m.ID, Family: m.Family, Version: m.Version})
 	}
@@ -98,6 +100,7 @@ func modelFamilies(models []AgentModelOption) []AgentModelFamily {
 		if newest, ok := modelcatalog.Newest(byChoice[c.String()], c.Family); ok {
 			out = append(out, AgentModelFamily{
 				Choice: c.String(), Label: modelcatalog.FamilyLabel(c.Family), Model: newest.ID, Version: newest.Version,
+				Plan: plans[c.String()],
 			})
 		}
 	}

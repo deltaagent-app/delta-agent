@@ -939,7 +939,7 @@ export function setModelPreferences(settings: ModelPreferences): Promise<ModelPr
   const { updated_at: _, ...body } = settings;
   return request<ModelPreferences>("PUT", "/api/me/model-preferences", body).then((saved) => {
     // The menus mark what is blocked.
-    agentModelsCache.clear();
+    forgetAgentModels();
     return saved;
   });
 }
@@ -1740,6 +1740,8 @@ export interface AgentModelOption {
   key?: string;
   /** This person's block that covers it; picking it by hand still works. */
   blocked?: PreferenceBlock;
+  /** The subscription that pays, when it is not the agent's own ("OpenCode Go"). */
+  plan?: string;
 }
 
 /** A family that can be chosen instead of one version. */
@@ -1752,6 +1754,8 @@ export interface AgentModelFamily {
   version: string;
   /** This person's block that covers it or the version it means now. */
   blocked?: PreferenceBlock;
+  /** The plan of its models (AgentModelOption.plan). */
+  plan?: string;
 }
 
 /** Model and effort choices for one agent kind. The model stays free text. */
@@ -2017,6 +2021,8 @@ export interface EditableSettings {
   "runtime.backend": SettingValue<RuntimeBackend>;
   /** The configured agent platforms; older servers omit it. */
   "agents.allowed"?: SettingValue<string[]>;
+  /** Agents whose model menu also offers another subscription's models; older servers omit it. */
+  "agents.other_models"?: SettingValue<string[]>;
   /** The modules on everywhere a project does not switch them; older servers omit it. */
   "modules.enabled"?: SettingValue<ModuleKey[]>;
   /** [notifications.quiet_hours]; older servers omit it. */
@@ -2037,6 +2043,7 @@ export interface EditableSettings {
 export type EditableSettingKey = Exclude<
   keyof EditableSettings,
   | "agents.allowed"
+  | "agents.other_models"
   | "modules.enabled"
   | "notifications.quiet_hours"
   | "notifications.desktop"
@@ -2156,6 +2163,8 @@ export interface SettingsPatch {
   "runtime.backend"?: RuntimeBackend;
   /** The whole list of configured agent platforms. */
   "agents.allowed"?: string[];
+  /** The whole list of agents (claude, codex) that also offer another subscription's models. */
+  "agents.other_models"?: string[];
   /** The whole list of modules that are on globally. */
   "modules.enabled"?: ModuleKey[];
   "notifications.webhooks"?: WebhookPatch[];
@@ -5772,7 +5781,7 @@ export function setAgentLogin(input: {
   method: AgentLoginMethod;
   value: string;
 }): Promise<AgentLogin> {
-  return request<AgentLogin>("PUT", "/api/agent-logins", input);
+  return changesAgentModels(request<AgentLogin>("PUT", "/api/agent-logins", input));
 }
 
 export function deleteAgentLogin(
@@ -5780,7 +5789,7 @@ export function deleteAgentLogin(
   account: string,
 ): Promise<{ deleted: true; kind: string; account: string }> {
   const query = new URLSearchParams({ kind, account });
-  return request("DELETE", `/api/agent-logins?${query.toString()}`);
+  return changesAgentModels(request("DELETE", `/api/agent-logins?${query.toString()}`));
 }
 
 export function getProjectCostStatus(id: string, signal?: AbortSignal): Promise<ProjectCostStatus> {
@@ -6857,6 +6866,19 @@ export function getAgents(
 const agentModelsCache = new Map<string, Promise<AgentModels>>();
 const AGENT_MODELS_TTL_MS = 5 * 60_000;
 
+/** Drops the kept menus: a setting, a sign-in or a preference changed what they hold. */
+export function forgetAgentModels(): void {
+  agentModelsCache.clear();
+}
+
+/** Forgets the menus once a write that changes them is through. */
+function changesAgentModels<T>(write: Promise<T>): Promise<T> {
+  return write.then((saved) => {
+    forgetAgentModels();
+    return saved;
+  });
+}
+
 /**
  * Model/effort menu for kind. For claude, account is the Claude account the
  * task runs under ("" = default); its settings decide the defaults shown.
@@ -6997,7 +7019,7 @@ export interface SetupAgent {
   /** On the server's PATH (always true with containers: the image has it). */
   installed: boolean;
   path?: string;
-  /** Added under Settings › Agent platforms: only configured platforms run tasks. */
+  /** Added under Settings › Subscriptions: only configured platforms run tasks. */
   configured: boolean;
   version?: string;
   /** Why version is empty. */
@@ -7170,12 +7192,12 @@ export function getSettings(signal?: AbortSignal): Promise<Settings> {
 
 /** Change live settings; every key applies or none does. */
 export function updateSettings(patch: SettingsPatch): Promise<Settings> {
-  return request<Settings>("PATCH", "/api/settings", patch);
+  return changesAgentModels(request<Settings>("PATCH", "/api/settings", patch));
 }
 
 /** Drop overrides so config.toml applies again. */
 export function resetSettings(keys: string[]): Promise<Settings> {
-  return request<Settings>("POST", "/api/settings/reset", { keys });
+  return changesAgentModels(request<Settings>("POST", "/api/settings/reset", { keys }));
 }
 
 /* ── Updates: release check and What's new ─────────────────────────────── */

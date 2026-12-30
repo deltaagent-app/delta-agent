@@ -323,7 +323,7 @@ func (o *Orchestrator) cachedAgentVersion(kind string) string {
 }
 
 // WarmAgentVersions reads the version of every built-in agent CLI installed
-// on this machine in the background, so Settings › Agent platforms has them
+// on this machine in the background, so Settings › Subscriptions has them
 // from the server's start (serve calls it once).
 func (o *Orchestrator) WarmAgentVersions(ctx context.Context) {
 	if o.containerEnabled() {

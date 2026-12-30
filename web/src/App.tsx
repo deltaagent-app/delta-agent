@@ -13,6 +13,7 @@ import {
 } from "react";
 import type { ArtifactRef, AuthStatus, ModuleKey, PasskeyChallenge, ServerEvent } from "./lib/api";
 import {
+  forgetAgentModels,
   getAuthStatus,
   getDashboard,
   getWaiting,
@@ -414,6 +415,10 @@ function Shell({
 
   const onEvent = useCallback(
     (event: ServerEvent) => {
+      // Before the listeners refetch: another person or tab may have changed the menus.
+      if (event.type === "settings.updated" || event.type === "agent_login.updated" || event.type === "resync") {
+        forgetAgentModels();
+      }
       eventHub.emit(event);
     },
     [eventHub],

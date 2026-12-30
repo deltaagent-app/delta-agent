@@ -279,8 +279,8 @@ approvals and the closed-off sandbox are the same as with Claude. What differs:
   signed in with an API key cannot write replies.
 - **Where it works.** On a server with Linux on a 64-bit Intel or AMD processor.
   On any other the picker shows it as unavailable.
-- **Not in the list?** An admin has to install Codex and turn it on under
-  **Agent platforms**. While a spend limit is set and Codex does not run on a
+- **Not in the list?** An admin has to install Codex and add ChatGPT under
+  **Settings → Subscriptions**. While a spend limit is set and Codex does not run on a
   subscription, models without a known price are left out.
 
 ## What an agent may do in Work
@@ -1577,7 +1577,7 @@ same way. Backups keep what they copied; see
 
 ## Requirements
 
-Replies need Claude enabled under **Settings → Agent platforms**, signed in
+Replies need Claude enabled under **Settings → Subscriptions**, signed in
 on the server, and a Linux x86-64 host with bubblewrap. Installations that
 run agents in containers, as a separate agent user or offline cannot run
 Agent replies. A failed reply says whether Claude is turned off or the host

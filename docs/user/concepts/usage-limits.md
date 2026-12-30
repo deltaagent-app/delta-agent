@@ -3,7 +3,7 @@
 ## Usage limits
 
 A **floating bar below the top bar** carries the plan readings for Claude Code, Codex, OpenCode
-and Antigravity CLI when added under Settings → Agent platforms (or listed in
+and Antigravity CLI when added under Settings → Subscriptions (or listed in
 config.toml's `[agents] allowed`). Every configured platform with a reading
 shows in the bar on desktop and tablet (and the tightest one in the phone More
 sheet), with a
@@ -37,7 +37,7 @@ Select **Use reset** and confirm to redeem one and refresh that account's usage.
   asks the login Keychain for the selected account. If the item is missing,
   it reads `.credentials.json` in that account's folder, as on Linux. If
   macOS denies access, check Keychain permissions and refresh usage.
-  Additional Claude accounts added in Settings → Agent platforms are reported
+  Additional Claude accounts added in Settings → Subscriptions are reported
   in their own rows; several accounts can share one config directory, each
   reporting the plan of its own stored token. An account added with a stored
   sign-in only has no config directory: its stored token is used directly, a
@@ -199,8 +199,8 @@ timeline records one *held* and one *released* entry.
 
 ## Subscriptions and models you prefer or block
 
-Under **Settings → Subscriptions and models** you say which subscriptions and
-model families you like best, in order, and which must never be used for your
+Under **Settings → Subscriptions → Your order and blocks** you say which
+subscriptions and model families you like best, in order, and which must never be used for your
 work. The settings are yours alone: other people in a project keep their own.
 
 Each subscription shows how much of it is used. **Usage unknown** means there

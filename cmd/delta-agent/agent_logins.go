@@ -12,10 +12,10 @@ import (
 )
 
 // signInsLink is where the operator stores a sign-in Delta Agent holds.
-const signInsLink = "/settings#agents"
+const signInsLink = "/settings#sign-ins"
 
 // heldAgentLogins counts, per agent kind, the accounts Delta Agent holds a
-// sign-in for (Settings › Agent platforms › Sign-ins). It reads the database
+// sign-in for (Settings › Subscriptions › Advanced › Sign-ins). It reads the database
 // read-only beside a running server; a database that cannot be read (none
 // yet, or older than the table) holds none. A model provider's key held for
 // OpenCode (an account such as "mistral") does not count: it does not sign
@@ -66,10 +66,10 @@ var (
 		"Tasks on an account Delta Agent holds no sign-in for stop at {agent}'s sign-in screen in a container.",
 		"Settings › Health: what it means when only some accounts have a sign-in Delta Agent holds. {agent} is a product name.")
 	msgHeldContainerFix = i18n.Define("server.health.container.held.homeSignedOut.fix",
-		"Store a sign-in for that account under Settings › Agent platforms, or sign the container home in",
+		"Store a sign-in for that account under Settings › Subscriptions › Advanced, or sign the container home in",
 		"Settings › Health: a fix; the command that signs the container home in is shown beside it.")
 	msgClaudeContainerFix = i18n.Define("server.health.container.signedOut.claudeFix",
-		"Store a sign-in under Settings › Agent platforms (one for every runtime), or sign it in inside a container",
+		"Store a sign-in under Settings › Subscriptions › Advanced (one for every runtime), or sign it in inside a container",
 		"Settings › Health: the fix when Claude Code is not signed in inside task containers; the command is shown beside it.")
 	msgHeldAfter = i18n.Define("server.health.agent.held.signedIn",
 		"{summary}; Delta Agent holds the sign-in for {accounts, plural, one {# account} other {# accounts}}",
@@ -81,7 +81,7 @@ var (
 		"Runs of those accounts use it. Tasks on any other account stop at the sign-in screen until it is signed in.",
 		"Settings › Health: what it means when Delta Agent holds sign-ins for some of an agent CLI's accounts but the CLI itself is not signed in.")
 	msgHeldFix = i18n.Define("server.health.agent.held.signedOut.fix",
-		"{fix}, or store a sign-in for the account under Settings › Agent platforms",
+		"{fix}, or store a sign-in for the account under Settings › Subscriptions › Advanced",
 		"Settings › Health: a fix. {fix} is the check's own fix (such as signing the CLI in, in a terminal), worded by its own message.")
 )
 

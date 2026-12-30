@@ -114,7 +114,7 @@ func (c *Collector) Redeem(ctx context.Context, in RedeemInput) (Provider, error
 		if in.Kind == KindCodex {
 			name = "Codex"
 		}
-		return Provider{}, resetConflict(name + " is not a configured agent platform. Add it under Settings > Agent platforms.")
+		return Provider{}, resetConflict(name + " is not a configured agent platform. Add it under Settings > Subscriptions.")
 	}
 	return Provider{}, resetConflict("The selected Claude account is no longer configured.")
 }

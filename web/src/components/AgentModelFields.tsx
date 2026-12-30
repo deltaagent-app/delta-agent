@@ -15,6 +15,7 @@ import { t } from "../i18n";
 import { formatList } from "../lib/format";
 import { modelMatchesRule, type AccountModelRule } from "../lib/agentAccounts";
 import { parseFamilyChoice } from "../lib/modelChoice";
+import { splitByPlan } from "../lib/modelMenu";
 import { modelBlock, planKey } from "../lib/modelPreferences";
 import { blockedName, blockedNotice, markedLabel } from "../lib/preferenceBlocks";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -110,7 +111,8 @@ function effortHint(
 /**
  * Model + effort pickers for one agent kind. The model is a select over
  * GET /api/agents/{kind}/models: the families first, each with the version it
- * means now, then every version as a pin. It falls back to free text only when
+ * means now, then every version as a pin. Models another subscription pays
+ * for come last, under that plan's name. It falls back to free text only when
  * the list cannot be loaded. The effort select offers the levels of the chosen
  * model, or of the version a family means now, when it is listed, else the
  * kind's general levels. Empty values mean "the
@@ -257,10 +259,23 @@ export function AgentModelFields({
     modelHint = t("agentModelFields.family.hint", { model: matchedFamily.model });
   }
 
-  const modelOptions = models.map((option) => ({
-    value: option.id,
-    label: markedLabel(modelOptionLabel(option), option.blocked),
-  }));
+  const byPlan = splitByPlan([
+    ...families.map((family) => ({
+      plan: family.plan,
+      family: true,
+      value: family.choice,
+      label: markedLabel(familyOptionLabel(family), family.blocked),
+    })),
+    ...models.map((option) => ({
+      plan: option.plan,
+      family: false,
+      value: option.id,
+      label: markedLabel(modelOptionLabel(option), option.blocked),
+    })),
+  ]);
+  const asOption = ({ value: id, label }: { value: string; label: string }) => ({ value: id, label });
+  const newestOptions = byPlan.own.filter((item) => item.family).map(asOption);
+  const modelOptions = byPlan.own.filter((item) => !item.family).map(asOption);
 
   // Blocked is the person's own wish for automatic use; their pick still runs.
   const runs = typed ? matched : models.find((option) => option.id === defaultModel);
@@ -296,15 +311,12 @@ export function AgentModelFields({
             options={[
               { value: "", label: emptyOptionLabel },
               ...(unlisted ? [{ value: unlisted, label: markedLabel(modelChoiceLabel(unlisted), unlistedBlock) }] : []),
-              ...(families.length
+              ...(newestOptions.length
                 ? [
                     {
                       type: "section" as const,
                       title: t("agentModelFields.section.newest"),
-                      options: families.map((family) => ({
-                        value: family.choice,
-                        label: markedLabel(familyOptionLabel(family), family.blocked),
-                      })),
+                      options: newestOptions,
                     },
                     {
                       type: "section" as const,
@@ -313,6 +325,11 @@ export function AgentModelFields({
                     },
                   ]
                 : modelOptions),
+              ...byPlan.plans.map(({ plan, items }) => ({
+                type: "section" as const,
+                title: t("agentModelFields.section.plan", { plan }),
+                options: items.map(asOption),
+              })),
             ]}
           />
         ) : (
