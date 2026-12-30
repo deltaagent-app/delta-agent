@@ -434,11 +434,11 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, task model.Tas
 	}
 	containerLimits(&spec, cfg.TaskScope)
 	if rt.NeedsPasswd() {
-		passwd, group, err := container.WritePasswd(filepath.Join(dataDir, "container"), home)
+		userFile, groupFile, err := container.WriteUserFiles(filepath.Join(dataDir, "container"), home)
 		if err != nil {
 			return nil, err
 		}
-		spec.Passwd, spec.Group = passwd, group
+		spec.UserFile, spec.GroupFile = userFile, groupFile
 	}
 	opts, err := container.RunOptions(rt, spec)
 	if err != nil {
@@ -1068,11 +1068,11 @@ func (o *Orchestrator) baseOneShotSpec(ctx context.Context, rt container.Runtime
 		spec.Mounts = append(mounts, spec.Mounts...)
 	}
 	if rt.NeedsPasswd() {
-		passwd, group, err := container.WritePasswd(filepath.Join(cfg.Storage.DataDir, "container"), home)
+		userFile, groupFile, err := container.WriteUserFiles(filepath.Join(cfg.Storage.DataDir, "container"), home)
 		if err != nil {
 			return container.Spec{}, err
 		}
-		spec.Passwd, spec.Group = passwd, group
+		spec.UserFile, spec.GroupFile = userFile, groupFile
 	}
 	return spec, nil
 }

@@ -3,6 +3,7 @@ package artifacts
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -270,19 +271,31 @@ func readInside(root, path string, limit int64) ([]byte, error) {
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return nil, fmt.Errorf("file %s is outside the working directory", path)
 	}
-	info, err := os.Stat(resolved)
+	// The agent can still change the folder: opened through an os.Root, a
+	// link put there since the check cannot lead the read outside it.
+	dir, err := os.OpenRoot(base)
+	if err != nil {
+		return nil, fmt.Errorf("file %s: %v", path, err)
+	}
+	defer dir.Close()
+	info, err := dir.Stat(rel)
 	if err != nil {
 		return nil, fmt.Errorf("file %s: %v", path, err)
 	}
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("file %s is not a regular file", path)
 	}
-	if info.Size() > limit {
-		return nil, fmt.Errorf("file %s is larger than %s", path, sizeLabel(limit))
-	}
-	body, err := os.ReadFile(resolved)
+	f, err := dir.Open(rel)
 	if err != nil {
 		return nil, fmt.Errorf("file %s: %v", path, err)
+	}
+	defer f.Close()
+	body, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, fmt.Errorf("file %s: %v", path, err)
+	}
+	if int64(len(body)) > limit {
+		return nil, fmt.Errorf("file %s is larger than %s", path, sizeLabel(limit))
 	}
 	return body, nil
 }

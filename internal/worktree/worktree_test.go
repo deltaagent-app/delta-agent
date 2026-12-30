@@ -1172,6 +1172,9 @@ func TestMergeSuccessAndValidation(t *testing.T) {
 	if err := m.Merge(ctx, repo, "platform/does-not-exist"); !errors.Is(err, ErrBranchMissing) {
 		t.Fatalf("missing branch error = %v, want ErrBranchMissing", err)
 	}
+	if err := m.Merge(ctx, repo, "--abort"); !errors.Is(err, ErrBranchMissing) {
+		t.Fatalf("an option as branch: %v, want ErrBranchMissing", err)
+	}
 	if err := m.Merge(ctx, repo, "main"); !errors.Is(err, ErrSameBranch) {
 		t.Fatalf("same branch error = %v, want ErrSameBranch", err)
 	}
@@ -1432,5 +1435,38 @@ func TestCreateFromStartsAtTheGivenBranch(t *testing.T) {
 	}
 	if other.BaseBranch != "main" {
 		t.Fatalf("base = %q, want main", other.BaseBranch)
+	}
+}
+
+// An agent can swap an untracked file for a link between the check and the
+// read: the review then shows nothing of the file it leads to.
+func TestReadSameRefusesASwappedFile(t *testing.T) {
+	root, outside := t.TempDir(), filepath.Join(t.TempDir(), "secret.txt")
+	writeFile(t, outside, "secret\n")
+	writeFile(t, filepath.Join(root, "other.txt"), "other\n")
+	name := filepath.Join(root, "new.txt")
+	writeFile(t, name, "new\n")
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	info, err := dir.Lstat("new.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, ok := readSame(dir, "new.txt", info); !ok || string(data) != "new\n" {
+		t.Fatalf("unchanged = %q, %v", data, ok)
+	}
+	for _, target := range []string{outside, "other.txt"} {
+		if err := os.Remove(name); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, name); err != nil {
+			t.Fatal(err)
+		}
+		if data, ok := readSame(dir, "new.txt", info); ok {
+			t.Errorf("a link to %s was read: %q", target, data)
+		}
 	}
 }

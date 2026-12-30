@@ -212,6 +212,7 @@ import { roleInProject } from "./projectAccess";
 import { keptFromAgent } from "./namedAgents";
 import { MAX_HANDBACK_SUBTASKS } from "./subtasks";
 import { runsOnClaudeAccount } from "./claudeAgent";
+import { BASE64URL, HEX, randomText } from "./mockRandom";
 
 export interface MockResponse {
   status: number;
@@ -5853,17 +5854,24 @@ function revisionBody(rev: ArtifactRevisionFixture): ArtifactRevision {
   return clone(body);
 }
 
+const TEXT_BLOCKS =
+  "p,div,section,article,header,footer,main,nav,aside,h1,h2,h3,h4,h5,h6,li,ul,ol,tr,table,br,hr,details,summary,blockquote,pre,figure,figcaption";
+
+/** The document without what a reader never sees. A parsed document runs nothing. */
+function visibleDocument(html: string): Document {
+  const page = new DOMParser().parseFromString(html, "text/html");
+  for (const hidden of page.querySelectorAll("script,style,template,svg,noscript")) hidden.replaceWith(" ");
+  return page;
+}
+
 /** The visible text one block per line, as the server diffs it. */
 function artifactVisibleLines(html: string): string {
-  return html
-    .replace(/<(script|style|template|svg|noscript|head)\b[^>]*>[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->/gi, " ")
-    .replace(/<\/?(p|div|section|article|header|footer|main|nav|aside|h[1-6]|li|ul|ol|tr|table|br|hr|details|summary|blockquote|pre|figure|figcaption)\b[^>]*>/gi, "\n")
-    .replace(/<[^>]*>/g, "")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, "&")
+  const { body } = visibleDocument(html);
+  for (const block of body.querySelectorAll(TEXT_BLOCKS)) {
+    block.before("\n");
+    block.after("\n");
+  }
+  return (body.textContent ?? "")
     .split("\n")
     .map((line) => line.replace(/\s+/g, " ").trim())
     .filter(Boolean)
@@ -10471,12 +10479,8 @@ function makeRun(record: MockRecord, attempt: number): Run {
 let idCounter = 0;
 function makeId(prefix: string): string {
   idCounter += 1;
-  const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
   const time = Date.now().toString(32).toUpperCase().padStart(9, "0");
-  let random = "";
-  for (let index = 0; index < 17; index += 1) {
-    random += alphabet[Math.floor(Math.random() * alphabet.length)];
-  }
+  const random = randomText("0123456789ABCDEFGHJKMNPQRSTVWXYZ", 17);
   const suffix = String(idCounter).padStart(2, "0");
   return `${prefix}_${(time + random + suffix).slice(0, 26)}`;
 }
@@ -10485,9 +10489,7 @@ function randomUuid(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
-  return "00000000-0000-4000-8000-000000000000".replace(/0/g, () =>
-    Math.floor(Math.random() * 16).toString(16),
-  );
+  return "00000000-0000-4000-8000-000000000000".replace(/0/g, () => randomText(HEX, 1));
 }
 
 function scheduleRunning(record: MockRecord): void {
@@ -11279,12 +11281,7 @@ function newMockTrigger(input: Record<string, unknown>): { trigger: Trigger; inv
 const MOCK_TRIGGER_PAYLOAD_BYTES = 64 * 1024;
 
 function mockTriggerSecret(): string {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-  let value = "ptrg_";
-  for (let index = 0; index < 43; index += 1) {
-    value += alphabet[Math.floor(Math.random() * alphabet.length)];
-  }
-  return value;
+  return `ptrg_${randomText(BASE64URL, 43)}`;
 }
 
 function triggerView(trigger: Trigger): Trigger {
@@ -11558,16 +11555,12 @@ function emptySearchResult(): SearchResult {
 
 /** The visible text of an artifact, as the server indexes it. */
 function artifactText(html: string): string {
-  return html
-    .replace(/<(script|style|template|svg|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->/gi, " ")
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/\s+/g, " ")
-    .trim();
+  const root = visibleDocument(html).documentElement;
+  for (const element of root.querySelectorAll("*")) {
+    element.before(" ");
+    element.after(" ");
+  }
+  return (root.textContent ?? "").replace(/\s+/g, " ").trim();
 }
 
 /** Plain-text search snippet with an ellipsis at each truncation. */
@@ -11816,7 +11809,7 @@ function mockRuntimeHealth(): RuntimeHealth {
 }
 
 function mockOperatorToken(): string {
-  return Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+  return randomText(HEX, 64);
 }
 
 function setMockAuthPreview(): void {
@@ -14453,7 +14446,7 @@ export async function mockRequest(
     const state: WebhookDeliveryState = original.destination === "pager" ? "pending" : "delivered";
     const again: WebhookDelivery = {
       ...clone(original),
-      id: `whd_mock_${Math.random().toString(36).slice(2, 10)}`,
+      id: `whd_mock_${randomText(HEX, 8)}`,
       state,
       attempts: 1,
       last_status: state === "delivered" ? 200 : 503,

@@ -467,7 +467,7 @@ func unescapeOOXML(s string) string {
 	var b strings.Builder
 	for i := 0; i < len(s); {
 		if i+7 <= len(s) && s[i] == '_' && s[i+1] == 'x' && s[i+6] == '_' {
-			if n, err := strconv.ParseUint(s[i+2:i+6], 16, 32); err == nil {
+			if n, err := strconv.ParseUint(s[i+2:i+6], 16, 16); err == nil {
 				switch r := rune(n); {
 				case r == 0:
 				case utf8.ValidRune(r):

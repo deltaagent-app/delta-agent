@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -394,12 +395,7 @@ func opencodeCoreConfig(cfg, path string) string {
 	if path == "" {
 		return cfg
 	}
-	block := `"instructions":[` + jsonString(path) + `]`
-	cfg = strings.TrimSpace(cfg)
-	if cfg == "" || !strings.HasSuffix(cfg, "}") {
-		return `{"$schema":"https://opencode.ai/config.json",` + block + `}`
-	}
-	return strings.TrimSuffix(cfg, "}") + "," + block + "}"
+	return withOpencodeKey(cfg, "instructions", []string{path})
 }
 
 // opencodeWindowConfig adds the compaction window to an OpenCode run's inline
@@ -414,13 +410,39 @@ func opencodeWindowConfig(cfg, providerID, modelID string, window int64) string 
 	if window <= 0 || providerID == "" || modelID == "" {
 		return cfg
 	}
-	block := `"provider":{` + jsonString(providerID) + `:{"models":{` + jsonString(modelID) +
-		`:{"limit":{"input":` + fmt.Sprint(window) + `}}}}}`
+	type limit struct {
+		Input int64 `json:"input"`
+	}
+	type modelConfig struct {
+		Limit limit `json:"limit"`
+	}
+	type provider struct {
+		Models map[string]modelConfig `json:"models"`
+	}
+	return withOpencodeKey(cfg, "provider", map[string]provider{
+		providerID: {Models: map[string]modelConfig{modelID: {Limit: limit{Input: window}}}},
+	})
+}
+
+// withOpencodeKey adds key to an OpenCode config document of Delta Agent's own
+// (cfg, or "" for a new one), after the keys it has, which keep their order.
+func withOpencodeKey(cfg, key string, value any) string {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return cfg
+	}
 	cfg = strings.TrimSpace(cfg)
 	if cfg == "" || !strings.HasSuffix(cfg, "}") {
-		return `{"$schema":"https://opencode.ai/config.json",` + block + `}`
+		cfg = `{"$schema":"https://opencode.ai/config.json"}`
 	}
-	return strings.TrimSuffix(cfg, "}") + "," + block + "}"
+	var b strings.Builder
+	b.WriteString(strings.TrimSuffix(cfg, "}"))
+	b.WriteByte(',')
+	b.WriteString(jsonString(key))
+	b.WriteByte(':')
+	b.Write(raw)
+	b.WriteByte('}')
+	return b.String()
 }
 
 // resolvePlatformCore decides whether a new task is rendered with the core:

@@ -108,11 +108,22 @@ func (p *Provider) Authorize(authURL string) (string, error) {
 	return resp.Header.Get("Location"), nil
 }
 
+// isValidRedirect accepts a callback on this machine, where the server under
+// test runs. Nothing else is registered.
+func isValidRedirect(redirect string) bool {
+	u, err := url.Parse(redirect)
+	return err == nil && u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")
+}
+
 func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	redirect := q.Get("redirect_uri")
+	if !isValidRedirect(redirect) {
+		http.Error(w, "redirect_uri is not registered", http.StatusBadRequest)
+		return
+	}
 	back, err := url.Parse(redirect)
-	if err != nil || redirect == "" {
+	if err != nil {
 		http.Error(w, "redirect_uri", http.StatusBadRequest)
 		return
 	}

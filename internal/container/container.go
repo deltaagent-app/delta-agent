@@ -337,13 +337,13 @@ type Spec struct {
 	// with keep-id; a rootless Docker's still runs as its root, whose
 	// groups the image's files name either way.
 	AgentGroups bool
-	// Passwd and Group are files mounted over /etc/passwd and /etc/group
+	// UserFile and GroupFile are files mounted over /etc/passwd and /etc/group
 	// when the container runs as UID under a rootful Docker, so the uid has a
 	// name (Node's os.userInfo() throws without one). Empty skips them, and
 	// so does AgentGroups: that image names the uid itself, and the
 	// image's own files keep its group names (golang), which Delta Agent's
 	// would turn into numbers.
-	Passwd, Group string
+	UserFile, GroupFile string
 	// CPUs, Memory, MemoryReservation and MemorySwap are limits in the
 	// engine's syntax ("2", "6G"); MemorySwap is memory plus swap. Empty
 	// sets none.
@@ -415,11 +415,11 @@ func RunOptions(r Runtime, s Spec) ([]string, error) {
 			break
 		}
 		args = append(args, "--user", strconv.Itoa(s.UID)+":"+strconv.Itoa(s.GID))
-		if s.Passwd != "" {
-			s.Mounts = append(s.Mounts, Mount{Source: s.Passwd, Target: "/etc/passwd", ReadOnly: true})
+		if s.UserFile != "" {
+			s.Mounts = append(s.Mounts, Mount{Source: s.UserFile, Target: "/etc/passwd", ReadOnly: true})
 		}
-		if s.Group != "" {
-			s.Mounts = append(s.Mounts, Mount{Source: s.Group, Target: "/etc/group", ReadOnly: true})
+		if s.GroupFile != "" {
+			s.Mounts = append(s.Mounts, Mount{Source: s.GroupFile, Target: "/etc/group", ReadOnly: true})
 		}
 	}
 	switch s.Network {

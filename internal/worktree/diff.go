@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -287,8 +288,13 @@ type untracked struct {
 // inlining it would leak arbitrary file content into the review patch.
 func untrackedFile(root, path string, summary bool) untracked {
 	f := model.DiffFile{Path: path, Status: "untracked"}
-	full := filepath.Join(root, filepath.FromSlash(path))
-	info, err := os.Lstat(full)
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return untracked{file: f}
+	}
+	defer dir.Close()
+	name := filepath.FromSlash(path)
+	info, err := dir.Lstat(name)
 	if err != nil {
 		return untracked{file: f}
 	}
@@ -302,8 +308,8 @@ func untrackedFile(root, path string, summary bool) untracked {
 		f.Binary = true
 		return untracked{file: f}
 	}
-	data, err := os.ReadFile(full)
-	if err != nil {
+	data, ok := readSame(dir, name, info)
+	if !ok {
 		return untracked{file: f}
 	}
 	sniff := data
@@ -319,6 +325,21 @@ func untrackedFile(root, path string, summary bool) untracked {
 		return untracked{file: f}
 	}
 	return untracked{file: f, patch: synthesizeNewFile(path, data)}
+}
+
+// readSame reads name in dir while it is still the file info describes: an
+// agent working there can put a link in its place after the check.
+func readSame(dir *os.Root, name string, info os.FileInfo) ([]byte, bool) {
+	file, err := dir.Open(name)
+	if err != nil {
+		return nil, false
+	}
+	defer file.Close()
+	if opened, err := file.Stat(); err != nil || !os.SameFile(info, opened) {
+		return nil, false
+	}
+	data, err := io.ReadAll(io.LimitReader(file, maxUntrackedSize))
+	return data, err == nil
 }
 
 func countLines(data []byte) int {
