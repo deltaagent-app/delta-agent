@@ -37,14 +37,12 @@ the public release manifest, runs the release's installer for the newest
 stable version and prints the restart reminder. `--check` reports without
 installing, `--version X.Y.Z` pins a version, `--dir` picks another folder,
 `--from` uses a local release folder or mirror, and `--manifest URL|PATH`
-overrides the manifest URL or reads a local file. A Homebrew or `go install`
+overrides the manifest URL or reads a local file. A `go install`
 binary prints the command to run instead. Offline mode refuses every network
 request. See [Upgrades and downgrades](/docs/user/guides/operations.md#upgrades-and-downgrades).
 
 Other ways in:
 
-- **Homebrew**, from the first stable release on: `brew install
-  deltaagent-app/delta-agent/delta-agent`, then `brew upgrade` as usual.
 - **By hand**: download `delta-agent_<version>_<os>_<arch>.tar.gz` and
   `SHA256SUMS` from the release, check with `sha256sum --check
   --ignore-missing SHA256SUMS`, and put the `delta-agent` binary on `PATH`.
@@ -132,6 +130,9 @@ start it again after a crash.
   (doctor only), or, built from source, a version behind its checkout.
 
 ## Windows: run inside WSL 2
+
+**WSL 2 is experimental:** nobody has reported a tested install yet.
+[Tell us](https://github.com/deltaagent-app/delta-agent/issues) how yours goes.
 
 Delta Agent's server does not run on native Windows: it needs Unix file locks,
 PTYs and signals. On Windows, run it inside **WSL 2** (Windows' Linux

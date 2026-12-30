@@ -17,8 +17,8 @@ let it. What it creates lands in triage, and nothing there starts on its own. Fr
 conversation it can make [a plan](#turn-a-conversation-into-a-plan) that you edit and
 approve.
 
-Agent mode is not finished yet: parts of it are still being built, so you may
-run into problems. A notice above it says so until you dismiss it, once per
+Agent mode is a preview: parts of it are still being built, so you may run into
+problems. A notice above it says so until you dismiss it, once per
 browser and account.
 
 ## Threads

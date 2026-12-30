@@ -44,7 +44,7 @@ agent or repository is touched.*
   started once it judges them done and their work is merged, and, with a switch of
   its own, their issues. Pick one model version, or a
   family that always starts on its newest.
-- **Agent chat.** Ask, brainstorm, analyse a file or draft a report in private
+- **Agent chat (preview).** Ask, brainstorm, analyse a file or draft a report in private
   threads, without a project or checkout (on
   [supported Linux hosts](docs/runtime-model.md#private-agent-turns)). Turn a
   reply into issues, a [report](docs/contracts/api.md#reports-from-a-thread) or
@@ -116,15 +116,15 @@ check is off by default (see
 
 You need:
 
-- Linux or macOS (on Windows, run inside WSL 2 — see
+- Linux or macOS (on Windows, run inside WSL 2, which is experimental — see
   [Install](docs/user/getting-started/install.md#windows-run-inside-wsl-2))
 - git 2.39+
 - at least one of `claude`, `codex`, `opencode` or `agy` on `PATH`, signed in
   ([herdr](https://herdr.dev) 0.9.0+ is optional; the built-in terminal host
   needs nothing else)
 
-Other ways to install — a release archive, the container image, building from
-source, or Homebrew once there is a stable release — are in [Install](docs/user/getting-started/install.md).
+Other ways to install — a release archive, the container image or building from
+source — are in [Install](docs/user/getting-started/install.md).
 
 ## Your first task
 

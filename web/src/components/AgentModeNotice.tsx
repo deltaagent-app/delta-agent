@@ -17,7 +17,7 @@ function readDismissed(key: string): boolean {
 }
 
 /**
- * Says above Agent mode that it is not finished and can give problems, until
+ * Says above Agent mode that it is a preview and can give problems, until
  * the person dismisses it in this browser.
  */
 export function AgentModeNotice(): ReactNode {
