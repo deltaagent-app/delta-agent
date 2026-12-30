@@ -3409,13 +3409,16 @@ Claude Code uses `--permission-mode` (with its Bash sandbox in Sandboxed),
 Codex uses `-s`/`-a` (no network in Sandboxed), OpenCode uses permission
 rules in `OPENCODE_CONFIG_CONTENT`, and Antigravity CLI uses `--mode` with a
 `--settings <json>` object — Read only: `--mode plan` plus deny rules for
-file writes, commands, web and MCP; Ask first: empty `agentMode` and
-`toolPermission: "request-review"`; Auto-edit: `--mode accept-edits` and
+file writes, commands, web and MCP; Ask first: empty `agentMode`,
+`toolPermission: "request-review"` and the ask rule `write_file(*)`; Auto-edit: `--mode accept-edits` and
 `request-review`; Sandboxed: `--sandbox --mode auto`, `enableTerminalSandbox`,
 `toolPermission: "proceed-in-sandbox"`, and web/MCP deny rules; Full auto:
 `--dangerously-skip-permissions --mode auto`, `enableTerminalSandbox: false`
-and `toolPermission: "always-proceed"`. Delta Agent starts every Antigravity CLI
-run with `--mode auto` in `launchArgs` (before the mode flags;
+and `toolPermission: "always-proceed"`. The CLI takes a rule list in
+`--settings` in place of the same list in its `settings.json`, so a start adds
+the person's own rules of that list (`keepAgyRules`; the catalogue shows the
+mode's alone). Delta Agent starts every Antigravity CLI run except one in Ask
+first with `--mode auto` in `launchArgs` (before the mode flags;
 `runPermissionLaunch` drops the duplicate `--mode auto` for Sandboxed and Full
 auto, while Read only's `--mode plan` and Auto-edit's `--mode accept-edits`
 still follow it). The `container` sandbox options

@@ -27792,6 +27792,10 @@
     "defaultMessage": "Delta Agent trimmed {size} from the middle of this output {days, plural, one {# day} other {# days}} after the task finished.",
     "description": "Note on a tool result in a task's conversation; the first and last kilobyte of the output are kept. {size} is a size such as 340 KB."
   },
+  "server.permissions.agy.ask": {
+    "defaultMessage": "Antigravity asks before commands but not before edits in the workspace, so Delta Agent adds a rule that every file write asks. It goes before your own allow rules for file writes.",
+    "description": "How Antigravity CLI enforces the Ask first permission mode."
+  },
   "server.permissions.agy.readOnly": {
     "defaultMessage": "Plan mode is an instruction to the agent, so Delta Agent also denies file writes, shell commands, web access and MCP tools.",
     "description": "How Antigravity CLI enforces the Read only permission mode."

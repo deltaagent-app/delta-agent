@@ -1741,7 +1741,9 @@ const permissionModes: PermissionModes = {
           env: opencodePermission({ edit: "ask", bash: "ask", webfetch: "ask" }),
         },
         agy: {
-          args: ["--settings", '{"agentMode":"","toolPermission":"request-review"}'],
+          args: ["--settings", '{"agentMode":"","toolPermission":"request-review","permissions":{"ask":["write_file(*)"]}}'],
+          note: "Antigravity asks before commands but not before edits in the workspace, so Delta Agent adds a rule that every file write asks. It goes before your own allow rules for file writes.",
+          note_msg: { code: "server.permissions.agy.ask" },
         },
       },
     },
