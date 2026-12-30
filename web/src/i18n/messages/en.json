@@ -19224,6 +19224,13 @@
   "mermaidDiagram.draw.tooltip": {
     "defaultMessage": "Draw the diagram and load any images it names"
   },
+  "mermaidDiagram.enlarge": {
+    "defaultMessage": "Enlarge",
+    "description": "Button: opens the diagram in a large dialog."
+  },
+  "mermaidDiagram.enlarge.tooltip": {
+    "defaultMessage": "Open the diagram in a large window"
+  },
   "mermaidDiagram.held": {
     "defaultMessage": "Not drawn yet: this diagram could load images from other servers.",
     "description": "Shown under the source of a diagram in Agent text, next to a Draw button."
@@ -19250,6 +19257,31 @@
   "mermaidDiagram.unknownError": {
     "defaultMessage": "Unknown error",
     "description": "Why a diagram could not be drawn, when the renderer gave no reason."
+  },
+  "mermaidViewer.actualSize": {
+    "defaultMessage": "Actual size",
+    "description": "Button: shows the diagram at 100%."
+  },
+  "mermaidViewer.fit": {
+    "defaultMessage": "Fit",
+    "description": "Button: scales the diagram so all of it is visible."
+  },
+  "mermaidViewer.fit.tooltip": {
+    "defaultMessage": "Show the whole diagram"
+  },
+  "mermaidViewer.region": {
+    "defaultMessage": "Diagram, scrolls when larger than the window",
+    "description": "Accessible name of the scrolling area around an enlarged diagram."
+  },
+  "mermaidViewer.title": {
+    "defaultMessage": "Diagram",
+    "description": "Title of the dialog that shows a diagram enlarged."
+  },
+  "mermaidViewer.zoomIn": {
+    "defaultMessage": "Zoom in"
+  },
+  "mermaidViewer.zoomOut": {
+    "defaultMessage": "Zoom out"
   },
   "messageBlock.failure.agentBlocked": {
     "defaultMessage": "The agent was blocked on a prompt it could not get past."

@@ -1216,6 +1216,64 @@ details.md-alert[open] > .md-alert__body {
   height: auto;
 }
 
+/* The same drawing in a dialog that fills most of the window (MermaidViewer). */
+.mermaid-viewer {
+  height: 89vh;
+  height: 89dvh;
+}
+
+.mermaid-viewer__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.mermaid-viewer__zoom {
+  min-width: 5ch;
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  text-align: center;
+}
+
+/* Auto margins centre a small drawing and, unlike centred alignment, leave
+   every edge of a large one within reach of the scrollbars. The padding is
+   INSET in MermaidViewer. */
+.mermaid-viewer__canvas {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 24px;
+  background: var(--panel-sunken);
+}
+
+.mermaid-viewer__canvas:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* The body's type metrics, as in .mermaid-block__canvas. */
+.mermaid-viewer__drawing {
+  flex: none;
+  margin: auto;
+  font-size: var(--fs-13);
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* Over Mermaid's inline max-width, which stops at 100%. */
+.mermaid-viewer__drawing > svg {
+  display: block;
+  width: 100%;
+  max-width: none !important;
+  height: 100%;
+}
+
 .mermaid-block__error {
   display: flex;
   align-items: center;
