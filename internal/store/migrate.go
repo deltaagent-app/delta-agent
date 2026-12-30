@@ -250,8 +250,8 @@ func (e *SchemaTooNewError) Error() string {
 	if db == "" {
 		db = "the database"
 	}
-	msg := fmt.Sprintf("%s is at schema version %d, but this build of platform knows versions up to %d: a newer platform upgraded it. "+
-		"Start that newer platform again, or roll back to a backup this build can run", db, e.Version, e.Known)
+	msg := fmt.Sprintf("%s is at schema version %d, but this build of Delta Agent knows versions up to %d: a newer Delta Agent upgraded it. "+
+		"Start that newer version again, or roll back to a backup this build can run", db, e.Version, e.Known)
 	if e.Backup != "" {
 		return msg + fmt.Sprintf(": `delta-agent restore %s` (changes made since that backup are lost)", e.Backup)
 	}

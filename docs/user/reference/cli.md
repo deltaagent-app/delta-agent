@@ -59,7 +59,7 @@ delta-agent update [--check] [--version X.Y.Z] [--from SOURCE] [--manifest URL|P
 `update` upgrades an install-script install in one step: it reads the public
 release manifest, runs the release's installer for the newest stable version
 and prints the restart reminder. `--check` only reports whether a newer release
-exists; `--version X.Y.Z` pins a version; `--from` uses a local release folder
+exists; `--version X.Y.Z` pins a newer version; `--from` uses a local release folder
 or mirror; `--manifest` overrides the release manifest URL or reads a local
 file; `--dir` picks another install folder. It recognises an install-script
 install by the `.delta-agent.sha256` stamp `install.sh` writes beside the

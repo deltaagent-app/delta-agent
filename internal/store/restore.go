@@ -59,7 +59,7 @@ func CheckBackup(ctx context.Context, path string) (BackupCheck, error) {
 	}
 	out.SchemaVersion = version
 	if known := SchemaVersion(); version > known {
-		return out, fmt.Errorf("%s is at schema version %d, newer than the %d this build of platform knows: restore it with the platform build that wrote it", path, version, known)
+		return out, fmt.Errorf("%s is at schema version %d, newer than the %d this build of Delta Agent knows: restore it with the version that wrote it", path, version, known)
 	}
 	if err := st.quickCheck(ctx); err != nil {
 		return out, fmt.Errorf("%s: %w", path, err)

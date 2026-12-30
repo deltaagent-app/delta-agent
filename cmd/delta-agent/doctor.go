@@ -62,7 +62,7 @@ func runDoctor(args []string) {
 	orchestrator.ScrubTaskScopePath()
 	effective, fromSettings, err := effectiveConfig(context.Background(), cfg)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "WARN  stored settings not applied (%v), suppressing outbound probes\n", err)
+		fmt.Fprintf(os.Stderr, "WARN  %s\n", storedSettingsWarning(context.Background(), cfg, err))
 		effective.Network.Offline = true
 	}
 	if err := effective.CheckNetwork(); err != nil && !*maskMessages && !*fixUsage {

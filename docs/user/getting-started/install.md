@@ -35,7 +35,7 @@ cannot write to it). It never picks a pre-release by itself: name one with
 Once installed this way, `delta-agent update` upgrades in one step: it reads
 the public release manifest, runs the release's installer for the newest
 stable version and prints the restart reminder. `--check` reports without
-installing, `--version X.Y.Z` pins a version, `--dir` picks another folder,
+installing, `--version X.Y.Z` pins a newer version, `--dir` picks another folder,
 `--from` uses a local release folder or mirror, and `--manifest URL|PATH`
 overrides the manifest URL or reads a local file. A `go install`
 binary prints the command to run instead. Offline mode refuses every network

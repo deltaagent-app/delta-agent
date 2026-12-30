@@ -284,6 +284,18 @@ func schemaStatus(ctx context.Context, cfg config.Config) (string, *i18n.Msg) {
 	}
 }
 
+// storedSettingsWarning is doctor's line about stored settings it could not
+// apply. On a database a newer build migrated they are that build's settings,
+// not faulty ones. Either way doctor makes no outbound request, so its network
+// lines say offline whatever the server's setting is.
+func storedSettingsWarning(ctx context.Context, cfg config.Config, err error) string {
+	const suppressed = "outbound probes are off for this run, and the network line says offline because of it"
+	if v, verr := store.FileSchemaVersion(ctx, cfg.Server.DB); verr == nil && v > store.SchemaVersion() {
+		return fmt.Sprintf("a newer Delta Agent stored settings this build does not know (%v); %s", err, suppressed)
+	}
+	return fmt.Sprintf("stored settings not applied (%v); %s", err, suppressed)
+}
+
 // The schema fact of doctor and Settings › Health.
 var (
 	msgSchemaNone = i18n.Define("server.health.fact.schema.none", "no database yet (this build: {build})",
