@@ -985,7 +985,7 @@ tree with changes.
 
 `https://deltaagent.app/` (the home page and the documentation) and
 `https://demo.deltaagent.app/` (the demo) are built and deployed from a
-repository of their own, [deltaagent-app/website](https://github.com/deltaagent-app/website).
+private repository of their own.
 The home page's texts, the theme and the Cloudflare settings are there. What
 the site shows of the app stays here:
 

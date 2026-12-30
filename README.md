@@ -150,8 +150,7 @@ without pointing an agent at your own code.
 
 The user documentation lives under [`docs/user/`](docs/user/index.md), with a
 generated [configuration reference](docs/configuration.md).
-[deltaagent.app](https://deltaagent.app/) shows the same pages with search,
-built by [its own repository](https://github.com/deltaagent-app/website).
+[deltaagent.app](https://deltaagent.app/) shows the same pages with search.
 
 | Read | For |
 | --- | --- |
