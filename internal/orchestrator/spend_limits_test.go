@@ -32,6 +32,24 @@ func waitSpendIdle(t *testing.T, o *Orchestrator, id string) {
 	}
 }
 
+// waitSpendAlertLoop waits until the alert loop has finished a whole look at the
+// budgets that began after this call. Every alert due at the call then has its
+// timeline row, whether the loop or the caller claimed it.
+func waitSpendAlertLoop(t *testing.T, o *Orchestrator) {
+	t.Helper()
+	deadline := time.After(testWaitBound(t))
+	// The loop takes a kick only between looks and the channel holds one. So
+	// the second kick fits once the loop took the first, and the third once
+	// the look of the first is over.
+	for range 3 {
+		select {
+		case o.spendAlertKick <- struct{}{}:
+		case <-deadline:
+			t.Fatal("the spend alert loop did not finish a look at the budgets")
+		}
+	}
+}
+
 // startMetered starts a project task and holds its agent working.
 func startMetered(t *testing.T, o *Orchestrator, st *store.Store, fake *resumeFakeHerdr, project *model.Project, id string) model.Run {
 	t.Helper()
@@ -303,6 +321,8 @@ func TestSpendBudgetAlertsOncePerLevel(t *testing.T) {
 		}
 		o.checkSpendBudgets(ctx, time.Now())
 	}
+	// SetSpendPolicy kicks the loop, which may be the one that sends an alert.
+	waitSpendAlertLoop(t, o)
 	if got := strings.Join(levels(), ","); got != "warning,reached" && got != "reached,warning" {
 		t.Fatalf("platform alerts = %q, want one warning and one reached", got)
 	}
@@ -315,8 +335,9 @@ func TestSpendBudgetAlertsOncePerLevel(t *testing.T) {
 		t.Fatal(err)
 	}
 	o.checkSpendBudgets(ctx, time.Now())
-	if got := len(levels()); got != 3 {
-		t.Fatalf("alerts after raising the limit = %d, want 3", got)
+	waitSpendAlertLoop(t, o)
+	if got := levels(); len(got) != 3 || got[2] != spendLevelWarning {
+		t.Fatalf("alerts after raising the limit = %v, want one more warning", got)
 	}
 }
 
