@@ -10039,7 +10039,9 @@ null or empty) is legacy data of no project, never shared: only an unfiled
 request may name it. A person limited to some projects and a run token may
 also name as `repo_path` only the project's folder, a folder below it, or one
 of its worktrees (recorded on its tasks); another folder is `400
-invalid_input`. An unrestricted caller may still name any existing folder.
+invalid_input`. A task with a `parent_id` may also use exactly its parent's
+`repo_path`, on the parent's machine, so follow-ups and subtasks still start
+after the project's folder changed. An unrestricted caller may still name any existing folder.
 
 Notifications follow the same line: an event of a project a person does not
 reach is not sent to them, and Waiting on me lists only their projects. The
@@ -10311,7 +10313,7 @@ sign-in is on.
   [Project membership](#project-membership)), whoever started the task. Rows
   and folders named inside a body are checked the same way: another
   project's row, or an unfiled row, is `400 invalid_input`, and `repo_path`
-  must stay in the project's folder or its worktrees:
+  must stay in the project's folder or its worktrees, or be the parent task's:
   - Another project's row is `404 not_found`. A request that names another
     project (`?project_id=`, `X-Platform-Project`, `/api/projects/{id}/…`, a
     body's `project_id`) is `403 project_forbidden`.

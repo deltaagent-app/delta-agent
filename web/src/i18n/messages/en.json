@@ -22347,7 +22347,7 @@
     "description": "Error when a project is saved without a working directory."
   },
   "projectDialog.footerNote": {
-    "defaultMessage": "Moving the folder leaves past runs on their old checkout.",
+    "defaultMessage": "After a change of folder, existing tasks, their follow-ups and subtasks keep the old one.",
     "description": "Note at the foot of the dialog that edits a project."
   },
   "projectDialog.name.description": {
