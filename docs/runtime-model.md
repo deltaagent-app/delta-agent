@@ -698,7 +698,13 @@ background work of the old session ends. The suggestion says so beforehand.
 
 A person with write access can send a message through
 [the thread API](contracts/api.md#private-agent-threads) before adding any
-project. One local queue slot covers the turn. Global pause blocks new
+project. One local queue slot covers the turn. When every slot is in use, a
+message a person sends from their own signed-in session (`SourceReader.SignedIn`)
+takes one of two places kept for that (`maxPersonTurns`, for the whole server), so
+they can still say "stop everything". The queue does not count those places. With
+both taken the message is refused (`queue_full`). A message sent with a token,
+automatic turns, reports, proposals of agents and schedules only use the shared
+slots. Global pause blocks new
 turns, global stop also cancels active ones, and project pauses have no
 effect. The usage hold of the plan [the turn runs on](#what-a-chat-runs-on)
 applies. Usage lives on the private opener. The owner can stop, retry or answer a clarification without

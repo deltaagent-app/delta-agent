@@ -18,6 +18,12 @@ const (
 	maxThreadInput    = 32 << 10
 	maxThreadReply    = 64 << 10
 	threadTurnTimeout = 3 * time.Minute
+
+	// maxPersonTurns is how many messages people send may run beyond the
+	// slots shared with tasks, for the whole server: one for a long reply and
+	// one to say "stop everything" beside it. Each may use the memory of a
+	// task ([task_scope] memory_max), so it stays small.
+	maxPersonTurns = 2
 )
 
 // Only private thread messages cross the provider boundary. No task, project,
@@ -119,6 +125,9 @@ type liveTurn struct {
 	run *chatRun
 	// zone is the time zone of the person who asked, "" when it is not known.
 	zone string
+	// kept is set when it holds one of the maxPersonTurns places instead of
+	// a shared slot.
+	kept bool
 }
 
 var (
@@ -166,26 +175,50 @@ func (o *Orchestrator) reserveTurn(ctx context.Context, pick chatPick) error {
 // reserveTurnFor is reserveTurn for work on one project, which its pause
 // holds too.
 func (o *Orchestrator) reserveTurnFor(ctx context.Context, pick chatPick, project string) error {
+	_, err := o.reserveSlot(ctx, pick, project, false)
+	return err
+}
+
+// reserveSlot takes a shared slot. When every one is in use and person says
+// that a person sent the message, it takes one of the maxPersonTurns places
+// instead and returns kept: releaseMessage gives back the same one.
+func (o *Orchestrator) reserveSlot(ctx context.Context, pick chatPick, project string, person bool) (kept bool, err error) {
 	if pick.err != nil {
-		return pick.err
+		return false, pick.err
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.closed || o.startsStopped {
-		return ErrUnavailable
+		return false, ErrUnavailable
 	}
 	if pause := o.pausedFor(project); pause != nil {
-		return &PausedError{Pause: *pause}
+		return false, &PausedError{Pause: *pause}
 	}
 	used, _, err := o.slotsInUseLocked(ctx, "")
 	if err != nil {
-		return err
+		return false, err
 	}
 	if limit := o.conf().Queue.MaxConcurrent; limit > 0 && used >= limit {
-		return &QueueFullError{Message: "all local slots in use"}
+		if !person || o.personTurns >= maxPersonTurns {
+			return false, &QueueFullError{Message: "all local slots in use"}
+		}
+		o.personTurns++
+		return true, nil
 	}
 	o.turnSlots++
-	return nil
+	return false, nil
+}
+
+// releaseMessage gives back what reserveSlot took. A kept place is no queue
+// slot, so nothing in the queue waits for it.
+func (o *Orchestrator) releaseMessage(kept bool) {
+	if !kept {
+		o.releaseTurn()
+		return
+	}
+	o.mu.Lock()
+	o.personTurns--
+	o.mu.Unlock()
 }
 
 func (o *Orchestrator) releaseTurn() {
@@ -243,16 +276,19 @@ func (o *Orchestrator) StartThreadTurn(ctx context.Context, owner, id, clientID,
 	if err != nil {
 		return zero, err
 	}
-	if err = o.reserveTurn(ctx, pick); err != nil {
+	// Only a person's own signed-in session is surely a person: a token may be
+	// a script's, which waits for a shared slot like everything automatic.
+	kept, err := o.reserveSlot(ctx, pick, "", sourceReaderFrom(ctx).SignedIn)
+	if err != nil {
 		return zero, err
 	}
 	m, changed, err := o.st.StartThreadTurn(ctx, owner, id, clientID, content, continueTurn)
 	if err != nil || !changed {
-		o.releaseTurn()
+		o.releaseMessage(kept)
 		return m, o.threadChanged(owner, id, false, err)
 	}
 	input := turnInput(v.Messages, m.Content)
-	a := &liveTurn{owner: owner, seq: m.Seq, turnTaint: rests, run: pick.run}
+	a := &liveTurn{owner: owner, seq: m.Seq, turnTaint: rests, run: pick.run, kept: kept}
 	if v.Research {
 		a.asked = input
 	}
@@ -309,7 +345,7 @@ func (o *Orchestrator) executeTurn(ctx context.Context, id string, a *liveTurn, 
 	defer o.turns.mu.Unlock()
 	defer close(a.done)
 	defer delete(o.turns.live, id)
-	defer o.releaseTurn()
+	defer o.releaseMessage(a.kept)
 	state, failure := model.TurnFailed, "provider_failed"
 	switch {
 	case a.stopped:

@@ -639,8 +639,11 @@ card that lists what stops. It can also only pause the project, which on **Ask
 first** waits for you.
 
 An agent's reply takes a [place in the queue](/docs/user/concepts/tasks.md) like a
-task does. When running tasks fill every place, the thread refuses your message.
-Use **Stop everything…** in Work then.
+task does. When every place is taken, a message you send while signed in still gets
+through: two more replies can run at once for that, for everyone on the server
+together. When those are taken too, the thread refuses your message. Send it again
+in a moment, or use **Stop everything…** in Work. Automatic replies, reports,
+schedules and messages a script sends with a token have no extra room.
 
 To go on, ask it to resume the project. That is always a card: an agent never
 lifts a pause on its own. Stopped tasks stay stopped until they are started

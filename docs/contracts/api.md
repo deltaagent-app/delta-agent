@@ -4921,6 +4921,10 @@ cancelled attempt with a fresh ID. Repeating cancellation is safe.
 A different message for the same key, stopping a completed or failed
 turn, overlapping sends, archived threads, global pause and exhausted
 local slots return 409. Archiving permits an existing turn to settle.
+When tasks and turns fill every slot (`[queue] max_concurrent`), a message sent
+from a person's signed-in session can still start: the server keeps two places
+for those, which do not count in the queue. With both taken it returns
+`409 queue_full`, as a message sent with a token does once the slots are full.
 A missing opener returns 404. Submitting assistant text or a client
 completion or failure returns 400.
 
