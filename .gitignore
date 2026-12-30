@@ -29,11 +29,4 @@ agent-compat-smoke/
 # scripts/release.sh build (make release)
 /release/
 
-# make docs
-docs/site-dist/
-
-# scripts/site.sh (the public website)
-deploy/site/out/
-deploy/site/node_modules/
-deploy/site/**/.cloudflare/
 .wrangler/

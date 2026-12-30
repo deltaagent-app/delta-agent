@@ -61,6 +61,7 @@ internal/egress/        container gateway: run-token API pass-through and allowl
 internal/modules/       catalogue of optional feature modules (simple mode), stdlib only
 internal/updates/       release manifest, semantic version and CHANGELOG section helpers, stdlib only
 internal/agentcheck/    first-run checks of the agent CLIs: version range, sign-in, stdlib and i18n only
+internal/docscheck/     the user documentation's page list, links, anchors and images (make docs)
 internal/sampleproject/ the embedded practice repository the sample project is written from, stdlib only
 internal/health/        system check types, doctor's printer, plain words for raw errors (stdlib only)
 internal/bugreport/     the bug report bundle (delta-agent bug-report, Report a problem) and its redaction
@@ -69,8 +70,7 @@ web/                    React 19 + Vite 7 + TypeScript SPA (Astryx components, p
 scripts/                server control, smoke, backup, changed Go packages, release, install, the push check (hooks/)
 Dockerfile, deploy/     the container image, its entrypoint, compose files (remote setup)
 .github/workflows/      tests (ci.yml, macos.yml), releases and the image (release.yml), advisories
-                        (dependencies.yml), the website (site.yml), new agent CLIs (agent-compat.yml)
-deploy/site/            the public website: Worker settings, local preview, checks (scripts/site.sh)
+                        (dependencies.yml), new agent CLIs (agent-compat.yml)
 CHANGELOG.md            each release's changes and upgrade notes (the release notes)
 docs/                   architecture, codebase, development, contract, plans
 ```

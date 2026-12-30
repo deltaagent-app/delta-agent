@@ -28,10 +28,11 @@ build-go:
 	mkdir -p bin
 	CGO_ENABLED=0 go build -trimpath -ldflags="-X main.version=$(VERSION)" -o $(BIN) ./cmd/delta-agent
 
-# Build the static, offline documentation site from docs/site.json into
-# docs/site-dist (fail on any broken link, anchor or missing asset).
+# Checks the user documentation: the pages docs/site.json lists, their links,
+# anchors and images. make test does too. The website is built elsewhere
+# (docs/development.md, "The public website").
 docs:
-	go run ./cmd/docs -version "$(VERSION)"
+	go test -count=1 ./internal/docscheck
 
 # -trimpath keeps the checkout's directory out of Go's cache keys, so a
 # package that is identical in another worktree reuses that compile and,
@@ -132,7 +133,7 @@ run: build-go
 check-private:
 	scripts/check-private.sh
 
-verify: check-private vet test build docs
+verify: check-private vet test build
 	@echo "verify: ok"
 
 # Cross-compile the binary and vet every package (tests included) for the
@@ -163,4 +164,4 @@ pricing:
 	go generate ./internal/pricing
 
 clean:
-	rm -rf bin release docs/site-dist $(DIST)/assets
+	rm -rf bin release $(DIST)/assets

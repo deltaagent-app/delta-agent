@@ -73,8 +73,7 @@ reports no build has to be stopped by hand).
 | `make web` | Build the SPA, copy `web/dist` into `internal/api/dist` and add Go notices |
 | `make build-go` | Backend only, fast loop (no UI rebuild) |
 | `make build` | `make web` + stripped, static Go binary in `bin/delta-agent` |
-| `make docs` | Build the static documentation site into `docs/site-dist/` from `docs/site.json` (fails on a broken link or missing asset) |
-| `scripts/site.sh build` · `check` · `preview` | Build, check and serve the public website ("The public website" below) |
+| `make docs` | Check the user documentation: the pages in `docs/site.json` and every link, anchor and image in them (`internal/docscheck`; part of `make test`) |
 | `make run` | `build-go`, then run `./bin/delta-agent serve` in the foreground |
 | `make doctor` | `build-go`, then `./bin/delta-agent doctor` |
 | `make test` | `scripts/test.sh`: every Go test, the orchestrator's dealt over 4 processes (`TEST_SHARDS`), because its tests cannot run in parallel within one; the 20 minute timeout is per process |
@@ -82,16 +81,16 @@ reports no build has to be stopped by hand).
 | `make race` | `go test $(RACEFLAGS) -count=1 -timeout 20m -p 1 ./...` (tens of minutes) |
 | `make vet` | `go vet -trimpath ./...`, with less memory for the compiler (`BUILD_GOGC`, 25; `make vet BUILD_GOGC=100` is Go's default). Run it before `make test`, which then reuses its builds |
 | `make fmt` | `gofmt -w internal cmd` |
-| `make verify` | `check-private`, `vet`, `test`, full `build`, `docs` |
+| `make verify` | `check-private`, `vet`, `test`, full `build` |
 | `make check-private` | `scripts/check-private.sh`: no private ticket id or name in the working tree, by the deny file of [Keep private text out](#keep-private-text-out); passes when there is none |
 | `make cross` | `go build ./cmd/delta-agent` and `go vet ./...` for `GOOS=windows` and `darwin`, with `BUILD_GOGC` too (about 14 minutes on a cold cache; not part of `verify`) |
 | `make smoke` | `build-go`, then `scripts/smoke.sh` (Claude by default) |
 | `make config-docs` | regenerate `docs/configuration.md` from `internal/config`'s schema |
 | `make release` | `scripts/release.sh build`: the release files in `release/` (binaries for Linux and macOS, `install.sh`, the Homebrew formula, `SHA256SUMS`); `RELEASE=v1.4.2` builds that tag ("Releasing Delta Agent") |
-| `make clean` | remove `bin/`, `release/`, `docs/site-dist/` and embedded UI assets |
+| `make clean` | remove `bin/`, `release/` and embedded UI assets |
 
-GitHub Actions runs the checks: `make verify` (which also builds the
-docs site), the UI typecheck and tests, a formatting check, `make cross`
+GitHub Actions runs the checks: `make verify` (which also checks the
+user documentation), the UI typecheck and tests, a formatting check, `make cross`
 and a race-tested subset. The subset covers events, herdr and the terminal
 host; use the wider race checks in AGENTS.md when a change calls for them.
 
@@ -835,7 +834,7 @@ The workflow then runs:
 
 | Job | What it does | May write |
 | --- | --- | --- |
-| `build` | refuses a tag that is not on `main` or may not be published; `scripts/release.sh build`: refuses a tag that is not the commit, a tree with changes, or a version without a `CHANGELOG.md` section; builds the UI once; cross-compiles the static binary (`CGO_ENABLED=0`, `-trimpath`, `-X main.version=1.4.2`, plus the releases' address `-X deltaagent.app/delta-agent/internal/updates.defaultReleasesURL=…` when `RELEASE_URL` is set) for linux/amd64, linux/arm64, darwin/amd64 and darwin/arm64; builds the static documentation site archive (`cmd/docs`); writes `release/` and, for the highest stable release, `latest.json` | nothing |
+| `build` | refuses a tag that is not on `main` or may not be published; `scripts/release.sh build`: refuses a tag that is not the commit, a tree with changes, or a version without a `CHANGELOG.md` section; builds the UI once; cross-compiles the static binary (`CGO_ENABLED=0`, `-trimpath`, `-X main.version=1.4.2`, plus the releases' address `-X deltaagent.app/delta-agent/internal/updates.defaultReleasesURL=…` when `RELEASE_URL` is set) for linux/amd64, linux/arm64, darwin/amd64 and darwin/arm64; writes `release/` and, for the highest stable release, `latest.json` | nothing |
 | `macos` | the tests on a Mac (`macos.yml`); `publish` waits for them and for `build` | nothing |
 | `publish` | attests the files' build provenance; `scripts/release.sh publish`: signs `SHA256SUMS` with cosign (keyless, as the workflow) and verifies the signature as install.sh will, then creates the GitHub release as a draft with every file attached, the `CHANGELOG.md` section and an install block as its notes, and publishes the draft | releases, attestations |
 | `tap` | `scripts/release.sh tap`: commits the formula to the Homebrew tap, for the highest stable release | the tap, with its own token |
@@ -846,7 +845,6 @@ A release holds:
 | File | What it is |
 | --- | --- |
 | `delta-agent_1.4.2_<os>_<arch>.tar.gz` | a folder with the `delta-agent` binary, `README.md`, `CHANGELOG.md`, `LICENSE` and `THIRD-PARTY-NOTICES.txt`. The archive carries the commit's time and no owner, so rebuilding the commit with the same Go gives the same bytes |
-| `delta-agent-docs_1.4.2_static.tar.gz` | the offline documentation site (HTML, styles, scripts, search index, demo image and the film on the home page) built from `docs/site.json` by `cmd/docs`. It carries the commit's time and no owner like the binary archives |
 | `install.sh` | `scripts/install.sh` with the releases' address and signing identity filled in |
 | `delta-agent.rb` | the Homebrew formula for this version |
 | `SHA256SUMS` | the SHA-256 of each file above |
@@ -875,9 +873,9 @@ delta-agent update --version 0.1.0-rc.2     # from one candidate to the next
 ```
 
 Until the first stable release, `…/releases/latest` answers 404, and the release
-check says that no stable release is published. So the README,
-`docs/user/getting-started/install.md` and `docs/site.json` name the alpha in
-their install command, and `deploy/compose*.yaml` and `docs/guides/remote.md` in
+check says that no stable release is published. So the README and
+`docs/user/getting-started/install.md` name the alpha in their install command
+(the website's follows its `app.json`), and `deploy/compose*.yaml` and `docs/guides/remote.md` in
 their image: change them with each pre-release. In the first stable release, put
 `…/releases/latest/download/install.sh | sh` and the image's `latest` tag back,
 and remove the alpha notices.
@@ -985,79 +983,37 @@ tree with changes.
 
 ## The public website
 
-| Address | What | Worker |
-| --- | --- | --- |
-| `https://deltaagent.app/` | the home page and the documentation (`cmd/docs -hosted`) | `deltaagent-app-site`, route `deltaagent.app/*` |
-| `https://demo.deltaagent.app/` | the demo (`npm run build:demo`) | `deltaagent-app-demo`, custom domain |
-| `https://deltaagent.app/delta-agent` and below | the Go module path | `deltaagent-app-go-import`, kept in another repository |
+`https://deltaagent.app/` (the home page and the documentation) and
+`https://demo.deltaagent.app/` (the demo) are built and deployed from a
+repository of their own, [deltaagent-app/website](https://github.com/deltaagent-app/website).
+The home page's texts, the theme and the Cloudflare settings are there. What
+the site shows of the app stays here:
 
-The first two only serve files: no code of ours runs, and nothing reaches a
-Delta Agent server. The demo has its own host because the panel's addresses
-start at the root (`/assets`, `/tasks/…`), an unknown one must open the panel
-while an unknown documentation page must be a 404, and its storage then stays
-apart from the documentation's.
+| Here | On the site |
+| --- | --- |
+| `docs/site.json` | the documentation's sections, pages, titles and order |
+| the Markdown it lists (`docs/user/`, `docs/configuration.md`, `docs/contracts/api.md`, …) | the documentation |
+| `docs/user/assets/` | its images, and the picture for shared links (`demo.png`) |
+| `web/` (`npm run build:demo`) | the demo |
 
-The go-import Worker keeps its custom domain, which holds the DNS record and
-the certificate of `deltaagent.app`, and needs the route
-`deltaagent.app/delta-agent*` as well. The most specific route wins, so
-without that one the site takes over the module path and `go install` breaks.
-`scripts/site.sh ready` checks for it.
-
-```bash
-scripts/site.sh build       # deploy/site/out/{site,demo}
-scripts/site.sh check       # links, anchors, redirects, headers, third-party requests
-scripts/site.sh preview     # both hosts and the module path, in Cloudflare's runtime
-scripts/site.sh ready       # may this build go live? changes nothing
-scripts/site.sh deploy      # publishes the demo, then the site
-scripts/site.sh verify      # the checks again, on the live site
-```
-
-To open the preview under its own names:
-`chromium --user-data-dir=/tmp/site-preview --ignore-certificate-errors --host-resolver-rules="MAP *deltaagent.app:443 127.0.0.1:8443"`.
-
-The film on the home page is `video` in `docs/site.json`, with its still image,
-description and caption next to it; without `video` the page shows
-`demo_image`, which stays the picture for shared links. It plays silently with
-a pause button, and waits for that button with reduced motion or data saving.
-Cloudflare sends a static file only as a whole, which Safari refuses for a
-video, so `docs.js` fetches the film and plays it from memory (`media-src blob:`
-in the security policy). Its sources live outside this repository: only the finished file is here. Keep
-that below 5 MB.
-
-The hosted build adds what an offline copy has no use for: canonical links, a
-sitemap, a 404 page, security headers, and redirects from `/docs` and `/demo`.
-
-**The privacy and contact page is off.** `docs/site-privacy.md` is its draft.
-To publish it, add `"hosted_privacy": "docs/site-privacy.md"` to
-`docs/site.json` and set `SITE_OPERATOR_NAME`, `SITE_OPERATOR_ADDRESS` and
-`SITE_CONTACT_EMAIL` for the build; who runs the site is not in the
-repository. Without them the page shows `[TO FILL IN: …]` and `ready` refuses.
-
-**First time.** Deploy the go-import Worker with its route and check
-`curl -s 'https://deltaagent.app/delta-agent?go-get=1'`. Then build and run `check`, `deploy` and `verify`. The README links to
-the demo, so publish it after this.
-
-**Each release.** `.github/workflows/site.yml` follows the `Release` workflow:
-it builds the tag that became the latest release, checks it, deploys and
-verifies. It does nothing until the repository variable `SITE_DEPLOY` is `1`.
-It needs the three `SITE_*` values as repository variables (once the privacy
-page is on) and an environment
-`website` with the secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`
-(account: Workers Scripts edit; zone `deltaagent.app`: Zone read and Workers
-Routes edit). A manual run takes a tag.
-
-**Going back.** Run the workflow by hand with the earlier tag, or put an
-earlier version of a Worker back (run in `deploy/site`):
+The website's `app.json` names one commit of this repository, usually a
+release's. So a change to the documentation is not on the site when it is merged
+here, but when the website takes a commit that has it. **After each release**,
+in a checkout of the website:
 
 ```bash
-npx cf workers versions list --worker deltaagent-app-site
-npx cf workers deployments create --worker deltaagent-app-site \
-  --strategy percentage --versions '[{"version_id":"<ID>","percentage":100}]'
+scripts/site.sh pin v1.4.2      # then build, check and deploy: its README.md
 ```
 
-To take the site down, delete the Worker `deltaagent-app-site`
-(`npx cf workers delete deltaagent-app-site`): the go-import Worker's domain
-then answers for the whole host again, as before the site.
+To see a page as the site shows it while you write, build the website from your
+checkout: `APP_DIR=<this checkout> scripts/site.sh build`, then
+`scripts/site.sh preview`.
+
+`make docs` checks what the site would refuse: a page, link, anchor or image
+that does not exist. Moving or renaming a page changes its address; the
+website's home page links to some pages by their source, and its build says
+which. `https://deltaagent.app/delta-agent`, the Go module path, is answered by
+a Worker kept in another repository.
 
 ## Agent CLI compatibility job
 

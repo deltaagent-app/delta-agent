@@ -140,8 +140,8 @@ even when the dashboard is open beside an editor.
 - Give the primary action white text on a vertical #0a8080 to #097373
   gradient with a soft teal shadow. A hover lift of 1px is allowed where
   the pointer supports hover and motion is enabled.
-- The logo files in `web/public` and `internal/docssite/static/mark.svg` are
-  copies from the Delta Agent brand kit: replace them, never redraw them.
+- The logo files in `web/public` (and the website's `mark.svg`) are copies
+  from the Delta Agent brand kit: replace them, never redraw them.
   `icon.svg` (the small mark on a navy tile) serves the tab, sign-in and
   setup; `mark-dark.svg` stands beside the name on the dark rail. The app
   icons are square, because the platform rounds them. Only the Android badge
