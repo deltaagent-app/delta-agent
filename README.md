@@ -98,7 +98,7 @@ Client Protocol. They are not tested with specific versions.
 ## Install
 
 ```bash
-curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-alpha.1/install.sh | sh -s -- --version 0.1.0-alpha.1
+curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-alpha.2/install.sh | sh -s -- --version 0.1.0-alpha.2
 ```
 
 There is no stable release yet, so the command names the alpha.
