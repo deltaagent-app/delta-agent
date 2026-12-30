@@ -1,9 +1,9 @@
 # Install
 
-> **This is a release candidate** for the first stable release. Expect bugs and changes that break your setup
-> between versions. Agents execute commands on your machine: try it on a
-> project you can restore, and keep backups. There is no stable release yet, so
-> the commands below name the release candidate.
+> **This is an early version.** Below 1.0 a minor release may change the
+> configuration, the API or the database, and its upgrade notes say so. Agents
+> execute commands on your machine: start on a project you can restore, and
+> keep backups.
 
 ## Requirements
 
@@ -23,7 +23,7 @@ image; native Windows is not supported.
 ## Install
 
 ```bash
-curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-rc.3/install.sh | sh -s -- --version 0.1.0-rc.3
+curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/latest/download/install.sh | sh
 ```
 
 The installer picks the build for your machine, checks it against the release's
@@ -143,7 +143,7 @@ start it again after a crash.
 
 ## Windows: run inside WSL 2
 
-**WSL 2 is experimental:** nobody has reported a tested install yet.
+**WSL 2 is experimental:** it has been installed and tried by hand, but is not in daily use.
 [Tell us](https://github.com/deltaagent-app/delta-agent/issues) how yours goes.
 
 Delta Agent's server does not run on native Windows: it needs Unix file locks,
