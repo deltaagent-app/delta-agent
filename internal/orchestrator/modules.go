@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"deltaagent.app/delta-agent/internal/i18n"
 	"deltaagent.app/delta-agent/internal/model"
@@ -141,6 +142,32 @@ func (o *Orchestrator) blockHeldBefore(ctx context.Context, runID, sourceKey str
 		return false
 	}
 	return stored != nil && !stored.Partial && complete(stored.Content)
+}
+
+// replyRef is one reply's place in its run's log: what tells it apart from
+// any other when the log is read again. at is the log's own time for it.
+type replyRef struct {
+	runID     string
+	sourceKey string
+	at        time.Time
+}
+
+// replyCaptured reports whether a reply's blocks of a module were handled
+// when the reply was read before.
+func (o *Orchestrator) replyCaptured(ctx context.Context, reply replyRef, module string) bool {
+	blocks, done, err := o.st.ReplyCaptured(ctx, reply.runID, reply.sourceKey, module, reply.at)
+	if err != nil && ctx.Err() == nil {
+		o.log.Warn("modules: read reply mark", "run", reply.runID, "module", module, "err", err)
+	}
+	return err == nil && (done || blocks > 0)
+}
+
+// markReplyCaptured records that a reply's blocks of a module were handled.
+// A reader that was stopped marks nothing: its writes were refused as well.
+func (o *Orchestrator) markReplyCaptured(ctx context.Context, reply replyRef, module string) {
+	if err := o.st.MarkReplyCaptured(ctx, reply.runID, reply.sourceKey, module); err != nil && ctx.Err() == nil {
+		o.log.Warn("modules: mark reply", "run", reply.runID, "module", module, "err", err)
+	}
 }
 
 // heldBlockEvent is the timeline row that records a held block.

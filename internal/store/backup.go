@@ -22,7 +22,8 @@ const ExportVersion = 2
 // and GET /api/admin/export. It contains every stored row, not just active
 // work, and deliberately excludes configuration (tokens, paths to herdr) and
 // credentials: connections, project secrets and secret consent requests are
-// not exported.
+// not exported. Nor are the reply_capture marks, which only mean something to
+// a server that reads the agents' logs; a backup copies the whole database.
 type Export struct {
 	Version    int                   `json:"version"`
 	ExportedAt time.Time             `json:"exported_at"`

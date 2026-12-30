@@ -12,6 +12,7 @@ import (
 	"deltaagent.app/delta-agent/internal/events"
 	"deltaagent.app/delta-agent/internal/i18n"
 	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/modules"
 	"deltaagent.app/delta-agent/internal/store"
 )
 
@@ -327,14 +328,37 @@ func (o *Orchestrator) validateArtifactTask(ctx context.Context, a *model.Artifa
 // revises project artifacts. A block names its HTML inline or as a file in the
 // run's working directory, and an image always as a file; it revises by id
 // (any artifact of the project) or by key (one this task created). An
-// unchanged revision is a no-op, so re-reading the same transcript never bumps
-// a version twice.
-func (o *Orchestrator) captureArtifacts(ctx context.Context, taskID, runID, content string) {
+// unchanged revision is a no-op.
+//
+// Each block is handled once. reply is where the message stands in the
+// agent's log, and the store marks its blocks in order, an artifact write and
+// its mark in one transaction. So reading the log again neither repeats a
+// block nor loses one a crash left over. A block that failed is marked too:
+// the conversation says why, and trying it at a later restart could put an
+// old version over newer work. A message without a source key cannot be told
+// from another one and is not marked.
+//
+// A block whose file is on a runner that is away waits for the runner, and the
+// reader with it: it has nothing to read until then either.
+func (o *Orchestrator) captureArtifacts(ctx context.Context, taskID string, reply replyRef, content string) {
+	runID := reply.runID
+	handled, done, err := o.st.ReplyCaptured(ctx, runID, reply.sourceKey, modules.Artifacts, reply.at)
+	if err != nil {
+		// Unknown is not "new": the next read of the log tries again.
+		if ctx.Err() == nil {
+			o.log.Warn("artifacts: read reply mark", "task", taskID, "run", runID, "err", err)
+		}
+		return
+	}
+	if done {
+		return
+	}
 	_, proposals := artifactspkg.Extract(content)
 	if len(proposals) == 0 {
 		if artifactspkg.Contains(content) {
 			o.appendRunStatus(ctx, taskID, runID, msgArtifactBlockUnread, nil)
 		}
+		o.markReplyCaptured(ctx, reply, modules.Artifacts)
 		return
 	}
 	task, err := o.st.GetTask(ctx, taskID)
@@ -348,23 +372,76 @@ func (o *Orchestrator) captureArtifacts(ctx context.Context, taskID, runID, cont
 	// One masker for the message's blocks: a block's HTML, and a file it
 	// names, is masked like the reply itself before it is stored.
 	masker := o.maskerFor(ctx, task.ProjectID)
-	var done []statusLine
+	var notes []statusLine
 	var problems []string
-	for _, p := range proposals {
-		note, err := o.applyArtifactProposal(ctx, *task, runID, cwd, masker, p)
+	// say reports the blocks handled so far, also for a reader that was
+	// stopped meanwhile: the next one skips them.
+	say := func() {
+		ctx := context.WithoutCancel(ctx)
+		// One line per artifact, so each is a whole sentence in any language.
+		for _, line := range notes {
+			o.appendStatusLine(ctx, taskID, runID, line)
+		}
+		if len(problems) > 0 {
+			o.appendRunStatus(ctx, taskID, runID, msgArtifactBlockIgnored, i18n.Args{"problems": strings.Join(problems, "; ")})
+		}
+		notes, problems = nil, nil
+	}
+	defer say()
+	for i := handled; i < len(proposals); i++ {
+		p := proposals[i]
+		from := store.ReplyBlock{RunID: runID, SourceKey: reply.sourceKey, Module: modules.Artifacts, Index: i}
+		runner := o.runnerConn(task.RunnerID)
+		note, err := o.applyArtifactProposal(ctx, *task, from, cwd, masker, p)
+		if errors.Is(err, store.ErrReplyBlockApplied) {
+			// Another reader of the same log was first and says so.
+			continue
+		}
+		if ctx.Err() != nil {
+			// The next reader goes on from here, and skips a block this one
+			// still got applied.
+			if err == nil {
+				notes = append(notes, note)
+			}
+			return
+		}
+		if err != nil && p.File != "" && task.RunnerID != "" && reply.sourceKey != "" &&
+			(runner == nil || runner.ctx.Err() != nil) {
+			say()
+			o.log.Info("artifacts: a block waits for its runner", "task", taskID, "run", runID, "runner", task.RunnerID)
+			if !o.waitRunner(ctx, task.RunnerID, runner) {
+				return
+			}
+			i--
+			continue
+		}
+		if merr := o.st.MarkReplyBlock(ctx, from); merr != nil {
+			o.log.Warn("artifacts: mark block", "task", taskID, "run", runID, "err", merr)
+		}
 		if err != nil {
 			o.log.Info("artifacts: block ignored", "task", taskID, "err", err)
 			problems = append(problems, err.Error())
 			continue
 		}
-		done = append(done, note)
+		notes = append(notes, note)
 	}
-	// One line per artifact, so each is a whole sentence in any language.
-	for _, line := range done {
-		o.appendStatusLine(ctx, taskID, runID, line)
-	}
-	if len(problems) > 0 {
-		o.appendRunStatus(ctx, taskID, runID, msgArtifactBlockIgnored, i18n.Args{"problems": strings.Join(problems, "; ")})
+	o.markReplyCaptured(ctx, reply, modules.Artifacts)
+}
+
+// waitRunner waits until a runner has another connection than gone, which
+// ended or is nil. It returns false when ctx ended first.
+func (o *Orchestrator) waitRunner(ctx context.Context, runnerID string, gone *runnerConn) bool {
+	t := time.NewTicker(o.timing.tailTick)
+	defer t.Stop()
+	for {
+		if rc := o.runnerConn(runnerID); rc != nil && rc != gone {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-t.C:
+		}
 	}
 }
 
@@ -396,8 +473,10 @@ var (
 
 // applyArtifactProposal stores one parsed block. It returns the status line
 // that says what changed (the zero line when nothing did), or an error naming
-// why the block was ignored.
-func (o *Orchestrator) applyArtifactProposal(ctx context.Context, task model.Task, runID, cwd string, masker *secretMasker, p artifactspkg.Proposal) (statusLine, error) {
+// why the block was ignored. from is the block's place in the agent's log; the
+// write that applies it marks it.
+func (o *Orchestrator) applyArtifactProposal(ctx context.Context, task model.Task, from store.ReplyBlock, cwd string, masker *secretMasker, p artifactspkg.Proposal) (statusLine, error) {
+	runID := from.RunID
 	p.Title, p.Description = masker.Mask(p.Title), masker.Mask(p.Description)
 	var existing *model.Artifact
 	switch {
@@ -487,9 +566,9 @@ func (o *Orchestrator) applyArtifactProposal(ctx context.Context, task model.Tas
 		if err := validateArtifactFields(&a); err != nil {
 			return statusLine{}, fmt.Errorf("%q: %s", a.Title, invalidReason(err))
 		}
-		created, err := o.st.CreateArtifact(ctx, a)
+		created, err := o.st.CreateArtifactFrom(ctx, a, &from)
 		if err != nil {
-			return statusLine{}, fmt.Errorf("%q: %v", a.Title, err)
+			return statusLine{}, fmt.Errorf("%q: %w", a.Title, err)
 		}
 		o.timeline(ctx, task.ID, runID, "artifact.created", map[string]any{
 			"artifact": created.ID, "type": created.Type, "title": created.Title,
@@ -528,9 +607,9 @@ func (o *Orchestrator) applyArtifactProposal(ctx context.Context, task model.Tas
 		// The store keeps the replaced version as a revision.
 		stampArtifactVersion(existing, model.ArtifactByAgent, task.ID, runID, 0)
 	}
-	updated, err := o.st.UpdateArtifact(ctx, *existing)
+	updated, err := o.st.UpdateArtifactFrom(ctx, *existing, &from)
 	if err != nil {
-		return statusLine{}, fmt.Errorf("%q: %v", before.Title, err)
+		return statusLine{}, fmt.Errorf("%q: %w", before.Title, err)
 	}
 	existing = updated
 	o.timeline(ctx, task.ID, runID, "artifact.updated", map[string]any{

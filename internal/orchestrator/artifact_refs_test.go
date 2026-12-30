@@ -298,7 +298,7 @@ func TestCaptureArtifactFromFileAndUpdateByID(t *testing.T) {
 
 	writeTestFile(t, filepath.Join(repo, artifactspkg.WorkDir, "deck.html"),
 		"<!doctype html><title>Deck</title><section>one</section>")
-	o.captureArtifacts(ctx, "tsk_file", "run_tsk_file", "Done.\n\n"+
+	o.captureArtifacts(ctx, "tsk_file", replyRef{runID: "run_tsk_file"}, "Done.\n\n"+
 		"````delta-agent:artifact\nkey: deck\ntype: slides\ntitle: Launch deck\nfile: .delta-agent-artifacts/deck.html\n````\n")
 	list, err := o.TaskArtifacts(ctx, "tsk_file")
 	if err != nil || len(list) != 1 {
@@ -311,7 +311,7 @@ func TestCaptureArtifactFromFileAndUpdateByID(t *testing.T) {
 
 	// Republishing an unchanged file is a no-op: a replayed transcript must
 	// not bump the version.
-	o.captureArtifacts(ctx, "tsk_file", "run_tsk_file",
+	o.captureArtifacts(ctx, "tsk_file", replyRef{runID: "run_tsk_file"},
 		"````delta-agent:artifact\nkey: deck\ntype: slides\ntitle: Launch deck\nfile: .delta-agent-artifacts/deck.html\n````\n")
 	if a, _ := o.GetArtifact(ctx, deck.ID); a.Version != 1 {
 		t.Fatalf("unchanged republish bumped version to %d", a.Version)
@@ -322,7 +322,7 @@ func TestCaptureArtifactFromFileAndUpdateByID(t *testing.T) {
 	createAgentTask(t, st, "tsk_edit", project.ID, other)
 	writeTestFile(t, filepath.Join(other, artifactspkg.RefPath(deck.ID)),
 		"<!doctype html><title>Deck</title><section>two</section>")
-	o.captureArtifacts(ctx, "tsk_edit", "run_tsk_edit",
+	o.captureArtifacts(ctx, "tsk_edit", replyRef{runID: "run_tsk_edit"},
 		"````delta-agent:artifact\nid: "+deck.ID+"\nfile: "+artifactspkg.RefPath(deck.ID)+"\n````\n")
 	updated, err := o.GetArtifact(ctx, deck.ID)
 	if err != nil {
@@ -371,7 +371,7 @@ func TestCaptureArtifactRejectsBadFilesAndForeignIDs(t *testing.T) {
 		"id: " + foreign.ID + "\nfile: ok.html",  // another project's artifact
 		"id: art_…\ntitle: renamed",              // placeholder id from the skill
 	} {
-		o.captureArtifacts(ctx, "tsk_bad", "run_tsk_bad", "````delta-agent:artifact\n"+header+"\n````\n")
+		o.captureArtifacts(ctx, "tsk_bad", replyRef{runID: "run_tsk_bad"}, "````delta-agent:artifact\n"+header+"\n````\n")
 	}
 	if list, _ := o.TaskArtifacts(ctx, "tsk_bad"); len(list) != 0 {
 		t.Fatalf("bad blocks created artifacts: %+v", list)

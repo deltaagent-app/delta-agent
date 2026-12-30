@@ -108,7 +108,7 @@ func TestCaptureArtifactsCreatesAndRevises(t *testing.T) {
 		"---\n" +
 		"<html><body><section>Slide</section></body></html>\n" +
 		"````\n"
-	o.captureArtifacts(ctx, task.ID, "run_art", message)
+	o.captureArtifacts(ctx, task.ID, replyRef{runID: "run_art"}, message)
 	list, err := o.TaskArtifacts(ctx, task.ID)
 	if err != nil {
 		t.Fatalf("TaskArtifacts: %v", err)
@@ -122,7 +122,7 @@ func TestCaptureArtifactsCreatesAndRevises(t *testing.T) {
 
 	// Reusing the key revises the same artifact instead of creating another.
 	revised := strings.Replace(message, "<section>Slide</section>", "<section>Slide two</section>", 1)
-	o.captureArtifacts(ctx, task.ID, "run_art", revised)
+	o.captureArtifacts(ctx, task.ID, replyRef{runID: "run_art"}, revised)
 	list, err = o.TaskArtifacts(ctx, task.ID)
 	if err != nil || len(list) != 1 {
 		t.Fatalf("after revise = %+v, %v", list, err)
@@ -140,7 +140,7 @@ func TestCaptureArtifactsCreatesAndRevises(t *testing.T) {
 
 	// A new key creates a second artifact.
 	second := strings.Replace(message, "key: launch-deck", "key: appendix", 1)
-	o.captureArtifacts(ctx, task.ID, "run_art", second)
+	o.captureArtifacts(ctx, task.ID, replyRef{runID: "run_art"}, second)
 	if list, err := o.TaskArtifacts(ctx, task.ID); err != nil || len(list) != 2 {
 		t.Fatalf("second artifact = %+v, %v", list, err)
 	}

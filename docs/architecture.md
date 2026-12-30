@@ -1583,7 +1583,10 @@ message saying how to attach in herdr, and keeps looking every 5 s.
 
 Adapters normalize into `model.Message` (`role`, `kind`, `content`,
 `tool_name`, `seq`, `source_key`). `source_key` de-duplicates incrementally,
-so a restart or an overlapping window cannot duplicate messages. Usage and cost
+so a restart or an overlapping window cannot duplicate messages. The control
+blocks in a reply are read again with it, and each kind has its own guard: a
+subtask its key, learnings and issues a fingerprint, artifact blocks the
+`reply_capture` marks (see [Persistence](#persistence)). Usage and cost
 come from the native transcript where available. Claude Code writes its own
 cost, but only in the record it appends as it exits; Codex and Antigravity CLI
 write tokens only and OpenCode writes zero on a subscription. Their adapters
@@ -1966,7 +1969,9 @@ config.toml [modules] enabled  (nil = all; a fresh file = modules.Starter())
   when `store.InsertMessage` stored the reply for the first time, so a
   restart that re-reads the log repeats nothing. Held is final: a re-read
   after the module was switched on finds the block in the stored reply
-  (`blockHeldBefore`) and files nothing.
+  (`blockHeldBefore`) and files nothing. The other way round, a block handled
+  while its module was on has a mark (`reply_capture`): a re-read with the
+  module off strips it again without a word.
 - **Hidden, not deleted.** The API is unchanged and every row is kept. The SPA
   filters the rail, tab bar, palette, shortcuts and New task dialog with
   `Project.enabled_modules`, and a switched-off page renders `ModuleOff`.
@@ -2141,7 +2146,7 @@ Tables (additive migrations `0001`…`0035`; numbers may skip):
 
 | Area | Tables |
 | --- | --- |
-| Core | `task`, `run`, `message`, `event`, `repo` |
+| Core | `task`, `run`, `message`, `reply_capture` (which control blocks of a reply were handled, migration 0138), `event`, `repo` |
 | Workflow | `template`, `schedule`, `task_trigger`, `task_trigger_fire`; a schedule's and a trigger's `kept_settings` holds the settings kept from a named agent and `paused_reason` why the upgrade switched it off (migration 0118) |
 | Work tracking | `issue`, `issue_project`, `issue_blocker`, `issue_view` |
 | Projects / fleet | `project` (`modules`: its own feature module switches, migration 0057; `protected_branches`: where no agent merges, 0120; `close_merged_tasks` and `close_merged_since`: marking tasks done after their merge, 0123), `agent_profile` and `profile_skill` (named agents, all archived by migration 0118; read-only), `skill`, `skill_source` (GitHub repositories skills were loaded from; `skill.source_id`), `skill_file` (their supporting files, written to `.delta-agent-artifacts/skill-files/<skill>/` at run start), `memory` |
@@ -2273,6 +2278,23 @@ Key invariants:
   queries, page addresses and outcomes, never page text or titles.
 - `message` is unique on `(run_id, source_key)`; image blocks are stored as
   `[image: TYPE, SIZE]` placeholders, never base64 pixels.
+- `reply_capture` (migration 0138) marks which control blocks of a reply were
+  handled, by `(run_id, source_key, module)`: `blocks` counts them in order,
+  `done` says none is left. `captureArtifacts` writes an artifact and its mark
+  in one transaction (`CreateArtifactFrom`, `UpdateArtifactFrom`), so a re-read
+  log, or a second reader of it, never applies a block twice, and a crash
+  halfway a reply leaves the rest to the next reader. The key is the reply, not
+  its text: v1, v2 and v1 again in three replies are three versions. A block
+  that failed is marked as well, because trying it later could put an old
+  version over newer work; one whose file is on a runner that is away waits for
+  it. A resumed run also honours the marks of earlier runs of its session. A
+  reply without a source key cannot be marked; no built-in adapter makes one.
+  Learnings and issues use only `done`, for the module-off case.
+- `run.captured_until` is set by migration 0138 alone, on the runs that were
+  live then and have no marks: how far into its log the older build had read,
+  from the run's newest stored row of the log, or from a later artifact status
+  line plus 1 s (60 s on a runner, whose clock is its own). A reply up to that
+  time counts as handled, a later one is new.
 - `task.context`, `task.rubric`, `task.artifact_refs` and `task.image_refs`
   are creation-time snapshots, not live references.
 - `run.base_tree` (the shared-checkout snapshot), `run.pr_url` and

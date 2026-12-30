@@ -2738,7 +2738,9 @@ Validation and lifecycle semantics:
   document is refused with a hint. Up to three blocks per reply. Reusing a `key` within the task revises the
   same row; `id:` revises an existing artifact of the same project, from any
   task, and a block with `id:` and no document changes metadata only. An
-  unchanged revision is a no-op. The block is stripped from the visible
+  unchanged revision is a no-op. Each block is applied once, also when the
+  agent's log is read again after a restart; the same block in a later reply is
+  a new publication. The block is stripped from the visible
   transcript, and `artifact.created`/`artifact.updated` are emitted. Invalid,
   oversized, foreign or unreadable blocks are ignored with a visible status
   line. While the Artifacts module is off the block stays in the reply and
