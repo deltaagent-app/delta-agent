@@ -23,6 +23,7 @@ means updating the translations' `{#id}` too.
 
 ### Agent mode
 
+Not finished yet: parts of it are still being built, so you may run into problems.
 Ask a question or start a brainstorm, report or analysis in a private
 [Agent thread](#agent-thread), without choosing a folder. Replies stream in
 as they are written; you can stop one, retry it or copy it. When Agent asks a

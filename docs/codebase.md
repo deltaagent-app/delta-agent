@@ -1293,6 +1293,8 @@ Component groups:
   lists each agent account with the sign-in Delta Agent holds for it and, per
   runtime, where its runs sign in; its dialog stores a `claude setup-token`
   token or an API key (write-only).
+- `AgentModeNotice`: says above Agent mode that it is not finished, until
+  dismissed in this browser.
 - Archived agents/library: `NamedAgentsNotice` (told once per person and
   project where named agents went), `KeptSettings` (the settings an automation
   or task kept, with Remove), `Instructions` and `Readout` (read-only text and
