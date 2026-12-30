@@ -44,6 +44,9 @@ make verify
 cd web && npm run typecheck
 ```
 
+For a change to documentation alone, `make verify-docs` is enough, and it is all
+that CI runs.
+
 AGENTS.md describes when to run race, cross-platform, UI, translation and live
 smoke checks. Report checks you could not run and why in the pull request.
 Maintainers review contributions and may ask for changes before merging.
