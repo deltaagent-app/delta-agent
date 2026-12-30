@@ -139,9 +139,12 @@ type cloneAction struct {
 	id, owner, thread string
 	// dir is the empty folder git fills, instead of the job's path.
 	dir string
-	// end takes the clone from there, or cleans up after err. The job counts
-	// as running until it returns; its error is then the job's.
-	end func(err error) error
+	// end takes the clone from there, or cleans up after err, and returns the
+	// job's error along with an optional settle step to record the outcome on
+	// the action or plan. The job counts as running until end returns; settle
+	// runs after the job's state is recorded, so a retry right after settle
+	// never meets the finished job.
+	end func(ctx context.Context, err error) (settle func(), jobErr error)
 }
 
 // ProjectsRoot is where a clone goes unless another folder is chosen:
@@ -318,8 +321,11 @@ func (o *Orchestrator) runClone(ctx context.Context, job *cloneJob, opts worktre
 	}
 	err := clone(ctx, opts)
 	cause := err
+	var settle func()
 	if job.by != nil {
-		if err = job.by.end(err); cause == nil {
+		endCtx, cancel := context.WithTimeout(context.WithoutCancel(o.schedCtx), actionTimeout)
+		defer cancel()
+		if settle, err = job.by.end(endCtx, err); cause == nil {
 			cause = err
 		}
 	}
@@ -338,11 +344,25 @@ func (o *Orchestrator) runClone(ctx context.Context, job *cloneJob, opts worktre
 	}
 	view := job.view
 	o.clones.mu.Unlock()
+	if settle != nil {
+		settle()
+	}
 	if err != nil {
 		o.log.Warn("clone ended", "job", view.ID, "dest", view.Path, "state", view.State, "err", cause)
 		return
 	}
 	o.log.Info("clone finished", "job", view.ID, "dest", view.Path)
+}
+
+// active reports whether runClone has not returned yet (including while it is
+// settling its action or plan).
+func (j *cloneJob) active() bool {
+	select {
+	case <-j.done:
+		return false
+	default:
+		return true
+	}
 }
 
 // cloneProgress records a job's latest progress report.

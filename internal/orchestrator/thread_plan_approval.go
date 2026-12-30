@@ -162,8 +162,8 @@ func (o *Orchestrator) approveWithProject(ctx context.Context, p *actionPerson, 
 	if err := o.threadChanged(p.owner, p.thread, true, nil); err != nil {
 		return nil, err
 	}
-	project, err := o.beginNewProject(ctx, p, plan.ID, create, clone, func(work *folderWork, cause error) error {
-		return o.endPlanClone(p.owner, p.thread, plan.ID, create, work, cause)
+	project, err := o.beginNewProject(ctx, p, plan.ID, create, clone, func(ctx context.Context, work *folderWork, cause error) (func(), error) {
+		return o.endPlanClone(ctx, p.owner, p.thread, plan.ID, create, work, cause)
 	})
 	if errors.Is(err, errGoesOn) {
 		return begun, nil
@@ -171,21 +171,22 @@ func (o *Orchestrator) approveWithProject(ctx context.Context, p *actionPerson, 
 	return o.settlePlanProject(ctx, p.owner, p.thread, plan.ID, project, err)
 }
 
-// endPlanClone goes on with a plan once the clone of its project is over.
-func (o *Orchestrator) endPlanClone(owner, thread, id string, in createProjectInput, work *folderWork, cause error) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(o.schedCtx), actionTimeout)
-	defer cancel()
+// endPlanClone finishes the project or cleanup for a plan's clone and returns
+// what settles the plan once the clone job is no longer running.
+func (o *Orchestrator) endPlanClone(ctx context.Context, owner, thread, id string, in createProjectInput, work *folderWork, cause error) (func(), error) {
 	project, stopped, err := o.endNewProjectClone(ctx, owner, thread, id, in, work, cause)
-	if stopped && o.schedCtx.Err() != nil {
-		return cause // nobody stopped it but the server: the next one settles it
-	}
-	if _, settleErr := o.settlePlanProject(ctx, owner, thread, id, project, err); settleErr != nil && !errors.Is(settleErr, store.ErrNotFound) {
-		o.log.Error("settle a plan after its clone", "plan", id, "err", settleErr)
-	}
+	jobErr := err
 	if stopped {
-		return cause
+		jobErr = cause
 	}
-	return err
+	if stopped && o.schedCtx.Err() != nil {
+		return nil, jobErr // nobody stopped it but the server: the next one settles it
+	}
+	return func() {
+		if _, settleErr := o.settlePlanProject(ctx, owner, thread, id, project, err); settleErr != nil && !errors.Is(settleErr, store.ErrNotFound) {
+			o.log.Error("settle a plan after its clone", "plan", id, "err", settleErr)
+		}
+	}, jobErr
 }
 
 // settlePlanProject creates the issues of a plan whose project was made, or

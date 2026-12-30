@@ -106,8 +106,8 @@ func planCreateProject(ctx context.Context, o *Orchestrator, p *actionPerson, in
 	}
 	plan.title, plan.input = in.Name, in
 	plan.run = func(ctx context.Context, id string) (string, error) {
-		return o.beginNewProject(ctx, p, id, in, clone, func(work *folderWork, cause error) error {
-			return o.endActionClone(p.owner, p.thread, id, in, work, cause)
+		return o.beginNewProject(ctx, p, id, in, clone, func(ctx context.Context, work *folderWork, cause error) (func(), error) {
+			return o.endActionClone(ctx, p.owner, p.thread, id, in, work, cause)
 		})
 	}
 	// The same change made before is what takes the folder.
@@ -153,7 +153,7 @@ func (o *Orchestrator) checkNewProject(ctx context.Context, p *actionPerson, in 
 // beginNewProject makes the project of key, once however often it is called,
 // or starts its clone: that returns errGoesOn and calls end when it is over
 // (cloneAction.end).
-func (o *Orchestrator) beginNewProject(ctx context.Context, p *actionPerson, key string, in createProjectInput, clone checkedClone, end func(work *folderWork, cause error) error) (string, error) {
+func (o *Orchestrator) beginNewProject(ctx context.Context, p *actionPerson, key string, in createProjectInput, clone checkedClone, end func(ctx context.Context, work *folderWork, cause error) (func(), error)) (string, error) {
 	if made, err := o.st.GetProject(ctx, projectIDFor(key)); err == nil {
 		return made.ID, nil
 	}
@@ -327,13 +327,13 @@ func (o *Orchestrator) makeActionProject(ctx context.Context, p *actionPerson, i
 
 // --- a clone and how it ends --------------------------------------------------------
 
-func (o *Orchestrator) startActionClone(ctx context.Context, p *actionPerson, id string, c checkedClone, end func(work *folderWork, cause error) error) error {
+func (o *Orchestrator) startActionClone(ctx context.Context, p *actionPerson, id string, c checkedClone, end func(ctx context.Context, work *folderWork, cause error) (func(), error)) error {
 	work, err := openFolder(c.newFolder, id)
 	if err != nil {
 		return err
 	}
 	if _, err = o.startClone(c, &cloneAction{id: id, owner: p.owner, thread: p.thread, dir: work.dir,
-		end: func(err error) error { return end(work, err) },
+		end: func(ctx context.Context, err error) (func(), error) { return end(ctx, work, err) },
 	}); err != nil {
 		work.discard()
 		return err
@@ -345,18 +345,21 @@ func (o *Orchestrator) startActionClone(ctx context.Context, p *actionPerson, id
 	return errGoesOn
 }
 
-// endActionClone settles the action a clone was for, once that is over.
-func (o *Orchestrator) endActionClone(owner, thread, id string, in createProjectInput, work *folderWork, cause error) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(o.schedCtx), actionTimeout)
-	defer cancel()
+// endActionClone finishes the project or cleanup for an action's clone and
+// returns what settles the action once the clone job is no longer running.
+func (o *Orchestrator) endActionClone(ctx context.Context, owner, thread, id string, in createProjectInput, work *folderWork, cause error) (func(), error) {
 	target, stopped, err := o.endNewProjectClone(ctx, owner, thread, id, in, work, cause)
+	jobErr := err
+	if stopped {
+		jobErr = cause
+	}
 	if stopped && o.schedCtx.Err() != nil {
 		// Nobody stopped it but the server: the next one settles it.
-		return cause
+		return nil, jobErr
 	}
 	act, readErr := o.st.GetAgentAction(ctx, owner, thread, id)
 	if errors.Is(readErr, store.ErrNotFound) {
-		return errors.Join(err, cause) // deleted with its thread
+		return nil, errors.Join(err, cause) // deleted with its thread
 	}
 	failed := undone(act)
 	if stopped {
@@ -364,13 +367,11 @@ func (o *Orchestrator) endActionClone(owner, thread, id string, in createProject
 	}
 	if readErr != nil {
 		o.log.Error("read an Agent action to settle it", "action", id, "err", readErr)
-	} else {
+		return nil, jobErr
+	}
+	return func() {
 		_, _ = o.settleAction(ctx, owner, thread, act, target, err, failed)
-	}
-	if stopped {
-		return cause
-	}
-	return err
+	}, jobErr
 }
 
 // endNewProjectClone makes the project once its repository is there, or
@@ -432,8 +433,16 @@ func (o *Orchestrator) actionCloneJob(action string) string {
 // stopActionClone stops an action's clone and waits a little for it to clean
 // up and settle.
 func (o *Orchestrator) stopActionClone(ctx context.Context, action string) {
-	if job := o.actionCloneJob(action); job != "" {
-		_, _ = o.CancelCloneJob(ctx, job)
+	o.clones.mu.Lock()
+	var ids []string
+	for id, j := range o.clones.byID {
+		if j.by != nil && j.by.id == action && j.active() {
+			ids = append(ids, id)
+		}
+	}
+	o.clones.mu.Unlock()
+	for _, id := range ids {
+		_, _ = o.CancelCloneJob(ctx, id)
 	}
 }
 
