@@ -90,6 +90,10 @@ upgrade.
   (from 137 in 0.1.0-alpha.2, from 136 in 0.1.0-alpha.1), after copying it. The
   version you came from then refuses to start on it; going back means restoring
   that copy ([Going back](docs/user/guides/operations.md#going-back)).
+- **Custom agents whose log has no times.** Finish or stop their tasks before you
+  upgrade. If such an agent sent a reply that was only an artifact, the first
+  start can publish it once more, also over your own edit. Claude Code, Codex,
+  OpenCode and Antigravity CLI are not affected.
 - **Configuration.** Nothing changes.
 - **HTTP API.** Nothing that breaks a script or client.
 - **How to upgrade.** Name the version:

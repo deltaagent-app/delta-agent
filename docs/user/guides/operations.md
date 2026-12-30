@@ -188,8 +188,10 @@ build can run: `delta-agent restore /…/backups/delta-agent-20261208-101500-mig
 Going back to an older version loses what the database gained since the
 upgrade, unless the two versions have the same schema.
 
-1. In the newer version, finish or stop every task whose agent started after
-   the upgrade: the restore refuses while one runs.
+1. In the newer version, finish or stop every task that still has an agent. The
+   restore refuses while an agent it does not know runs, and 0.1.0-alpha.2 and
+   older publish a live task's artifacts again when they start: copies, and older
+   versions over your own edits.
 2. Stop the server, and install the older version by name with that release's
    installer (for Homebrew or a binary you placed yourself, put back that
    version's `delta-agent`):

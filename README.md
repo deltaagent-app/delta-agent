@@ -15,11 +15,11 @@ provider you choose, and many of those are in the US.
 
 > [!WARNING]
 > **This is a release candidate** for the first stable release. Expect bugs, and
-> changes that break your setup between versions. It runs coding agents that execute commands on your
-> machine, so try it on a project you can restore, keep backups, and do not
-> rely on it for important work yet. It comes without any warranty
-> ([EUPL-1.2](LICENSE)). It is in daily use on Linux; on macOS only the
-> automated tests have run, and WSL 2 is untested.
+> changes that break your setup between versions. It runs coding agents that
+> execute commands on your machine, so try it on a project you can restore, keep
+> backups, and do not rely on it for important work yet. It comes without any
+> warranty ([EUPL-1.2](LICENSE)). It is in daily use on Linux; on macOS only the
+> automated tests have run, and WSL 2 is experimental.
 > [Tell us what breaks](https://github.com/deltaagent-app/delta-agent/issues).
 
 **[Try the demo in your browser](https://demo.deltaagent.app/)**: nothing to
