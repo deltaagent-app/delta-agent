@@ -20,9 +20,8 @@ import (
 // with a build, workspace.list and host.retire. A successful retire stops it
 // and removes its socket, as a retired terminal host does.
 type fakeBuildHost struct {
-	t      *testing.T
-	socket string
-	ln     net.Listener
+	t  *testing.T
+	ln net.Listener
 
 	mu         sync.Mutex
 	version    string
@@ -38,7 +37,7 @@ func startFakeBuildHost(t *testing.T, socket, version string, build *buildid.Inf
 	if err != nil {
 		t.Fatalf("listen %s: %v", socket, err)
 	}
-	f := &fakeBuildHost{t: t, socket: socket, ln: ln, version: version, build: build}
+	f := &fakeBuildHost{t: t, ln: ln, version: version, build: build}
 	go f.accept()
 	t.Cleanup(func() { _ = ln.Close() })
 	return f
@@ -101,8 +100,9 @@ func (f *fakeBuildHost) serve(conn net.Conn) {
 	f.mu.Unlock()
 	_ = json.NewEncoder(conn).Encode(frame)
 	if retired {
+		// This removes the socket too. Removing it once more could hit the
+		// new host's, which may listen on the same path by now.
 		_ = f.ln.Close()
-		_ = os.Remove(f.socket)
 	}
 }
 
