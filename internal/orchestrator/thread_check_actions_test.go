@@ -100,7 +100,8 @@ func TestAgentRunsChecks(t *testing.T) {
 		t.Fatalf("run_checks: %+v", got)
 	}
 	runs := waitChecks(t, c.o.st, c.task, func(runs []model.CheckRun) bool {
-		return len(runs) == 2 && !slices.ContainsFunc(runs, func(r model.CheckRun) bool { return r.FinishedAt == nil })
+		return len(runs) == 2 && !slices.ContainsFunc(runs, func(r model.CheckRun) bool { return r.FinishedAt == nil }) &&
+			!c.o.checks.running(c.task) // see waitActionChecks
 	})
 	act := lastAction(t, c.o, chatOwner, c.thread)
 	for _, r := range runs {
@@ -144,7 +145,10 @@ func waitActionChecks(t *testing.T, o *Orchestrator, action string, want model.C
 	var runs []model.CheckRun
 	for time.Now().Before(until) {
 		runs = must(o.st.ActionCheckRuns(t.Context(), action))(t)
-		if len(runs) > 0 && !slices.ContainsFunc(runs, func(r model.CheckRun) bool { return r.Status != want }) {
+		// The result is stored a moment before the follow-up loop hears of it;
+		// the checks count as running until both are done.
+		if len(runs) > 0 && !slices.ContainsFunc(runs, func(r model.CheckRun) bool { return r.Status != want }) &&
+			!o.checks.running(runs[0].TaskID) {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
