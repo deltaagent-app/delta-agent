@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
@@ -164,6 +165,8 @@ func updateCommand(ctx context.Context, opts updateOptions, d updateDeps) error 
 		cmp, _ := updates.Compare(target, current)
 		if cmp == 0 {
 			fmt.Fprintf(d.out, "Delta Agent %s is up to date.\n", current)
+		} else if strings.TrimSpace(opts.version) != "" && !opts.check {
+			return errors.New(downgradeGuidance(current, target))
 		} else {
 			fmt.Fprintf(d.out, "Delta Agent %s is newer than %s; nothing to do.\n", current, target)
 		}
@@ -236,7 +239,9 @@ const (
 
 // detectInstall says how the binary at exe was installed. An install-script
 // install is recognised by the sibling .delta-agent.sha256 stamp matching the
-// binary's SHA-256; Homebrew by its prefix; go install by module build info.
+// binary's SHA-256; Homebrew by its prefix; go install by module build info
+// without a commit: a build from a checkout, the release archives among them,
+// records one, and a build from the module cache cannot.
 func detectInstall(exe string, buildInfo func() (*debug.BuildInfo, bool), hashFile func(string) (string, error)) (installKind, string) {
 	if hashFile == nil {
 		hashFile = sha256File
@@ -265,12 +270,16 @@ func detectInstall(exe string, buildInfo func() (*debug.BuildInfo, bool), hashFi
 	if buildInfo != nil {
 		if info, ok := buildInfo(); ok && info != nil {
 			if strings.HasPrefix(info.Main.Path, "deltaagent.app/delta-agent") &&
-				info.Main.Version != "" && info.Main.Version != "(devel)" {
+				info.Main.Version != "" && info.Main.Version != "(devel)" && !builtFromCheckout(info) {
 				return installGo, ""
 			}
 		}
 	}
 	return installUnknown, ""
+}
+
+func builtFromCheckout(info *debug.BuildInfo) bool {
+	return slices.ContainsFunc(info.Settings, func(s debug.BuildSetting) bool { return s.Key == "vcs.revision" })
 }
 
 func looksHomebrew(p string) bool {
@@ -297,6 +306,15 @@ func installGuidance(kind installKind, exe, target string, m updates.Manifest) s
 		}
 		return fmt.Sprintf("could not tell how %s was installed; install %s by running install.sh again or replacing the binary from the release page", exe, target)
 	}
+}
+
+// downgradeGuidance answers a request for an older version by name. Update
+// only goes forward: the older version may refuse the database this one
+// migrated, so going back is a deliberate step with a restore in it.
+func downgradeGuidance(current, target string) string {
+	return fmt.Sprintf("%s is older than this Delta Agent (%s), and update only goes forward. To go back, stop the server, "+
+		"install the older version with install.sh --version %s, and start it. If it refuses the database, it names the backup to restore: "+
+		"see \"Going back\" in the operations guide", target, current, target)
 }
 
 func sha256File(path string) (string, error) {

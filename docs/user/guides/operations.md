@@ -141,7 +141,8 @@ notes already seen.
 To upgrade, read the new release's upgrade notes in
 [CHANGELOG.md](/CHANGELOG.md), install it the way you installed the last
 one (run `install.sh` again, `delta-agent update` for an install-script
-install, or `brew upgrade`), and restart the server: a running server keeps
+install, or `brew upgrade`; the first two take a pre-release, such as a release candidate,
+only when you name it with `--version`), and restart the server: a running server keeps
 the version it started with. Agents keep running through the restart. The
 built-in terminal host keeps its old code while it holds any task's terminal;
 the server replaces it once it holds none, and Settings and `delta-agent
@@ -150,12 +151,13 @@ together, since a runner of another version is flagged.
 
 `delta-agent update` upgrades an install-script install in one step: it reads
 the release manifest, runs the release's installer for the newest stable
-version (`--version X.Y.Z` pins a version, `--check` reports without
+version (`--version X.Y.Z` pins a newer version, `--check` reports without
 installing, `--from` uses a local release folder or mirror, `--dir` picks
 another folder, `--manifest` overrides the manifest URL or reads a local file)
 and prints the restart reminder. It recognises an install-script install by
 the `.delta-agent.sha256` stamp `install.sh` writes beside the binary; a
-Homebrew or `go install` binary prints the command to run instead. Offline
+Homebrew or `go install` binary prints the command to run instead. It never
+installs an older version: see [Going back](#going-back). Offline
 mode refuses every network request.
 
 Before a new build applies a migration to an existing database, it copies the
@@ -173,13 +175,47 @@ A build started on a database a newer build migrated refuses to start, naming
 both schema versions and the pre-migration copy to restore:
 
 ```text
-/…/delta-agent.db is at schema version 53, but this build of platform knows versions up to 52:
-a newer platform upgraded it. Start that newer platform again, or roll back to a backup this
+/…/delta-agent.db is at schema version 53, but this build of Delta Agent knows versions up to 52:
+a newer Delta Agent upgraded it. Start that newer version again, or roll back to a backup this
 build can run: `delta-agent restore /…/backups/delta-agent-20261208-101500-migrate-v52-to-v53.db.zst`
 (changes made since that backup are lost)
 ```
 
 `delta-agent doctor` prints the database's schema against the build's.
+
+### Going back
+
+Going back to an older version loses what the database gained since the
+upgrade, unless the two versions have the same schema.
+
+1. In the newer version, finish or stop every task that still has an agent. The
+   restore refuses while an agent it does not know runs, and 0.1.0-alpha.2 and
+   older publish a live task's artifacts again when they start: copies, and older
+   versions over your own edits.
+2. Stop the server, and install the older version by name with that release's
+   installer (for Homebrew or a binary you placed yourself, put back that
+   version's `delta-agent`):
+
+   ```bash
+   curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-alpha.1/install.sh | sh -s -- --version 0.1.0-alpha.1
+   ```
+
+3. Start it. When the schema is the same it runs, and you are done. Otherwise
+   it refuses and names the copy to restore: run the `delta-agent restore …`
+   command it prints ([Restoring a backup](#restoring-a-backup)), then start
+   it again.
+4. The built-in terminal host may still run the newer version, and an older
+   server does not replace it. Run `delta-agent host stop` once no task needs
+   its agent; the server starts one of its own version.
+
+Only the newest pre-migration copy is kept by default. After two upgrades that
+each migrated the database, the copy for the oldest version is gone: raise
+`[storage] migration_backups`, or keep a copy of the file elsewhere, when you
+may want to go back further.
+
+An agent that kept running through the restore goes on. What it answered since
+the backup is read back from its own log, but the messages you sent it in that
+time are not.
 
 ## Restoring a backup
 

@@ -425,8 +425,8 @@ const deleteChunk = 200
 // deleteTaskRows deletes tasks and everything that belongs only to them. It
 // is the one cleanup path for DELETE /api/tasks/{id} and retention:
 //
-//   - runs and messages cascade from the task row, and message_fts follows
-//     the messages through its triggers;
+//   - runs, their messages and their reply_capture marks cascade from the
+//     task row, and message_fts follows the messages through its triggers;
 //   - the task's search row (task_fts) and the audit timeline (by task or by
 //     run) are deleted explicitly, as are rubric checks, learnings,
 //     check runs, project-setup sessions, webhook deliveries, images and

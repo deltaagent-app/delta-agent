@@ -144,6 +144,11 @@ func TestDetectInstallKinds(t *testing.T) {
 	if kind, _ := detectInstall(goExe, stubBuildInfo(info, true), nil); kind != installGo {
 		t.Fatalf("go install detection = %q, want %q", kind, installGo)
 	}
+	// A release archive unpacked by hand names the module version as well.
+	archive := &debug.BuildInfo{Main: info.Main, Settings: []debug.BuildSetting{{Key: "vcs.revision", Value: "9b3a1e8"}}}
+	if kind, _ := detectInstall(goExe, stubBuildInfo(archive, true), nil); kind != installUnknown {
+		t.Fatalf("release archive detection = %q, want %q", kind, installUnknown)
+	}
 	devel := &debug.BuildInfo{Main: debug.Module{
 		Path: "deltaagent.app/delta-agent/cmd/delta-agent", Version: "(devel)",
 	}}
@@ -196,6 +201,14 @@ func TestUpdateCommandCheckFromLocalManifest(t *testing.T) {
 	})
 	if err != nil || !strings.Contains(out, "Delta Agent 1.6.0 is newer than 1.5.0; nothing to do.") {
 		t.Fatalf("check older = %q, %v", out, err)
+	}
+
+	// An older version asked for by name is not installed, and not a success.
+	_, _, err = runUpdateForTest(t, updateOptions{version: "1.5.0", manifest: manifest, config: env.configPath}, updateDeps{
+		version: "1.6.0", runInstall: noInstall,
+	})
+	if err == nil || !strings.Contains(err.Error(), "install.sh --version 1.5.0") {
+		t.Fatalf("named older version = %v, want how to go back", err)
 	}
 
 	out, _, err = runUpdateForTest(t, updateOptions{check: true, version: "1.4.9", manifest: manifest, config: env.configPath}, updateDeps{

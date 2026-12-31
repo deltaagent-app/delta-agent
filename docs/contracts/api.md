@@ -2738,7 +2738,9 @@ Validation and lifecycle semantics:
   document is refused with a hint. Up to three blocks per reply. Reusing a `key` within the task revises the
   same row; `id:` revises an existing artifact of the same project, from any
   task, and a block with `id:` and no document changes metadata only. An
-  unchanged revision is a no-op. The block is stripped from the visible
+  unchanged revision is a no-op. Each block is applied once, also when the
+  agent's log is read again after a restart; the same block in a later reply is
+  a new publication. The block is stripped from the visible
   transcript, and `artifact.created`/`artifact.updated` are emitted. Invalid,
   oversized, foreign or unreadable blocks are ignored with a visible status
   line. While the Artifacts module is off the block stays in the reply and
@@ -4921,6 +4923,10 @@ cancelled attempt with a fresh ID. Repeating cancellation is safe.
 A different message for the same key, stopping a completed or failed
 turn, overlapping sends, archived threads, global pause and exhausted
 local slots return 409. Archiving permits an existing turn to settle.
+When tasks and turns fill every slot (`[queue] max_concurrent`), a message sent
+from a person's signed-in session can still start: the server keeps two places
+for those, which do not count in the queue. With both taken it returns
+`409 queue_full`, as a message sent with a token does once the slots are full.
 A missing opener returns 404. Submitting assistant text or a client
 completion or failure returns 400.
 
@@ -9017,8 +9023,9 @@ not modules and are always on. The catalogue is fixed and served on
   block stays in the reply above.` (`Artifact not published`, `Learning not
   proposed` for the others), and the timeline `issue.refused`,
   `artifact.refused` or `learning.refused` with `{reason: "module_off",
-  module}`. A restart that reads the log again adds neither. Other blocks in
-  the same reply are handled as usual.
+  module}`. A restart that reads the log again adds neither, and files nothing
+  even when the module was switched on since: the block stays held. Other
+  blocks in the same reply are handled as usual.
 - **Automation tasks that left work stay in review while Issues is off.**
   A task a schedule or trigger started closes itself and files
   what it left for a person as a triage issue (see `done` under [Endpoints](#endpoints)).

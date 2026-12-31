@@ -1,9 +1,9 @@
 # Install
 
-> **Delta Agent is in alpha.** Expect bugs and changes that break your setup
+> **This is a release candidate** for the first stable release. Expect bugs and changes that break your setup
 > between versions. Agents execute commands on your machine: try it on a
 > project you can restore, and keep backups. There is no stable release yet, so
-> the commands below name the alpha version.
+> the commands below name the release candidate.
 
 ## Requirements
 
@@ -22,7 +22,7 @@ image; native Windows is not supported.
 ## Install
 
 ```bash
-curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-alpha.2/install.sh | sh -s -- --version 0.1.0-alpha.2
+curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-rc.1/install.sh | sh -s -- --version 0.1.0-rc.1
 ```
 
 The installer picks the build for your machine, checks it against the release's
@@ -35,16 +35,14 @@ cannot write to it). It never picks a pre-release by itself: name one with
 Once installed this way, `delta-agent update` upgrades in one step: it reads
 the public release manifest, runs the release's installer for the newest
 stable version and prints the restart reminder. `--check` reports without
-installing, `--version X.Y.Z` pins a version, `--dir` picks another folder,
+installing, `--version X.Y.Z` pins a newer version, `--dir` picks another folder,
 `--from` uses a local release folder or mirror, and `--manifest URL|PATH`
-overrides the manifest URL or reads a local file. A Homebrew or `go install`
+overrides the manifest URL or reads a local file. A `go install`
 binary prints the command to run instead. Offline mode refuses every network
 request. See [Upgrades and downgrades](/docs/user/guides/operations.md#upgrades-and-downgrades).
 
 Other ways in:
 
-- **Homebrew**, from the first stable release on: `brew install
-  deltaagent-app/delta-agent/delta-agent`, then `brew upgrade` as usual.
 - **By hand**: download `delta-agent_<version>_<os>_<arch>.tar.gz` and
   `SHA256SUMS` from the release, check with `sha256sum --check
   --ignore-missing SHA256SUMS`, and put the `delta-agent` binary on `PATH`.
@@ -132,6 +130,9 @@ start it again after a crash.
   (doctor only), or, built from source, a version behind its checkout.
 
 ## Windows: run inside WSL 2
+
+**WSL 2 is experimental:** nobody has reported a tested install yet.
+[Tell us](https://github.com/deltaagent-app/delta-agent/issues) how yours goes.
 
 Delta Agent's server does not run on native Windows: it needs Unix file locks,
 PTYs and signals. On Windows, run it inside **WSL 2** (Windows' Linux

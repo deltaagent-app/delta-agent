@@ -30,6 +30,75 @@ refuses a tag that has none. `scripts/release.sh changes` lists the
 migrations, configuration and API changes since the last release, to write
 the upgrade notes from (docs/development.md, "Releasing Delta Agent").
 
+## 0.1.0-rc.1 - 2026-12-31
+
+The first release candidate for 0.1.0. When it holds up, the stable release is
+this version with only the fixes that testing it brings. Back up before you
+upgrade.
+
+### Changed
+
+- **Agent mode is a preview.** The notice above Agent mode now calls it that:
+  parts of it are still being built.
+- **WSL 2 is experimental, and Homebrew is not offered.** The documentation
+  promised both; neither has been proven yet.
+- **`delta-agent update --version` with an older version says how to go back.** It
+  said "nothing to do" and ended as if it had worked. It still installs nothing,
+  and now fails and names the steps
+  ([Going back](docs/user/guides/operations.md#going-back)).
+
+### Fixed
+
+- **Artifacts after a restart.** When Delta Agent restarted while an agent was
+  live, it could publish that task's artifacts again: a second copy of one
+  without a key, an older version on top of the newest, or the agent's text over
+  your own edit. Each artifact block is now applied once. Copies and versions an
+  earlier restart made are not removed: delete a copy, or restore the version
+  you want from the artifact's history.
+- **A reply that was only a block.** After its module was switched off, a restart
+  could say that an artifact, learning or issue was not published or filed,
+  although it had been.
+- **A database from a newer version.** The refusal to start spoke of "platform"
+  instead of Delta Agent, and `delta-agent doctor` called the newer version's
+  settings faulty and the network offline without saying why.
+- **`delta-agent update` on a binary you unpacked yourself.** It took a release
+  archive for a `go install` build and printed a `go install` command. It now
+  points to `install.sh` and the release.
+- **Switching a module back on.** While Issues, Artifacts or Library was off,
+  an agent's block for it stayed in the reply and the conversation said it was
+  not filed. After the module was switched on, a restart of Delta Agent
+  could still file it. Such a block now stays unfiled.
+- **Messages in Agent mode while tasks run.** A message you send no longer waits
+  for a task to end when running tasks fill every place in the queue, so you can
+  still say "stop everything in this project". Two such replies can run at once on
+  top of `max_concurrent`; automatic replies, reports and schedules still wait.
+
+### Security
+
+- **Folders outside a project.** A person or agent limited to some projects
+  could start or move a task in a folder outside them through a link inside the
+  project's folder, and could learn from the error whether any folder exists.
+  Delta Agent now follows the link before it decides, and refuses the folder
+  before it looks for it.
+- **Files an agent swaps while Delta Agent reads them.** A published artifact or
+  a new file in a review can no longer be swapped for a link to a file outside
+  the task's folder between the check and the read.
+
+### Upgrade notes
+
+- **Database migrations.** The first start migrates the database to version 138
+  (from 137 in 0.1.0-alpha.2, from 136 in 0.1.0-alpha.1), after copying it. The
+  version you came from then refuses to start on it; going back means restoring
+  that copy ([Going back](docs/user/guides/operations.md#going-back)).
+- **Custom agents whose log has no times.** Finish or stop their tasks before you
+  upgrade. If such an agent sent a reply that was only an artifact, the first
+  start can publish it once more, also over your own edit. Claude Code, Codex,
+  OpenCode and Antigravity CLI are not affected.
+- **Configuration.** Nothing changes.
+- **HTTP API.** Nothing that breaks a script or client.
+- **How to upgrade.** Name the version:
+  `delta-agent update --version 0.1.0-rc.1`, then restart the server.
+
 ## 0.1.0-alpha.2 - 2026-12-30
 
 The second alpha. **If you use Antigravity CLI in the Ask first mode, upgrade:**

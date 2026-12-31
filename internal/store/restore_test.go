@@ -291,7 +291,7 @@ func TestOpenRefusesANewerSchema(t *testing.T) {
 		t.Fatalf("refused = %+v, want version %d, known %d, backup %s", refused, known+1, known, wanted)
 	}
 	msg := err.Error()
-	for _, want := range []string{fmt.Sprint(known + 1), fmt.Sprint(known), "delta-agent restore " + wanted} {
+	for _, want := range []string{fmt.Sprint(known + 1), fmt.Sprint(known), "a newer Delta Agent upgraded it", "delta-agent restore " + wanted} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("message %q lacks %q", msg, want)
 		}

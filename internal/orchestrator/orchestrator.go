@@ -123,7 +123,10 @@ type Orchestrator struct {
 	turns     threadTurns
 	voice     voiceState
 	turnSlots int // under mu, shared with the local queue
-	prices    *pricing.Catalog
+	// personTurns counts the turns in the places kept for messages people send
+	// (maxPersonTurns). Under mu; the queue does not count them.
+	personTurns int
+	prices      *pricing.Catalog
 	// timing holds the prompt-recovery and tailer waits (see timings).
 	timing timings
 	// cfg is the effective configuration: config.toml with the runtime

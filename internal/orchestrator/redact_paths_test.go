@@ -53,7 +53,7 @@ func TestTaskAndAPIWritesAreMasked(t *testing.T) {
 		t.Fatal(err)
 	}
 	block := "````delta-agent:artifact\nkey: report\ntype: doc\ntitle: Report for " + value + "\nfile: .delta-agent-artifacts/report.html\n````\n"
-	o.captureArtifacts(ctx, "tsk_paths", "run_paths", block)
+	o.captureArtifacts(ctx, "tsk_paths", replyRef{runID: "run_paths"}, block)
 	list, err := o.TaskArtifacts(ctx, "tsk_paths")
 	if err != nil || len(list) != 1 {
 		t.Fatalf("published artifacts = %+v, %v", list, err)
@@ -67,7 +67,7 @@ func TestTaskAndAPIWritesAreMasked(t *testing.T) {
 		t.Fatalf("stored artifact: title %q html %q", art.Title, art.HTML)
 	}
 	// Publishing the same file again is no new version.
-	o.captureArtifacts(ctx, "tsk_paths", "run_paths", block)
+	o.captureArtifacts(ctx, "tsk_paths", replyRef{runID: "run_paths"}, block)
 	if again, _ := o.GetArtifact(ctx, art.ID); again.Version != 1 {
 		t.Fatalf("republishing an unchanged file made v%d", again.Version)
 	}

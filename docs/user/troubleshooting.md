@@ -339,7 +339,7 @@ directory. Common causes:
   custom kind after 1 s. Its terminals keep the size the host started with
   unless a client resizes them, so `delta-agent attach` from a smaller
   terminal shows part of the screen unless given `--resize`; attach has no
-  scrollback or mouse input. Codex has not been run against it live yet.
+  scrollback or mouse input. Codex was last run against it live with 0.179.0.
 - **Remote herdr** (`[herdr] remote`) is experimental: transcript discovery
   and binary checks happen on the Delta Agent host, while the agent may run
   elsewhere.
@@ -358,5 +358,5 @@ directory. Common causes:
   typed once more (`prompt.retyped`). See `docs/notes/herdr.md`.
 - **Remote runners** have their own limits; see
   [Remote runners](/docs/user/guides/remote-runners.md).
-- **Windows** is supported only inside WSL 2 or the container image; native
+- **Windows** works only inside WSL 2 (experimental) or the container image; native
   Windows is not supported.

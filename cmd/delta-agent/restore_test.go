@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -232,5 +234,34 @@ func TestReorderFlagsAcceptsFlagsAfterTheBackup(t *testing.T) {
 	want := []string{"--force", "--config", "c.toml", "--user", "ada", "backup.db"}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("reorderFlags = %v, want %v", got, want)
+	}
+}
+
+// On a database a newer build migrated, doctor says whose settings it skipped
+// rather than calling them faulty.
+func TestStoredSettingsWarningNamesANewerBuild(t *testing.T) {
+	ctx := context.Background()
+	cfg, st := restoreConfig(t)
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	cause := errors.New(`unknown setting "agents.future"`)
+	if got := storedSettingsWarning(ctx, cfg, cause); !strings.Contains(got, "stored settings not applied") || !strings.Contains(got, cause.Error()) {
+		t.Fatalf("this build's database: %q", got)
+	}
+
+	db, err := sql.Open("sqlite", cfg.Server.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(ctx, `INSERT INTO schema_migrations(version, applied_at) VALUES (?, 0)`, store.SchemaVersion()+1); err != nil {
+		t.Fatal(err)
+	}
+	got := storedSettingsWarning(ctx, cfg, cause)
+	for _, want := range []string{"a newer Delta Agent stored settings", cause.Error(), "says offline because of it"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("newer database: %q lacks %q", got, want)
+		}
 	}
 }

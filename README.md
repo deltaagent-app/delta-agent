@@ -14,12 +14,12 @@ provider you choose, and many of those are in the US.
 [Privacy](docs/privacy.md) says what goes where.
 
 > [!WARNING]
-> **This is an alpha.** Expect bugs, missing pieces and changes that break your
-> setup between versions. It runs coding agents that execute commands on your
-> machine, so try it on a project you can restore, keep backups, and do not
-> rely on it for important work yet. It comes without any warranty
-> ([EUPL-1.2](LICENSE)). It is in daily use on Linux; on macOS only the
-> automated tests have run, and WSL 2 is untested.
+> **This is a release candidate** for the first stable release. Expect bugs, and
+> changes that break your setup between versions. It runs coding agents that
+> execute commands on your machine, so try it on a project you can restore, keep
+> backups, and do not rely on it for important work yet. It comes without any
+> warranty ([EUPL-1.2](LICENSE)). It is in daily use on Linux; on macOS only the
+> automated tests have run, and WSL 2 is experimental.
 > [Tell us what breaks](https://github.com/deltaagent-app/delta-agent/issues).
 
 **[Try the demo in your browser](https://demo.deltaagent.app/)**: nothing to
@@ -44,7 +44,7 @@ agent or repository is touched.*
   started once it judges them done and their work is merged, and, with a switch of
   its own, their issues. Pick one model version, or a
   family that always starts on its newest.
-- **Agent chat.** Ask, brainstorm, analyse a file or draft a report in private
+- **Agent chat (preview).** Ask, brainstorm, analyse a file or draft a report in private
   threads, without a project or checkout (on
   [supported Linux hosts](docs/runtime-model.md#private-agent-turns)). Turn a
   reply into issues, a [report](docs/contracts/api.md#reports-from-a-thread) or
@@ -98,10 +98,11 @@ Client Protocol. They are not tested with specific versions.
 ## Install
 
 ```bash
-curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-alpha.2/install.sh | sh -s -- --version 0.1.0-alpha.2
+curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-rc.1/install.sh | sh -s -- --version 0.1.0-rc.1
 ```
 
-There is no stable release yet, so the command names the alpha.
+There is no stable release yet, so the command names the
+release candidate.
 
 The installer
 picks the build for your Linux or macOS machine (amd64 or arm64), checks it
@@ -109,22 +110,22 @@ against the release's `SHA256SUMS` — and that file's
 [Sigstore](https://www.sigstore.dev) signature when `cosign` is installed — and
 puts `delta-agent` in `~/.local/bin`. `--version` picks the version. Once
 installed this way, `delta-agent update --version <version>` moves to another
-alpha; from the first stable release on, `delta-agent update` finds the newest
+pre-release; from the first stable release on, `delta-agent update` finds the newest
 one by itself. The server's own opt-in release
 check is off by default (see
 [Upgrades and downgrades](docs/user/guides/operations.md#upgrades-and-downgrades)).
 
 You need:
 
-- Linux or macOS (on Windows, run inside WSL 2 — see
+- Linux or macOS (on Windows, run inside WSL 2, which is experimental — see
   [Install](docs/user/getting-started/install.md#windows-run-inside-wsl-2))
 - git 2.39+
 - at least one of `claude`, `codex`, `opencode` or `agy` on `PATH`, signed in
   ([herdr](https://herdr.dev) 0.9.0+ is optional; the built-in terminal host
   needs nothing else)
 
-Other ways to install — a release archive, the container image, building from
-source, or Homebrew once there is a stable release — are in [Install](docs/user/getting-started/install.md).
+Other ways to install — a release archive, the container image or building from
+source — are in [Install](docs/user/getting-started/install.md).
 
 ## Your first task
 

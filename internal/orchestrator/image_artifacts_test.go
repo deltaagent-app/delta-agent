@@ -36,7 +36,7 @@ func TestCaptureImageArtifactFromFile(t *testing.T) {
 	// No type: the .png extension makes it an image.
 	writeTestBytes(t, filepath.Join(repo, artifactspkg.WorkDir, "home-desktop.png"), testPNG)
 	block := "````delta-agent:artifact\nkey: home\ndescription: Home page at 1440x900\nfile: .delta-agent-artifacts/home-desktop.png\n````\n"
-	o.captureArtifacts(ctx, "tsk_img", "run_tsk_img", "Captured.\n\n"+block)
+	o.captureArtifacts(ctx, "tsk_img", replyRef{runID: "run_tsk_img"}, "Captured.\n\n"+block)
 	list, err := o.TaskArtifacts(ctx, "tsk_img")
 	if err != nil || len(list) != 1 {
 		t.Fatalf("created = %+v, %v", list, err)
@@ -54,14 +54,14 @@ func TestCaptureImageArtifactFromFile(t *testing.T) {
 	}
 
 	// The same bytes again are a no-op.
-	o.captureArtifacts(ctx, "tsk_img", "run_tsk_img", block)
+	o.captureArtifacts(ctx, "tsk_img", replyRef{runID: "run_tsk_img"}, block)
 	if a, _ := o.GetArtifact(ctx, img.ID); a.Version != 1 {
 		t.Fatalf("unchanged republish bumped version to %d", a.Version)
 	}
 
 	// A new picture under the same key replaces the bytes and the type.
 	writeTestBytes(t, filepath.Join(repo, artifactspkg.WorkDir, "home.gif"), testGIF)
-	o.captureArtifacts(ctx, "tsk_img", "run_tsk_img",
+	o.captureArtifacts(ctx, "tsk_img", replyRef{runID: "run_tsk_img"},
 		"````delta-agent:artifact\nkey: home\ntype: image\nfile: .delta-agent-artifacts/home.gif\n````\n")
 	updated, err := o.GetArtifact(ctx, img.ID)
 	if err != nil {
@@ -88,7 +88,7 @@ func TestCaptureImageArtifactRejectsWrongBodies(t *testing.T) {
 		"type: doc\nfile: shot.png",                      // an image needs type image
 		"key: inline\ntype: image\n---\n<img src=x.png>", // no inline form
 	} {
-		o.captureArtifacts(ctx, "tsk_badimg", "run_tsk_badimg", "````delta-agent:artifact\n"+block+"\n````\n")
+		o.captureArtifacts(ctx, "tsk_badimg", replyRef{runID: "run_tsk_badimg"}, "````delta-agent:artifact\n"+block+"\n````\n")
 	}
 	if list, _ := o.TaskArtifacts(ctx, "tsk_badimg"); len(list) != 0 {
 		t.Fatalf("bad image blocks created artifacts: %+v", list)

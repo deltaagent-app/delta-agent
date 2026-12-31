@@ -18,8 +18,9 @@ import (
 // tailer, once per block kind. With the block's module off in the project,
 // the block stays in the stored reply, nothing is filed, one status line and
 // one timeline row say why, and a restart that reads the log again adds
-// neither a second line nor a filing. Switched back on, the next block is
-// stripped and filed as before.
+// neither a second line nor a filing. Switched back on, a restart leaves the
+// held block where it is, and the next block is stripped and filed as before.
+// A reply that is nothing but the block is held the same way.
 func TestBlocksOfAModuleThatIsOffStayInTheReply(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -84,7 +85,7 @@ func TestBlocksOfAModuleThatIsOffStayInTheReply(t *testing.T) {
 		},
 	}
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+		holds := func(t *testing.T, intro string) {
 			home := t.TempDir()
 			t.Setenv("HOME", home)
 			o, st := newTestOrchestrator(t)
@@ -102,7 +103,7 @@ func TestBlocksOfAModuleThatIsOffStayInTheReply(t *testing.T) {
 			session := "sess-held-" + tc.name
 			logPath := filepath.Join(home, ".claude", "projects", strings.ReplaceAll(repo, "/", "-"), session+".jsonl")
 			now := time.Now().UTC()
-			heldReply := "Done.\n\n" + tc.block("1")
+			heldReply := intro + tc.block("1")
 			writeClaudeLog(t, logPath, claudeTextLine(now.Add(time.Second), "a1", "assistant", heldReply))
 			appendLine := func(line string) {
 				t.Helper()
@@ -184,8 +185,11 @@ func TestBlocksOfAModuleThatIsOffStayInTheReply(t *testing.T) {
 
 			// A restart reads the log from its start again: the held reply
 			// is already stored, so it says nothing twice and files nothing.
-			appendLine(claudeTextLine(now.Add(2*time.Second), "a2", "assistant", "after the restart"))
+			// The line is written after the attach: the reader it replaced can
+			// store nothing more, so once the line is stored the new reader
+			// has passed the held reply.
 			o.attach(ctx, task, run, "pane_held_"+tc.name)
+			appendLine(claudeTextLine(now.Add(2*time.Second), "a2", "assistant", "after the restart"))
 			msgs = waitFor("after the restart")
 			if n := countHeld(msgs); n != 1 {
 				t.Fatalf("after a re-read: %d held status lines, want 1: %+v", n, msgs)
@@ -194,8 +198,23 @@ func TestBlocksOfAModuleThatIsOffStayInTheReply(t *testing.T) {
 				t.Fatalf("after a re-read: %s off filed %d", tc.module, n)
 			}
 
-			// Switched back on, the next block is control data again.
+			// Switched back on, a re-read still files nothing: the
+			// conversation shows the block and says it was not filed.
 			setModules(t, o, project.ID, map[string]bool{})
+			o.attach(ctx, task, run, "pane_held_"+tc.name)
+			appendLine(claudeTextLine(now.Add(2500*time.Millisecond), "a2b", "assistant", "after the switch"))
+			msgs = waitFor("after the switch")
+			if msgs[0].Content != heldReply {
+				t.Fatalf("after the switch: stored reply = %q, want %q", msgs[0].Content, heldReply)
+			}
+			if n := countHeld(msgs); n != 1 {
+				t.Fatalf("after the switch: %d held status lines, want 1: %+v", n, msgs)
+			}
+			if n := tc.counted(t, o, task); n != 0 {
+				t.Fatalf("a re-read with %s back on filed %d held blocks", tc.module, n)
+			}
+
+			// The next block is control data again.
 			appendLine(claudeTextLine(now.Add(3*time.Second), "a3", "assistant", "Again.\n\n"+tc.block("2")))
 			msgs = waitFor(tc.filed)
 			for _, m := range msgs {
@@ -211,6 +230,8 @@ func TestBlocksOfAModuleThatIsOffStayInTheReply(t *testing.T) {
 			if n := tc.counted(t, o, task); n != 1 {
 				t.Fatalf("with %s on: filed %d, want 1", tc.module, n)
 			}
-		})
+		}
+		t.Run(tc.name, func(t *testing.T) { holds(t, "Done.\n\n") })
+		t.Run(tc.name+" alone", func(t *testing.T) { holds(t, "") })
 	}
 }

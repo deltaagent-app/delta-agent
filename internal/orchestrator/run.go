@@ -3322,36 +3322,48 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 			// A block whose module is off in the project is not control data:
 			// it stays in the reply, nothing is filed, and heldBlocks says so
 			// under it.
+			// That is final: when the log is read again after the module was
+			// switched on, a block the stored reply still shows stays there.
+			// The other way round, a block handled while its module was on is
+			// stripped again without a word.
 			// The answer to a question carries none: a block in it is text.
 			isAgentReply := m.Role == model.RoleAssistant && !taskSnap.IsQuestion()
+			reply := replyRef{runID: runID, sourceKey: m.SourceKey, at: m.CreatedAt}
 			var held []string
-			artifactText := ""
-			if isAgentReply && !m.Partial && artifacts.Complete(m.Content) {
-				if moduleOff(modules.Artifacts) {
-					held = append(held, modules.Artifacts)
-				} else {
-					clean, _ := artifacts.Extract(m.Content)
-					artifactText = m.Content
-					m.Content = clean
+			stripped := false
+			// takeBlocks strips the module's blocks from m and returns the
+			// text to capture them from, "" when there is nothing to capture.
+			takeBlocks := func(module string, complete func(string) bool, strip func(string) string) string {
+				if !isAgentReply || m.Partial || !complete(m.Content) || o.blockHeldBefore(ctx, runID, m.SourceKey, complete) {
+					return ""
 				}
-			}
-			learningText := ""
-			if isAgentReply && !m.Partial && learnings.Complete(m.Content) {
-				if moduleOff(modules.Library) {
-					held = append(held, modules.Library)
-				} else {
-					clean, _ := learnings.Extract(m.Content)
-					learningText = m.Content
-					m.Content = clean
+				off := moduleOff(module)
+				if off && !o.replyCaptured(ctx, reply, module) {
+					held = append(held, module)
+					return ""
 				}
+				text := m.Content
+				m.Content, stripped = strip(text), true
+				if off {
+					return ""
+				}
+				return text
 			}
+			artifactText := takeBlocks(modules.Artifacts, artifacts.Complete, func(s string) string {
+				clean, _ := artifacts.Extract(s)
+				return clean
+			})
+			learningText := takeBlocks(modules.Library, learnings.Complete, func(s string) string {
+				clean, _ := learnings.Extract(s)
+				return clean
+			})
 			// A roster proposal is only control data in a project-setup task;
 			// anywhere else the block stays part of the reply.
 			setupText := ""
 			if isAgentReply && !m.Partial && agentsetup.Complete(m.Content) && o.isAgentSetupTask(ctx, taskID) {
 				clean, _, _ := agentsetup.Extract(m.Content)
 				setupText = m.Content
-				m.Content = clean
+				m.Content, stripped = clean, true
 			}
 			// Subtask blocks are control data only while delegation is on;
 			// with it off the block stays part of the visible reply.
@@ -3359,25 +3371,20 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 			if isAgentReply && !m.Partial && o.conf().Agents.SubtasksEnabled() && subtasks.Complete(m.Content) {
 				clean, _ := subtasks.Extract(m.Content)
 				subtaskText = m.Content
-				m.Content = clean
+				m.Content, stripped = clean, true
 			}
 			// Issue blocks file follow-up work in the project backlog.
-			issueText := ""
-			if isAgentReply && !m.Partial && issuespkg.Complete(m.Content) {
-				if moduleOff(modules.Issues) {
-					held = append(held, modules.Issues)
-				} else {
-					clean, _ := issuespkg.Extract(m.Content)
-					issueText = m.Content
-					m.Content = clean
-				}
-			}
-			if strings.TrimSpace(m.Content) == "" && (artifactText != "" || learningText != "" || setupText != "" || subtaskText != "" || issueText != "") {
+			issueText := takeBlocks(modules.Issues, issuespkg.Complete, func(s string) string {
+				clean, _ := issuespkg.Extract(s)
+				return clean
+			})
+			capture := func() {
 				if artifactText != "" {
-					o.captureArtifacts(ctx, taskID, runID, artifactText)
+					o.captureArtifacts(ctx, taskID, reply, artifactText)
 				}
 				if learningText != "" {
 					o.captureLearnings(ctx, taskID, runID, learningText)
+					o.markReplyCaptured(ctx, reply, modules.Library)
 				}
 				if setupText != "" {
 					o.captureAgentSetup(ctx, taskID, runID, m.SourceKey, setupText)
@@ -3387,7 +3394,11 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 				}
 				if issueText != "" {
 					o.captureIssues(ctx, taskID, runID, issueText)
+					o.markReplyCaptured(ctx, reply, modules.Issues)
 				}
+			}
+			if stripped && strings.TrimSpace(m.Content) == "" {
+				capture()
 				continue
 			}
 			m.RunID = runID
@@ -3403,25 +3414,10 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 			}
 			if inserted {
 				// Only a reply read for the first time: a restart reads the
-				// log again, and a block held then, or captured while its
-				// module was still on, needs no second word.
+				// log again, and a block held then needs no second word.
 				o.heldBlocks(ctx, taskID, runID, held)
 			}
-			if artifactText != "" {
-				o.captureArtifacts(ctx, taskID, runID, artifactText)
-			}
-			if learningText != "" {
-				o.captureLearnings(ctx, taskID, runID, learningText)
-			}
-			if setupText != "" {
-				o.captureAgentSetup(ctx, taskID, runID, m.SourceKey, setupText)
-			}
-			if subtaskText != "" {
-				o.captureSubtasksFrom(ctx, taskID, runID, m.SourceKey, subtaskText)
-			}
-			if issueText != "" {
-				o.captureIssues(ctx, taskID, runID, issueText)
-			}
+			capture()
 			// Keep run.last_activity_at moving during a turn. Throttled, and
 			// persisted outside o.mu with a narrow UPDATE so a concurrent
 			// transition cannot be clobbered.
