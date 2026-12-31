@@ -1214,7 +1214,7 @@ export function Dashboard({
 
           <div className="board">
             <div className="board__main">
-              <section className="section board__section" aria-labelledby="needs-title">
+              <section className="section board__section" aria-labelledby="needs-title" data-tour="needs-you">
                 <div className="section__head">
                   <h2 className="section__title" id="needs-title">
                     <span

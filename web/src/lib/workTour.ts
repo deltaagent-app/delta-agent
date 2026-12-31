@@ -2,122 +2,64 @@ import type { MessageKey } from "../i18n";
 import type { ModuleKey } from "./api";
 
 /**
- * The tour of Work that follows the first setup: one stop per feature, each
- * on the person's own page for it. SetupState.tour (lib/setup.ts) holds the
- * stop's key while it is open; components/WorkTour.tsx shows it. The demo has
- * a tour of its own, on fixtures (lib/demo.ts).
+ * The tour of Work that follows the first setup. Each stop lights one area of
+ * a page of the person's own and says what it is for. SetupState.tour
+ * (lib/setup.ts) holds the stop's key while the tour is open;
+ * components/WorkTour.tsx shows it. The demo has a tour of its own, on
+ * fixtures (lib/demo.ts).
  */
 export interface WorkTourStop {
   key: string;
   /** The page it opens; none leaves the person where setup ended. */
   path?: string;
-  /** Opens the task setup started instead, when there is one. */
-  firstTask?: boolean;
+  /** Opens the task setup started, and is left out without one. */
+  needsTask?: boolean;
   /** Left out while this module is off. */
   module?: ModuleKey;
   /** Left out without user accounts. */
   accounts?: boolean;
+  /** The area to light: the first of these data-tour values on screen. None,
+   *  or none on screen, puts the words in the middle. */
+  areas: string[];
   title: MessageKey;
   body: MessageKey;
-  /** What the person can do there. */
-  points: MessageKey[];
 }
 
 const STOPS: readonly WorkTourStop[] = [
-  {
-    key: "welcome",
-    title: "workTour.welcome.title", body: "workTour.welcome.body",
-    points: [],
-  },
-  {
-    key: "dashboard", path: "/work",
-    title: "workTour.dashboard.title", body: "workTour.dashboard.body",
-    points: ["workTour.dashboard.point1", "workTour.dashboard.point2", "workTour.dashboard.point3"],
-  },
-  {
-    key: "waiting", path: "/waiting-on-me", accounts: true,
-    title: "workTour.waiting.title", body: "workTour.waiting.body",
-    points: ["workTour.waiting.point1", "workTour.waiting.point2", "workTour.waiting.point3"],
-  },
-  {
-    key: "tasks", path: "/tasks",
-    title: "workTour.tasks.title", body: "workTour.tasks.body",
-    points: ["workTour.tasks.point1", "workTour.tasks.point2", "workTour.tasks.point3"],
-  },
-  {
-    key: "review", path: "/tasks", firstTask: true,
-    title: "workTour.review.title", body: "workTour.review.body",
-    points: ["workTour.review.point1", "workTour.review.point2", "workTour.review.point3"],
-  },
-  {
-    key: "subtasks", path: "/tasks", module: "fleet",
-    title: "workTour.subtasks.title", body: "workTour.subtasks.body",
-    points: ["workTour.subtasks.point1", "workTour.subtasks.point2"],
-  },
-  {
-    key: "bakeOffs", path: "/bake-offs", module: "bake_offs",
-    title: "workTour.bakeOffs.title", body: "workTour.bakeOffs.body",
-    points: ["workTour.bakeOffs.point1", "workTour.bakeOffs.point2"],
-  },
-  {
-    key: "issues", path: "/issues", module: "issues",
-    title: "workTour.issues.title", body: "workTour.issues.body",
-    points: ["workTour.issues.point1", "workTour.issues.point2", "workTour.issues.point3"],
-  },
-  {
-    key: "automations", path: "/automations", module: "automations",
-    title: "workTour.automations.title", body: "workTour.automations.body",
-    points: ["workTour.automations.point1", "workTour.automations.point2"],
-  },
-  {
-    key: "insights", path: "/insights", module: "insights",
-    title: "workTour.insights.title", body: "workTour.insights.body",
-    points: ["workTour.insights.point1", "workTour.insights.point2"],
-  },
-  {
-    key: "library", path: "/library", module: "library",
-    title: "workTour.library.title", body: "workTour.library.body",
-    points: ["workTour.library.point1", "workTour.library.point2", "workTour.library.point3"],
-  },
-  {
-    key: "artifacts", path: "/artifacts", module: "artifacts",
-    title: "workTour.artifacts.title", body: "workTour.artifacts.body",
-    points: ["workTour.artifacts.point1", "workTour.artifacts.point2", "workTour.artifacts.point3"],
-  },
-  {
-    key: "connections", path: "/connections", module: "connections",
-    title: "workTour.connections.title", body: "workTour.connections.body",
-    points: ["workTour.connections.point1", "workTour.connections.point2", "workTour.connections.point3"],
-  },
-  {
-    key: "branches", path: "/branches", module: "git_review",
-    title: "workTour.branches.title", body: "workTour.branches.body",
-    points: ["workTour.branches.point1", "workTour.branches.point2", "workTour.branches.point3"],
-  },
-  {
-    key: "pullRequests", path: "/pull-requests", module: "git_review",
-    title: "workTour.pullRequests.title", body: "workTour.pullRequests.body",
-    points: ["workTour.pullRequests.point1", "workTour.pullRequests.point2"],
-  },
-  {
-    key: "handy", path: "/work",
-    title: "workTour.handy.title", body: "workTour.handy.body",
-    points: ["workTour.handy.point1", "workTour.handy.point2", "workTour.handy.point3", "workTour.handy.point4"],
-  },
-  {
-    key: "settings", path: "/settings",
-    title: "workTour.settings.title", body: "workTour.settings.body",
-    points: ["workTour.settings.point1", "workTour.settings.point2", "workTour.settings.point3"],
-  },
-  {
-    key: "finish", path: "/work", firstTask: true,
-    title: "workTour.finish.title", body: "workTour.finish.body",
-    points: [],
-  },
+  { key: "welcome", areas: [], title: "workTour.welcome.title", body: "workTour.welcome.body" },
+
+  { key: "line", path: "/work", areas: ["line"], title: "workTour.line.title", body: "workTour.line.body" },
+  { key: "needsYou", path: "/work", areas: ["needs-you"], title: "workTour.needsYou.title", body: "workTour.needsYou.body" },
+  { key: "brief", path: "/work", areas: ["brief"], title: "workTour.brief.title", body: "workTour.brief.body" },
+  { key: "subtasks", path: "/work", module: "fleet", areas: ["brief"], title: "workTour.subtasks.title", body: "workTour.subtasks.body" },
+  { key: "waiting", path: "/waiting-on-me", accounts: true, areas: ["waiting", "empty"], title: "workTour.waiting.title", body: "workTour.waiting.body" },
+
+  { key: "tasks", path: "/tasks", areas: ["tasks"], title: "workTour.tasks.title", body: "workTour.tasks.body" },
+  { key: "newTask", path: "/tasks", areas: ["new-task"], title: "workTour.newTask.title", body: "workTour.newTask.body" },
+  { key: "reply", needsTask: true, areas: ["reply"], title: "workTour.reply.title", body: "workTour.reply.body" },
+  { key: "review", needsTask: true, areas: ["task-tabs"], title: "workTour.review.title", body: "workTour.review.body" },
+  { key: "bakeOffs", path: "/bake-offs", module: "bake_offs", areas: ["bake-offs", "empty"], title: "workTour.bakeOffs.title", body: "workTour.bakeOffs.body" },
+
+  { key: "issues", path: "/issues", module: "issues", areas: ["issues"], title: "workTour.issues.title", body: "workTour.issues.body" },
+  { key: "automations", path: "/automations", module: "automations", areas: ["schedules"], title: "workTour.automations.title", body: "workTour.automations.body" },
+  { key: "library", path: "/library", module: "library", areas: ["library"], title: "workTour.library.title", body: "workTour.library.body" },
+  { key: "artifacts", path: "/artifacts", module: "artifacts", areas: ["artifacts", "empty"], title: "workTour.artifacts.title", body: "workTour.artifacts.body" },
+  { key: "connections", path: "/connections", module: "connections", areas: ["connections"], title: "workTour.connections.title", body: "workTour.connections.body" },
+  { key: "branches", path: "/branches", module: "git_review", areas: ["branches", "empty"], title: "workTour.branches.title", body: "workTour.branches.body" },
+  { key: "pullRequests", path: "/pull-requests", module: "git_review", areas: ["pull-requests", "empty"], title: "workTour.pullRequests.title", body: "workTour.pullRequests.body" },
+  { key: "insights", path: "/insights", module: "insights", areas: ["spend", "empty"], title: "workTour.insights.title", body: "workTour.insights.body" },
+  { key: "settings", path: "/settings", areas: ["settings"], title: "workTour.settings.title", body: "workTour.settings.body" },
+
+  { key: "project", path: "/work", areas: ["project"], title: "workTour.project.title", body: "workTour.project.body" },
+  { key: "search", path: "/work", areas: ["search"], title: "workTour.search.title", body: "workTour.search.body" },
+  { key: "pause", path: "/work", areas: ["pause"], title: "workTour.pause.title", body: "workTour.pause.body" },
+  { key: "finish", path: "/work", areas: ["help"], title: "workTour.finish.title", body: "workTour.finish.body" },
 ];
 
 /** The first stop: it asks before it takes the person anywhere. */
 export const WORK_TOUR_START = STOPS[0].key;
+
+export const taskPath = (id: string) => `/tasks/${encodeURIComponent(id)}`;
 
 /** The stops for this project, in order. */
 export function workTourStops(
@@ -125,9 +67,10 @@ export function workTourStops(
   accounts: boolean,
   firstTaskId?: string,
 ): WorkTourStop[] {
-  return STOPS.filter((stop) => (!stop.module || on(stop.module)) && (!stop.accounts || accounts)).map((stop) =>
-    stop.firstTask && firstTaskId ? { ...stop, path: `/tasks/${encodeURIComponent(firstTaskId)}` } : stop,
-  );
+  const task = firstTaskId ? taskPath(firstTaskId) : undefined;
+  return STOPS.filter(
+    (stop) => (!stop.module || on(stop.module)) && (!stop.accounts || accounts) && (!stop.needsTask || task),
+  ).map((stop) => (stop.needsTask ? { ...stop, path: task } : stop));
 }
 
 /** Where key is among stops. A stop that went away, as its module was switched

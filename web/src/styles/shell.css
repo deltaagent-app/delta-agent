@@ -754,13 +754,6 @@
   margin: 4px 0 0;
 }
 
-.demo-bar__points {
-  max-width: 78ch;
-  margin: 6px 0 0;
-  padding-left: 18px;
-  list-style: disc;
-}
-
 /* Told once, above the page like the demo bar: named agents were archived
    (components/NamedAgentsNotice.tsx), Agent mode is not finished
    (components/AgentModeNotice.tsx). */

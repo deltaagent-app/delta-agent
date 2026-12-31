@@ -30,6 +30,35 @@ refuses a tag that has none. `scripts/release.sh changes` lists the
 migrations, configuration and API changes since the last release, to write
 the upgrade notes from (docs/development.md, "Releasing Delta Agent").
 
+## 0.1.0-rc.3 - 2026-12-31
+
+The third release candidate for 0.1.0: a tour you can see, and an uninstall
+that leaves nothing running.
+
+### Changed
+
+- **The tour of Work shows instead of tells.** The page dims, one part of it
+  stays lit and a short card beside it says what it is for. Use Next, Back or
+  the arrow keys; Escape ends the tour.
+
+### Fixed
+
+- **The tour of Work with setup open in two tabs.** When setup was also open in
+  another browser tab, finishing it did not start the tour. It now starts, also
+  when an older tab is still open after a reinstall.
+- **`delta-agent uninstall` with a server still running in a terminal.** It
+  removed the files and reported success while the server kept running, made
+  the data directory again and blocked a new install. Uninstall now lists that
+  server and stops it before it removes any data.
+
+### Upgrade notes
+
+- **Nothing to do when you come from 0.1.0-rc.2.** The database, the
+  configuration and the HTTP API stay as they are. Coming from an earlier
+  version, read the upgrade notes in between too.
+- **How to upgrade.** Name the version:
+  `delta-agent update --version 0.1.0-rc.3`, then restart the server.
+
 ## 0.1.0-rc.2 - 2026-12-31
 
 The second release candidate for 0.1.0, with what the first tests on WSL 2

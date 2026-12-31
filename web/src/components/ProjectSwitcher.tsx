@@ -43,7 +43,7 @@ export function ProjectSwitcher({
     : t("projectSwitcher.choose");
 
   return (
-    <div className="rail__project" data-variant={variant}>
+    <div className="rail__project" data-variant={variant} data-tour="project">
       <DropdownMenu
         isMenuOpen={open}
         onOpenChange={setOpen}

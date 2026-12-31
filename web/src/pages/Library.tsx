@@ -625,6 +625,7 @@ export function Library(): ReactNode {
       <PanelTabs
         label={t("library.tabs.label")}
         className="library-tabs"
+        data-tour="library"
         size="lg"
         hasDivider
         value={tab}

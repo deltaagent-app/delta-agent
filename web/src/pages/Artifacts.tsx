@@ -138,7 +138,7 @@ export function Artifacts(): ReactNode {
           }
         />
       ) : artifacts.length ? (
-        <ul className="artifact-grid">
+        <ul className="artifact-grid" data-tour="artifacts">
           {artifacts.map((artifact) => (
             <ArtifactCard
               key={artifact.id}

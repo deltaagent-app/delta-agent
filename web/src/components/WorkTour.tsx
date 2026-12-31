@@ -1,86 +1,92 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { t } from "../i18n";
 import { useModules } from "../lib/modules";
 import { useLocation, useNavigate } from "../lib/router";
 import { useSetup } from "../lib/setup";
 import { useViewer } from "../lib/viewer";
-import { workTourIndex, workTourStops, type WorkTourStop } from "../lib/workTour";
-import { Icon } from "./Icon";
-import { TourStrip } from "./TourStrip";
+import { taskPath, workTourIndex, workTourStops } from "../lib/workTour";
+import { TourSpotlight } from "./TourSpotlight";
 
 /**
  * The tour of Work after the first setup (lib/workTour.ts). It opens by itself
  * once, asks before it goes anywhere, and can be ended at every stop. A reload
- * keeps its place; leaving a stop's page to look around does too.
+ * keeps its place; the browser's Back ends it.
  */
 export function WorkTour(): ReactNode {
-  const { tour, guideTaskId, updateSetup } = useSetup();
+  const { tour } = useSetup();
+  return tour ? <OpenTour tour={tour} /> : null;
+}
+
+function OpenTour({ tour }: { tour: string }): ReactNode {
+  const { guideTaskId, updateSetup } = useSetup();
   const { on } = useModules();
   const { accounts } = useViewer();
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  if (!tour) return null;
 
   const stops = workTourStops(on, accounts, guideTaskId);
   const index = workTourIndex(stops, tour);
-  const stop = stops[index];
+  const { key, path, areas, title, body } = stops[index];
   const first = index === 0;
   const last = index === stops.length - 1;
-  const show = ({ path }: WorkTourStop) => {
-    if (path && path !== pathname) navigate(path);
-  };
-  const go = (to: number) => {
-    updateSetup({ tour: stops[to].key });
-    show(stops[to]);
-  };
+
+  const go = (to: number) => updateSetup({ tour: stops[to].key });
   const end = () => {
     updateSetup({ tour: undefined });
-    // The strip goes with the button that held the focus.
-    document.getElementById("main")?.focus({ preventScroll: true });
+    // The card goes with the button that held the focus.
+    window.setTimeout(() => document.getElementById("main")?.focus({ preventScroll: true }), 0);
   };
+  const next = () => {
+    if (!last) return go(index + 1);
+    end();
+    // The task setup started is where the work goes on.
+    if (guideTaskId) navigate(taskPath(guideTaskId));
+  };
+  const back = first ? undefined : () => go(index - 1);
+
+  // The tour replaces its own pages in the history, so leaving one it had
+  // opened is the person's doing.
+  const reached = useRef("");
+  useEffect(() => {
+    if (!path) return;
+    if (pathname === path) reached.current = key;
+    else if (reached.current === key) end();
+    else navigate(path, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, path, pathname]);
 
   return (
-    <TourStrip
-      id="work-tour-title"
-      count={t("workTour.count", { step: index + 1, total: stops.length })}
-      title={t(stop.title)}
-      body={t(stop.body)}
+    <TourSpotlight
+      stop={key}
+      areas={areas}
+      title={t(title)}
+      body={t(body, { count: stops.length - 1 })}
+      progress={index / (stops.length - 1)}
       onClose={end}
-      actions={
-        // One button leads on through every stop, so it keeps the focus.
+      onNext={next}
+      onBack={back}
+      footer={
         <>
-          {stop.path && stop.path !== pathname ? (
-            <Button label={t("workTour.show")} size="sm" variant="ghost" onClick={() => show(stop)} />
-          ) : null}
-          {last ? null : (
-            <Button label={first ? t("workTour.skip") : t("workTour.end")} size="sm" variant="ghost" onClick={end} />
-          )}
           {first ? null : (
-            <Button
-              label={t("common.back")}
-              size="sm"
-              variant="ghost"
-              icon={<Icon name="arrow-left" size={13} />}
-              onClick={() => go(index - 1)}
-            />
+            <span className="tour__count">{t("workTour.count", { step: index, total: stops.length - 1 })}</span>
           )}
-          <Button
-            label={first ? t("workTour.start") : last ? t("workTour.finish") : t("workTour.next")}
-            size="sm"
-            variant="primary"
-            onClick={() => (last ? end() : go(index + 1))}
-          />
+          <span className="tour__buttons">
+            {last ? null : (
+              <Button label={first ? t("workTour.skip") : t("workTour.end")} size="sm" variant="ghost" onClick={end} />
+            )}
+            {back ? <Button label={t("common.back")} size="sm" variant="ghost" onClick={back} /> : null}
+            {/* One button leads on through every stop, so it keeps the focus. */}
+            <Button
+              className="tour__next"
+              label={first ? t("workTour.start") : last ? t("workTour.finish") : t("workTour.next")}
+              size="sm"
+              variant="primary"
+              onClick={next}
+            />
+          </span>
         </>
       }
-    >
-      {stop.points.length ? (
-        <ul className="demo-bar__points" aria-label={t("workTour.points")}>
-          {stop.points.map((point) => (
-            <li key={point}>{t(point)}</li>
-          ))}
-        </ul>
-      ) : null}
-    </TourStrip>
+    />
   );
 }

@@ -14,6 +14,8 @@ type PanelTabsProps = {
   size?: TabListProps["size"];
   hasDivider?: boolean;
   className?: string;
+  /** The area a tour lights (lib/workTour.ts). */
+  "data-tour"?: string;
   children: ReactNode;
 };
 
@@ -34,6 +36,7 @@ export function PanelTabs({
   size,
   hasDivider,
   className,
+  "data-tour": tour,
   children,
 }: PanelTabsProps): ReactNode {
   // Set by a moving key, read by the focus that key causes. TabList moves
@@ -68,6 +71,7 @@ export function PanelTabs({
       size={size}
       hasDivider={hasDivider}
       className={className}
+      data-tour={tour}
       onKeyDown={onKeyDown}
       onFocus={onFocus}
     >

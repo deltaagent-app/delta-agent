@@ -23,7 +23,7 @@ image; native Windows is not supported.
 ## Install
 
 ```bash
-curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-rc.2/install.sh | sh -s -- --version 0.1.0-rc.2
+curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-rc.3/install.sh | sh -s -- --version 0.1.0-rc.3
 ```
 
 The installer picks the build for your machine, checks it against the release's

@@ -93,13 +93,15 @@ export function SetupWizard(): ReactNode {
   // The first setup is the one that finds no project, not even an archived
   // one. It stays the first once it made one, also across a reload.
   const first = projects.length === 0 && !projectsError;
-  const { initial, updateSetup } = setup;
+  const { updateSetup } = setup;
   useEffect(() => {
     // The guide and tour this browser keeps may be of an earlier installation.
-    if (first && !initial) updateSetup({ initial: true, tour: undefined, guideTaskId: undefined });
-    // Only what the wizard finds decides; updateSetup is new on every render.
+    if (first) updateSetup({ initial: true, tour: undefined, guideTaskId: undefined });
+    // Only what the wizard finds decides, never the state itself: another tab
+    // that finishes setup starts the tour, while this one may still list no
+    // project. updateSetup is new on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [first, initial]);
+  }, [first]);
 
   const statusApi = useApi((signal) => getSetup(false, signal), []);
   const settingsApi = useApi((signal) => getSettings(signal), []);

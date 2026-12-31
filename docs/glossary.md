@@ -1155,10 +1155,10 @@ the tour.
 
 ### Tour of Work
 
-A walk along the pages of [Work](#work-mode) after the first [setup](#setup):
-each stop opens a page and says what you can do there. Features of a
-[module](#module) that is off are left out. Skip it at the start or end it at
-any stop; it does not come back.
+A walk through [Work](#work-mode) after the first [setup](#setup): the page
+dims, one part of it stays lit, and a card beside it says what it is for.
+Features of a [module](#module) that is off are left out. Skip it at the start
+or end it at any stop; it does not come back.
 [Docs: Quickstart](user/getting-started/quickstart.md)
 
 ### Demo

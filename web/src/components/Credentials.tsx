@@ -595,7 +595,7 @@ export function ConnectionsPanel({
   };
 
   return (
-    <section className="settings-panel connections-panel" id={sectionId} aria-labelledby={titleId}>
+    <section className="settings-panel connections-panel" id={sectionId} aria-labelledby={titleId} data-tour="connections">
       <PanelHead
         id={titleId}
         title={t("credentials.connections.title")}

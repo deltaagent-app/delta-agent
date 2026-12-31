@@ -108,7 +108,7 @@ export function PauseControl({ pathname }: { pathname: string }): ReactNode {
   );
 
   return (
-    <div className="topbar__pause-wrap">
+    <div className="topbar__pause-wrap" data-tour="pause">
       <DropdownMenu
         isMenuOpen={open}
         onOpenChange={setOpen}
