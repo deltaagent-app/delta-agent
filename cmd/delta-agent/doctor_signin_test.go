@@ -146,7 +146,9 @@ func TestHungForgeCLIIsAWarning(t *testing.T) {
 	const hung = "trap '' TERM\necho s3cret\nsleep 600\n"
 	run := func() []health.Check {
 		var c health.Collector
-		checkForgeCLIs(context.Background(), &c, map[worktree.Provider][]string{worktree.ProviderGitLab: {"gitlab.example.test"}})
+		checkForgeCLIs(context.Background(), &c, map[worktree.Provider][]string{
+			worktree.ProviderGitLab: {"gitlab.example.test"}, worktree.ProviderAzureDevOps: {"dev.azure.com"},
+		})
 		return c.Report(time.Now(), health.Options{}).Checks
 	}
 	write("gh", "exit 1\n")
@@ -156,7 +158,7 @@ func TestHungForgeCLIIsAWarning(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("checks %+v", got)
 	}
-	for i, want := range []string{"is not signed in", "sign-in to gitlab.example.test did not answer", "sign-in to Azure DevOps did not answer"} {
+	for i, want := range []string{"is not signed in", "sign-in to gitlab.example.test did not answer", "sign-in to dev.azure.com did not answer"} {
 		if ch := got[i]; ch.Status != health.Warn || !strings.Contains(ch.Summary, want) || strings.Contains(ch.Summary+ch.Explain, "s3cret") {
 			t.Errorf("check %d: %+v, want %q", i, ch, want)
 		}
