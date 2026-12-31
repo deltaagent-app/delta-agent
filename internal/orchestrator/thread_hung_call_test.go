@@ -155,12 +155,3 @@ func TestABegunChangeThatHangsDoesNotHoldTheChat(t *testing.T) {
 		within(t, "the end of the change", w.o.turns.wg.Wait)
 	})
 }
-
-func waitUntil(t *testing.T, otherwise string, ok func() bool) {
-	t.Helper()
-	for bound := time.Now().Add(time.Minute); !ok(); time.Sleep(10 * time.Millisecond) {
-		if time.Now().After(bound) {
-			t.Fatal(otherwise)
-		}
-	}
-}

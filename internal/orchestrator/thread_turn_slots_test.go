@@ -221,3 +221,12 @@ func TestPersonMessagesRaceForTheLastPlace(t *testing.T) {
 	wantFull(t, "the other message", errs[1])
 	wantTurns(t, o, maxPersonTurns, 0, 2)
 }
+
+func waitUntil(t *testing.T, otherwise string, ok func() bool) {
+	t.Helper()
+	for bound := time.Now().Add(time.Minute); !ok(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(bound) {
+			t.Fatal(otherwise)
+		}
+	}
+}
