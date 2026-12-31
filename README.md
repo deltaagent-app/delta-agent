@@ -13,13 +13,14 @@ in the EU: the agents send prompts, and the files they read, to the model
 provider you choose, and many of those are in the US.
 [Privacy](docs/privacy.md) says what goes where.
 
-> [!WARNING]
-> **This is a release candidate** for the first stable release. Expect bugs, and
-> changes that break your setup between versions. It runs coding agents that
-> execute commands on your machine, so try it on a project you can restore, keep
-> backups, and do not rely on it for important work yet. It comes without any
-> warranty ([EUPL-1.2](LICENSE)). It is in daily use on Linux; on macOS only the
-> automated tests have run, and WSL 2 is experimental.
+> [!NOTE]
+> **This is an early version.** Below 1.0 a minor release may change the
+> configuration, the API or the database; its
+> [upgrade notes](CHANGELOG.md) say so. Agents execute commands on your
+> machine, so start on a project you can restore, and keep backups. It is in
+> daily use on Linux. macOS is covered by automated tests only, WSL 2 is
+> experimental, and Agent chat is a preview. It comes without any warranty
+> ([EUPL-1.2](LICENSE)).
 > [Tell us what breaks](https://github.com/deltaagent-app/delta-agent/issues).
 
 **[Try the demo in your browser](https://demo.deltaagent.app/)**: nothing to
@@ -98,11 +99,8 @@ Client Protocol. They are not tested with specific versions.
 ## Install
 
 ```bash
-curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-rc.3/install.sh | sh -s -- --version 0.1.0-rc.3
+curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/latest/download/install.sh | sh
 ```
-
-There is no stable release yet, so the command names the
-release candidate.
 
 The installer
 picks the build for your Linux or macOS machine (amd64 or arm64), checks it
@@ -110,10 +108,9 @@ against the release's `SHA256SUMS` — and that file's
 [Sigstore](https://www.sigstore.dev) signature when `cosign` is installed — and
 puts `delta-agent` in `~/.local/bin`. When that folder is not on your `PATH`, it
 adds it in your shell's startup file and prints the line to run in the terminal
-you already have open. `--version` picks the version. Once
-installed this way, `delta-agent update --version <version>` moves to another
-pre-release; from the first stable release on, `delta-agent update` finds the newest
-one by itself. The server's own opt-in release
+you already have open. `sh -s -- --version X.Y.Z` picks another version. Once
+installed this way, `delta-agent update` moves to the newest release. The
+server's own opt-in release
 check is off by default (see
 [Upgrades and downgrades](docs/user/guides/operations.md#upgrades-and-downgrades)).
 

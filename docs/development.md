@@ -888,13 +888,6 @@ curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.
 delta-agent update --version 0.1.0-rc.2     # from one candidate to the next
 ```
 
-Until the first stable release, `…/releases/latest` answers 404, and the release
-check says that no stable release is published. So the README and
-`docs/user/getting-started/install.md` name the pre-release in their install command
-(the website's follows its `app.json`), and `deploy/compose*.yaml` and `docs/guides/remote.md` in
-their image: change them with each pre-release. In the first stable release, put
-`…/releases/latest/download/install.sh | sh` and the image's `latest` tag back,
-and remove the pre-release notices.
 A pre-release needs a `CHANGELOG.md` section of its own
 (`## 0.1.0-rc.1 - <date>`).
 
