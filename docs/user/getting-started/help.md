@@ -32,8 +32,8 @@ the CLI itself reports it), each project's AGENTS.md (a warning above 16 KiB
 or 300 lines, since agents send it with every request and Codex reads only
 its first 32 KiB), git (2.39 or later, with a name and email address
 for commits), whether Git's saved sign-in to each project's HTTPS Git host
-answers within ten seconds, the programs of Claude's own sandbox, the optional `gh`, `glab`
-and `az`, the data directory (writable, free disk, schema, private), the access token,
+answers within ten seconds, the programs of Claude's own sandbox, the optional `gh` and
+`glab`, `az` when a project is on Azure DevOps, the data directory (writable, free disk, schema, private), the access token,
 remote access (HTTPS, the certificate, and Tailscale's operator when
 Tailscale is installed), the secrets key, task memory scopes, the agent user
 or containers (on macOS, notes on the protections that need Linux), the
