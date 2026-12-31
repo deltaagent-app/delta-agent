@@ -88,7 +88,7 @@ func TestHealthSaysWhyHerdrCannotBeUsed(t *testing.T) {
 					t.Fatal(err)
 				}
 				t.Cleanup(func() { _ = ln.Close() })
-				host := &fakeBuildHost{t: t, socket: socket, ln: ln, version: "0.8.2", protocol: tc.protocol}
+				host := &fakeBuildHost{t: t, ln: ln, version: "0.8.2", protocol: tc.protocol}
 				go host.accept()
 			}
 			h := o.Health(context.Background())
