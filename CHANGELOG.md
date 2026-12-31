@@ -30,6 +30,55 @@ refuses a tag that has none. `scripts/release.sh changes` lists the
 migrations, configuration and API changes since the last release, to write
 the upgrade notes from (docs/development.md, "Releasing Delta Agent").
 
+## 0.1.0-rc.2 - 2026-12-31
+
+The second release candidate for 0.1.0, with what the first tests on WSL 2
+brought: installing and the first start.
+
+### Added
+
+- **A tour of Work after the first setup.** It takes you past every feature that is
+  on, one page at a time, and says what you can do there. Skip it or end it at any
+  stop; running setup again does not repeat it.
+
+### Changed
+
+- **The first start opens your browser on setup.** `delta-agent`, and
+  `delta-agent service install`, open the one-time sign-in link in your browser
+  when you run them from a terminal on your own desktop, WSL 2 included, and a new
+  installation opens on the setup wizard instead of Agent mode, until it has a
+  project. `--no-open` keeps `delta-agent` from opening it.
+- **A new installation has every module on.** It started with only Git review; the
+  setup wizard now shows all of them ticked, to untick what you do not want.
+- **Setup sees an agent you install or sign in without a reload.** It checks again
+  when you come back to the page, and **Check again** stands beside every install
+  and sign-in command and says what it found.
+
+### Fixed
+
+- **`delta-agent: command not found` after installing.** When `~/.local/bin` (or
+  the `--dir` you chose) is not on your `PATH`, `install.sh` now adds it in your
+  shell's startup file and prints the line to run in the terminal you have
+  open. `--no-modify-path` leaves the file alone, and `delta-agent update` never
+  touches it.
+- **No more warning about `az` when you do not use Azure DevOps.** Settings → Health
+  and `delta-agent doctor` look at the Azure CLI only when a project's remote is on
+  Azure DevOps, and then also warn when it is not installed.
+- **`delta-agent doctor` no longer reads as if the server cannot start without an
+  agent.** When only a coding agent is missing, it says to run `delta-agent`,
+  whose setup helps you install one.
+- **OpenCode is found right after you install it.** Setup said "not installed"
+  until the server was restarted.
+
+### Upgrade notes
+
+- **Nothing to do when you come from 0.1.0-rc.1.** The database and the
+  configuration stay as they are, with the modules you have on. Coming from an
+  alpha version, read the upgrade notes of 0.1.0-rc.1 too.
+- **HTTP API.** A module no longer has the field `starter`.
+- **How to upgrade.** Name the version:
+  `delta-agent update --version 0.1.0-rc.2`, then restart the server.
+
 ## 0.1.0-rc.1 - 2026-12-31
 
 The first release candidate for 0.1.0. When it holds up, the stable release is
