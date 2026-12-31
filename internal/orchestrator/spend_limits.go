@@ -448,6 +448,14 @@ func (o *Orchestrator) pauseForSpend(ctx context.Context, a spendAlert) {
 	}()
 }
 
+// spendPaused reports whether runID is paused at its task limit.
+func (o *Orchestrator) spendPaused(taskID, runID string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	ar, ok := o.active[taskID]
+	return ok && ar.run.ID == runID && ar.spend.paused
+}
+
 func (o *Orchestrator) endSpendAction(taskID, runID string) {
 	o.mu.Lock()
 	if ar, ok := o.active[taskID]; ok && ar.run.ID == runID {
@@ -499,11 +507,7 @@ func (o *Orchestrator) interruptAgent(ctx context.Context, taskID, runID, target
 	if status, err := o.agentStatus(ctx, target); err != nil || status != "working" {
 		return
 	}
-	o.mu.Lock()
-	ar, ok := o.active[taskID]
-	paused := ok && ar.run.ID == runID && ar.spend.paused
-	o.mu.Unlock()
-	if !paused {
+	if !o.spendPaused(taskID, runID) {
 		return
 	}
 	keyCtx, cancel := context.WithTimeout(ctx, agentStatusReadTimeout)

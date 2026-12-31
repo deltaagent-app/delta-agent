@@ -68,6 +68,8 @@ upgrade.
   an agent's block for it stayed in the reply and the conversation said it was
   not filed. After the module was switched on, a restart of Delta Agent
   could still file it. Such a block now stays unfiled.
+- **A task paused at its spending limit.** It could show as running for a moment
+  when its agent's turn ended just as the limit was reached.
 - **Messages in Agent mode while tasks run.** A message you send no longer waits
   for a task to end when running tasks fill every place in the queue, so you can
   still say "stop everything in this project". Two such replies can run at once on

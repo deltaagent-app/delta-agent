@@ -378,3 +378,17 @@ func TestSpendAlertPayloads(t *testing.T) {
 		t.Fatalf("slack payload = %+v", slack)
 	}
 }
+
+// The end of a turn that read the agent as working just before the pause does
+// not put the paused task back to running.
+func TestLateSettleKeepsASpendPause(t *testing.T) {
+	o, fake, _, run := pausedAtLimit(t)
+	o.mu.Lock()
+	turn := o.active[run.TaskID].turnID
+	o.mu.Unlock()
+	fake.setStatus("working")
+	o.finishTurn(run.TaskID, turn, nil)
+	if got := taskNow(t, o, run.TaskID).Status; got != model.TaskNeedsInput {
+		t.Fatalf("a paused task became %s", got)
+	}
+}
