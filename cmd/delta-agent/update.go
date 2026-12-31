@@ -432,6 +432,9 @@ func downloadUpdateInstaller(ctx context.Context, url, tmpDir string) (string, e
 
 func runUpdateInstaller(ctx context.Context, installer string, args []string, in io.Reader, out, errOut io.Writer) error {
 	cmd := exec.CommandContext(ctx, "sh", append([]string{installer}, args...)...)
+	// An upgrade leaves the shell's startup file alone. A variable, since an
+	// older release's installer refuses an option it does not know.
+	cmd.Env = append(os.Environ(), "DELTA_AGENT_INSTALL_NO_MODIFY_PATH=1")
 	cmd.Stdin = in
 	cmd.Stdout = out
 	cmd.Stderr = errOut

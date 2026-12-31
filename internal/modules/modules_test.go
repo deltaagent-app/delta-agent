@@ -21,18 +21,6 @@ func TestCatalogKeysAreUniqueAndKnown(t *testing.T) {
 	}
 }
 
-func TestStarterIsSmallAndKnown(t *testing.T) {
-	starter := Starter()
-	if len(starter) == 0 || len(starter) >= len(Keys())/2 {
-		t.Fatalf("starter set should be small and not empty, got %v", starter)
-	}
-	for _, key := range starter {
-		if !Known(key) {
-			t.Fatalf("starter key %q is unknown", key)
-		}
-	}
-}
-
 func TestNormalize(t *testing.T) {
 	got, _, ok := Normalize([]string{" insights", "issues", "insights", ""})
 	if !ok || !slices.Equal(got, []string{Issues, Insights}) {

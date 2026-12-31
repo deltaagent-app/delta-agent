@@ -1,7 +1,8 @@
 #!/bin/sh
 # Installs Delta Agent: downloads the release binary for this machine, checks
 # it against the release's SHA256SUMS (and that file's Sigstore signature
-# when cosign is installed), and puts it in ~/.local/bin. Running it again
+# when cosign is installed), and puts it in ~/.local/bin. When that folder is
+# not on PATH, it adds it in your shell's startup file. Running it again
 # upgrades in place.
 #
 #   curl -fsSL <this script's URL> | sh
@@ -14,6 +15,8 @@
 #   --from SOURCE    DELTA_AGENT_INSTALL_FROM     a folder or URL that holds one
 #                                              release's files: a mirror, or
 #                                              the release/ of `make release`
+#   --no-modify-path DELTA_AGENT_INSTALL_NO_MODIFY_PATH=1
+#                                              leave the shell's startup file alone
 #
 # Every release attaches this script with its own download location filled
 # in (scripts/release.sh). The copy in the repository has none: give it
@@ -47,6 +50,8 @@ Installs Delta Agent for this machine (Linux or macOS, amd64 or arm64).
   --version X.Y.Z  DELTA_AGENT_INSTALL_VERSION  default: the newest release
   --dir PATH       DELTA_AGENT_INSTALL_DIR      default: ~/.local/bin
   --from SOURCE    DELTA_AGENT_INSTALL_FROM     a folder or URL holding one release's files
+  --no-modify-path DELTA_AGENT_INSTALL_NO_MODIFY_PATH=1
+                                             leave your shell's startup file alone
 USAGE
 }
 
@@ -139,10 +144,66 @@ verify_signature() {
 	say "Checked the SHA-256 sums and their signature (${SIGNER}v$version)."
 }
 
+# startup_file prints the file the person's shell reads in every new terminal,
+# or nothing for a shell this script does not know.
+startup_file() {
+	case "${SHELL:-}" in
+	*/zsh) printf '%s\n' "${ZDOTDIR:-$HOME}/.zshrc" ;;
+	*/bash)
+		# Terminals on macOS open login shells, which read only the first of
+		# these: a new .bash_profile would hide a .profile.
+		if [ "$os" = darwin ]; then
+			for f in .bash_profile .bash_login .profile; do
+				if [ -e "$HOME/$f" ]; then
+					printf '%s\n' "$HOME/$f"
+					return 0
+				fi
+			done
+			printf '%s\n' "$HOME/.bash_profile"
+		else
+			printf '%s\n' "$HOME/.bashrc"
+		fi
+		;;
+	*/fish) printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/delta-agent.fish" ;;
+	*/sh | */dash | */ksh) printf '%s\n' "$HOME/.profile" ;;
+	esac
+}
+
+# path_line FOLDER prints the command that puts FOLDER first on PATH.
+path_line() {
+	case "${SHELL:-}" in
+	*/fish) printf 'set -gx PATH "%s" $PATH\n' "$1" ;;
+	*) printf 'export PATH="%s:$PATH"\n' "$1" ;;
+	esac
+}
+
+# add_to_path puts $dir on PATH in the startup file, once, and sets $profile to
+# that file. It fails, having changed nothing, where a person has to do it.
+add_to_path() {
+	[ -z "$keep_path" ] || return 1
+	# Under sudo the home folder and the shell may be another user's.
+	[ -z "${SUDO_USER:-}" ] || return 1
+	[ -n "${HOME:-}" ] || return 1
+	# Characters a double-quoted string or PATH itself would not keep.
+	case "$dir" in *[\"\$\`\\:]* | *"
+"*) return 1 ;; esac
+	profile="$(startup_file)"
+	[ -n "$profile" ] || return 1
+	case "$dir" in
+	"$HOME"/*) line="$(path_line "\$HOME${dir#"$HOME"}")" ;;
+	*) line="$(path_line "$dir")" ;;
+	esac
+	if [ -f "$profile" ] && grep -Fxq -e "$line" "$profile"; then return 0; fi
+	mkdir -p "$(dirname "$profile")" 2>/dev/null || return 1
+	# The empty line also ends a last line that has no newline.
+	{ printf '\n# Added by the Delta Agent installer\n%s\n' "$line" >>"$profile"; } 2>/dev/null
+}
+
 main() {
 	version="${DELTA_AGENT_INSTALL_VERSION:-}"
 	dir="${DELTA_AGENT_INSTALL_DIR:-}"
 	from="${DELTA_AGENT_INSTALL_FROM:-}"
+	keep_path="${DELTA_AGENT_INSTALL_NO_MODIFY_PATH:-}"
 	while [ $# -gt 0 ]; do
 		case "$1" in
 		--version) version="${2:?--version needs a version}"; shift 2 ;;
@@ -151,8 +212,9 @@ main() {
 		--dir=*) dir="${1#*=}"; shift ;;
 		--from) from="${2:?--from needs a folder or URL}"; shift 2 ;;
 		--from=*) from="${1#*=}"; shift ;;
+		--no-modify-path) keep_path=1; shift ;;
 		-h | --help) usage; exit 0 ;;
-		*) die "unknown option $1 (--version, --dir, --from)" ;;
+		*) die "unknown option $1 (--version, --dir, --from, --no-modify-path)" ;;
 		esac
 	done
 	version="${version#v}"
@@ -204,6 +266,8 @@ main() {
 
 	mkdir -p "$dir" 2>/dev/null || die "cannot create $dir: pick another --dir, or run with sudo"
 	[ -w "$dir" ] || die "cannot write to $dir: pick another --dir, or run with sudo"
+	# PATH needs the folder's full name.
+	case "$dir" in /*) ;; *) dir="$(CDPATH= cd "$dir" && pwd)" ;; esac
 	previous=""
 	stamp="$dir/.$PACKAGE.sha256"
 	if [ -L "$dir/$PACKAGE" ] || [ -L "$stamp" ]; then die "refusing to replace a symlink"; fi
@@ -234,14 +298,25 @@ main() {
 			warn "$found comes first on PATH; remove it, or put $dir before it"
 		fi
 		;;
-	*) say "$dir is not on PATH: add  export PATH=\"$dir:\$PATH\"  to your shell's profile." ;;
+	*)
+		say ""
+		if add_to_path; then
+			say "Added $dir to PATH in $profile: new terminals find delta-agent."
+			say "In this terminal, run this first:"
+		else
+			say "$dir is not on PATH. Add this line to your shell's startup file, and run it in this terminal:"
+		fi
+		say ""
+		say "  $(path_line "$dir")"
+		;;
 	esac
 	say ""
-	say "Next: delta-agent doctor   checks git, the agent CLIs and the runtime, and names any fix"
-	say "      delta-agent          starts the server on http://127.0.0.1:8789; the first start"
-	say "                        prints a one-time link that signs your browser in"
+	say "Next: delta-agent          starts the server on http://127.0.0.1:8789; the first start"
+	say "                           opens your browser, signed in, on a setup that also helps"
+	say "                           you install a coding agent"
 	say "      delta-agent service install"
-	say "                        starts it now and at every login instead, in the background"
+	say "                           starts it now and at every login instead, in the background"
+	say "      delta-agent doctor   checks git, the agent CLIs and the runtime, and names any fix"
 }
 
 main "$@"

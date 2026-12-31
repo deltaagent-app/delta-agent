@@ -176,7 +176,7 @@ Optional feature modules that are switched on globally.
 
 | Key | Default | Accepted | Applies | Description |
 | --- | --- | --- | --- | --- |
-| `modules.enabled` | `[]` | list of module keys | live | The modules that are on. Removing the line or section turns every module on; a new install lists the starter set. Settings › Modules switches them live, also per project. |
+| `modules.enabled` | `[]` | list of module keys | live | The modules that are on. Removing the line or section turns every module on; a new install lists them all. Settings › Modules switches them live, also per project. |
 
 ## `[ui]`
 

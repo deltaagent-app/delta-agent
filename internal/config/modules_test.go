@@ -10,16 +10,16 @@ import (
 	"deltaagent.app/delta-agent/internal/modules"
 )
 
-// A new install starts with the starter modules, and the written file loads
+// A new install starts with every module on, and the written file loads
 // back to the same list.
-func TestNewInstallStartsWithTheStarterModules(t *testing.T) {
+func TestNewInstallStartsWithEveryModule(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	cfg, err := Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := cfg.Modules.Keys(); !reflect.DeepEqual(got, modules.Starter()) {
-		t.Fatalf("new install modules = %v, want %v", got, modules.Starter())
+	if got := cfg.Modules.Keys(); !reflect.DeepEqual(got, modules.Keys()) {
+		t.Fatalf("new install modules = %v, want %v", got, modules.Keys())
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -32,8 +32,8 @@ func TestNewInstallStartsWithTheStarterModules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := again.Modules.Keys(); !reflect.DeepEqual(got, modules.Starter()) {
-		t.Fatalf("reloaded modules = %v, want %v", got, modules.Starter())
+	if got := again.Modules.Keys(); !reflect.DeepEqual(got, modules.Keys()) {
+		t.Fatalf("reloaded modules = %v, want %v", got, modules.Keys())
 	}
 }
 

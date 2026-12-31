@@ -4,6 +4,7 @@ import { userKey } from "./modes";
 import type { PermissionMode } from "./api";
 import type { MessageKey } from "../i18n";
 import { demoScopedKey } from "./demo";
+import { WORK_TOUR_START } from "./workTour";
 
 /**
  * First-run setup: the wizard's place, kept in this browser.
@@ -11,7 +12,8 @@ import { demoScopedKey } from "./demo";
  * The wizard opens in Work while there is no project, and stays open until
  * it is finished or closed, even after it created the project. Settings and
  * the dashboard's notices open it again at a step. The guide on the first
- * task follows the task the wizard started.
+ * task follows the task the wizard started, and the first setup of an
+ * installation ends in a tour of Work.
  */
 
 export type SetupStep = "agents" | "runtime" | "security" | "modules" | "project" | "task";
@@ -36,6 +38,10 @@ export interface SetupState {
   guideTaskId?: string;
   /** The guide was put away. */
   guideHidden?: boolean;
+  /** This setup began on an installation without any project. */
+  initial?: boolean;
+  /** The stop the tour of Work is at (lib/workTour.ts); unset is no tour. */
+  tour?: string;
 }
 
 // The demo keeps a wizard state of its own (lib/demo.ts).
@@ -54,6 +60,8 @@ function read(key: string): SetupState {
       projectId: typeof parsed.projectId === "string" ? parsed.projectId : undefined,
       guideTaskId: typeof parsed.guideTaskId === "string" ? parsed.guideTaskId : undefined,
       guideHidden: parsed.guideHidden === true,
+      initial: parsed.initial === true,
+      tour: typeof parsed.tour === "string" ? parsed.tour : undefined,
     };
   } catch {
     return INITIAL;
@@ -96,10 +104,18 @@ export function SetupProvider({ userId, children }: { userId?: string; children:
     }
   };
   const openSetup = (step: SetupStep) => {
-    updateSetup({ step, projectId: undefined });
+    updateSetup({ step, projectId: undefined, initial: false });
     navigate("/work/setup");
   };
-  const closeSetup = () => updateSetup({ step: "agents", projectId: undefined });
+  // Only the first setup leads on to the tour; one run again from Settings
+  // leaves the tour as it is.
+  const closeSetup = () =>
+    updateSetup({
+      step: "agents",
+      projectId: undefined,
+      initial: false,
+      ...(current.current.initial ? { tour: WORK_TOUR_START } : {}),
+    });
   return createElement(SetupContext.Provider, { value: { ...state, updateSetup, openSetup, closeSetup } }, children);
 }
 

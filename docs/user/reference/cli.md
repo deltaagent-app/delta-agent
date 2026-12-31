@@ -22,7 +22,9 @@ delta-agent version              # print the version
 ```
 
 Global flags for the server: `--config PATH`, `--addr ADDR`,
-`--log-level debug|info|warn|error`, `--log-format text|json`. `doctor` also
+`--log-level debug|info|warn|error`, `--log-format text|json`, `--no-open` (the
+first start, from a terminal on your own desktop, otherwise opens its sign-in
+link in your browser). `doctor` also
 accepts `--config`, and `doctor --fix-usage` takes `--dry-run`.
 
 ```bash

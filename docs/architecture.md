@@ -1941,7 +1941,7 @@ when the Fleet page and then named agents left Work, so stored choices still
 decide it.
 
 ```
-config.toml [modules] enabled  (nil = all; a fresh file = modules.Starter())
+config.toml [modules] enabled  (nil = all; a fresh file lists them all)
    + setting_override "modules.enabled"          ─► global Set
    + project.modules (JSON {key: bool}, 0057)     ─► effective Set per project
        orchestrator.projectModules(ctx, projectID)
@@ -2464,7 +2464,10 @@ Single-page React app, no SSR, served from `internal/api/dist`:
   sign-in and has no token (`ServerConfig.NeedsToken`) makes one before the
   orchestrator exists (`FirstSignIn`): `token_sha256` in config.toml, and a
   `first_link` row in `operator_session`. The printed link holds a one-time
-  code, because server.log keeps it and agents can read that. Redeeming it
+  code, because server.log keeps it and agents can read that. A start from a
+  terminal on a desktop also opens the link (`open_browser.go`): the code is then
+  in the opener's arguments until the browser uses it, so never over SSH, where
+  other people may share the machine. Redeeming it
   gives the browser a session and the person the token; while the row is
   unused nobody has the token, so the next start makes another. Session and
   link rows are keyed by hash and carry the token sealed under themselves,

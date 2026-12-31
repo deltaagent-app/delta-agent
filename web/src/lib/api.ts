@@ -1188,8 +1188,6 @@ export interface ModuleInfo {
   description: string;
   /** What switching it off changes for agents; absent when nothing. */
   agents?: string;
-  /** A new install starts with it on. */
-  starter?: boolean;
 }
 
 export interface ProjectInput {

@@ -1148,8 +1148,17 @@ The guided first run: it checks which [agent platforms](#agent-platform) are
 installed and signed in, picks the [runtime](#runtime), sets access and the
 [permission mode](#permission-mode), chooses [modules](#module), then creates
 the first [project](#project) (or a [sample project](#sample-project)) and a
-first [task](#task) to follow through review. Settings → Run setup opens it
-again.
+first [task](#task) to follow through review. The first setup ends in a
+[tour of Work](#tour-of-work). Settings → Run setup opens setup again, without
+the tour.
+[Docs: Quickstart](user/getting-started/quickstart.md)
+
+### Tour of Work
+
+A walk along the pages of [Work](#work-mode) after the first [setup](#setup):
+each stop opens a page and says what you can do there. Features of a
+[module](#module) that is off are left out. Skip it at the start or end it at
+any stop; it does not come back.
 [Docs: Quickstart](user/getting-started/quickstart.md)
 
 ### Demo

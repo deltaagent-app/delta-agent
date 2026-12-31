@@ -29038,6 +29038,10 @@
     "defaultMessage": "Your first task",
     "description": "Heading of the setup wizard's first-task step."
   },
+  "setupWizard.agent.check": {
+    "defaultMessage": "Check again: {agent}",
+    "description": "Setup: accessible name of the Check again button beside one agent's install or sign-in command. Keep the words of setupWizard.checkAgain.label in it. {agent} is the agent's name."
+  },
   "setupWizard.agent.copyInstall": {
     "defaultMessage": "Copy {agent} install command",
     "description": "Accessible name of the copy button beside an agent CLI's install command. {agent} is its name."
@@ -29081,6 +29085,18 @@
   "setupWizard.agent.signedOutDetail": {
     "defaultMessage": "Not signed in. {detail}. Sign in from a terminal: {command}",
     "description": "An agent CLI is not signed in. {detail} is the CLI's own explanation, without a final full stop; {command} is its sign-in command with a copy button."
+  },
+  "setupWizard.agent.stillMissing": {
+    "defaultMessage": "Checked at {time}: still not found.",
+    "description": "Setup: what Check again found for one agent CLI that is not installed. {time} is a clock time with seconds."
+  },
+  "setupWizard.agent.stillSignedOut": {
+    "defaultMessage": "Checked at {time}: still not signed in.",
+    "description": "Setup: what Check again found for one agent CLI that is not signed in. {time} is a clock time with seconds."
+  },
+  "setupWizard.agent.stillUnknown": {
+    "defaultMessage": "Checked at {time}: still could not tell.",
+    "description": "Setup: Check again could not tell whether one agent CLI is signed in. {time} is a clock time with seconds."
   },
   "setupWizard.agent.use": {
     "defaultMessage": "Use {agent}",
@@ -29135,7 +29151,7 @@
     "description": "Warning title in the agents step when no CLI is ticked."
   },
   "setupWizard.agents.noneInstalled.body": {
-    "defaultMessage": "Install one with the command shown above, then press Check again. If you installed one after Delta Agent started, restart the server so it picks up the new PATH.",
+    "defaultMessage": "Install one with a command above. This page checks again when you come back to it, or press Check again. If a CLI you installed is still not found, restart the server so it picks up the new PATH.",
     "description": "Warning body in the agents step. Check again is the button's label; PATH is the environment variable."
   },
   "setupWizard.agents.noneInstalled.title": {
@@ -29191,11 +29207,11 @@
     "description": "Note when the server offers no module choice."
   },
   "setupWizard.modules.lede": {
-    "defaultMessage": "Tasks, approvals and the review of each turn are always there. Tick what else you want; the rest stays out of the rail, the dialogs and what agents are told. Settings › Modules changes this any time, also per project.",
+    "defaultMessage": "Tasks, approvals and the review of each turn are always there. Everything else is on too. Untick what you do not want: it stays out of the rail, the dialogs and what agents are told. Settings › Modules changes this any time, also per project.",
     "description": "Introduction of the setup wizard's modules step."
   },
   "setupWizard.modules.list": {
-    "defaultMessage": "Start with",
+    "defaultMessage": "Modules",
     "description": "Accessible name of the list of modules to switch on."
   },
   "setupWizard.progress": {
@@ -35913,5 +35929,357 @@
   "workSources.used.usageUnavailable": {
     "defaultMessage": "{name}: cost could not be read.",
     "description": "Agent chat, Work sources: flag under a reply."
+  },
+  "workTour.artifacts.body": {
+    "defaultMessage": "Agents can deliver pages, documents, slide decks, boards and images, not only code.",
+    "description": "Work tour after setup: what the artifacts stop shows, in one or two sentences."
+  },
+  "workTour.artifacts.point1": {
+    "defaultMessage": "Ask for one in a brief",
+    "description": "Work tour after setup: one thing the person can do at the artifacts stop. An item in a list, without a full stop."
+  },
+  "workTour.artifacts.point2": {
+    "defaultMessage": "Compare its versions",
+    "description": "Work tour after setup: one thing the person can do at the artifacts stop. An item in a list, without a full stop."
+  },
+  "workTour.artifacts.point3": {
+    "defaultMessage": "Give it to the next task to read or improve",
+    "description": "Work tour after setup: one thing the person can do at the artifacts stop. An item in a list, without a full stop."
+  },
+  "workTour.artifacts.title": {
+    "defaultMessage": "Artifacts: results you can open",
+    "description": "Work tour after setup: title of the artifacts stop."
+  },
+  "workTour.automations.body": {
+    "defaultMessage": "Schedules repeat a brief, such as a nightly dependency check. Triggers start work when another program calls them.",
+    "description": "Work tour after setup: what the automations stop shows, in one or two sentences."
+  },
+  "workTour.automations.point1": {
+    "defaultMessage": "Schedule a brief for every day or week",
+    "description": "Work tour after setup: one thing the person can do at the automations stop. An item in a list, without a full stop."
+  },
+  "workTour.automations.point2": {
+    "defaultMessage": "Let a failed CI run start a task or file an issue",
+    "description": "Work tour after setup: one thing the person can do at the automations stop. An item in a list, without a full stop."
+  },
+  "workTour.automations.title": {
+    "defaultMessage": "Automations: work that starts itself",
+    "description": "Work tour after setup: title of the automations stop."
+  },
+  "workTour.bakeOffs.body": {
+    "defaultMessage": "Send one brief to two or three agents or models at once, each in its own copy of the code.",
+    "description": "Work tour after setup: what the bakeOffs stop shows, in one or two sentences."
+  },
+  "workTour.bakeOffs.point1": {
+    "defaultMessage": "Tick Bake-off in New task and choose who takes part",
+    "description": "Work tour after setup: one thing the person can do at the bakeOffs stop. An item in a list, without a full stop."
+  },
+  "workTour.bakeOffs.point2": {
+    "defaultMessage": "Compare the results side by side and keep the best",
+    "description": "Work tour after setup: one thing the person can do at the bakeOffs stop. An item in a list, without a full stop."
+  },
+  "workTour.bakeOffs.title": {
+    "defaultMessage": "Bake-offs: compare agents",
+    "description": "Work tour after setup: title of the bakeOffs stop."
+  },
+  "workTour.branches.body": {
+    "defaultMessage": "In a Git project a task can work on a branch in its own folder, so agents do not get in each other’s way.",
+    "description": "Work tour after setup: what the branches stop shows, in one or two sentences."
+  },
+  "workTour.branches.point1": {
+    "defaultMessage": "Merge a branch or open a pull request",
+    "description": "Work tour after setup: one thing the person can do at the branches stop. An item in a list, without a full stop."
+  },
+  "workTour.branches.point2": {
+    "defaultMessage": "Start a task on an existing branch",
+    "description": "Work tour after setup: one thing the person can do at the branches stop. An item in a list, without a full stop."
+  },
+  "workTour.branches.point3": {
+    "defaultMessage": "Clean up what is no longer needed",
+    "description": "Work tour after setup: one thing the person can do at the branches stop. An item in a list, without a full stop."
+  },
+  "workTour.branches.title": {
+    "defaultMessage": "Branches: bring work together",
+    "description": "Work tour after setup: title of the branches stop."
+  },
+  "workTour.connections.body": {
+    "defaultMessage": "Give agents access to other services through MCP servers and APIs. Stored keys are never shown again.",
+    "description": "Work tour after setup: what the connections stop shows, in one or two sentences."
+  },
+  "workTour.connections.point1": {
+    "defaultMessage": "Add a service or a shared secret under Settings",
+    "description": "Work tour after setup: one thing the person can do at the connections stop. An item in a list, without a full stop."
+  },
+  "workTour.connections.point2": {
+    "defaultMessage": "See what this project’s agents can use",
+    "description": "Work tour after setup: one thing the person can do at the connections stop. An item in a list, without a full stop."
+  },
+  "workTour.connections.point3": {
+    "defaultMessage": "Switch a shared connection off for this project",
+    "description": "Work tour after setup: one thing the person can do at the connections stop. An item in a list, without a full stop."
+  },
+  "workTour.connections.title": {
+    "defaultMessage": "Connections: tools and secrets",
+    "description": "Work tour after setup: title of the connections stop."
+  },
+  "workTour.count": {
+    "defaultMessage": "Tour · {step} of {total}",
+    "description": "Work tour after setup: which stop this is. {step} and {total} are numbers."
+  },
+  "workTour.dashboard.body": {
+    "defaultMessage": "Your starting point. Agents that wait for an answer and turns ready for review come first, then what is running and queued.",
+    "description": "Work tour after setup: what the dashboard stop shows, in one or two sentences."
+  },
+  "workTour.dashboard.point1": {
+    "defaultMessage": "Type a brief and start a task from here",
+    "description": "Work tour after setup: one thing the person can do at the dashboard stop. An item in a list, without a full stop."
+  },
+  "workTour.dashboard.point2": {
+    "defaultMessage": "Open whatever waits on you",
+    "description": "Work tour after setup: one thing the person can do at the dashboard stop. An item in a list, without a full stop."
+  },
+  "workTour.dashboard.point3": {
+    "defaultMessage": "See what runs now and what is next in the queue",
+    "description": "Work tour after setup: one thing the person can do at the dashboard stop. An item in a list, without a full stop."
+  },
+  "workTour.dashboard.title": {
+    "defaultMessage": "Dashboard: what needs you now",
+    "description": "Work tour after setup: title of the dashboard stop."
+  },
+  "workTour.end": {
+    "defaultMessage": "End tour",
+    "description": "Work tour after setup: button that stops the tour at any stop."
+  },
+  "workTour.finish": {
+    "defaultMessage": "Start working",
+    "description": "Work tour after setup: button on the last stop that closes the tour."
+  },
+  "workTour.finish.body": {
+    "defaultMessage": "That was Work. The ? beside a page’s title explains that page whenever you need it, and Agent, at the top, is for talking an idea through first.",
+    "description": "Work tour after setup: what the finish stop shows, in one or two sentences."
+  },
+  "workTour.finish.title": {
+    "defaultMessage": "You are ready",
+    "description": "Work tour after setup: title of the finish stop."
+  },
+  "workTour.handy.body": {
+    "defaultMessage": "The bar at the top and the rail stay with you on every page.",
+    "description": "Work tour after setup: what the handy stop shows, in one or two sentences."
+  },
+  "workTour.handy.point1": {
+    "defaultMessage": "Search everything with Ctrl K or ⌘K, and see all shortcuts with ?",
+    "description": "Work tour after setup: one thing the person can do at the handy stop. An item in a list, without a full stop."
+  },
+  "workTour.handy.point2": {
+    "defaultMessage": "Look through the project’s files with F",
+    "description": "Work tour after setup: one thing the person can do at the handy stop. An item in a list, without a full stop."
+  },
+  "workTour.handy.point3": {
+    "defaultMessage": "Hold all new work with Pause; running agents finish their turn",
+    "description": "Work tour after setup: one thing the person can do at the handy stop. An item in a list, without a full stop."
+  },
+  "workTour.handy.point4": {
+    "defaultMessage": "Switch projects or add one from the project menu",
+    "description": "Work tour after setup: one thing the person can do at the handy stop. An item in a list, without a full stop."
+  },
+  "workTour.handy.title": {
+    "defaultMessage": "Always within reach",
+    "description": "Work tour after setup: title of the handy stop."
+  },
+  "workTour.insights.body": {
+    "defaultMessage": "Cost, throughput and outcomes of this project over the past weeks. It fills up as you work.",
+    "description": "Work tour after setup: what the insights stop shows, in one or two sentences."
+  },
+  "workTour.insights.point1": {
+    "defaultMessage": "See what each agent costs",
+    "description": "Work tour after setup: one thing the person can do at the insights stop. An item in a list, without a full stop."
+  },
+  "workTour.insights.point2": {
+    "defaultMessage": "Find runs that needed a retry or waited long for you",
+    "description": "Work tour after setup: one thing the person can do at the insights stop. An item in a list, without a full stop."
+  },
+  "workTour.insights.title": {
+    "defaultMessage": "Insights: how it is going",
+    "description": "Work tour after setup: title of the insights stop."
+  },
+  "workTour.issues.body": {
+    "defaultMessage": "Write work down before anyone starts on it. What agents propose waits in triage until you accept it.",
+    "description": "Work tour after setup: what the issues stop shows, in one or two sentences."
+  },
+  "workTour.issues.point1": {
+    "defaultMessage": "Add one with New issue (C), and rank the list or use the board",
+    "description": "Work tour after setup: one thing the person can do at the issues stop. An item in a list, without a full stop."
+  },
+  "workTour.issues.point2": {
+    "defaultMessage": "Start a task from an issue",
+    "description": "Work tour after setup: one thing the person can do at the issues stop. An item in a list, without a full stop."
+  },
+  "workTour.issues.point3": {
+    "defaultMessage": "Keep it in step with GitHub, GitLab, Linear or Jira",
+    "description": "Work tour after setup: one thing the person can do at the issues stop. An item in a list, without a full stop."
+  },
+  "workTour.issues.title": {
+    "defaultMessage": "Issues: your backlog",
+    "description": "Work tour after setup: title of the issues stop."
+  },
+  "workTour.library.body": {
+    "defaultMessage": "Knowledge that goes along with a task, so you do not explain it every time.",
+    "description": "Work tour after setup: what the library stop shows, in one or two sentences."
+  },
+  "workTour.library.point1": {
+    "defaultMessage": "Add skills (how to do something) and memories (facts about the project)",
+    "description": "Work tour after setup: one thing the person can do at the library stop. An item in a list, without a full stop."
+  },
+  "workTour.library.point2": {
+    "defaultMessage": "Set checks and a definition of done that work must pass",
+    "description": "Work tour after setup: one thing the person can do at the library stop. An item in a list, without a full stop."
+  },
+  "workTour.library.point3": {
+    "defaultMessage": "Accept or reject what agents learned and propose",
+    "description": "Work tour after setup: one thing the person can do at the library stop. An item in a list, without a full stop."
+  },
+  "workTour.library.title": {
+    "defaultMessage": "Library: what your agents know",
+    "description": "Work tour after setup: title of the library stop."
+  },
+  "workTour.next": {
+    "defaultMessage": "Next",
+    "description": "Work tour after setup: button to the next stop."
+  },
+  "workTour.points": {
+    "defaultMessage": "What you can do here",
+    "description": "Work tour after setup: accessible name of the list of things a person can do at a stop."
+  },
+  "workTour.pullRequests.body": {
+    "defaultMessage": "The pull and merge requests of this project’s branches, with their review, comments and CI.",
+    "description": "Work tour after setup: what the pullRequests stop shows, in one or two sentences."
+  },
+  "workTour.pullRequests.point1": {
+    "defaultMessage": "See which ones wait and why",
+    "description": "Work tour after setup: one thing the person can do at the pullRequests stop. An item in a list, without a full stop."
+  },
+  "workTour.pullRequests.point2": {
+    "defaultMessage": "Go back to the task behind one",
+    "description": "Work tour after setup: one thing the person can do at the pullRequests stop. An item in a list, without a full stop."
+  },
+  "workTour.pullRequests.title": {
+    "defaultMessage": "Pull requests: follow the review",
+    "description": "Work tour after setup: title of the pullRequests stop."
+  },
+  "workTour.review.body": {
+    "defaultMessage": "An agent that needs permission waits for you. When its turn ends, the task goes to review.",
+    "description": "Work tour after setup: what the review stop shows, in one or two sentences."
+  },
+  "workTour.review.point1": {
+    "defaultMessage": "Approve, deny or answer in your own words",
+    "description": "Work tour after setup: one thing the person can do at the review stop. An item in a list, without a full stop."
+  },
+  "workTour.review.point2": {
+    "defaultMessage": "Read the reply and the Changes tab, then reply to send the agent back to work",
+    "description": "Work tour after setup: one thing the person can do at the review stop. An item in a list, without a full stop."
+  },
+  "workTour.review.point3": {
+    "defaultMessage": "Mark the task done when you are satisfied",
+    "description": "Work tour after setup: one thing the person can do at the review stop. An item in a list, without a full stop."
+  },
+  "workTour.review.title": {
+    "defaultMessage": "Answer, review and finish",
+    "description": "Work tour after setup: title of the review stop."
+  },
+  "workTour.settings.body": {
+    "defaultMessage": "Everything you chose during setup can be changed here, and more.",
+    "description": "Work tour after setup: what the settings stop shows, in one or two sentences."
+  },
+  "workTour.settings.point1": {
+    "defaultMessage": "Add agents and their accounts under Subscriptions",
+    "description": "Work tour after setup: one thing the person can do at the settings stop. An item in a list, without a full stop."
+  },
+  "workTour.settings.point2": {
+    "defaultMessage": "Choose how you are notified",
+    "description": "Work tour after setup: one thing the person can do at the settings stop. An item in a list, without a full stop."
+  },
+  "workTour.settings.point3": {
+    "defaultMessage": "Switch modules on or off",
+    "description": "Work tour after setup: one thing the person can do at the settings stop. An item in a list, without a full stop."
+  },
+  "workTour.settings.title": {
+    "defaultMessage": "Settings: make it yours",
+    "description": "Work tour after setup: title of the settings stop."
+  },
+  "workTour.show": {
+    "defaultMessage": "Show me",
+    "description": "Work tour after setup: button that returns to the page this stop is about, after the person went elsewhere."
+  },
+  "workTour.skip": {
+    "defaultMessage": "Skip, start working",
+    "description": "Work tour after setup: button that declines the tour before it starts."
+  },
+  "workTour.start": {
+    "defaultMessage": "Start the tour",
+    "description": "Work tour after setup: button that goes to the first page."
+  },
+  "workTour.subtasks.body": {
+    "defaultMessage": "An agent can hand parts of its task to runs of their own. They are listed under their parent.",
+    "description": "Work tour after setup: what the subtasks stop shows, in one or two sentences."
+  },
+  "workTour.subtasks.point1": {
+    "defaultMessage": "Ask for it in the brief, such as “do the parts as subtasks”",
+    "description": "Work tour after setup: one thing the person can do at the subtasks stop. An item in a list, without a full stop."
+  },
+  "workTour.subtasks.point2": {
+    "defaultMessage": "Follow each part under Subtasks on the task page",
+    "description": "Work tour after setup: one thing the person can do at the subtasks stop. An item in a list, without a full stop."
+  },
+  "workTour.subtasks.title": {
+    "defaultMessage": "Subtasks: split a large task",
+    "description": "Work tour after setup: title of the subtasks stop."
+  },
+  "workTour.tasks.body": {
+    "defaultMessage": "A task is one agent working on one brief, in a conversation you can follow and join.",
+    "description": "Work tour after setup: what the tasks stop shows, in one or two sentences."
+  },
+  "workTour.tasks.point1": {
+    "defaultMessage": "Start one with New task (N): say what should be done and how to check it",
+    "description": "Work tour after setup: one thing the person can do at the tasks stop. An item in a list, without a full stop."
+  },
+  "workTour.tasks.point2": {
+    "defaultMessage": "Choose the agent, its model and what it may do without asking",
+    "description": "Work tour after setup: one thing the person can do at the tasks stop. An item in a list, without a full stop."
+  },
+  "workTour.tasks.point3": {
+    "defaultMessage": "Queue several: they start as soon as there is room",
+    "description": "Work tour after setup: one thing the person can do at the tasks stop. An item in a list, without a full stop."
+  },
+  "workTour.tasks.title": {
+    "defaultMessage": "Tasks: hand work to an agent",
+    "description": "Work tour after setup: title of the tasks stop."
+  },
+  "workTour.waiting.body": {
+    "defaultMessage": "With user accounts on, this page holds only what waits on you, oldest first.",
+    "description": "Work tour after setup: what the waiting stop shows, in one or two sentences."
+  },
+  "workTour.waiting.point1": {
+    "defaultMessage": "Answer questions on your tasks",
+    "description": "Work tour after setup: one thing the person can do at the waiting stop. An item in a list, without a full stop."
+  },
+  "workTour.waiting.point2": {
+    "defaultMessage": "Review your finished turns",
+    "description": "Work tour after setup: one thing the person can do at the waiting stop. An item in a list, without a full stop."
+  },
+  "workTour.waiting.point3": {
+    "defaultMessage": "Pick up issues assigned to you",
+    "description": "Work tour after setup: one thing the person can do at the waiting stop. An item in a list, without a full stop."
+  },
+  "workTour.waiting.title": {
+    "defaultMessage": "Waiting on me: your own list",
+    "description": "Work tour after setup: title of the waiting stop."
+  },
+  "workTour.welcome.body": {
+    "defaultMessage": "Take a short walk through Work: each stop opens a page and says what you can do there. A task you started keeps running meanwhile, and you can end the tour at any stop.",
+    "description": "Work tour after setup: what the welcome stop shows, in one or two sentences."
+  },
+  "workTour.welcome.title": {
+    "defaultMessage": "Your setup is done",
+    "description": "Work tour after setup: title of the welcome stop."
   }
 }

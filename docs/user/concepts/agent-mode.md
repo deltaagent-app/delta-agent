@@ -3,8 +3,8 @@
 Delta Agent has two modes, switched at the top of every page (on a phone:
 **More → Switch to Agent**). In Work mode the switch shows how many threads need
 you (on a phone, on **More** too). The browser remembers your mode per account.
-With no project you start in Agent; an installation that already has a
-project starts in Work.
+Without a project an admin starts in the setup wizard and anyone else in Agent; an
+installation that already has a project starts in Work.
 
 - **Agent** is for talking things through: ask a question, brainstorm,
   analyse a file or prepare a report, without choosing a folder or

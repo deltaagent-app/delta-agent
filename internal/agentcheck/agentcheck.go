@@ -20,6 +20,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -332,6 +333,13 @@ func Install(kind string) (InstallHint, bool) {
 	default:
 		return InstallHint{}, false
 	}
+}
+
+// InstallDirs are the folders under home that Install's commands put the
+// agents in. Each installer adds its own to the shell's startup file, which a
+// server that already runs never reads.
+func InstallDirs(home string) []string {
+	return []string{filepath.Join(home, ".local", "bin"), filepath.Join(home, ".opencode", "bin")}
 }
 
 // Update returns the command that brings kind's install up to date. Claude
