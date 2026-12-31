@@ -29,7 +29,7 @@ services:
       - ./tailscale-serve.json:/config/serve.json:ro
 
   platform:
-    image: ${DELTA_AGENT_IMAGE:-ghcr.io/deltaagent-app/delta-agent:0.1.0-rc.2}
+    image: ${DELTA_AGENT_IMAGE:-ghcr.io/deltaagent-app/delta-agent:0.1.0-rc.3}
     restart: unless-stopped
     # Shares the Tailscale container's network: tailscale serve reaches
     # Delta Agent on loopback, and Delta Agent has no port of its own outside.

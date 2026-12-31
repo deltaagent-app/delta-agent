@@ -678,6 +678,7 @@ export function TaskDetail({
           {tab === "conversation" ? (
             <div
               className="task-dock"
+              data-tour="reply"
               data-held={task.status === "needs_input" ? "true" : undefined}
             >
               <FirstTaskGuide

@@ -757,7 +757,7 @@ export function Tasks({
         </div>
       ) : null}
 
-      <div className="filterbar task-filterbar">
+      <div className="filterbar task-filterbar" data-tour="tasks">
         <div className="seg-scroll" ref={segmentsRef}>
           <SegmentedControl
             label={t("tasks.filter.status")}

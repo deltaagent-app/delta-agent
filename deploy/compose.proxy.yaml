@@ -17,7 +17,7 @@
 # https:// address the proxy or tunnel serves for Delta Agent.
 services:
   platform:
-    image: ${DELTA_AGENT_IMAGE:-ghcr.io/deltaagent-app/delta-agent:0.1.0-rc.2}
+    image: ${DELTA_AGENT_IMAGE:-ghcr.io/deltaagent-app/delta-agent:0.1.0-rc.3}
     restart: unless-stopped
     environment:
       DELTA_AGENT_PUBLIC_URL: ${DELTA_AGENT_PUBLIC_URL:?set DELTA_AGENT_PUBLIC_URL=https://your-host-name in deploy/.env}

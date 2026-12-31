@@ -82,9 +82,9 @@ config.toml.
    follows it through running, needs input, review and done, and says what to
    do at each.
 
-When this first setup ends, a **tour of Work** opens above the page. It takes
-you past every feature that is on, one page at a time, and says what you can do
-there. **Skip, start working** or **End tour** closes it for good, and a task you
+When this first setup ends, a **tour of Work** opens over the page. It dims the
+page, lights one part of it at a time and says what that part is for, for every
+feature that is on. Go on with **Next** or the arrow keys. **Skip, start working** or **End tour** closes it for good, and a task you
 started keeps running meanwhile. Running setup again later does not repeat it.
 
 To run Delta Agent on a server instead and use it from a browser or phone, the

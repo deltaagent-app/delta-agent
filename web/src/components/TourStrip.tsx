@@ -2,16 +2,15 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { Icon } from "./Icon";
 
 /**
- * One stop of a guided tour, in the strip under the top bar: the demo's
- * (DemoBar) and the one after setup (WorkTour). It sits in the page's flow, so
- * it never covers a reply box or a header action; Escape puts it away.
+ * One stop of the demo's guided tour (DemoBar), in the strip under the top
+ * bar. It sits in the page's flow, so it never covers a reply box or a header
+ * action; Escape puts it away.
  */
 export function TourStrip({
   id,
   count,
   title,
   body,
-  children,
   actions,
   onClose,
 }: {
@@ -20,7 +19,6 @@ export function TourStrip({
   count: string;
   title: string;
   body: string;
-  children?: ReactNode;
   actions: ReactNode;
   onClose: () => void;
 }): ReactNode {
@@ -38,7 +36,6 @@ export function TourStrip({
           {title}
         </h2>
         <p className="demo-bar__body">{body}</p>
-        {children}
       </div>
       <span className="demo-bar__actions">{actions}</span>
     </section>

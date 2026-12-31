@@ -1,8 +1,9 @@
 // The tour of Work after the first setup (npm test): when it opens, where it
-// goes and how it ends. The real setup state, wizard and strip with a DOM; only
-// the server is faked, at fetch.
+// goes, what it lights and how it ends. The real setup state, wizard and overlay
+// with a DOM; only the server is faked, at fetch.
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 import { createServer } from "vite";
@@ -13,6 +14,9 @@ const observer = class { observe() {} unobserve() {} disconnect() {} takeRecords
 window.ResizeObserver = window.IntersectionObserver = observer;
 // A fine pointer: the desktop, where focus moves to the message box.
 window.matchMedia = (query) => ({ matches: query === "(pointer: fine)", media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+// jsdom has no modal dialogs.
+window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+window.HTMLDialogElement.prototype.close = function () { this.open = false; };
 window.Element.prototype.scrollTo = window.Element.prototype.scrollIntoView = () => {};
 for (const name of Object.getOwnPropertyNames(window)) {
   if (!(name in globalThis)) Object.defineProperty(globalThis, name, { configurable: true, get: () => window[name] });
@@ -20,7 +24,7 @@ for (const name of Object.getOwnPropertyNames(window)) {
 Object.defineProperty(globalThis, "window", { configurable: true, get: () => window });
 for (const name of ["Event", "CustomEvent", "EventTarget"]) globalThis[name] = window[name];
 
-let server, React, createRoot, load, root, projects, setup, tour;
+let server, React, createRoot, load, root, projects, setup, tour, spotlight;
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const project = (extra = {}) => ({ id: "p1", name: "Shop", path: "/shop", archived: false, ...extra });
 
@@ -46,6 +50,7 @@ before(async () => {
     Object.assign(load, await server.ssrLoadModule(`/src/${file}`));
   }
   tour = await server.ssrLoadModule("/src/lib/workTour.ts");
+  spotlight = await server.ssrLoadModule("/src/lib/spotlight.ts");
 });
 
 after(async () => {
@@ -64,8 +69,8 @@ const until = async (check, what) => {
 };
 const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
 const button = (name) => [...window.document.querySelectorAll("button")].find((b) => b.textContent.trim() === name);
-const title = () => window.document.querySelector("#work-tour-title")?.textContent;
-const count = () => window.document.querySelector(".demo-bar__count")?.textContent;
+const title = () => window.document.querySelector(".tour__title")?.textContent;
+const count = () => window.document.querySelector(".tour__count")?.textContent;
 
 // The wizard on /work/setup and the tour elsewhere, as the shell has them.
 async function open(list, { keep = false, path = "/work/setup" } = {}) {
@@ -99,14 +104,47 @@ test("the stops follow the modules, accounts and the first task", () => {
   const keys = (...args) => tour.workTourStops(...args).map((stop) => stop.key);
   const all = keys(() => true, true);
   assert.equal(new Set(all).size, all.length);
-  assert.deepEqual(keys(() => false, false), ["welcome", "dashboard", "tasks", "review", "handy", "settings", "finish"]);
+  assert.deepEqual(keys(() => false, false), ["welcome", "line", "needsYou", "brief", "tasks", "newTask", "settings", "project", "search", "pause", "finish"]);
   assert.ok(!keys(() => true, false).includes("waiting"));
   // Every module has a stop: a new one needs its own.
   const off = new Set();
   keys((module) => off.add(module) && false, false);
   assert.deepEqual([...off].sort(), ["artifacts", "automations", "bake_offs", "connections", "fleet", "git_review", "insights", "issues", "library"]);
-  const paths = tour.workTourStops(() => true, false, "tsk_1").filter((stop) => stop.firstTask).map((stop) => stop.path);
-  assert.deepEqual(paths, ["/tasks/tsk_1", "/tasks/tsk_1"]);
+  const paths = tour.workTourStops(() => true, false, "tsk_1").filter((stop) => stop.path === "/tasks/tsk_1").map((stop) => stop.key);
+  assert.deepEqual(paths, ["reply", "review"]);
+});
+
+test("every stop lights an area that exists", () => {
+  const src = fileURLToPath(new URL("../src", import.meta.url));
+  const marked = new Set(readdirSync(src, { recursive: true })
+    .filter((file) => file.endsWith(".tsx"))
+    .flatMap((file) => [...readFileSync(`${src}/${file}`, "utf8").matchAll(/data-tour="([\w-]+)"/g)].map((match) => match[1])));
+  for (const stop of tour.workTourStops(() => true, true, "tsk_1")) {
+    assert.equal(stop.areas.length > 0, stop.key !== "welcome", stop.key);
+    for (const area of stop.areas) assert.ok(marked.has(area), `${stop.key}: ${area}`);
+  }
+});
+
+test("the card stays on screen and off the light", () => {
+  const card = { width: 400, height: 200 };
+  const clear = (a, b) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+  for (const [view, size, left] of [[{ width: 1440, height: 900 }, card, 240], [{ width: 390, height: 844 }, { width: 362, height: 230 }, 0]]) {
+    for (const area of [
+      { x: left + 20, y: 90, width: view.width - left - 40, height: 120 },
+      { x: left + 20, y: view.height - 160, width: view.width - left - 40, height: 150 },
+      { x: view.width - 60, y: 8, width: 44, height: 44 },
+      { x: left + 20, y: 90, width: view.width - left - 40, height: 3000 },
+      { x: 8, y: 60, width: 200, height: 780 },
+    ]) {
+      const { light, x, y } = spotlight.placeCard(spotlight.litBox(area, view), size, view, left);
+      const at = { x, y, ...size };
+      assert.ok(x >= 0 && y >= 0 && x + size.width <= view.width && y + size.height <= view.height, JSON.stringify([area, at]));
+      assert.ok(clear(light, at), JSON.stringify([area, light, at]));
+      assert.ok(light.width > 0 && light.height > 0, JSON.stringify([area, light]));
+    }
+  }
+  const middle = spotlight.placeCard(null, card, { width: 1440, height: 900 });
+  assert.deepEqual([middle.x, middle.y], [520, 350]);
 });
 
 test("a stop whose module goes off gives way to the one before it", () => {
@@ -121,16 +159,19 @@ test("the first setup ends in the tour, which visits each page and stops for goo
   await finish();
   assert.equal(title(), "Your setup is done");
   assert.equal(window.location.pathname, "/work", "it asks before it goes anywhere");
-  const total = Number(count().match(/of (\d+)/)[1]);
   const visited = [];
   const next = button("Start the tour");
-  next.focus();
-  for (let i = 1; i < total; i++) {
-    next.click();
-    await until(() => count().includes(`${i + 1} of`), `stop ${i + 1}`);
+  assert.equal(window.document.activeElement, next);
+  next.click();
+  await until(count, "the first stop");
+  const total = Number(count().match(/of (\d+)/)[1]);
+  for (let i = 1; i <= total; i++) {
+    if (i > 1) next.click();
+    await until(() => count() === `${i} of ${total}`, `stop ${i}`);
+    await settle();
     visited.push(window.location.pathname);
     assert.equal(window.document.activeElement, next, "one button leads on");
-    if (i < total - 1) assert.ok(button("End tour"), "every stop can end it");
+    if (i < total) assert.ok(button("End tour"), "every stop can end it");
   }
   for (const page of ["/tasks", "/bake-offs", "/issues", "/automations", "/insights", "/library", "/artifacts", "/connections", "/branches", "/pull-requests", "/settings"]) {
     assert.ok(visited.includes(page), page);
@@ -151,11 +192,40 @@ test("it can be declined, ended midway and kept across a reload", async () => {
   await open([]);
   await finish();
   button("Start the tour").click();
-  await until(() => /^Dashboard/.test(title()), "the first page");
+  await until(() => /one line/.test(title()), "the first page");
+  const press = (key) => window.document.activeElement.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true }));
+  press("ArrowRight");
+  await until(() => count().startsWith("2 "), "the arrow key to lead on");
+  press("ArrowLeft");
+  await until(() => count().startsWith("1 "), "the arrow key to lead back");
   await open([project()], { keep: true, path: "/work" });
-  assert.match(title(), /^Dashboard/);
-  window.document.querySelector(".demo-bar--tour").dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  assert.match(title(), /one line/);
+  // The browser turns Escape into a cancel of the dialog.
+  window.document.querySelector(".tour").dispatchEvent(new window.Event("cancel", { cancelable: true }));
   await until(() => !title(), "Escape to end it");
+});
+
+test("the last stop leads to the task setup started", async () => {
+  await open([]);
+  await finish();
+  setup.updateSetup({ guideTaskId: "tsk_1", tour: "finish" });
+  await until(() => button("Start working"), "the last stop");
+  await settle();
+  button("Start working").click();
+  await until(() => !title(), "the end");
+  await settle();
+  assert.equal(window.location.pathname, "/tasks/tsk_1");
+});
+
+test("leaving the page it is on ends it", async () => {
+  await open([]);
+  await finish();
+  button("Start the tour").click();
+  await until(() => count()?.startsWith("1 "), "the first stop");
+  window.history.pushState(null, "", "/issues");
+  window.dispatchEvent(new window.PopStateEvent("popstate"));
+  await until(() => !title(), "the end");
+  assert.equal(window.location.pathname, "/issues");
 });
 
 test("a setup run again never opens it", async () => {
@@ -174,4 +244,16 @@ test("a setup run again never opens it", async () => {
   setup.openSetup("agents");
   await finish();
   assert.equal(title(), undefined);
+});
+
+test("setup left open in a second tab does not take the tour away", async () => {
+  await open([]);
+  const key = Object.keys(window.localStorage).find((name) => name.startsWith("platform.setup"));
+  // The other tab made the project and finished; this one still lists none.
+  const finished = JSON.stringify({ step: "agents", initial: false, tour: "welcome" });
+  window.localStorage.setItem(key, finished);
+  window.dispatchEvent(new window.StorageEvent("storage", { key, newValue: finished }));
+  await settle();
+  assert.equal(JSON.parse(window.localStorage.getItem(key)).tour, "welcome");
+  assert.equal(setup.tour, "welcome");
 });

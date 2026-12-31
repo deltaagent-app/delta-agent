@@ -24,6 +24,7 @@ export function PageHelp({ topic, className }: { topic: string; className?: stri
       variant="ghost"
       size="sm"
       className={`page-help ${className ?? ""}`.trim()}
+      data-tour="help"
       onClick={() => showHelp(topic, "glossary")}
     />
   );

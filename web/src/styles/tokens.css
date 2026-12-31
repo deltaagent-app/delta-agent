@@ -77,6 +77,8 @@
   --selection-bg: rgba(255, 200, 69, 0.3);
   --selection-ink: #fffaf0;
   --scrim: rgba(4, 9, 22, 0.74);
+  --tour-scrim: rgba(2, 5, 13, 0.8);
+  --tour-ring: #73dedd;
 
   /* Identity colours: agent kinds and profile accents. Data, not state. */
   --id-claude: #e6b48c;
@@ -188,6 +190,8 @@
   --selection-bg: rgba(243, 183, 7, 0.32);
   --selection-ink: #0b1d3a;
   --scrim: rgba(11, 29, 58, 0.42);
+  --tour-scrim: rgba(8, 24, 49, 0.72);
+  --tour-ring: #73dedd;
 
   /* CLI marks clear 5:1 on their own 14% tint over --panel-sunken. */
   --id-claude: #814b25;

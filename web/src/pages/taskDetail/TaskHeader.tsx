@@ -341,6 +341,7 @@ export function TaskBar({
         <PanelTabs
           label={t("taskDetail.tabs.label")}
           className="detail-tabs"
+          data-tour="task-tabs"
           value={tab}
           onChange={(value) => onTabChange(value as DetailTab)}
         >

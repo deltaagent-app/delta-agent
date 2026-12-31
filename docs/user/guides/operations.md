@@ -56,7 +56,8 @@ from this machine. It lists every target before changing anything and refuses
 while a task is `starting`, `running`, `needs_input` or `waiting` (stop or
 settle them first). Without a terminal it needs `--yes`; `--config` names
 another instance's file without creating a missing one. It stops and removes
-Delta Agent's login service, stops Platform-owned systemd task and check scopes
+Delta Agent's login service, stops a server that was started in a terminal
+before it removes any data, stops Platform-owned systemd task and check scopes
 (and empty task slices), stops the built-in terminal host, removes
 `.delta-agent-artifacts/` from known projects, task worktrees and their
 local branches, runtime files, the data directory and config.toml. A kept

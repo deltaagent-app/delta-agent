@@ -24,7 +24,7 @@ export function EmptyState({
   className?: string;
 }): ReactNode {
   return (
-    <div className={`empty-state ${className ?? ""}`}>
+    <div className={`empty-state ${className ?? ""}`} data-tour="empty">
       <AstryxEmptyState
         title={title}
         description={body}

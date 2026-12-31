@@ -526,7 +526,7 @@ export function Automations({
         </div>
       </header>
 
-      <section className="section automation-section" aria-labelledby="automation-schedules">
+      <section className="section automation-section" aria-labelledby="automation-schedules" data-tour="schedules">
         <div className="section__head">
           <h2 className="section__title" id="automation-schedules">
             {t("automations.schedules.title")}

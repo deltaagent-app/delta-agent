@@ -100,6 +100,7 @@ export function TopBar({
 
       <PlainButton
         className="topbar__search"
+        data-tour="search"
         onClick={onOpenSearch}
         aria-label={t("topBar.search.label")}
         tooltip={t("topBar.search.tooltip", { shortcut })}
@@ -160,6 +161,7 @@ export function TopBar({
           tooltip={t("topBar.help.tooltip")}
           onClick={onShowHelp}
           className="topbar__icon"
+          data-tour="help"
         />
 
         <ViewerBadge />
@@ -172,6 +174,7 @@ export function TopBar({
             icon={<Icon name="plus" size={15} />}
             tooltip={t("topBar.newTask.tooltip")}
             className="topbar__new"
+            data-tour="new-task"
             onClick={onNewTask}
           >
             <span className="topbar__new-label">{t("topBar.newTask.label")}</span>

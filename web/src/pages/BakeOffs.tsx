@@ -85,7 +85,7 @@ export function BakeOffs({
             const rows = list.filter((bakeOff) => group.states.includes(bakeOff.state));
             if (!rows.length) return null;
             return (
-              <section key={group.id} className="section board__section" aria-labelledby={`bake-offs-${group.id}`}>
+              <section key={group.id} data-tour="bake-offs" className="section board__section" aria-labelledby={`bake-offs-${group.id}`}>
                 <div className="section__head">
                   <h2 className="section__title" id={`bake-offs-${group.id}`}>
                     <span
