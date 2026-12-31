@@ -28,8 +28,12 @@ function cpuMs(run) {
   return (user + system) / 1000;
 }
 
-/** input(n) builds a text whose hostile part is about n characters long. */
-export function assertLinear(parse, input) {
+/**
+ * input(n) builds a text whose hostile part is about n characters long. cost
+ * runs its argument and returns what that took; only this check's own test
+ * replaces it.
+ */
+export function assertLinear(parse, input, cost = cpuMs) {
   const short = input(SIZE);
   const long = input(SIZE * GROWTH);
   parse(short); // The first run mostly measures compilation.
@@ -37,8 +41,8 @@ export function assertLinear(parse, input) {
   let longMs = Infinity;
   let spent = 0;
   for (let round = 1; round <= MAX_ROUNDS && spent < MAX_CPU_MS; round++) {
-    const shortRun = cpuMs(() => parse(short));
-    const longRun = cpuMs(() => parse(long));
+    const shortRun = cost(() => parse(short));
+    const longRun = cost(() => parse(long));
     spent += shortRun + longRun;
     shortMs = Math.min(shortMs, shortRun);
     longMs = Math.min(longMs, longRun);
