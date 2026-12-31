@@ -907,7 +907,7 @@ func (c AgentsConfig) SubtasksEnabled() bool {
 type ModulesConfig struct {
 	// Enabled lists the modules that are on. Nil (no [modules] section, as in
 	// every config.toml written before modules existed) means all of them, so
-	// an upgrade changes nothing; a new install's file lists the starter set.
+	// an upgrade changes nothing; a new install's file lists every module.
 	Enabled *[]string `toml:"enabled"`
 }
 
@@ -1349,10 +1349,6 @@ func loadWithAnnotations(path string, create bool, annotate bool) (Config, error
 	}
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		// A new install starts simple: the starter modules only. A file
-		// without [modules] (an install from before modules) keeps them all.
-		starter := modules.Starter()
-		def.Modules.Enabled = &starter
 		def.Runtime.Backend = FreshBackend()
 		def.Server.Auth = AuthOn
 		resolved := def

@@ -297,7 +297,7 @@ func configSections() []SectionDef {
 			Description: "Optional feature modules that are switched on globally.",
 			Fields: []FieldDef{
 				field("enabled", `[]`, "list of module keys", ApplyLive,
-					"The modules that are on. Removing the line or section turns every module on; a new install lists the starter set. Settings › Modules switches them live, also per project.").
+					"The modules that are on. Removing the line or section turns every module on; a new install lists them all. Settings › Modules switches them live, also per project.").
 					withNotes(
 						"# Optional parts of Delta Agent. One that is not listed disappears from the rail",
 						"# and the dialogs, its instructions are not sent to agents and it starts no",

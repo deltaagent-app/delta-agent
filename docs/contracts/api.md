@@ -495,7 +495,6 @@ interface ModuleInfo {
   label: string;                // "Connections & secrets"
   description: string;          // what the module adds, one sentence
   agents?: string;              // what agents are taught or given while it is on; absent = nothing
-  starter?: boolean;            // in the set a new install's config.toml starts with
 }
 
 interface ProfileStats {
@@ -9006,8 +9005,8 @@ not modules and are always on. The catalogue is fixed and served on
 - **Where the setting lives.** `modules.enabled` is the global list
   (config.toml `[modules] enabled`, live-editable like `agents.allowed`). A
   config.toml without `[modules]` turns every module on, so an upgrade
-  changes nothing. A new install's generated config.toml starts with the
-  catalogue's `starter` modules. Each project can switch a module on or off
+  changes nothing. A new install's generated config.toml lists every
+  module. Each project can switch a module on or off
   for itself (`Project.modules`); `enabled_modules` is the result.
 - **Off hides, never deletes.** Data a module owns stays in the database and
   every endpoint still answers; switching the module back on shows it again.

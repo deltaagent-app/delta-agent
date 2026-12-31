@@ -12062,10 +12062,6 @@
           },
           "label": {
             "type": "string"
-          },
-          "starter": {
-            "description": "Starter marks the modules a new install starts with.",
-            "type": "boolean"
           }
         },
         "required": [

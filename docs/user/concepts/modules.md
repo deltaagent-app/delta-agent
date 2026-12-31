@@ -40,8 +40,8 @@ on, or off). A module that is off:
 - keeps its data. Nothing is deleted, the API still answers, and switching
   the module back on shows everything again.
 
-A new install's config.toml lists a small starter set (`[modules] enabled =
-["git_review"]`), and the setup wizard asks which modules to start with.
+A new install has every module on, and its config.toml lists them. The setup
+wizard shows them all ticked; untick what you do not want.
 A config.toml without `[modules]` turns every module on, so upgrading an
 existing install changes nothing.
 

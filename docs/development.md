@@ -268,9 +268,8 @@ tour (`?demo=1`, Next to the end) at 1440×900 and 390×844.
 Five more switches change what the mock serves. Each sticks for the tab, and
 the `=0` form turns it off:
 
-- `?first-run=1` starts as a new install, with no project, no agent platform
-  enabled and only the starter modules. A fresh browser opens Agent.
-  Choose Work for the wizard, or visit `/work?first-run=1` directly.
+- `?first-run=1` starts as a new install, with no project and no agent platform
+  enabled. It opens the wizard.
   A project created there is kept until the page reloads. The reload
   brings first run back. The wizard's own place (step, the first task's
   guide) is in localStorage `platform.demo.setup` (mock mode keeps its own
@@ -913,8 +912,11 @@ the archive and `SHA256SUMS`, checks the sum, checks the signature when
 `cosign` is installed (and then refuses a release without one), checks that the binary reports the expected
 version, and moves it over `~/.local/bin/delta-agent` (`--dir` or
 `DELTA_AGENT_INSTALL_DIR` picks another folder; `--from` installs from a folder
-or mirror of one release's files). A server that is running keeps its
-version until it is restarted.
+or mirror of one release's files). When that folder is not on `PATH` it adds it,
+once, in the startup file of `$SHELL` (`startup_file`), and only prints the line
+under `sudo`, for a shell it does not know, with `--no-modify-path`
+(`DELTA_AGENT_INSTALL_NO_MODIFY_PATH=1`) and from `delta-agent update`. A server
+that is running keeps its version until it is restarted.
 
 **One-time setup**, in the public GitHub repository unless it says otherwise:
 

@@ -73,7 +73,7 @@ export interface SettingsMock {
   /** The modules on globally, in catalogue order. */
   modules(): ModuleKey[];
   /**
-   * Makes config.toml a new install's: [modules] lists the starter set, as the
+   * Makes config.toml a new install's: no agent platform is enabled, as the
    * server writes it on first start. For the mock's first run (?first-run=1).
    */
   newInstall(): void;
@@ -159,7 +159,6 @@ export const MOCK_MODULES: ModuleInfo[] = [
     key: "git_review",
     label: "Git review",
     description: "The Branches and Pull requests pages, and opening a pull or merge request from a task.",
-    starter: true,
   },
   {
     key: "insights",
@@ -275,8 +274,7 @@ export function createSettingsMock(deps: SettingsMockDeps): SettingsMock {
   // config.toml lists no [agents] other_models: each app offers its own only.
   let otherModelsOverride: string[] | null = null;
 
-  // config.toml without [modules]: an upgraded install with every module on.
-  // newInstall() swaps in the starter set a new install's file lists.
+  // Every module on, as in a new install's config.toml.
   const fileModules: ModuleKey[] = [...MODULE_KEYS];
   let modulesOverride: ModuleKey[] | null = null;
 
@@ -1000,8 +998,6 @@ export function createSettingsMock(deps: SettingsMockDeps): SettingsMock {
       return effectiveModules();
     },
     newInstall() {
-      const starter = MOCK_MODULES.filter((module) => module.starter).map((module) => module.key);
-      fileModules.splice(0, fileModules.length, ...starter);
       // A new install enables no agent platform until one is added.
       fileAgents.splice(0);
       agentsOverride = null;

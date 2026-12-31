@@ -8,12 +8,12 @@ reviewed and marked done. If Delta Agent is not installed yet, start with
 ## 1. Open Delta Agent and sign in
 
 Start the server (`delta-agent` or your login service) and open
-<http://127.0.0.1:8789>. The first start prints a one-time sign-in link. Open
-it and keep the operator token it shows in a password manager; Delta Agent
+<http://127.0.0.1:8789>. The first start opens a one-time sign-in link in your
+browser, and prints it too. Keep the operator token it shows in a password manager; Delta Agent
 stores only its SHA-256. If you lose the link, run `delta-agent token url` as
 the user that owns the data directory.
 
-Choose **Work** to open the setup wizard on the first run. If you closed it, open
+The setup wizard opens by itself on the first run. If you closed it, open
 **Settings → Run setup** to bring it back. The wizard checks the pieces that
 must work before an agent can run:
 
@@ -29,7 +29,7 @@ must work before an agent can run:
    default permission mode, and choose whether new tasks get their own git
    worktree. The defaults are **Agent's own settings** and **Own worktree**
    ticked.
-4. **Modules.** Pick the features you want in the rail. You can turn modules
+4. **Modules.** Every feature is on. Untick what you do not want in the rail. You can turn modules
    on or off later under **Settings → Modules**, which also holds Named
    agents (reusable roles and subtasks) that setup does not offer.
 

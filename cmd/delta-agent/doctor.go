@@ -60,6 +60,7 @@ func runDoctor(args []string) {
 	// Run from a task's pane, PATH starts with that run's wrapper; report
 	// the agents the server finds, as serve does.
 	orchestrator.ScrubTaskScopePath()
+	addAgentInstallDirs(cfg)
 	effective, fromSettings, err := effectiveConfig(context.Background(), cfg)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "WARN  %s\n", storedSettingsWarning(context.Background(), cfg, err))
@@ -121,6 +122,7 @@ func runDoctor(args []string) {
 	}
 	counts := out.Summary()
 	fmt.Printf("\nDoctor finished: %s.\n%s", doctorVerdict(counts), out.Verdict())
+	fmt.Print(startAnyway(out.Failing()))
 	if !*e2e {
 		if counts.Fail > 0 {
 			os.Exit(1)
@@ -140,6 +142,21 @@ func runDoctor(args []string) {
 	if counts.Fail > 0 {
 		os.Exit(1)
 	}
+}
+
+// startAnyway says that the server starts, when all that is missing is an
+// agent: its setup is where to add one.
+func startAnyway(failing []health.Check) string {
+	for _, c := range failing {
+		if c.Group != health.GroupAgents {
+			return ""
+		}
+	}
+	if len(failing) == 0 {
+		return ""
+	}
+	return "\nDelta Agent itself is ready to start: run `delta-agent`. Its web page walks you through\n" +
+		"installing an agent and signing it in.\n"
 }
 
 // doctorVerdict sums up a run's counts in words.

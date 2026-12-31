@@ -77,6 +77,7 @@ import { currentNewIssueDefaults, type NewIssueDefaults } from "./lib/issues";
 import { ProjectDialog } from "./components/ProjectDialog";
 import { ProjectsDialog } from "./components/ProjectsDialog";
 import { SetupWizard } from "./components/SetupWizard";
+import { WorkTour } from "./components/WorkTour";
 import { SetupProvider } from "./lib/setup";
 import { demoScopedKey } from "./lib/demo";
 import { resolveEntry, readSession, userKey, type ModeSession, type NavigationScope } from "./lib/modes";
@@ -930,6 +931,7 @@ const ShellBody = memo(function ShellBody({
               from here, so this wrapper is always rendered. */}
           <div id="shell-notices" className="shell-notices">
             {isMock ? <DemoBar /> : null}
+            <WorkTour />
             <PauseBar />
             <NamedAgentsNotice />
           </div>

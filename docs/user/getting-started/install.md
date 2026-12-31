@@ -10,7 +10,8 @@
 - Linux or macOS, amd64 or arm64
 - The built-in terminal host is included. [herdr](https://herdr.dev) 0.9.0 or
   later is optional (see [Where agents run](/docs/user/concepts/runtime.md#where-agents-run))
-- At least one of `claude`, `codex`, `opencode`, `agy` on `PATH`, signed in
+- At least one of `claude`, `codex`, `opencode`, `agy` on `PATH`, signed in. The
+  server starts without one, and its setup helps you install it
 - git 2.39+
 - Only to build from source: Go 1.27+ and Node 24+ / npm 11+
 
@@ -31,6 +32,17 @@ signature when `cosign` is installed), and puts `delta-agent` in `~/.local/bin`.
 a given version, `--dir /usr/local/bin` another folder (with `sudo` when you
 cannot write to it). It never picks a pre-release by itself: name one with
 `--version 1.5.0-rc.1`.
+
+When the folder is not on your `PATH`, the installer adds it in your shell's
+startup file (`~/.bashrc`, `~/.zshrc`, fish's `conf.d`), so new terminals find
+`delta-agent`. It cannot change the terminal you already have open: run the
+`export PATH=…` line it prints there, or open a new one. `--no-modify-path`
+leaves the file alone. With `sudo`, or in a shell it does not know, it only
+prints the line. If you still get `delta-agent: command not found`, run:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
 
 Once installed this way, `delta-agent update` upgrades in one step: it reads
 the public release manifest, runs the release's installer for the newest
@@ -143,8 +155,8 @@ fails the operating system check.
 
 Install the requirements above and Delta Agent itself inside the WSL 2
 distribution, with the same install command as on Linux, and start `delta-agent`
-from a WSL terminal. Open
-http://127.0.0.1:8789 in your Windows browser: WSL 2 forwards listeners on
+from a WSL terminal. The first start opens your Windows browser; later, open
+http://127.0.0.1:8789 there: WSL 2 forwards listeners on
 loopback to Windows. If that does not work, browse to the distribution's IP
 address (shown by `hostname -I`) with the same port.
 

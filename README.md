@@ -108,7 +108,9 @@ The installer
 picks the build for your Linux or macOS machine (amd64 or arm64), checks it
 against the release's `SHA256SUMS` — and that file's
 [Sigstore](https://www.sigstore.dev) signature when `cosign` is installed — and
-puts `delta-agent` in `~/.local/bin`. `--version` picks the version. Once
+puts `delta-agent` in `~/.local/bin`. When that folder is not on your `PATH`, it
+adds it in your shell's startup file and prints the line to run in the terminal
+you already have open. `--version` picks the version. Once
 installed this way, `delta-agent update --version <version>` moves to another
 pre-release; from the first stable release on, `delta-agent update` finds the newest
 one by itself. The server's own opt-in release
@@ -120,7 +122,8 @@ You need:
 - Linux or macOS (on Windows, run inside WSL 2, which is experimental — see
   [Install](docs/user/getting-started/install.md#windows-run-inside-wsl-2))
 - git 2.39+
-- at least one of `claude`, `codex`, `opencode` or `agy` on `PATH`, signed in
+- at least one of `claude`, `codex`, `opencode` or `agy` on `PATH`, signed in;
+  the server starts without one, and its setup helps you install it
   ([herdr](https://herdr.dev) 0.9.0+ is optional; the built-in terminal host
   needs nothing else)
 
@@ -130,14 +133,14 @@ source — are in [Install](docs/user/getting-started/install.md).
 ## Your first task
 
 ```bash
-delta-agent doctor     # checks git, the agent CLIs and the runtime, and names any fix
 delta-agent            # serves http://127.0.0.1:8789
+delta-agent doctor     # optional: checks git, the agent CLIs and the runtime, and names any fix
 ```
 
-1. Open <http://127.0.0.1:8789> and follow the one-time sign-in link the first
-   start printed; keep the operator token in a password manager.
-2. With no project, you start in **Agent** and can ask or brainstorm. Choose
-   **Work** for the setup wizard. It checks the CLIs and runtime, then creates a project
+1. The first start opens its one-time sign-in link in your browser, or prints it
+   to open yourself; keep the operator token in a password manager.
+2. The setup wizard follows. It checks the CLIs and runtime, with the command to
+   install or sign in to an agent when you have none yet, then creates a project
    — a folder, a repository URL it clones, or a throwaway sample project.
 3. Brief a task, watch it run, answer any approval or question from the task
    bar, review the changes and checks, then merge and **Mark done**.

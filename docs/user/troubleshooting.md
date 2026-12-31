@@ -29,6 +29,9 @@ Built-in host alternative: `delta-agent host status` inspects it and
 
 ## No agent CLI is installed or enabled
 
+The server starts without one: run `delta-agent` and follow the setup in your
+browser. `delta-agent doctor` reports it as a failure because no task can run yet.
+
 Only agent platforms that are installed, signed in and enabled are used.
 Installed is not enough: enable each one in **Settings → Subscriptions**,
 in the setup wizard, or with `[agents] allowed` in `config.toml`.
