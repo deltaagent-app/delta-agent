@@ -1,0 +1,40 @@
+[0m[32m●[0m [0m[1m[33mSpawned[0m 1 subagent [0m[37m(ctrl+o to expand)[0m
+
+  Started a [0m[94mself[0m subagent (Long Runner (00000001)) to
+  read [0m[4m[34mbuild.txt[0m and run its exact full multi-line
+  content as a single [0m[94mrun_command[0m call. Waiting for its
+  reply.
+
+[0m[90m─────────────────────────────────────────────────────────[0m
+[0m[1m[34m> Read brief.txt. Then start one subagent (type self, role[0m
+[0m[1m[34m  Noter) whose Prompt is the complete literal text of[0m
+[0m[1m[34m  brief.txt, all 46 lines copied in full. Right after that,[0m
+[0m[1m[34m  run the shell command "touch parent.txt" yourself.[0m
+
+[0m[37m○[0m [0m[37mThought for 15.0s[0m [0m[37m(Instruction parsing requires initi...)[0m
+[0m[32m●[0m [0m[1m[33mExplored[0m 1 file [0m[37m(brief.txt)[0m
+[0m[32m●[0m [0m[1m[33mSpawned[0m 1 subagent
+[0m[32m●[0m [0m[1m[33mRan[0m [0m[37m(touch parent.txt)[0m [0m[37m(ctrl+o to expand)[0m
+
+  Read [0m[4m[34mbrief.txt[0m, started the [0m[94mself[0m subagent (Noter
+  (00000001)) with the full 46-line text as its prompt,
+  and ran [0m[94mtouch parent.txt[0m (exited 0). Waiting for
+  Noter's reply.
+
+[0m[90m─────────────────────────────────────────────────────────[0m
+[0m[1m[34m> Start another subagent (type self, role Noter) whose[0m
+[0m[1m[34m  Prompt is again the complete literal text of brief.txt,[0m
+[0m[1m[34m  all 46 lines in full. Do nothing else yourself.[0m
+
+ [0m[33m┃[0m [0m[94mself: Noter[0m needs approval for [0m[1m[33mCreate[0m
+ [0m[33m┃[0m [0m[90m──────────────────────────────────────────────────────[0m
+ [0m[33m┃[0m
+ [0m[33m┃[0m Write: /tmp/demo-repo/notes.txt
+ [0m[33m┃[0m
+ [0m[33m┃[0m [0m[1m[33mctrl+k[0m approve · [0m[1m[33malt+j[0m manage
+[0m[90m────────────────────────────────────────────────────────────[0m
+[0m[94m>[0m
+[0m[90m────────────────────────────────────────────────────────────[0m
+  [0m[38;5;220m●[0m Agent(self: Noter)  [0m[38;5;214mBlocked[0m · Create[0m[90m · 46s[0m
+[0m[90m────────────────────────────────────────────────────────────[0m
+[0m[90mesc to cancel[0m                   [0m[33m⚑ 1 needs you[0m[2m · alt+[ agents[0m

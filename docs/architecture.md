@@ -1613,7 +1613,7 @@ it, a description and its start time.
 | Claude | `Bash` `run_in_background` (result's `backgroundTaskId`); `Monitor` (`taskId`, plus its `timeout_ms`); `Agent`/`Task` `run_in_background` (async `agentId`) | a `<task-notification>` whose `<status>` is final, `TaskStop`/`KillShell` on its id, or a Monitor's timeout |
 | Codex | `exec_command` whose output reports a unified-exec `session_id`, including commands run from code mode's `exec` scripts (steps zipped to results) | the session's `item_completed` `CommandExecution` |
 | OpenCode | a `shell` tool part with `metadata.shellID` (legacy `part` table, 2.3 `session_message`, 2.4 `session_part`) | the synthetic part with `source: "shell"` for that id |
-| Antigravity CLI | a backgrounded `run_command`, `schedule` (timer or cron) or `run_workflow` whose `GENERIC` result starts with `Tool is running as a background task with task id:` (`status: "RUNNING"`), or an `invoke_subagent` result (`conversationId`) | a `SYSTEM_MESSAGE` terminal notice (ignoring `Background command is still running`), a timer firing or matching its `TimerCondition` (or reaching its duration), a cron reaching `maxIterations`, a subagent reply, or `manage_task` (`kill`) / `manage_subagents` (`kill`/`kill_all`) |
+| Antigravity CLI | a backgrounded `run_command`, `schedule` (timer or cron) or `run_workflow` whose `GENERIC` result starts with `Tool is running as a background task with task id:` (`status: "RUNNING"`), or an `invoke_subagent` result (`conversationId`) | a `SYSTEM_MESSAGE` terminal notice (ignoring `Background command is still running`), a timer firing or matching its `TimerCondition` (or reaching its duration), a cron reaching `maxIterations`, a subagent reply, or `manage_task` (`kill`) / `manage_subagents` (`kill`/`kill_all`). A subagent whose own log ends at a request the person denied is left out as long as it does: the CLI stops it there and tells the parent only on its next turn (`agy_denied.go`) |
 
 Sidechain (subagent) records and notifications quoted inside other text are
 ignored. The tailer calls `syncBackground` after every read:
@@ -1720,6 +1720,20 @@ renders `docs/compatibility.md`.
   each CLI for its version and sign-in, optionally runs the smoke test, and
   fails when something breaks; its report names a release newer than tested.
 
+### A subagent's request (Antigravity CLI)
+
+A subagent of Antigravity CLI asks on a card above the main agent's input box,
+which can only be approved there; the subagent's own view has both options.
+`prompt.Parse` reads the two as one dialog with one id. `answerSubagent`
+(`dialog_subagent.go`) opens the view, checks that it shows the request the
+person saw (the card moves on to the next one when a request expires), chooses,
+waits until the request is gone and goes back with Esc, which it sends only to a
+screen it just read as that view: on the main screen Esc interrupts the agent. A
+request that does not fit on the screen is not read; the task then waits in
+`needs_input` with the terminal's text. While subagents run, `watchSubagents`
+reads the screen every 2 seconds, since herdr has no rule for the card and the
+next request in the queue comes without a status event.
+
 ### Auto-answer rules
 
 A permission dialog drawn in a shape `internal/prompt/request.go` knows
@@ -1728,9 +1742,9 @@ MCP Tool use; Codex's run command, make edits and MCP tool; OpenCode's
 `$ command`, `→ Edit path`, `% WebFetch` and `⚙ Call tool`) carries a
 `request`: the command, paths, URL, MCP server and tool (or OpenCode's
 joined `name`, or the `title` Claude shows for the tool), and the allow-once
-option. Antigravity CLI's dialogs are parsed only by the generic parser and
-can be answered by a person; no `request` is read for them yet, so no
-auto-answer rule matches them.
+option. Antigravity CLI's dialogs are parsed by the generic parser, and a
+subagent's request by `agy_subagent.go`; a person can answer them, but no
+`request` is read for them yet, so no auto-answer rule matches them.
 Anything out of place (an extra line, a second `$ ` line, a fetch whose
 header and URL disagree) leaves it unset, and the request is part of the
 dialog's fingerprint, so an answer can never land on a different request.

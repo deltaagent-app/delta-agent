@@ -420,6 +420,34 @@ func TestClassifyAgy(t *testing.T) {
 	}
 }
 
+// A subagent's request blocks the agent whether its main agent works or idles,
+// and however little of it is on screen.
+func TestClassifyAgySubagent(t *testing.T) {
+	cases := map[string]string{
+		"agy_167_subagent_create":        statusBlocked,
+		"agy_167_subagent_create_open":   statusBlocked,
+		"agy_167_subagent_create_closed": statusBlocked,
+		"agy_167_subagent_command":       statusBlocked,
+		"agy_167_subagent_command_open":  statusBlocked,
+		"agy_167_subagent_narrow":        statusBlocked,
+		"agy_167_subagent_narrow_open":   statusBlocked,
+		"agy_167_subagent_behind":        statusBlocked,
+		"agy_167_subagent_long":          statusBlocked,
+		"agy_167_subagent_long_open":     statusBlocked,
+		"agy_167_subagent_answered":      "",
+	}
+	for name, want := range cases {
+		text := renderFixture(t, name+".ansi")
+		if v := classify("agy", newScreen(text, "", "", true)); v.state != want {
+			t.Errorf("%s: classify = %+v, want %q", name, v, want)
+		}
+		working := strings.Replace(text, "? for shortcuts", "esc to cancel  ", 1)
+		if v := classify("agy", newScreen(working, "", "", true)); v.state != want {
+			t.Errorf("%s with a working main agent: classify = %+v, want %q", name, v, want)
+		}
+	}
+}
+
 func TestSessionFromArgsAgy(t *testing.T) {
 	for _, args := range [][]string{
 		{"--conversation", "conv_1"},

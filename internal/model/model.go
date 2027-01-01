@@ -2297,6 +2297,12 @@ type Dialog struct {
 	// Notes the text in it. Whoever opened it is typing there.
 	NotesOpen bool   `json:"-"`
 	Notes     string `json:"-"`
+	// Subagent marks a request of a subagent of Antigravity CLI, which is
+	// answered in a view of its own. OpenKey opens the options there and is
+	// empty once they are on screen; Body is the request's text as drawn.
+	Subagent bool     `json:"-"`
+	OpenKey  string   `json:"-"`
+	Body     []string `json:"-"`
 }
 
 // Dialog request kinds.

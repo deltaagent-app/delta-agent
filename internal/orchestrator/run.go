@@ -3267,7 +3267,7 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 	var lastTouch time.Time
 	var lastUsage usageReport
 	var haveUsage bool
-	var usageAt time.Time
+	var usageAt, subagentsAt time.Time
 	maskWait := false
 	// Runs before src.Close, whichever way the loop below returns.
 	defer func() { o.recordExitUsage(ar, taskID, runID, src, lastUsage, haveUsage) }()
@@ -3451,6 +3451,7 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 		o.recordUsage(ctx, taskID, runID, src, &lastUsage, &haveUsage, &usageAt)
 		// So is the background work: it decides review versus waiting.
 		o.syncBackground(ctx, taskID, runID, src)
+		o.watchSubagents(ctx, taskID, runID, &subagentsAt)
 		if slices.ContainsFunc(msgs, func(m model.Message) bool {
 			return m.Kind == model.KindToolUse && transcript.AsksPerson(runSnap.AgentKind, m.ToolName)
 		}) {

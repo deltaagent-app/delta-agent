@@ -73,7 +73,7 @@ func (o *Orchestrator) unreportedOn(taskID, runID, raw string) (*model.Dialog, s
 	o.mu.Unlock()
 
 	d := prompt.Asking(kind, raw)
-	if d == nil || d.ID == answered || d.ID == reported {
+	if d == nil || d.ID == answered && !d.Subagent || d.ID == reported {
 		return nil, ""
 	}
 	return d, strings.TrimSpace(tail(prompt.Plain(raw), pendingPromptChars))

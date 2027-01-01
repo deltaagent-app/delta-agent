@@ -1,0 +1,40 @@
+  [0m[94mmain › self: Runner[0m
+  [0m[38;5;220m●[0m running · Gemini Helium (XHigh) · 1m0s · 3 steps
+  [0m[90mID: 00000000-0000-4000-8000-000000000001[0m
+  [0m[90m────────────────────────────────────────────────────────────[0m
+
+  [0m[1mPrompt[0m
+  [0m[37mRun this exact shell command using your run_command tool:[0m
+  [0m[37mprintf "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma[0m
+  [0m[37mtau\n" > /tmp/demo-repo/greek.txt && wc -c /tmp/demo-repo/greek.txt[0m
+  [0m[37mDo nothing else, then reply with the command output.[0m
+  [0m[90m────────────────────────────────────────────────────────────[0m
+
+  [0m[1mTools[0m
+    [0m[37mBash[0m
+  [0m[90m────────────────────────────────────────────────────────────[0m
+
+  [0m[1m[38;5;220m⚠ Approval Required[0m
+    [0m[94m> Bash[0m
+      printf "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho
+      sigma tau\n" > /tmp/demo-repo/greek.txt && wc -c /tmp/demo-repo/greek.txt
+      [0m[94m> 1. Yes, approve[0m
+        2. No, deny
+
+  [0m[90m────────────────────────────────────────────────────────────[0m
+
+  [0m[1mTrajectory — self: Runner (3 steps)[0m
+
+  [0m[37m▸ Thought for 1s, 180 tokens[0m
+  [0m[37m  Initial assessment favors executing the requested string writing and word counting command directly v...[0m
+  [0m[33m●[0m [0m[1m[33mBash[0m[37m(printf "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu n...)[0m [0m[37m(ctrl+o to expand)[0m
+
+
+
+
+
+
+
+
+  [0m[1m[94m↑/↓[0m[90m navigate · [0m[1m[94m1/2[0m[90m select · [0m[1m[94menter[0m[90m confirm · [0m[1m[94mesc[0m[90m cancel[0m
+                                  [0m[2mGemini Helium · xhigh · 2 subagents · /agents · [0m[33m⚑ 1 needs you[0m[2m · alt+[ agents[0m

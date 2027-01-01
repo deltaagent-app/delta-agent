@@ -1,0 +1,7 @@
+### Fixed
+
+- **Approvals of Antigravity CLI's subagents.** When a subagent asked to edit a
+  file or run a command, the task stayed in waiting and showed nothing. The
+  request now shows on the task, where you approve or refuse it. The CLI itself
+  stops waiting for an answer after 60 seconds. A task whose subagent was refused
+  no longer stays in waiting.

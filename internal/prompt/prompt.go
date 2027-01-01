@@ -88,6 +88,11 @@ const (
 // only adjusts where the dialog's text is taken to begin.
 func Parse(agent, capture string) *model.Dialog {
 	p := newParser(agent, capture)
+	if agent == "agy" {
+		if d, ok := p.agySubagent(); ok {
+			return d
+		}
+	}
 	return p.build(p.locate())
 }
 
@@ -101,6 +106,11 @@ func Parse(agent, capture string) *model.Dialog {
 // such a hint (Claude's plan approval) is missed, which errs towards typing.
 func Asking(agent, capture string) *model.Dialog {
 	p := newParser(agent, capture)
+	if agent == "agy" {
+		if d, ok := p.agySubagent(); ok {
+			return d
+		}
+	}
 	b := p.locate()
 	if b == nil || !p.hinted(b) {
 		return nil
