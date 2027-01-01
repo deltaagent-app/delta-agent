@@ -143,13 +143,16 @@ type runLog struct {
 	// runner is the runner the run is on, whose machine holds the log and
 	// the records; "" for this one.
 	runner string
+	// boxed is a run in a bubblewrap sandbox, whose processes are in
+	// namespaces of their own.
+	boxed bool
 }
 
 func (o *Orchestrator) runLogOf(run model.Run) runLog {
-	src := runLog{kind: run.AgentKind, path: run.TranscriptPath, session: run.AgentSessionID, pane: run.PaneID, runner: run.RunnerID}
+	src := runLog{kind: run.AgentKind, path: run.TranscriptPath, session: run.AgentSessionID, pane: run.PaneID, runner: run.RunnerID, boxed: o.runsInBox(run)}
 	if run.AgentKind == transcript.AgentClaude {
 		if run.RunnerID == "" {
-			src.calls = o.toolCallRecords(run.ID)
+			src.calls = o.toolCallRecordsOn(o.localHost().forRun(run), run.ID)
 		} else if rc := o.runnerConn(run.RunnerID); rc != nil && rc.facts != nil {
 			src.calls = o.toolCallRecordsOn(&host{o: o, rc: rc}, run.ID)
 		}

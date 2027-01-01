@@ -420,3 +420,27 @@ func statusMessage(role model.MessageRole, m i18n.Message, sourceKey string, at 
 		CreatedAt:  at,
 	}
 }
+
+// At is the registry with every agent's logs under home instead of its own
+// home.
+func (r *Registry) At(home string) *Registry {
+	home = strings.TrimSpace(home)
+	if r == nil || home == "" || home == r.homeDir {
+		return r
+	}
+	out := NewRegistry(Deps{HomeDir: home, Prices: r.prices})
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for kind, a := range r.adapters {
+		switch a := a.(type) {
+		case *claudeAdapter, *codexAdapter, *opencodeAdapter, *agyAdapter:
+		case *acpAdapter:
+			out.adapters[kind] = &acpAdapter{spec: a.spec, home: home, prices: a.prices}
+		case *declarativeAdapter:
+			out.adapters[kind] = &declarativeAdapter{spec: a.spec, home: home, prices: a.prices}
+		default:
+			out.adapters[kind] = a
+		}
+	}
+	return out
+}

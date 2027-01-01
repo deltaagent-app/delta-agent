@@ -16,6 +16,7 @@ func TestMain(m *testing.M) {
 	secretbox.SetTestKDFIterations(1000)
 	code := m.Run()
 	removeGitTemplate()
+	removeSandboxLauncher()
 	os.Exit(code)
 }
 

@@ -66,6 +66,7 @@ var networkSites = map[string]string{
 	"internal/runnerapi/move.go":                     "Runners Do Do http.NewRequestWithContext http.NewRequestWithContext",
 	"internal/runnerapi/runnerapi.go":                "Runners Do http.Client http.NewRequestWithContext",
 	"internal/servetls/servetls.go":                  "ACME acme.Client autocert.Manager",
+	"internal/sandbox/launch_linux.go":               "Gateway Dial DialTimeout",
 	"internal/termhost/attachclient.go":              "Runtime DialContext DialContext",
 	"internal/tunnel/tunnel.go":                      "Runners DialContext Do http.Client http.Client http.Client http.NewRequest http.NewRequestWithContext http.Transport http.Transport",
 	"web/src/hooks/useEventStream.ts":                "Panel EventSource",

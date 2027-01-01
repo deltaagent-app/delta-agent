@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"deltaagent.app/delta-agent/internal/config"
+	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 )
 
@@ -39,6 +40,9 @@ type host struct {
 	o *Orchestrator
 	// rc is the runner, nil for this machine.
 	rc *runnerConn
+	// box is the run whose bubblewrap sandbox the agent's home and CLI are
+	// in, or nil (forRun).
+	box *model.Run
 }
 
 // localHost is this machine.

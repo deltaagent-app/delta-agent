@@ -576,7 +576,8 @@ func (o *Orchestrator) sweepContainerGateways(ctx context.Context) {
 			continue
 		}
 		if key == sharedGatewayKey {
-			if o.containerGatewayMode() != gatewayAllowlist {
+			// With containers off it serves the checks of bubblewrap runs.
+			if o.containerEnabled() && o.containerGatewayMode() != gatewayAllowlist {
 				o.closeGateway(key, true)
 			}
 			continue

@@ -815,13 +815,13 @@ func seedClaudeOnboarding(path string) error {
 // (its agent user's view or container home under the runner's data
 // directory, else the runner's own home).
 func (o *Orchestrator) claudeRunConfigFileOn(h *host, env map[string]string) string {
-	if h == nil || !h.remote() {
+	if h == nil || (!h.remote() && h.box == nil) {
 		return o.claudeRunConfigFile(env)
 	}
 	if dir := strings.TrimSpace(env[claudeConfigDirEnvName]); dir != "" {
 		return filepath.Join(dir, claudeGlobalConfigName)
 	}
-	if home := h.rebase(o.agentReadHome()); home != "" {
+	if home := h.readHome(); home != "" {
 		return filepath.Join(home, claudeGlobalConfigName)
 	}
 	home, err := h.homeDir()

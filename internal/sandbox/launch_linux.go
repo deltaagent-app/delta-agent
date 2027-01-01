@@ -120,7 +120,8 @@ func firstOf(a, b string) string {
 const relayReady = "ready"
 
 // relay listens on the gateway's address in the box and forwards every
-// connection to the gateway's socket, until the box ends.
+// connection to the gateway's socket, until the box ends. A gateway that does
+// not answer at the start is an error.
 func relay() error {
 	signal.Ignore(syscall.SIGHUP, syscall.SIGINT, syscall.SIGPIPE)
 	parent := os.NewFile(3, "parent")
@@ -129,9 +130,16 @@ func relay() error {
 		_, _ = io.WriteString(parent, err.Error())
 		return err
 	}
+	socket := filepath.Join(container.GatewayMount, container.GatewaySocket)
+	conn, err := net.DialTimeout("unix", socket, relayReadyTimeout/2)
+	if err != nil {
+		_, _ = io.WriteString(parent, "the gateway does not answer: "+err.Error())
+		return err
+	}
+	_ = conn.Close()
 	_, _ = io.WriteString(parent, relayReady)
 	_ = parent.Close()
-	return forward(ln, filepath.Join(container.GatewayMount, container.GatewaySocket))
+	return forward(ln, socket)
 }
 
 // forward copies between each connection on ln and a new one to socket.

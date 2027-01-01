@@ -312,6 +312,7 @@ func (o *Orchestrator) builtinLaunchArgs(ctx context.Context, task model.Task, r
 			// the runner finds by the brief.
 			return args, nil
 		}
+		h = h.forRun(*run)
 		// Create the session first so its id is known: herdr does not report
 		// OpenCode session ids, and the tailer needs one to read the log.
 		id, err := o.createOpenCodeSession(ctx, h, workspaceCwd(task, *run), task.AgentModel, task.AgentEffort)
@@ -437,6 +438,16 @@ func (o *Orchestrator) runWithOpenCodeOn(ctx context.Context, h *host, dir strin
 		}
 		return out, nil
 	}
+	if h.box != nil {
+		// As in a container: the sandbox's home has an OpenCode of its own.
+		ctx, cancel := context.WithTimeout(ctx, opencodeContainerAPITimeout)
+		defer cancel()
+		out, err := o.runInBox(ctx, *h.box, dir, o.agentBinary(transcript.AgentOpenCode), env, command)
+		if err != nil {
+			return nil, fmt.Errorf("opencode %s (sandbox): %w", what, err)
+		}
+		return out, nil
+	}
 	argv := withEnv(o.agentBinary(transcript.AgentOpenCode))
 	runDir := dir
 	id, err := o.agentUserOn(ctx, h)
@@ -527,13 +538,13 @@ func (o *Orchestrator) opencodePrivateAPIOn(ctx context.Context, h *host, runDir
 }
 
 // opencodeLoadedAPIAtOn is opencodeAPIAtOn once OpenCode has loaded location.
-// In a container every command has a background service of its own, so one
+// In a container or sandbox every command has a background service of its own, so one
 // private server there does both the waiting and the answering. It has the
 // variables of the providers Delta Agent holds a key for set to a
 // placeholder, as a run has them set to the key: a default model of such a
 // provider counts.
 func (o *Orchestrator) opencodeLoadedAPIAtOn(ctx context.Context, h *host, runDir, location, op string) ([]byte, error) {
-	if !o.containerEnabled() {
+	if !o.containerEnabled() && h.box == nil {
 		o.waitOpenCodeLocation(ctx, h, runDir, location)
 		return o.opencodeAPIAtOn(ctx, h, runDir, location, op)
 	}
@@ -651,6 +662,9 @@ func (o *Orchestrator) opencodeHome() (string, error) {
 
 // agentHomeOn is opencodeHome on the machine h.
 func (o *Orchestrator) agentHomeOn(ctx context.Context, h *host) (string, error) {
+	if h.box != nil {
+		return h.readHome(), nil
+	}
 	if !h.remote() {
 		return o.opencodeHome()
 	}
@@ -922,7 +936,11 @@ type modelPlace struct {
 }
 
 func (p modelPlace) key() string {
-	return strings.Join([]string{p.kind, p.h.runnerID(), p.claudeDir, p.dir}, "\x00")
+	home := ""
+	if p.h.box != nil {
+		home = "sandbox"
+	}
+	return strings.Join([]string{p.kind, p.h.runnerID(), home, p.claudeDir, p.dir}, "\x00")
 }
 
 // modelMenu lists the models kind offers at p. fresh reads files again
@@ -1225,7 +1243,7 @@ func (o *Orchestrator) runAgyModels(ctx context.Context, h *host) ([]byte, error
 		return nil, err
 	}
 	dir := home
-	if o.agentReadHome() != "" {
+	if h.readHome() != "" {
 		dir = ""
 	}
 	if o.containerEnabled() {
@@ -1244,6 +1262,15 @@ func (o *Orchestrator) runAgyModels(ctx context.Context, h *host) ([]byte, error
 		return out, nil
 	}
 	binary := o.agentBinary(transcript.AgentAgy)
+	if h.box != nil {
+		out, err := o.runInBox(ctx, *h.box, dir, binary, []string{"NO_COLOR=1", "TERM=dumb"}, func(bin string) []string {
+			return []string{bin, "models"}
+		})
+		if err != nil {
+			return nil, fmt.Errorf("agy models (sandbox): %w", err)
+		}
+		return out, nil
+	}
 	argv := []string{binary, "models"}
 	runDir := dir
 	env := []string{"NO_COLOR=1", "TERM=dumb"}
@@ -1312,11 +1339,11 @@ func codexHomeOn(h *host) string {
 // account's, so no family is resolved from it.
 func (o *Orchestrator) codexModelsOn(ctx context.Context, h *host) AgentModels {
 	own := codexHomeOn(h)
-	readHome := o.agentReadHome()
+	readHome := h.readHome()
 	if readHome == "" {
 		return o.codexModelsIn(ctx, h, own)
 	}
-	out := o.codexModelsIn(ctx, h, filepath.Join(h.rebase(readHome), ".codex"))
+	out := o.codexModelsIn(ctx, h, filepath.Join(readHome, ".codex"))
 	if out.Error == "" {
 		return out
 	}
@@ -1414,7 +1441,7 @@ func (o *Orchestrator) opencodeModels(ctx context.Context, h *host, location str
 		return out
 	}
 	dir := home
-	if o.agentReadHome() != "" {
+	if h.readHome() != "" {
 		dir = "" // run in the agent user's or the container's home
 	}
 	raw, err := o.opencodeLoadedAPIAtOn(ctx, h, dir, home, "model.list")

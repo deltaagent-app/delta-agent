@@ -144,7 +144,7 @@ func (o *Orchestrator) claudeOwnStatusLine(ctx context.Context, h *host, task mo
 // h, as the server reads it: the agent user's or container's own, the
 // account's, else ~/.claude. "" when it is not known.
 func (o *Orchestrator) claudeSettingsDir(ctx context.Context, h *host, task model.Task, run model.Run) string {
-	if home := h.rebase(o.agentReadHome()); home != "" {
+	if home := h.readHome(); home != "" {
 		return filepath.Join(home, ".claude")
 	}
 	if !h.remote() {

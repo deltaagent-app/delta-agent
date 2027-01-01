@@ -84,7 +84,7 @@ func (o *Orchestrator) toolCallsRootOn(h *host) (string, error) {
 	if base == "" {
 		return "", errors.New("no state directory")
 	}
-	if view := h.rebase(o.agentReadHome()); view != "" {
+	if view := h.readHome(); view != "" {
 		base = filepath.Join(view, ".local", "state", "platform")
 	}
 	return filepath.Join(base, toolCallsDirName, containerInstance(state)), nil
@@ -258,7 +258,9 @@ func (o *Orchestrator) sweepToolCalls(ctx context.Context) {
 	}
 	o.mu.Unlock()
 	defer o.forgetClaudeRunUsage(live)
-	o.sweepToolCallsOn(ctx, o.localHost(), live)
+	for _, h := range o.localHomes() {
+		o.sweepToolCallsOn(ctx, h, live)
+	}
 	for _, rc := range o.connectedRunners() {
 		if ctx.Err() != nil {
 			return
