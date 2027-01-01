@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -791,12 +792,35 @@ func TestSecretsSectionListsNamesNotValues(t *testing.T) {
 	o, _ := newTestOrchestrator(t)
 	ctx := context.Background()
 	p := createTestProject(t, o, "Atlas", t.TempDir())
-	if section, err := o.secretsSection(ctx, p.ID, ""); err != nil || section != "" {
-		t.Fatalf("section without secrets = %q, %v", section, err)
+	// Without a secret the agent still learns where a credential belongs, and
+	// how to read one that is added while it works.
+	const noAsking = "read it without asking"
+	empty, err := o.secretsSection(ctx, p.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"## Secrets", "None is stored for this task yet", "/secrets/NAME",
+		"the project's Connections page", "Never suggest a project file",
+	} {
+		if !strings.Contains(empty, want) {
+			t.Fatalf("section without secrets lacks %q:\n%s", want, empty)
+		}
+	}
+	for _, not := range []string{noAsking, "ask first", "/request", "Your account"} {
+		if strings.Contains(empty, not) {
+			t.Fatalf("section without secrets has %q:\n%s", not, empty)
+		}
+	}
+	if owned, err := o.secretsSection(ctx, p.ID, "usr_ada"); err != nil || !strings.Contains(owned, "Settings → Your account") {
+		t.Fatalf("section of a person's task = %q, %v", owned, err)
 	}
 	ask := true
 	if _, err := o.CreateSecret(ctx, p.ID, SecretInput{Name: sp("NPM_TOKEN"), Description: sp("Publish to npm"), Value: sp("npm-value")}); err != nil {
 		t.Fatal(err)
+	}
+	if free, err := o.secretsSection(ctx, p.ID, ""); err != nil || !strings.Contains(free, noAsking) || strings.Contains(free, "/request") {
+		t.Fatalf("section without an ask-first secret = %q, %v", free, err)
 	}
 	if _, err := o.CreateSecret(ctx, p.ID, SecretInput{Name: sp("PROD_DB"), Description: sp("Production\ndatabase"), Value: sp("db-value"), AlwaysAsk: &ask}); err != nil {
 		t.Fatal(err)
@@ -811,6 +835,9 @@ func TestSecretsSectionListsNamesNotValues(t *testing.T) {
 		"- PROD_DB (ask first): Production database",
 		"/api/tasks/$DELTA_AGENT_TASK_ID/secrets/NAME",
 		"/secrets/NAME/request",
+		noAsking,
+		"Only one marked \"ask first\" needs consent",
+		"Never suggest a project file",
 	} {
 		if !strings.Contains(section, want) {
 			t.Fatalf("section lacks %q:\n%s", want, section)
@@ -821,5 +848,27 @@ func TestSecretsSectionListsNamesNotValues(t *testing.T) {
 	}
 	if section, err := o.secretsSection(ctx, "", ""); err != nil || section != "" {
 		t.Fatalf("unfiled section = %q, %v", section, err)
+	}
+}
+
+func TestSecretsSectionSaysHowToAskForOneItDoesNotList(t *testing.T) {
+	o, _ := newTestOrchestrator(t)
+	ctx := context.Background()
+	p := createTestProject(t, o, "Atlas", t.TempDir())
+	for i := range maxContextSecrets {
+		if _, err := o.CreateSecret(ctx, p.ID, SecretInput{Name: sp(fmt.Sprintf("A_%02d", i)), Value: sp("value")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ask := true
+	if _, err := o.CreateSecret(ctx, p.ID, SecretInput{Name: sp("Z_LAST"), Value: sp("value"), AlwaysAsk: &ask}); err != nil {
+		t.Fatal(err)
+	}
+	section, err := o.secretsSection(ctx, p.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(section, "Z_LAST") || !strings.Contains(section, "… and 1 more") || !strings.Contains(section, "/secrets/NAME/request") {
+		t.Fatalf("section:\n%s", section)
 	}
 }

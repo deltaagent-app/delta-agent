@@ -120,7 +120,9 @@ import (
 // Version 61 takes out the named agents, which were archived: a subtask goes
 // to an agent kind, and profile_id starts nothing any more.
 // Version 62 gates keeping a task open after its merge.
-const builtinSkillVersion = 62
+// Version 63 says that only an ask-first secret needs consent, and that a new
+// credential belongs in Delta Agent's secrets and never in a project file.
+const builtinSkillVersion = 63
 
 // Groups the seeded skills are listed under. Migration 0038 backfills them
 // onto existing rows, edited or not.
@@ -362,8 +364,11 @@ func platformBuiltinSkills() []model.Skill {
 				"- Never run destructive commands outside the task scope: git reset --hard,",
 				"  git clean -fd, force-push, branch deletion, rm -rf.",
 				"- Do not edit Delta Agent's database, config, sockets or embedded assets.",
-				"- Treat secrets and environment files as read-only unless the task is about",
-				"  them. Never print secret values.",
+				"- Use the secrets that Delta Agent keeps for the task (Secrets, in its context)",
+				"  without asking, except one marked \"ask first\". A new credential belongs there",
+				"  too: ask the human to store it in Delta Agent, never in a project file.",
+				"- Treat environment files as read-only unless the task is about them. Never",
+				"  print secret values.",
 			),
 		},
 		{
@@ -695,10 +700,13 @@ func platformBuiltinSkills() []model.Skill {
 				"  /api/connections and /api/registry-logins, and PATCH",
 				"  /api/projects/{id}/connections/{connection_id}.",
 				"  Reading a secret your task may use and filing a request for an ask-first one",
-				"  (POST /api/tasks/{id}/secrets/{name}/request) are yours to do; never print,",
-				"  log, commit or repeat a secret's value. A 503 secrets_locked answer means",
-				"  the secrets key has not opened since Delta Agent restarted; it opens on the",
-				"  human's next request, so tell the human and try again later.",
+				"  (POST /api/tasks/{id}/secrets/{name}/request) are yours to do, without asking",
+				"  in the conversation first; never print, log, commit or repeat a secret's",
+				"  value. When a credential is missing, ask the human to add it as a secret",
+				"  (the project's Connections page, or Settings → Secrets). A 503",
+				"  secrets_locked answer means the secrets key has not opened since Delta Agent",
+				"  restarted; it opens on the human's next request, so tell the human and try",
+				"  again later.",
 				"- Anything on your own task (DELTA_AGENT_TASK_ID): stop, retry, delete, messages,",
 				"  done.",
 				"- Stop, retry or delete a task your task did not create (with POST /api/tasks,",

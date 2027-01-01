@@ -1259,7 +1259,8 @@ the username or password.
   shared secret revokes the pending and approved requests of tasks in the
   projects it left (`closeUnsharedRequests`). Each task's context lists
   secret names, descriptions and "ask first" flags plus the curl commands to
-  read or request one. The
+  read or request one. It says that the others are read without asking and
+  where a new credential belongs, also when the project has no secret yet. The
   value comes from `GET /api/tasks/{id}/secrets/{name}` as `text/plain`, for a
   task whose agent is at work. An `always_ask` secret needs this task's latest
   `secret_request` to be `approved`; the agent files a request with a reason,

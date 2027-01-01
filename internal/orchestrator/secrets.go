@@ -654,7 +654,7 @@ func (o *Orchestrator) taskSecretByName(ctx context.Context, task *model.Task, n
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
-	return nil, fmt.Errorf("%w: this project has no secret named %s", ErrNotFound, name)
+	return nil, fmt.Errorf("%w: this task has no secret named %s; if the work needs it, ask the human to store it %s", ErrNotFound, name, oneLine(secretPlace(projectID, "")))
 }
 
 // effectiveSecrets are the secrets a task of projectID owned by owner can
@@ -977,28 +977,34 @@ func secretDecisionMessage(decision, name string) string {
 
 // --- context -----------------------------------------------------------------
 
-// secretsSection is the "## Secrets" block: names, descriptions, and how to
-// read and ask for a value without exposing it. It lists owner's personal
-// secrets that reach the project, the project's own secrets and the shared
-// ones that reach it.
+// secretsSection is the "## Secrets" block: which secrets the task may use,
+// that only an ask-first one needs consent, how to read and ask for a value
+// without exposing it, and that a new credential belongs here. It lists
+// owner's personal secrets that reach the project, the project's own secrets
+// and the shared ones that reach it. Without any, a project's task is still
+// told where a credential goes: an agent that does not know suggests a
+// project file. An unfiled task then gets nothing, as for the API pointer.
 func (o *Orchestrator) secretsSection(ctx context.Context, projectID, owner string) (string, error) {
 	rows, err := o.effectiveSecrets(ctx, projectID, owner)
 	if err != nil {
 		return "", err
 	}
-	if len(rows) == 0 {
+	if len(rows) == 0 && strings.TrimSpace(projectID) == "" {
 		return "", nil
 	}
 	asks := false
 	var lines []string
 	for i, r := range rows {
+		asks = asks || r.AlwaysAsk
+		if i > maxContextSecrets {
+			continue
+		}
 		if i == maxContextSecrets {
-			lines = append(lines, fmt.Sprintf("- … and %d more: GET $DELTA_AGENT_URL/api/tasks/$DELTA_AGENT_TASK_ID/secrets lists them all", len(rows)-maxContextSecrets))
-			break
+			lines = append(lines, fmt.Sprintf("- … and %d more, in the full list (below)", len(rows)-maxContextSecrets))
+			continue
 		}
 		line := "- " + r.Name
 		if r.AlwaysAsk {
-			asks = true
 			line += " (ask first)"
 		}
 		if d := shortDescription(r.Description); d != "" {
@@ -1006,21 +1012,57 @@ func (o *Orchestrator) secretsSection(ctx context.Context, projectID, owner stri
 		}
 		lines = append(lines, line)
 	}
-	const read = `curl -sf -H "Authorization: Bearer ${DELTA_AGENT_TOKEN:-}" "$DELTA_AGENT_URL/api/tasks/$DELTA_AGENT_TASK_ID/secrets/NAME"`
+	const (
+		auth = `-H "Authorization: Bearer ${DELTA_AGENT_TOKEN:-}"`
+		list = `"$DELTA_AGENT_URL/api/tasks/$DELTA_AGENT_TASK_ID/secrets`
+	)
 	var b strings.Builder
 	b.WriteString("## Secrets\n")
-	b.WriteString("Delta Agent keeps these secrets for this task; only names and descriptions are shown.\n")
-	b.WriteString("When the work needs one, read it inside the command that uses it, so the value\n")
-	b.WriteString("never appears in your replies, files, commits or logs:\n\n")
-	b.WriteString("    \"$(" + read + ")\"\n\n")
-	b.WriteString("Never echo, print or store a value. If a read fails, run it without -f to see why.\n\n")
-	b.WriteString(strings.Join(lines, "\n"))
+	b.WriteString("Delta Agent stores the human's tokens, passwords and keys, encrypted and outside the project.\n")
+	if len(rows) == 0 {
+		b.WriteString("None is stored for this task yet. Read one that the human adds inside the command that\n")
+	} else {
+		b.WriteString("This task may use the ones below; only names and descriptions are shown. By storing them\n")
+		b.WriteString("here the human already allowed it: when the work needs one, read it without asking or\n")
+		b.WriteString("waiting for a go-ahead. Only one marked \"ask first\" needs consent. This is about reading the\n")
+		b.WriteString("secret: an action you would ask about anyway, you still ask about. ")
+		b.WriteString("Read it inside the command that\n")
+	}
+	b.WriteString("uses it, so the value never appears in your replies, files, commits or logs:\n\n")
+	b.WriteString(`    "$(curl -sf ` + auth + " " + list + `/NAME")"` + "\n\n")
+	b.WriteString("Never echo, print or store a value. If a read fails, run it without -f to see why.")
+	if len(lines) > 0 {
+		b.WriteString("\n\n" + strings.Join(lines, "\n"))
+	}
 	if asks {
 		b.WriteString("\n\nA secret marked \"ask first\" needs the human's consent for this task. Ask with:\n\n")
-		b.WriteString(`    curl -sf -X POST -H "Authorization: Bearer ${DELTA_AGENT_TOKEN:-}" -H "Content-Type: application/json" \` + "\n")
-		b.WriteString(`      "$DELTA_AGENT_URL/api/tasks/$DELTA_AGENT_TASK_ID/secrets/NAME/request" -d '{"reason":"why this task needs it"}'` + "\n\n")
+		b.WriteString(`    curl -sf -X POST ` + auth + ` -H "Content-Type: application/json" \` + "\n")
+		b.WriteString(`      ` + list + `/NAME/request" -d '{"reason":"why this task needs it"}'` + "\n\n")
 		b.WriteString("then end your turn and tell the human which secret you asked for and why. Delta Agent\n")
 		b.WriteString("tells you in this conversation when they decide; read it only once they allow it.")
 	}
+	b.WriteString("\n\nWhen the work needs a credential that is not here, or sets up a new one, ask the human to\n")
+	b.WriteString("store it " + secretPlace(projectID, owner) + ".\n")
+	b.WriteString("Suggest its name and a description that says when to use it. Never suggest a project file\n")
+	b.WriteString("(.env, config, code) or this conversation for the value. Code takes it from an environment\n")
+	b.WriteString("variable that you set on the command; a deployed app takes it from its host's own secret\n")
+	b.WriteString("store, which you can fill from here. You can read a new secret as soon as it is saved. All\n")
+	b.WriteString("that this task has now, by name:\n\n")
+	b.WriteString("    curl -sf " + auth + " " + list + `"`)
 	return b.String(), nil
+}
+
+// secretPlace says where the human adds a secret that a task of projectID
+// owned by owner can read. Only a person with an account keeps personal ones.
+func secretPlace(projectID, owner string) string {
+	place := "in Delta Agent, under Settings → Secrets, shared with all projects"
+	if strings.TrimSpace(projectID) != "" {
+		place = "in Delta Agent, on the project's Connections page under Secrets (or Settings → Secrets\n" +
+			"when several projects need it"
+		if owner != "" {
+			place += ", or Settings → Your account when only their own tasks may read it"
+		}
+		place += ")"
+	}
+	return place
 }
