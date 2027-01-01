@@ -24,6 +24,7 @@ import (
 	"deltaagent.app/delta-agent/internal/checkrun"
 	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/egress"
+	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 )
 
@@ -220,49 +221,36 @@ func gatewayMode(network string) string {
 }
 
 // containerMounts are the workspace and its git directory at their own
-// paths, the git directory's hooks and config read-only. A workspace that
-// would show the container the runner's data directory is refused.
+// paths, with what only the host may change in it on top (gitguard.Repo). A
+// workspace whose repository is not the one recorded for it is refused, and
+// one that would show the container the runner's data directory.
 func (r *Runner) containerMounts(ctx context.Context, cwd string) ([]container.Mount, error) {
 	if info, err := os.Stat(cwd); err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("workspace %s is not a folder", cwd)
 	}
-	trees := []string{cwd}
 	gctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	common := gitCommonDir(gctx, cwd)
-	cancel()
-	if common != "" && !within(common, cwd) {
-		trees = append(trees, common)
+	defer cancel()
+	repo, err := r.guard.Isolate(gctx, cwd, gitguard.Options{})
+	if err != nil {
+		return nil, err
+	}
+	trees := []string{cwd}
+	if repo.Outside {
+		trees = append(trees, repo.CommonDir)
 	}
 	for _, t := range trees {
 		if within(r.opts.DataDir, t) {
 			return nil, fmt.Errorf("%s contains the runner's data directory; a container may not see it", t)
 		}
 	}
-	mounts := make([]container.Mount, 0, len(trees)+2)
+	mounts := make([]container.Mount, 0, len(trees)+len(repo.Mounts))
 	for _, t := range trees {
 		mounts = append(mounts, container.Mount{Source: t})
 	}
-	if common != "" {
-		hooks := filepath.Join(common, "hooks")
-		if err := os.MkdirAll(hooks, 0o755); err != nil {
-			return nil, fmt.Errorf("protect git hooks: %w", err)
-		}
-		mounts = append(mounts, container.Mount{Source: hooks, ReadOnly: true})
-		if info, err := os.Stat(filepath.Join(common, "config")); err == nil && info.Mode().IsRegular() {
-			mounts = append(mounts, container.Mount{Source: filepath.Join(common, "config"), ReadOnly: true})
-		}
+	for _, m := range repo.Mounts {
+		mounts = append(mounts, container.Mount{Source: m.Source, Target: m.Target, ReadOnly: m.ReadOnly})
 	}
 	return mounts, nil
-}
-
-// gitCommonDir is the repository's git directory, "" when dir is not in
-// one.
-func gitCommonDir(ctx context.Context, dir string) string {
-	out, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
-	if err != nil {
-		return ""
-	}
-	return filepath.Clean(strings.TrimSpace(string(out)))
 }
 
 // within reports whether path is root or inside it.

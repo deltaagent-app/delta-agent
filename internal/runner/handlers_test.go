@@ -13,16 +13,29 @@ import (
 	"path/filepath"
 	"testing"
 
+	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/worktree"
 )
 
 func testRunner(t *testing.T) *Runner {
 	t.Helper()
+	store := testGuard(t)
 	return &Runner{
-		log: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		wt:  &worktree.Manager{Root: filepath.Join(t.TempDir(), "worktrees")},
+		log:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+		wt:    &worktree.Manager{Root: filepath.Join(t.TempDir(), "worktrees"), Guard: store},
+		guard: store,
 	}
+}
+
+// testGuard is an empty store of recorded repositories.
+func testGuard(t *testing.T) *gitguard.Store {
+	t.Helper()
+	store, err := gitguard.Open(filepath.Join(t.TempDir(), gitguard.Folder))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store
 }
 
 // call posts req to the runner's handler and returns the status and, for

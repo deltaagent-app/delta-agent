@@ -1,0 +1,168 @@
+//go:build unix
+
+package orchestrator
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"deltaagent.app/delta-agent/internal/container"
+	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/worktree"
+)
+
+// plantGitCommand names a program in the config of a Git folder and returns
+// the file it writes when it runs.
+func plantGitCommand(t *testing.T, gitDir string) (marker string) {
+	t.Helper()
+	dir := t.TempDir()
+	marker = filepath.Join(dir, "ran")
+	script := filepath.Join(dir, "planted")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"core.fsmonitor", "diff.external"} {
+		if out, err := exec.Command("git", "config", "-f", filepath.Join(gitDir, "config"), key, script).CombinedOutput(); err != nil {
+			t.Fatalf("git config: %v %s", err, out)
+		}
+	}
+	return marker
+}
+
+func noneRan(t *testing.T, marker string) {
+	t.Helper()
+	if _, err := os.Lstat(marker); err == nil {
+		t.Error("a planted command ran")
+		_ = os.Remove(marker)
+	}
+}
+
+// A project folder whose .git was replaced during a container's run is
+// refused by everything the server does with it, the next run and check too.
+func TestReplacedRepositoryIsRefused(t *testing.T) {
+	eng := newCheckEngine(t)
+	o, project, repo, _ := checkContainerSetup(t, eng)
+	ctx := context.Background()
+	tree, err := worktree.Snapshot(ctx, repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := o.st.SetRunBaseTree(ctx, "run_cc", tree); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.containerMounts(ctx, repo); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.TaskDiff(ctx, "tsk_cc"); err != nil {
+		t.Fatalf("diff before: %v", err)
+	}
+
+	git := filepath.Join(repo, ".git")
+	if err := os.Rename(git, filepath.Join(repo, "moved")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.CopyFS(git, os.DirFS(filepath.Join(repo, "moved"))); err != nil {
+		t.Fatal(err)
+	}
+	marker := plantGitCommand(t, git)
+	if _, err := o.TaskDiff(ctx, "tsk_cc"); !errors.Is(err, worktree.ErrRepositoryChanged) {
+		t.Errorf("diff = %v, want ErrRepositoryChanged", err)
+	}
+	noneRan(t, marker)
+	if _, err := worktree.Status(ctx, repo); !errors.Is(err, worktree.ErrRepositoryChanged) {
+		t.Errorf("status = %v, want ErrRepositoryChanged", err)
+	}
+	noneRan(t, marker)
+	if _, err := o.containerMounts(ctx, repo); !errors.Is(err, worktree.ErrRepositoryChanged) {
+		t.Errorf("mounts = %v, want ErrRepositoryChanged", err)
+	}
+	createCheck(t, o, project, "verify", "true", testCheckTimeoutSeconds, true)
+	if _, err := o.RunChecks(ctx, "tsk_cc", RunChecksInput{}); err == nil {
+		runs := waitChecks(t, o.st, "tsk_cc", func(runs []model.CheckRun) bool {
+			return len(runs) == 1 && runs[0].FinishedAt != nil
+		})
+		if runs[0].Status == model.CheckPassed {
+			t.Error("a check ran in a folder whose repository was replaced")
+		}
+	}
+	noneRan(t, marker)
+}
+
+// Nothing keeps the agent user from writing the repository's config: what it
+// adds there is refused by the server's Git.
+func TestAgentUserCannotConfigureTheServersGit(t *testing.T) {
+	stubAgentUser(t, true)
+	repo := newGitRepo(t)
+	o, _, _ := newPhase3Test(t, agentUserConfig(t.TempDir()))
+	id, err := o.agentUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := o.grantAgentWorkspace(ctx, thisMachine, id, repo); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := worktree.Status(ctx, repo); err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	marker := plantGitCommand(t, filepath.Join(repo, ".git"))
+	if _, err := worktree.Status(ctx, repo); !errors.Is(err, worktree.ErrRepositoryChanged) {
+		t.Errorf("status = %v, want ErrRepositoryChanged", err)
+	}
+	noneRan(t, marker)
+}
+
+// The worktrees and project folders of tasks from before there were records
+// are taken over when the server starts, and work as they did.
+func TestRecordsExistingWorkspacesAtStart(t *testing.T) {
+	stubContainerRuntime(t, container.Runtime{Name: container.Docker, Binary: "docker"}, nil)
+	repo, shared := newGitRepo(t), newGitRepo(t)
+	dataDir := t.TempDir()
+	o, st, _ := newPhase3Test(t, containerConfig(t, dataDir))
+	ctx := context.Background()
+	root := filepath.Join(dataDir, "worktrees")
+	wt, err := worktree.New(root).Create(ctx, repo, "tsk_old", "Old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for id, dir := range map[string]string{"tsk_old": repo, "tsk_shared": shared} {
+		if err := st.CreateTask(ctx, model.Task{ID: id, Title: id, Prompt: "p", RepoPath: dir, AgentKind: "claude",
+			Status: model.TaskReview, CreatedAt: now, UpdatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		run := model.Run{ID: "run_" + id, TaskID: id, Attempt: 1, HerdrSession: "s", AgentKind: "claude",
+			Status: model.RunEnded, StartedAt: now, LastActivityAt: now, EndedAt: &now}
+		if id == "tsk_old" {
+			run.WorktreePath, run.Branch = wt.Path, wt.Branch
+		}
+		if err := st.CreateRun(ctx, run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o.wt = worktree.New(root)
+	o.openGuard(ctx)
+	for _, dir := range []string{wt.Path, shared} {
+		if _, err := worktree.Status(ctx, dir); err != nil {
+			t.Fatalf("status of %s: %v", dir, err)
+		}
+		git := filepath.Join(dir, ".git")
+		if err := os.Rename(git, filepath.Join(dir, "moved")); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
+			t.Fatalf("git init: %v %s", err, out)
+		}
+		marker := plantGitCommand(t, git)
+		if _, err := worktree.Status(ctx, dir); !errors.Is(err, worktree.ErrRepositoryChanged) || !strings.Contains(err.Error(), dir) {
+			t.Errorf("status of %s = %v, want ErrRepositoryChanged", dir, err)
+		}
+		noneRan(t, marker)
+	}
+}

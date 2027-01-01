@@ -320,7 +320,11 @@ func (o *Orchestrator) grantAgentWorkspace(ctx context.Context, h *host, id *age
 	defer cancel()
 	cwd = filepath.Clean(cwd)
 	trees := []string{cwd}
-	if common := gitCommonDirOn(ctx, h, cwd); common != "" && !within(common, cwd) {
+	common, err := o.guardAgentRepository(ctx, h, cwd)
+	if err != nil {
+		return err
+	}
+	if common != "" && !within(common, h.resolve(ctx, cwd)) {
 		trees = append(trees, common)
 	}
 	// setfacl -R would give the agent user read/write on delta-agent.db (and
@@ -588,12 +592,8 @@ func setfaclOn(ctx context.Context, h *host, args ...string) error {
 	return nil
 }
 
-// gitCommonDir is the repository's shared git directory for cwd, or "".
-func gitCommonDir(ctx context.Context, cwd string) string {
-	return gitCommonDirOn(ctx, thisMachine, cwd)
-}
-
-// gitCommonDirOn is gitCommonDir on the machine h.
+// gitCommonDirOn is the repository's shared git directory for cwd on the
+// machine h, or "".
 func gitCommonDirOn(ctx context.Context, h *host, cwd string) string {
 	out, err := h.combined(ctx, "git", "-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"deltaagent.app/delta-agent/internal/childproc"
+	"deltaagent.app/delta-agent/internal/gitguard"
 )
 
 // A sign-in that never answers. Git asks its credential helpers, and gh, glab
@@ -93,11 +94,14 @@ func signInAt(dir, address string) (s SignIn, ok bool) {
 func (s SignIn) Ask(ctx context.Context) SignInAnswer {
 	ctx, cancel := context.WithTimeout(ctx, signInWait)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", s.dir, "credential", "fill")
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "GCM_INTERACTIVE=never")
+	cmd, err := gitguard.Command(ctx, s.dir, "credential", "fill")
+	if err != nil {
+		return SignInUnknown
+	}
+	cmd.Env = append(cmd.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "GCM_INTERACTIVE=never")
 	cmd.Stdin = strings.NewReader("url=" + s.address + "\n\n")
 	// Output stays nil: standard output is the password.
-	err := childproc.Run(cmd)
+	err = childproc.Run(cmd)
 	var exit *exec.ExitError
 	switch {
 	case err == nil:

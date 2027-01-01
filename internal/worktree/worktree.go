@@ -12,12 +12,10 @@
 package worktree
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -25,7 +23,7 @@ import (
 	"time"
 	"unicode"
 
-	"deltaagent.app/delta-agent/internal/childproc"
+	"deltaagent.app/delta-agent/internal/gitguard"
 )
 
 // Sentinel errors the API maps to 409 Conflict.
@@ -47,11 +45,18 @@ var (
 	// ErrInspection means a path could not be proven absent. Callers must fail
 	// closed rather than treat a possibly existing checkout as gone.
 	ErrInspection = errors.New("worktree: path could not be inspected")
+	// ErrRepositoryChanged means the folder's Git repository is not the one
+	// its task started with, or was given configuration that would run a
+	// program. No git command ran there.
+	ErrRepositoryChanged = gitguard.ErrChanged
 )
 
 // Manager creates and inspects task worktrees under Root.
 type Manager struct {
 	Root string
+	// Guard records the repository of each worktree the manager makes; nil
+	// records nothing.
+	Guard *gitguard.Store
 }
 
 const worktreeAddCleanupTimeout = 10 * time.Second
@@ -100,17 +105,11 @@ func (e *CommandError) Error() string {
 func (e *CommandError) Unwrap() error { return e.Err }
 
 // git runs git -C dir args... and returns stdout. Failures include stderr in a
-// *CommandError. The end of ctx ends git and every helper it started.
+// *CommandError. The end of ctx ends git and every helper it started. The
+// repository is the one recorded for a task's folder (package gitguard):
+// ErrRepositoryChanged when the folder no longer leads there.
 func git(ctx context.Context, dir string, args ...string) (string, error) {
-	full := append([]string{"-C", dir}, args...)
-	cmd := exec.CommandContext(ctx, "git", full...)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := childproc.Run(cmd); err != nil {
-		return stdout.String(), &CommandError{Args: full, Err: err, Stderr: stderr.String()}
-	}
-	return stdout.String(), nil
+	return gitEnv(ctx, dir, nil, args...)
 }
 
 func trimNL(s string) string { return strings.TrimRight(s, "\r\n") }
@@ -121,6 +120,9 @@ func (m *Manager) repoRoot(ctx context.Context, repo string) (string, error) {
 		return "", errors.New("worktree: repo path is required")
 	}
 	out, err := git(ctx, repo, "rev-parse", "--show-toplevel")
+	if errors.Is(err, ErrRepositoryChanged) {
+		return "", err
+	}
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrNotRepository, err)
 	}
@@ -357,6 +359,13 @@ func (m *Manager) create(ctx context.Context, repo, taskID, branch, existingBase
 		}
 		return nil, addErr
 	}
+	// Nothing has worked in the checkout yet, so what .git says is git's own.
+	if err := m.Guard.Created(path); err != nil {
+		if _, rmErr := git(ctx, root, "worktree", "remove", "--force", path); rmErr != nil {
+			return nil, errors.Join(err, rmErr)
+		}
+		return nil, err
+	}
 	return &Worktree{
 		Path:       path,
 		Branch:     branch,
@@ -487,6 +496,9 @@ func (m *Manager) Adopt(ctx context.Context, repo, taskID string) (*Worktree, er
 		return nil, fmt.Errorf("%w: %s is on %q, want a task branch ending in %q", ErrExists, path, target.Branch, shortID(taskID))
 	}
 	branchRef := "refs/heads/" + branch
+	if err := m.Guard.Adopt(path, root); err != nil {
+		return nil, err
+	}
 	worktreeCommon, err := gitCommonDir(ctx, path)
 	if err != nil {
 		return nil, fmt.Errorf("worktree: adopt %s: resolve git repository: %w", path, err)
@@ -864,6 +876,7 @@ func (m *Manager) remove(ctx context.Context, repo, worktreePath string, force b
 		// Preserve the idempotent missing-path behavior when there is no
 		// repository left in which to inspect or clear a registration.
 		if !exists && errors.Is(err, ErrNotRepository) {
+			m.Guard.Forget(worktreePath)
 			return false, nil
 		}
 		return false, err
@@ -885,6 +898,7 @@ func (m *Manager) remove(ctx context.Context, repo, worktreePath string, force b
 			}
 		}
 		if target == nil {
+			m.Guard.Forget(worktreePath)
 			return false, nil
 		}
 		// Git accepts --force for a missing directory. A locked registration
@@ -900,5 +914,6 @@ func (m *Manager) remove(ctx context.Context, repo, worktreePath string, force b
 	if _, err := git(ctx, root, args...); err != nil {
 		return false, fmt.Errorf("worktree: remove %s: %w", worktreePath, err)
 	}
+	m.Guard.Forget(worktreePath)
 	return true, nil
 }

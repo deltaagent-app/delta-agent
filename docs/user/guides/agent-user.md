@@ -98,6 +98,11 @@ start agents as the agent user: the grant would give it those too. The server
 also keeps its data directory, database, log and secrets key readable only by
 its own user.
 
+The account can write the repository's `.git/config` and `.git/hooks`, so Git
+that Delta Agent runs there keeps to what was in them before: a new setting that
+names a program stops it with an error, and a new or changed hook is not run.
+See [A folder's Git repository was changed](/docs/user/troubleshooting.md#a-folders-git-repository-was-changed).
+
 **Project checks run as the agent user too.** A check such as `make test` or
 `npm test` runs a Makefile or `package.json` script the agent could just have
 written, and checks start on their own when a turn settles into review; run as

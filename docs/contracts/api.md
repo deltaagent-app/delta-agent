@@ -33,6 +33,9 @@ include `illegal_transition`, `queue_full`, `usage_exhausted`,
 `task_in_use` and `worktree_exists` (see [Editing and deleting
 tasks](#editing-and-deleting-tasks)). Diff, cleanup and pull/merge requests also
 return `worktree_exists` when a recorded worktree path cannot be inspected.
+Everything that runs git in a task's folder, a start included, answers
+`repository_changed` (409) when the folder's repository is not the one recorded
+for it; nothing was run, and the message says how to go on.
 The Changes view and pull/merge requests add
 `not_a_repository`, `no_branch`, `no_remote`, `provider_unknown`,
 `gh_missing`, `gh_unauthenticated`, `glab_missing`, `glab_unauthenticated`,

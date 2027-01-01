@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"deltaagent.app/delta-agent/internal/childproc"
+	"deltaagent.app/delta-agent/internal/gitguard"
 )
 
 // Provider is the forge a request is opened on.
@@ -683,8 +684,10 @@ func runCLIInto(ctx context.Context, p Provider, cli, dir string, stdout, stderr
 	ctx, cancel := context.WithTimeout(ctx, cliTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, cli, args...)
-	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), p.Env()...)
+	if err := gitguard.PrepareCLI(ctx, cmd, dir); err != nil {
+		return err
+	}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	err := childproc.Run(cmd)

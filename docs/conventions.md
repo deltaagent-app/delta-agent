@@ -724,6 +724,11 @@ are parsed from plain text:
   children that otherwise outlive a timeout. A check container must be removed
   by name: killing the engine's client leaves the container running. Never
   fall back to the host when a check's container cannot start.
+- Never start git on a checkout with `exec.Command`: `gitguard.Command` builds
+  the command, and `gitguard.PrepareCLI` prepares gh, glab and az. Add
+  variables with `append(cmd.Environ(), …)`; `os.Environ()` would drop the
+  ones that name the repository. A test that puts a fake `git` on PATH must not
+  count arguments: options go before and after the subcommand.
 - Start gh, glab, az and any git that can reach a host through `childproc`
   (`Run`, or `Bound` and `Settle`). Killing only git leaves its credential
   helper holding the output pipe, and `cmd.Wait` then never returns, whatever
