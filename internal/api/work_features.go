@@ -393,6 +393,7 @@ var workFeatures = []workFeature{
 			"GET /api/projects/{id}",
 			"GET /api/projects/{id}/container-image",
 			"GET /api/projects/{id}/cost-policy",
+			"GET /api/projects/{id}/sandbox",
 			"GET /api/spend-policy",
 			"GET /api/issues/settings",
 			"GET /api/issues/tracker",
@@ -724,7 +725,7 @@ var workFeatures = []workFeature{
 		reason: "Approving, rejecting or undoing a card or plan is the person's own check over the agent; an agent never approves or discards cards.",
 	},
 	{
-		feature: "Switch a project's sandbox on or off",
+		feature: "Switch a project's sandbox on or off, and set its hosts, limits and network",
 		group:   groupNoTool,
 		routes: []string{
 			"PUT /api/projects/{id}/sandbox",

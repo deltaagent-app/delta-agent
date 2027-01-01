@@ -6,7 +6,9 @@ import (
 	"context"
 	"crypto/rand"
 	"io"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -56,8 +58,8 @@ type liveRun struct {
 }
 
 // liveSandbox makes a liveRun, with worktree in a worktree instead of the
-// repository's own folder.
-func liveSandbox(t *testing.T, engine, mode, probe string, worktree bool, mutate func(*config.Config)) liveRun {
+// repository's own folder, in a project that lists hosts.
+func liveSandbox(t *testing.T, engine, mode, probe string, worktree bool, hosts []string, mutate func(*config.Config)) liveRun {
 	t.Helper()
 	if engine == liveBubblewrap {
 		useSandboxLauncher(t) // built with this machine's own home
@@ -96,7 +98,7 @@ func liveSandbox(t *testing.T, engine, mode, probe string, worktree bool, mutate
 		t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	}
 	task := model.Task{ID: "tsk_live_" + strings.ToLower(rand.Text()[:8]), RepoPath: repo, AgentKind: "claude"}
-	recipe, err := sandboxRecipe(mode, sandboxProject{Hosts: o.conf().Container.Allow, Limits: sandboxLimits(o.conf())},
+	recipe, err := sandboxRecipe(mode, combineSandbox(o.conf(), model.SandboxSettings{Hosts: hosts}, nil),
 		sandboxTask{AgentKind: "claude"})
 	if err != nil {
 		t.Fatal(err)
@@ -159,7 +161,7 @@ func liveAnswers(out []byte) map[string]string {
 //
 //	CONTAINER_LIVE=docker go test -v -run TestLiveSandbox ./internal/orchestrator
 func TestLiveSandboxRecipe(t *testing.T) {
-	const probe = `
+	const script = `
 can() { if sh -c "$2" >/dev/null 2>&1; then echo "$1 yes"; else echo "$1 no"; fi; }
 can workspace 'echo x > written'
 can artifacts 'mkdir -p ` + artifacts.WorkDir + ` && echo x > ` + artifacts.WorkDir + `/written'
@@ -176,8 +178,26 @@ echo "secret ${LIVE_SECRET-none}"
 echo "net $(sed -n 's/^ *\([^ :]*\):.*/\1/p' /proc/net/dev | tr '\n' ' ')"
 echo "api $(curl -s ` + "$DELTA_AGENT_URL" + `/api/health)"
 echo "unlisted $(curl -s -o /dev/null -w '%{http_connect}' https://not-listed.invalid/)"
+echo "private $(curl -s -o /dev/null -w '%{http_connect}' https://10.255.255.1/)"
+echo "own $(curl -s --noproxy '' "http://127.0.0.1:OPEN/")"
+echo "ownname $(curl -s --noproxy '' "http://localhost:OPEN/")"
+echo "ownother $(curl -s --noproxy '' -o /dev/null -w '%{http_code}' "http://127.0.0.1:CLOSED/")"
+echo "metadata $(curl -s -o /dev/null -w '%{http_connect}' https://169.254.169.254/)"
 echo "listed $(curl -s -o /dev/null -w '%{http_connect}' https://listed.invalid/)"
 `
+	// Two services of this machine stand in for the private network: nothing
+	// beyond it is contacted. One is listed, with its port. The sandbox's own
+	// loopback is not proxied, so curl is told to ask the gateway.
+	service := func(text string) (addr, port string) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, text) }))
+		t.Cleanup(srv.Close)
+		addr = srv.Listener.Addr().String()
+		_, port, _ = net.SplitHostPort(addr)
+		return addr, port
+	}
+	listed, open := service("reached")
+	_, closed := service("leaked")
+	probe := strings.NewReplacer("OPEN", open, "CLOSED", closed).Replace(script)
 	for _, engine := range liveEngines(t) {
 		for _, tc := range []struct {
 			mode                       string
@@ -199,7 +219,7 @@ echo "listed $(curl -s -o /dev/null -w '%{http_connect}' https://listed.invalid/
 				name += "/worktree"
 			}
 			t.Run(name, func(t *testing.T) {
-				live := liveSandbox(t, engine, tc.mode, probe, tc.worktree, nil)
+				live := liveSandbox(t, engine, tc.mode, probe, tc.worktree, []string{listed}, nil)
 				refs := func() string {
 					return repoGit(t, live.repo, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/main", "refs/heads/secret", "refs/tags") +
 						repoGit(t, live.repo, "config", "--list", "--local")
@@ -220,6 +240,20 @@ echo "listed $(curl -s -o /dev/null -w '%{http_connect}' https://listed.invalid/
 				} {
 					if got[k] != want {
 						t.Errorf("%s = %q, want %q", k, got[k], want)
+					}
+				}
+				// The listed address answers, in Read only not even that; the
+				// name that leads to it, the other port and a metadata address
+				// do not.
+				if reached := got["own"] == "reached"; reached != (tc.mode != model.PermissionReadOnly) {
+					t.Errorf("listed address = %q", got["own"])
+				}
+				if got["ownname"] == "" || strings.Contains(got["ownname"], "reached") {
+					t.Errorf("localhost = %q without being listed", got["ownname"])
+				}
+				for _, k := range []string{"private", "ownother", "metadata"} {
+					if got[k] != "403" {
+						t.Errorf("%s = %q, want a refusal", k, got[k])
 					}
 				}
 				for k, stops := range map[string]bool{"unlisted": tc.unlistedStops, "listed": tc.listedStops} {

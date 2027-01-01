@@ -73,7 +73,7 @@ func (o *Orchestrator) lockTaskGit(taskID string) func() {
 // runnerSandbox reports whether a runner carries out the recipes this server
 // makes.
 func runnerSandbox(hello tunnel.Hello) bool {
-	return hello.Has(runnerapi.FeatureSandbox) && hello.Has(runnerapi.FeatureGitTask)
+	return hello.Has(runnerapi.FeatureSandbox) && hello.Has(runnerapi.FeatureGitTask) && hello.Has(runnerapi.FeatureSandboxHosts)
 }
 
 // gitTask runs one operation on a task's Git folder on a machine. A runner

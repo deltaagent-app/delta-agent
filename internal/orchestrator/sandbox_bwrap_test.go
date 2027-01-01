@@ -154,6 +154,29 @@ func TestLaunchInBubblewrap(t *testing.T) {
 	}
 }
 
+// A direct network is the container engine's. In bubblewrap it would be this
+// machine's, so the start is refused; Read only never has one.
+func TestDirectNetworkIsRefusedInBubblewrap(t *testing.T) {
+	needBubblewrap(t)
+	direct := model.SandboxDirect
+	own := SandboxProjectInput{Network: &direct}
+	l := launchWithSandbox(t, true, own, "claude", model.PermissionFull, containersOff)
+	if l.task.Status != model.TaskFailed || !strings.Contains(l.task.Error, errSandboxDirectBox.Error()) || len(l.fake.startArgs()) != 0 {
+		t.Errorf("task %s %q, starts %v", l.task.Status, l.task.Error, l.fake.startArgs())
+	}
+	if l = launchWithSandbox(t, true, own, "claude", model.PermissionReadOnly, containersOff); l.task.Status == model.TaskFailed || l.run.Sandbox.Network != "" {
+		t.Errorf("Read only: task %s %q, recipe %+v", l.task.Status, l.task.Error, l.run.Sandbox)
+	}
+	// A run that got its recipe while containers were on.
+	recipe, err := sandboxRecipe(model.PermissionAsk, sandboxValues{Network: direct}, sandboxTask{AgentKind: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.o.newBox(context.Background(), l.repo, recipe, gitguard.TaskSpec{}); !errors.Is(err, errSandboxDirectBox) {
+		t.Errorf("newBox = %v", err)
+	}
+}
+
 func TestTaskGitFolderGoesWithTheSwitchWithoutContainers(t *testing.T) {
 	needBubblewrap(t)
 	switchOffAndRetry(t, containersOff)
@@ -256,7 +279,7 @@ func TestLiveSandboxLimitsAndStop(t *testing.T) {
 		t.Skip("no systemd user manager here")
 	}
 	const probe = `sh -c 'sleep 300.488; :' & echo started; exec sleep 300.487`
-	live := liveSandbox(t, liveBubblewrap, model.PermissionAsk, probe, false, func(c *config.Config) {
+	live := liveSandbox(t, liveBubblewrap, model.PermissionAsk, probe, false, nil, func(c *config.Config) {
 		t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
 		on := true
 		c.TaskScope.Enabled = &on
@@ -370,6 +393,14 @@ func TestSandboxLimitsAreWhatIsHeld(t *testing.T) {
 	writeTestFile(t, filepath.Join(root, "plt", "tasks", "cgroup.subtree_control"), "cpu memory pids\n")
 	if got := o.heldLimits(context.Background(), "tsk_a", asked); got != asked {
 		t.Errorf("a cgroup with both holds %+v", got)
+	}
+	// Nor does the recipe name a source for a limit that is not there.
+	recipe := &model.SandboxRecipe{Limits: asked, From: &model.SandboxFrom{CPUs: "project", Memory: "task"}}
+	from := recipe.From
+	writeTestFile(t, filepath.Join(root, "plt", "tasks", "cgroup.subtree_control"), "memory pids\n")
+	o.holdRecipe(context.Background(), "tsk_a", recipe)
+	if recipe.Limits.CPUs != "" || recipe.From.CPUs != "" || recipe.From.Memory != "task" || from.CPUs != "project" {
+		t.Errorf("held %+v from %+v", recipe.Limits, recipe.From)
 	}
 	for in, want := range map[string]string{"1.5": "150%", "0.005": "1%", "": "", "x": ""} {
 		if got := cpuQuota(in); got != want {

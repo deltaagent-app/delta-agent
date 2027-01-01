@@ -268,7 +268,7 @@ func TestCommitsOfASandboxedTaskOnARunner(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := runnerWorktreeTask(t, o, project.ID, id, "tsk_far", repo)
-	if run.Sandbox, err = sandboxRecipe(model.PermissionAsk, sandboxProject{}, sandboxTask{AgentKind: "claude"}); err != nil {
+	if run.Sandbox, err = sandboxRecipe(model.PermissionAsk, sandboxValues{}, sandboxTask{AgentKind: "claude"}); err != nil {
 		t.Fatal(err)
 	}
 	// A run keeps the recipe it was made with, so this is another attempt.

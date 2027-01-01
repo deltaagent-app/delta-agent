@@ -1,6 +1,12 @@
 package sandbox
 
 import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,6 +15,7 @@ import (
 
 	"deltaagent.app/delta-agent/internal/artifacts"
 	"deltaagent.app/delta-agent/internal/container"
+	"deltaagent.app/delta-agent/internal/egress"
 	"deltaagent.app/delta-agent/internal/model"
 )
 
@@ -56,7 +63,13 @@ func TestCheckRefusesWhatItCannotCarryOut(t *testing.T) {
 		"tools held":              func(r *model.SandboxRecipe) { r.Tools.Now = model.SandboxAllowed },
 		"secrets refused":         func(r *model.SandboxRecipe) { r.AskSecrets.Now = model.SandboxRefuse },
 		"api unknown":             func(r *model.SandboxRecipe) { r.API.Now = "" },
-		"host not a host":         func(r *model.SandboxRecipe) { r.Hosts.List = []string{"http://x/y"} },
+		"unknown network":         func(r *model.SandboxRecipe) { r.Network = "host" },
+		"direct that refuses":     func(r *model.SandboxRecipe) { r.Network = model.SandboxDirect },
+		"direct for read only": func(r *model.SandboxRecipe) {
+			r.Mode, r.Network, r.Hosts.Other.Now = model.PermissionReadOnly, model.SandboxDirect, model.SandboxAnyHost
+		},
+		"model address not one": func(r *model.SandboxRecipe) { r.Hosts.OwnModel = []string{"a b"} },
+		"host not a host":       func(r *model.SandboxRecipe) { r.Hosts.List = []string{"http://x/y"} },
 	} {
 		r := recipe(model.SandboxWrite)
 		change(r)
@@ -98,6 +111,46 @@ func TestPolicyFollowsTheHosts(t *testing.T) {
 	r.Hosts.Other.Now = model.SandboxAnyHost
 	if p, err = Policy(r); err != nil || !p.Allows("example.net", 8443) {
 		t.Errorf("any host: %v", err)
+	}
+	r.Hosts.Other.Now = model.SandboxPublic
+	if p, err = Policy(r); err != nil || !p.Allows("example.net", 8443) {
+		t.Errorf("public hosts: %v", err)
+	}
+	// On a direct network the gateway is not the way out, and no proxy.
+	r.Hosts.Other.Now, r.Network = model.SandboxAnyHost, model.SandboxDirect
+	if p, err = Policy(r); err != nil || p != nil {
+		t.Errorf("direct = %+v, %v", p, err)
+	}
+}
+
+// Where a name leads counts: a listed name opens a private address, the
+// model's own address too, and a name of this build or of nobody does not.
+func TestPolicyLooksAtWhereANameLeads(t *testing.T) {
+	r := recipe(model.SandboxWrite)
+	r.Hosts.List = []string{"db.test:5432"}
+	r.Hosts.Model = []string{"api.example.com", "models.test:11434"}
+	r.Hosts.OwnModel = []string{"models.test:11434"}
+	r.Hosts.Other.Now = model.SandboxPublic
+	p, err := Policy(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &egress.Gateway{Policy: p, Lookup: func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("10.0.0.9")}, nil
+	}, Dial: func(context.Context, string, string) (net.Conn, error) {
+		return nil, errors.New("reached")
+	}}
+	for dest, want := range map[string]int{
+		"db.test:5432": http.StatusBadGateway, "models.test:11434": http.StatusBadGateway,
+		"db.test:22": http.StatusForbidden, "api.example.com:443": http.StatusForbidden, "other.test:443": http.StatusForbidden,
+	} {
+		req := httptest.NewRequest(http.MethodConnect, "http://"+dest, nil)
+		req.Host = dest
+		rec := httptest.NewRecorder()
+		g.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("%s = %d %s, want %d", dest, rec.Code, rec.Body, want)
+		}
 	}
 }
 

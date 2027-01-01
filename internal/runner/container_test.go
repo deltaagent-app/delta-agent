@@ -512,3 +512,53 @@ func TestRunnerCarriesOutTheSandboxRecipe(t *testing.T) {
 		t.Error("a recipe of another version started")
 	}
 }
+
+// On a direct network the runner's container has the engine's own network and
+// the gateway serves the API alone. A policy and a recipe that name different
+// networks start nothing, and Read only never gets a direct one.
+func TestRunnerDirectSandboxNetwork(t *testing.T) {
+	newFakeEngine(t, false)
+	short, err := os.MkdirTemp("", "gw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(short) })
+	t.Setenv("XDG_RUNTIME_DIR", short)
+	r := containerRunner(t, "http://server.example")
+	held := func(w string) model.SandboxRule { return model.SandboxRule{Want: w, Now: w} }
+	recipe := func(mode string) *model.SandboxRecipe {
+		return &model.SandboxRecipe{
+			Version: model.SandboxRecipeVersion, Mode: mode, Network: model.SandboxDirect,
+			Mounts: []model.SandboxMount{
+				{Part: model.SandboxWorkspace, Access: model.SandboxWrite}, {Part: model.SandboxGit, Access: model.SandboxWrite},
+				{Part: model.SandboxArtifacts, Access: model.SandboxWrite},
+				{Part: model.SandboxTemp, Access: model.SandboxWrite}, {Part: model.SandboxHome, Access: model.SandboxWrite},
+			},
+			Hosts:   model.SandboxHosts{Model: []string{"model.invalid"}, Other: model.SandboxRule{Want: model.SandboxRefuse, Now: model.SandboxAnyHost}},
+			Commits: held(model.SandboxOwnBranch), Push: held(model.SandboxAgent), API: held(model.SandboxTask),
+			AskSecrets: held(model.SandboxAsk), Tools: held(model.SandboxAgent),
+		}
+	}
+	home := filepath.Join(t.TempDir(), "home")
+	prepare := func(id, mode, network string) (int, string) {
+		var prep runnerapi.ContainerPrepareResponse
+		status := post(t, r, runnerapi.PathContainerPrepare, runnerapi.ContainerPrepareRequest{
+			Policy: runnerapi.ContainerPolicy{Home: home, Network: network, Instance: "inst"},
+			TaskID: "tsk_direct", RunID: id, AgentKind: "claude", Cwd: t.TempDir(), Name: "platform-" + id, Recipe: recipe(mode),
+		}, &prep)
+		return status, strings.Join(prep.Opts, " ")
+	}
+	status, opts := prepare("run_direct", model.PermissionSandbox, "full")
+	if status != http.StatusOK || strings.Contains(opts, "--network none") || strings.Contains(opts, "HTTPS_PROXY") {
+		t.Fatalf("direct network: %d, options %s", status, opts)
+	}
+	if got := socketGet(t, r.gateway("run_direct").srv.Path(), "http://model.invalid/"); got != http.StatusForbidden && got != http.StatusNotFound && got != http.StatusMethodNotAllowed {
+		t.Errorf("the API's gateway forwards to a host: %d", got)
+	}
+	if status, _ := prepare("run_mixed", model.PermissionSandbox, "allowlist"); status == http.StatusOK {
+		t.Error("a direct recipe started under an allowlist policy")
+	}
+	if status, _ := prepare("run_reads", model.PermissionReadOnly, "full"); status == http.StatusOK {
+		t.Error("Read only started on a direct network")
+	}
+}

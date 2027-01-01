@@ -1183,6 +1183,12 @@ func (o *Orchestrator) transitionIf(taskID string, ts model.TaskStatus, rs model
 			o.cancelChecks(taskID, checksLeftCause(ts))
 		}
 	}
+	// Counted before the lock is free: whoever sees the new status then finds
+	// the work that goes with it.
+	settles := err == nil && !ts.Active() && ts != prev
+	if settles {
+		o.branchRefreshWG.Add(1)
+	}
 	o.mu.Unlock()
 	if paneID != "" {
 		o.unsubscribePane(paneID)
@@ -1196,10 +1202,9 @@ func (o *Orchestrator) transitionIf(taskID string, ts model.TaskStatus, rs model
 			o.startReviewChecks(taskID, checkGen)
 		}()
 	}
-	if err != nil || ts.Active() || ts == prev {
+	if !settles {
 		close(taken)
 	} else {
-		o.branchRefreshWG.Add(1)
 		go func() {
 			defer o.branchRefreshWG.Done()
 			o.takeEndedTurn(taskID)

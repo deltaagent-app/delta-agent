@@ -68,7 +68,7 @@ func (o *Orchestrator) runnerContainerPolicy(h *host) runnerapi.ContainerPolicy 
 }
 
 // runnerRecipePolicy is runnerContainerPolicy for a run that started from
-// recipe: no network but the gateway, the recipe's hosts and its limits. A nil
+// recipe: its network, hosts and limits. A nil
 // recipe changes nothing.
 func (o *Orchestrator) runnerRecipePolicy(h *host, recipe *model.SandboxRecipe) runnerapi.ContainerPolicy {
 	p := o.runnerContainerPolicy(h)
@@ -77,7 +77,8 @@ func (o *Orchestrator) runnerRecipePolicy(h *host, recipe *model.SandboxRecipe) 
 	}
 	var limits container.Spec
 	recipeLimits(&limits, recipe)
-	p.Network, p.Allow, p.CPUs = gatewayAllowlist, recipe.Hosts.List, limits.CPUs
+	p.Network, _ = recipeNetwork(recipe)
+	p.Allow, p.CPUs = recipe.Hosts.List, limits.CPUs
 	p.Memory, p.MemoryReservation, p.MemorySwap = limits.Memory, limits.MemoryReservation, limits.MemorySwap
 	return p
 }

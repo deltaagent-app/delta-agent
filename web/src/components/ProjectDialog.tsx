@@ -24,6 +24,7 @@ import { DialogRulesField } from "./DialogRulesField";
 import { showSetting } from "../lib/settingLinks";
 import { PermissionModeField } from "./PermissionModeField";
 import { SandboxField } from "./SandboxField";
+import { sandboxChange, sandboxDraft } from "../lib/sandbox";
 import {
   LOCAL_PLACEMENT,
   RunnerField,
@@ -79,7 +80,7 @@ export function ProjectDialog(): ReactNode {
   const [cleanupScratchpads, setCleanupScratchpads] = useState(true);
   const [permissionMode, setPermissionMode] = useState<PermissionMode>("cli");
   const [unattendedMode, setUnattendedMode] = useState<PermissionMode>("sandbox");
-  const [sandbox, setSandbox] = useState(false);
+  const [sandbox, setSandbox] = useState(() => sandboxDraft(false));
   const [containerSource, setContainerSource] = useState<ContainerImageSource>("auto");
   const [containerImage, setContainerImage] = useState("");
   const [branches, setBranches] = useState("");
@@ -117,7 +118,7 @@ export function ProjectDialog(): ReactNode {
     // for tasks people start, the sandbox for automations.
     setPermissionMode(editing?.permission_mode ?? "cli");
     setUnattendedMode(editing?.unattended_permission_mode ?? "sandbox");
-    setSandbox(editing?.sandbox ?? false);
+    setSandbox(sandboxDraft(editing?.sandbox ?? false, editing?.sandbox_settings));
     setContainerSource(editing?.container_image_source ?? "auto");
     setContainerImage(editing?.container_image ?? "");
     setBranches((editing?.protected_branches ?? []).join(", "));
@@ -302,7 +303,8 @@ export function ProjectDialog(): ReactNode {
           ...runner,
         });
         // A route of its own, for an admin only.
-        if (sandbox !== Boolean(editing.sandbox)) await setProjectSandbox(editing.id, sandbox);
+        const change = sandboxChange(sandbox, sandboxDraft(Boolean(editing.sandbox), editing.sandbox_settings));
+        if (change) await setProjectSandbox(editing.id, change);
         toast.success(t("projectDialog.toast.updated", { name: updated.name }));
         await reload();
       } else {

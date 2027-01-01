@@ -232,6 +232,9 @@ Runs each task agent in a Docker or Podman container that sees only the task's w
 | `container.network` | `"full"` | "full", "allowlist" or "host" | restart | The container network: full reaches the internet but not this machine's services on Linux; allowlist reaches only the model API and the hosts in allow; host shares the host network. |
 | `container.allow` | `[]` | list of hosts or *.domain rules | restart | Hosts an agent on the allowlist network may reach besides its model API. |
 | `container.cpus` | `""` | positive decimal number as text (e.g. "2") | restart | Caps the CPUs a container may use; empty sets no cap. |
+| `container.max_cpus` | `""` | positive decimal number as text (e.g. "4"); empty uses cpus | restart | The most CPUs a project or a task can ask for in the sandbox; empty takes the value of cpus. |
+| `container.max_memory` | `""` | systemd size such as "16G"; empty uses [task_scope] memory_max | restart | The most memory a project or a task can ask for in the sandbox; empty takes [task_scope] memory_max. |
+| `container.model_addresses` | `[]` | list of "&lt;agent&gt;=&lt;address&gt;" | restart | Addresses of models an agent was pointed at instead of its maker's. In the sandbox that agent reaches them in every permission mode, also on a private network. |
 | `container.home` | `""` | absolute directory path; empty uses &lt;data dir&gt;/container-home | restart | The host directory that is the agent's home in every container. |
 
 ## `[sandbox]`

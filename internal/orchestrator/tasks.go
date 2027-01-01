@@ -117,6 +117,10 @@ type CreateTaskInput struct {
 	// the project. It and a non-empty RunnerID are exclusive.
 	RunnerPool   *bool     `json:"runner_pool"`
 	RunnerLabels *[]string `json:"runner_labels"`
+	// Sandbox changes the hosts and limits the task gets in a project that
+	// runs its tasks in the sandbox. A follow-up or subtask takes over its
+	// parent's. An agent can only make them tighter than its own task's.
+	Sandbox *SandboxInput `json:"sandbox"`
 	// noSubIssues keeps the task from coordinating its issue's sub-issues: a
 	// bake-off contender does the whole issue itself, as the others do.
 	noSubIssues bool
@@ -140,6 +144,8 @@ type CreateTaskInput struct {
 	// issueStart marks a task POST /api/issues/{id}/start created; the issue
 	// timeline then records issue.started instead of issue.task_linked.
 	issueStart bool
+	// sandbox is Sandbox once resolved, for the context's Network section.
+	sandbox *model.TaskSandbox
 	// caller is who creates the task. An agent caller is stamped on the row
 	// (model.Task.CreatedByTaskID) and cannot file it under a triage issue.
 	// Set by the …As methods and the subtask path, never decoded.
@@ -467,6 +473,10 @@ func (o *Orchestrator) prepareTask(ctx context.Context, in CreateTaskInput) (*pr
 	if err := o.questionRefusal(model.Task{Question: in.question, AgentKind: kind, PermissionMode: permissionMode}); err != nil {
 		return nil, err
 	}
+	sandboxed, err := o.taskSandbox(ctx, in.caller, project, inheritedSandbox(in.caller, parent, projectID), in.Sandbox)
+	if err != nil {
+		return nil, err
+	}
 	dependsOn := strings.TrimSpace(in.DependsOn)
 	if dependsOn != "" {
 		if err := o.checkDependency(ctx, in.id, dependsOn, projectID); err != nil {
@@ -539,6 +549,7 @@ func (o *Orchestrator) prepareTask(ctx context.Context, in CreateTaskInput) (*pr
 	contextIn := in
 	contextIn.ProjectID = projectID
 	contextIn.IssueID = issueID
+	contextIn.sandbox = sandboxed
 	contextIn.owner = o.creatorOwner(ctx, in.caller)
 	core := resolvePlatformCore(in.PlatformCore, profile, parent, o.conf().Agents.PlatformCore)
 	autocompact, err := resolveAutocompact(kind, in.AutocompactTokens, profile, parent)
@@ -593,6 +604,7 @@ func (o *Orchestrator) prepareTask(ctx context.Context, in CreateTaskInput) (*pr
 		AutoStart:         autostart,
 		Worktree:          worktree,
 		PermissionMode:    permissionMode,
+		Sandbox:           sandboxed,
 		RunnerID:          runnerID,
 		RunnerPool:        pl.pool,
 		RunnerLabels:      pl.labels,

@@ -218,7 +218,7 @@ func (r *Runner) makeHello() tunnel.Hello {
 	// run left running, the status of several requests in one call, and the
 	// merge of exactly the commit that was checked, where a branch stands
 	// against its Git host, and exact moves of a main checkout.
-	h.Features = append(h.Features, runnerapi.FeatureMachine, runnerapi.FeatureContainer, runnerapi.FeatureSandbox, runnerapi.FeatureEvents,
+	h.Features = append(h.Features, runnerapi.FeatureMachine, runnerapi.FeatureContainer, runnerapi.FeatureSandbox, runnerapi.FeatureSandboxHosts, runnerapi.FeatureEvents,
 		runnerapi.FeatureCheckIsolation, runnerapi.FeatureBranches, runnerapi.FeatureUpkeep, runnerapi.FeatureStartTarget,
 		runnerapi.FeatureScopeMemory, runnerapi.FeatureScopeEnd, runnerapi.FeaturePressure,
 		runnerapi.FeatureAgentVersions, runnerapi.FeatureAgentContainerVersion, runnerapi.FeatureOpenCodeCredential,

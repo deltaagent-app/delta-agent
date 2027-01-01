@@ -350,6 +350,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/projects/{id}/insights", s.handleProjectInsights)
 	s.mux.HandleFunc("GET /api/projects/{id}/cost-policy", s.handleProjectCostStatus)
 	s.mux.HandleFunc("PUT /api/projects/{id}/cost-policy", s.handleSetProjectCostPolicy)
+	s.mux.HandleFunc("GET /api/projects/{id}/sandbox", s.handleProjectSandbox)
 	s.mux.HandleFunc("PUT /api/projects/{id}/sandbox", s.handleSetProjectSandbox)
 	s.mux.HandleFunc("GET /api/projects/{id}/container-image", s.handleProjectContainerImage)
 	s.mux.HandleFunc("GET /api/projects/{id}/merged-tasks", s.handleMergedTasks)

@@ -145,6 +145,7 @@ interface Task {
   agent_account?: string;       // additional claude account id (claude, or opencode on claude-agent/<model>); absent = default
   agent_config_dir?: string;    // resolved CLAUDE_CONFIG_DIR used by the run
   permission_mode: PermissionMode; // resolved at creation; "cli" on tasks from before migration 0053
+  sandbox?: TaskSandbox;        // what it changes about its project's hosts and limits; absent = nothing (see Project sandbox)
   status: TaskStatus;
   runner_id?: string;          // the remote runner it runs on, fixed at creation (for a pool: when the queue places it); absent = this server, or a pool not placed yet (repo_path is then the folder on the runner; see Remote runners)
   runner_pool?: boolean;       // it runs on any connected runner carrying every runner_labels entry (any runner when none) with a free slot; see Runner pools
@@ -472,6 +473,7 @@ interface Project {
   container_image_source: "auto" | "default" | "image"; // task container image (see Project container image); default "auto"
   container_image: string;      // the image for "image"; kept while another source is chosen
   sandbox: boolean;             // default false; true starts new runs from a sandbox recipe (see Project sandbox)
+  sandbox_settings: SandboxSettings; // the project's own hosts and limits there (see Project sandbox)
   protected_branches: string[]; // branches no agent merges into by itself; * stands for any text; [] = none
   close_merged_tasks: boolean;  // default false; true marks a task done after a person merged its request (see Tasks after their merge)
   close_merged_since?: string;  // merges before this do not count; absent = every merge does, or the setting is off
@@ -2230,7 +2232,8 @@ fails or the redemption outcome is uncertain.
 | GET | `/api/projects/insights?weeks=` | – | `CrossProjectInsights` (weeks 1–26, default 8; not project-scoped; weeks in the caller's timezone) |
 | GET | `/api/projects/{id}/cost-policy` | – | `ProjectCostStatus` |
 | PUT | `/api/projects/{id}/cost-policy` | `ProjectCostUpdate` | 204 (human gate) |
-| PUT | `/api/projects/{id}/sandbox` | `{enabled}` | `Project` (human gate; 400 without `enabled`) |
+| GET | `/api/projects/{id}/sandbox` | – | `SandboxView` (see Project sandbox) |
+| PUT | `/api/projects/{id}/sandbox` | `{enabled?, hosts?, cpus?, memory?, network?}` | `Project` (human gate; 400 without any field) |
 | GET | `/api/projects/{id}/container-image` | – | `ProjectContainerImage` (see Project container image) |
 | GET | `/api/spend-policy` | – | `SpendStatus` (see Spend limits) |
 | PUT | `/api/spend-policy` | `SpendPolicyUpdate` | 204 (human gate; 409 `spend_policy_changed`) |
@@ -2244,9 +2247,9 @@ fails or the redemption outcome is uncertain.
 | GET | `/api/tasks?status=&question=&repo=&profile_id=&agent_kind=&q=&sort=&limit=&offset=` | – | `{tasks: TaskSummary[]}` (`sort=asc` sorts by last update oldest first, default newest first; a parent's `subtasks` list its whole family, also subtasks the filters leave off the list; `status=review` leaves out the tasks that only answer a question about the code, `question=true` lists those in any status) |
 | GET | `/api/tasks/counts?question=&repo=&profile_id=&agent_kind=&q=` | – | `TaskCounts` (counts per status and total matching tasks; `status`, `sort`, `limit` and `offset` are ignored) |
 | GET | `/api/tasks/titles?ids=id,id` | – | `{titles: Record<string, string>}` (up to 500 ids; unknown ids left out; scoped to the selected project) |
-| POST | `/api/tasks` | `{title?, prompt?, repo_path?, agent_kind?, agent_model?, agent_effort?, agent_account?, choose?, permission_mode?, platform_core?, autocompact_tokens?, autostart?, worktree?, runner_id?, runner_pool?, runner_labels?, template_id?, skill_ids?, memory_ids?, rubric_id?, schedule_id?, parent_id?, depends_on?, artifact_ids?, image_ids?}` | `TaskView` 201 |
+| POST | `/api/tasks` | `{title?, prompt?, repo_path?, agent_kind?, agent_model?, agent_effort?, agent_account?, choose?, permission_mode?, sandbox?, platform_core?, autocompact_tokens?, autostart?, worktree?, runner_id?, runner_pool?, runner_labels?, template_id?, skill_ids?, memory_ids?, rubric_id?, schedule_id?, parent_id?, depends_on?, artifact_ids?, image_ids?}` | `TaskView` 201 |
 | GET | `/api/tasks/{id}` | – | `TaskView` (with `run`, `stats`, `children`, `subtasks`) |
-| PATCH | `/api/tasks/{id}` | `{title?, prompt?, profile_id?, agent_kind?, agent_model?, agent_effort?, agent_account?, permission_mode?, depends_on?, autostart?, worktree?, skill_ids?, memory_ids?, rubric_id?}` | `TaskView` (queued and not admitted: any field; other statuses: `title` only, else 409 `illegal_transition`) |
+| PATCH | `/api/tasks/{id}` | `{title?, prompt?, profile_id?, agent_kind?, agent_model?, agent_effort?, agent_account?, permission_mode?, sandbox?, depends_on?, autostart?, worktree?, skill_ids?, memory_ids?, rubric_id?}` | `TaskView` (queued and not admitted: any field; other statuses: `title` only, else 409 `illegal_transition`) |
 | DELETE | `/api/tasks/{id}` | – | `{deleted: true, id}` (queued or done/failed/stopped only; 409 `illegal_transition`, `task_in_use`, `worktree_exists`) |
 | POST | `/api/tasks/{id}/start` | `{force?: boolean}` (empty body allowed) | `TaskView` (409 `usage_exhausted` when the account is out of plan usage, unless `force`) |
 | GET | `/api/tasks/{id}/switch-options` | – | `SwitchOptions` (subscriptions configured, installed and allowed by project policy, with usage state; no eligibility required; see [Switching after a usage limit](#switching-after-a-usage-limit)) |
@@ -2283,7 +2286,7 @@ fails or the redemption outcome is uncertain.
 | POST | `/api/bake-offs` | `CreateBakeOffInput` | `BakeOffView` 201 (409 `not_a_repository` when the folder is not a git checkout) |
 | GET | `/api/bake-offs/{id}` | – | `BakeOffView` |
 | POST | `/api/bake-offs/{id}/keep` | `{task_id?: string, merge?: boolean, close?: boolean}` | `BakeOffView` (human gate; `close: true` closes without a winner, see Bake-offs) |
-| POST | `/api/tasks/{id}/followup` | `{prompt, title?, depends_on?, artifact_ids?, image_ids?}` | `TaskView` 201 |
+| POST | `/api/tasks/{id}/followup` | `{prompt, title?, depends_on?, artifact_ids?, image_ids?, sandbox?}` | `TaskView` 201 |
 | GET | `/api/tasks/{id}/handback?subtasks=id,id[&add_ready=1]` | – | `HandbackPreview` (sends nothing) |
 | POST | `/api/tasks/{id}/handback` | `HandbackInput` | `HandbackResult` (409 `parent_busy`, `parent_not_live`, `already_handed_back`, `rubric_incomplete`, `illegal_transition`) |
 | POST | `/api/tasks/{id}/rubric` | `{position, state?: "open"\|"pass", note?}` | `TaskView` (400 with no rubric or out-of-range position) |
@@ -4192,12 +4195,45 @@ and `outdated` when set.
 ### Project sandbox
 
 `PUT /api/projects/{id}/sandbox` with `{"enabled": true|false}` switches the
-sandbox of a project's new runs on or off. Only an admin can, and never an
-agent: `PATCH /api/projects/{id}` ignores the field. Running tasks finish the
+sandbox of a project's new runs on or off, and the other fields change its hosts
+and limits. Only an admin can, and never an
+agent: `PATCH /api/projects/{id}` ignores the fields. Running tasks finish the
 way they started; queued tasks follow the project when they start. With it on,
 a start runs in a container, or with `[container]` off in bubblewrap on a Linux
 server. It fails where neither works, and on a runner without containers or
-without `sandbox-1` and `git-task-1`.
+without `sandbox-1`, `sandbox-hosts-1` and `git-task-1`. In bubblewrap a direct
+network fails the start too.
+
+```ts
+type SandboxSettings = {
+  hosts: string[];              // added to [container] allow; written as allow takes them; at most 200
+  cpus?: string;                // "2", "1.5"; absent = the server's
+  memory?: string;              // "4G"; absent = the server's
+  network?: "direct";           // the engine's own network, no control per host; absent = through the gateway
+};
+type SandboxView = {            // GET; every member of the project and its agents read it
+  enabled: boolean;
+  settings: SandboxSettings;    // the project's own
+  server: SandboxSettings;      // what the configuration gives
+  maximum: { cpus?: string; memory?: string }; // absent = none
+  effective: SandboxSettings;   // what a new task gets when nobody changes anything
+};
+type SandboxInput = {           // `sandbox` of a request that starts or edits a task
+  hosts?: string[];             // added to the project's
+  only_hosts?: string[];        // no more than these of all the hosts
+  cpus?: string; memory?: string; // in place of the project's; "" = back to them
+};
+type TaskSandbox = SandboxInput & { max_cpus?: string; max_memory?: string }; // max_*: what the agent that started it held it down to
+```
+
+`POST /api/tasks`, `PATCH /api/tasks/{id}` (queued), `POST
+/api/tasks/{id}/followup`, `POST /api/issues/{id}/start` and `POST
+/api/bake-offs` take `sandbox: SandboxInput`. In a project without the sandbox
+it is `400 invalid_input`, as is a value above the maximum. An agent only
+tightens: a host its own task does not reach or a higher limit is `403
+human_gate`, and so is a message to, an edit of or a retry of a task that
+reaches more than it, and a schedule or trigger set up from a task held below
+its project. See [the rules](../runtime-model.md).
 
 ```ts
 type SandboxRule = { want: string; now: string }; // what the mode asks for, and what holds for this run; they differ = not enforced yet
@@ -4210,7 +4246,7 @@ type SandboxRecipe = {
     access: "read" | "write";
     shared?: "repository" | "tasks"; // absent = the task's own
   }[];
-  hosts: { model: string[]; list: string[]; other: SandboxRule }; // other: refuse | ask | public | any
+  hosts: { model: string[]; list: string[]; own_model?: string[]; other: SandboxRule }; // other: refuse | ask | public | any; own_model: those of model from [container] model_addresses
   commits: SandboxRule;         // none | own_branch | any_branch
   push: SandboxRule;            // none | ask | own_branch | agent
   api: SandboxRule;             // read | task
@@ -4218,6 +4254,10 @@ type SandboxRecipe = {
   tools: SandboxRule;           // connection tools: read | allowed_ask | allowed | all_but_ask | agent
   credentials: { kind: "sign_in" | "run_token" | "connection"; name?: string }[]; // names, never values
   limits: { cpus?: string; memory_max?: string; memory_high?: string; swap_max?: string };
+  network?: "direct";           // no control per host; absent = through the gateway
+  from?: {                      // server | project | task | maximum | agent; absent on older runs
+    hosts?: Record<string, string>; cpus?: string; memory?: string;
+  };
 };
 ```
 
@@ -8397,6 +8437,7 @@ interface CreateBakeOffInput {
   rubric_id?: string; artifact_ids?: string[]; image_ids?: string[]; issue_id?: string;
   depends_on?: string; autostart?: boolean;   // shared, as on POST /api/tasks
   permission_mode?: PermissionMode;           // shared, so contenders compare under the same rules
+  sandbox?: SandboxInput;                     // shared too (see Project sandbox)
   contenders: {                // 2 or 3, pairwise different
     agent_kind: string;
     agent_model?: string;      // absent: the account's default; "": the CLI default

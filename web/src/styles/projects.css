@@ -1031,6 +1031,38 @@
   }
 }
 
+.sandbox-field__settings,
+.task-sandbox {
+  display: grid;
+  gap: 12px;
+}
+
+.sandbox-field__settings {
+  margin-top: 12px;
+}
+
+.task-sandbox {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.task-sandbox .form-hint {
+  margin: 0;
+}
+
+.sandbox-field__from {
+  overflow-wrap: anywhere;
+}
+
+.sandbox-field__limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
 .sandbox-field__warning {
   margin: 6px 0 0 28px;
   color: var(--text-secondary);

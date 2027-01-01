@@ -20401,6 +20401,10 @@
     "defaultMessage": "rubric",
     "description": "Summary chip of the advanced section: a rubric (checklist of criteria) is set. Lowercase."
   },
+  "newTaskDialog.more.sandbox": {
+    "defaultMessage": "own sandbox limits",
+    "description": "New task form, sandbox: part of the summary beside the folded “More options”."
+  },
   "newTaskDialog.optional": {
     "defaultMessage": "optional",
     "description": "Small badge next to a field label."
@@ -24223,6 +24227,34 @@
     "defaultMessage": "{agent} sign-in",
     "description": "Task page, sandbox: {agent} is an agent CLI’s name."
   },
+  "sandbox.from.agent": {
+    "defaultMessage": "kept down by the agent that started it",
+    "description": "Task page, sandbox: the limit was cut down to what the agent that started the task has or asked for."
+  },
+  "sandbox.from.maximum": {
+    "defaultMessage": "the server’s maximum",
+    "description": "Task page, sandbox: the limit was cut down to the highest the server allows."
+  },
+  "sandbox.from.project": {
+    "defaultMessage": "from the project",
+    "description": "Task page, sandbox: where a host or limit comes from."
+  },
+  "sandbox.from.server": {
+    "defaultMessage": "from the server",
+    "description": "Task page, sandbox: where a host or limit comes from; beside the value, and also in the forms."
+  },
+  "sandbox.from.task": {
+    "defaultMessage": "set for this task",
+    "description": "Task page, sandbox: where a host or limit comes from."
+  },
+  "sandbox.from.value": {
+    "defaultMessage": "{value} ({from})",
+    "description": "Task page, sandbox: {value} is a host or a limit, {from} says where it comes from, such as “from the project”."
+  },
+  "sandbox.hosts.directNote": {
+    "defaultMessage": "Not held to: the network is direct.",
+    "description": "Task page, sandbox: under the listed hosts when the project chose a direct network."
+  },
   "sandbox.hosts.list": {
     "defaultMessage": "Also listed",
     "description": "Task page, sandbox: label of the other hosts the run may reach."
@@ -24234,6 +24266,10 @@
   "sandbox.hosts.none": {
     "defaultMessage": "None",
     "description": "Task page, sandbox: no hosts in the list."
+  },
+  "sandbox.hosts.ownModel": {
+    "defaultMessage": "Set in the server’s configuration: {hosts}",
+    "description": "Task page, sandbox: under the model’s hosts. {hosts} are addresses."
   },
   "sandbox.intro": {
     "defaultMessage": "What this run may reach. The sandbox is still being built.",
@@ -24283,12 +24319,20 @@
     "defaultMessage": "You are asked about a new host",
     "description": "Task page, sandbox: network rule."
   },
+  "sandbox.otherHosts.direct": {
+    "defaultMessage": "Direct network: every host, no control per host",
+    "description": "Task page, sandbox: network rule when the project chose a direct network."
+  },
+  "sandbox.otherHosts.directNote": {
+    "defaultMessage": "The project chose this. The run also reaches private addresses and this network.",
+    "description": "Task page, sandbox: under “Direct network”."
+  },
   "sandbox.otherHosts.label": {
     "defaultMessage": "Network",
     "description": "Task page, sandbox: label; what the agent reaches on the internet."
   },
   "sandbox.otherHosts.public": {
-    "defaultMessage": "Any public host, no private addresses",
+    "defaultMessage": "Any public host; private addresses only when listed",
     "description": "Task page, sandbox: network rule."
   },
   "sandbox.otherHosts.refuse": {
@@ -24399,6 +24443,10 @@
     "defaultMessage": "Can be changed",
     "description": "Task page, sandbox: the workspace is writable."
   },
+  "sandboxField.cpus.label": {
+    "defaultMessage": "Processors",
+    "description": "Project settings, sandbox: label of a field with a number of CPUs, also in the form for a new task."
+  },
   "sandboxField.description": {
     "defaultMessage": "Each new task gets its own list of what it may reach: files, hosts, secrets and memory. Delta Agent enforces part of that list so far; the task page shows which part. It needs containers or, on Linux, bubblewrap on this server, and containers on a runner. Tasks that run now finish the way they started, and you can switch back at any time.",
     "description": "Hint under the checkbox that runs a project’s tasks in the sandbox. “Containers” are Docker or Podman containers; bubblewrap is a program: keep its name."
@@ -24407,9 +24455,69 @@
     "defaultMessage": "Each new task gets its own list of what it may reach. Delta Agent enforces part of that list so far. Only an admin can switch this.",
     "description": "Hint under the same checkbox for someone who is not an admin and cannot change it."
   },
+  "sandboxField.hosts.description": {
+    "defaultMessage": "One per line. Without a port it opens 80 and 443. A private address opens only when its exact name or address is listed; *.example.com opens public addresses only.",
+    "description": "Project settings, sandbox: hint under a list of hosts, also in the form for a new task."
+  },
+  "sandboxField.hosts.label": {
+    "defaultMessage": "Hosts of this project",
+    "description": "Project settings, sandbox: label of a text field with one host per line."
+  },
+  "sandboxField.hosts.server": {
+    "defaultMessage": "Added to the server’s: {hosts}",
+    "description": "Project settings, sandbox: under the project’s hosts. {hosts} is a list of hosts."
+  },
+  "sandboxField.hosts.serverNone": {
+    "defaultMessage": "The server lists no hosts.",
+    "description": "Project settings, sandbox: under the project’s hosts."
+  },
   "sandboxField.label": {
     "defaultMessage": "Run new tasks in Delta Agent’s sandbox (still being built)",
     "description": "Checkbox in a project’s settings, for an admin."
+  },
+  "sandboxField.limit.hint": {
+    "defaultMessage": "Empty: {value}.",
+    "description": "Project settings, sandbox: hint under a limit. {value} is the limit that holds when the field is empty."
+  },
+  "sandboxField.limit.hintMax": {
+    "defaultMessage": "Empty: {value}. At most {maximum}.",
+    "description": "Project settings, sandbox: hint under a limit. {value} holds when the field is empty, {maximum} is the most the server allows."
+  },
+  "sandboxField.limit.none": {
+    "defaultMessage": "no limit",
+    "description": "Project settings, sandbox: inside “Empty: no limit.”"
+  },
+  "sandboxField.memory.label": {
+    "defaultMessage": "Memory",
+    "description": "Project settings, sandbox: label of a field with a size such as 8G, also in the form for a new task."
+  },
+  "sandboxField.network.direct": {
+    "defaultMessage": "Direct, without control per host",
+    "description": "Project settings, sandbox: option: the container engine’s own network."
+  },
+  "sandboxField.network.directHint": {
+    "defaultMessage": "Tasks then reach every host, private addresses on your network included, and the hosts below hold nothing back. Use it for tools that cannot work through a proxy. Read only keeps reaching its model alone.",
+    "description": "Project settings, sandbox: warning when the direct network is chosen."
+  },
+  "sandboxField.network.directNoContainers": {
+    "defaultMessage": "A direct network needs containers, which are off on this server. New tasks will fail to start, except in Read only.",
+    "description": "Project settings, sandbox: warning when the direct network is chosen and containers are off. Read only is a permission mode."
+  },
+  "sandboxField.network.directTitle": {
+    "defaultMessage": "No control per host",
+    "description": "Project settings, sandbox: title of a warning."
+  },
+  "sandboxField.network.gateway": {
+    "defaultMessage": "Through Delta Agent, per host",
+    "description": "Project settings, sandbox: option: Delta Agent decides for each host."
+  },
+  "sandboxField.network.gatewayHint": {
+    "defaultMessage": "Ask first and Sandboxed reach the model and the hosts below. Full auto reaches every public host.",
+    "description": "Project settings, sandbox: hint under the network picker. Names of permission modes."
+  },
+  "sandboxField.network.label": {
+    "defaultMessage": "Network",
+    "description": "Project settings, sandbox: label of a picker."
   },
   "sandboxField.noContainers": {
     "defaultMessage": "Containers are off on this server. New tasks then start with bubblewrap, which needs Linux; where it does not work, and on every runner, they fail to start. Settings › Health shows whether it works here.",
@@ -32902,6 +33010,30 @@
   "taskDetail.worktree.title": {
     "defaultMessage": "Worktree",
     "description": "Heading of the rail panel about the task's git worktree."
+  },
+  "taskSandbox.direct": {
+    "defaultMessage": "The project chose a direct network: every host is reachable, without control per host.",
+    "description": "New task form, sandbox: what the task reaches."
+  },
+  "taskSandbox.hint": {
+    "defaultMessage": "For this task only, on top of the project’s. Read only reaches its model alone.",
+    "description": "New task form, sandbox: hint under the heading."
+  },
+  "taskSandbox.hosts": {
+    "defaultMessage": "Reaches its model and {hosts}.",
+    "description": "New task form, sandbox: what the task reaches without a change. {hosts} is a list such as “github.com (from the server)”."
+  },
+  "taskSandbox.more.label": {
+    "defaultMessage": "More hosts for this task",
+    "description": "New task form, sandbox: label of a text field with one host per line."
+  },
+  "taskSandbox.noHosts": {
+    "defaultMessage": "Reaches its model; no other hosts are listed.",
+    "description": "New task form, sandbox: what the task reaches without a change."
+  },
+  "taskSandbox.title": {
+    "defaultMessage": "Sandbox",
+    "description": "New task form, sandbox: heading."
   },
   "taskWatch.hint.briefed": {
     "defaultMessage": "You briefed this task, so its alerts already reach you. {reach}",

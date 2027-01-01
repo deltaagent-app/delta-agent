@@ -8,9 +8,18 @@
   tools go in `[sandbox] tool_folders`. `delta-agent doctor` says whether
   bubblewrap works, and a sandbox that cannot start fails the task. In Read only,
   the workspace cannot be changed, the agent reaches only its model, and its token
-  only reads Delta Agent. In the other modes the agent commits on the task's own
+  only reads Delta Agent. Full auto
+  reaches public hosts, and a private address only when it is listed. In the other modes the agent commits on the task's own
   branch and can change nothing else in the repository; Delta Agent brings its
   commits in after each turn and keeps a rewritten commit apart until you choose.
   Rules that are not enforced yet, such as who may push, are marked. The switch is
   off by default; on a runner it needs `[container]` and an up-to-date runner. See
   [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).
+- **Hosts and limits per project and per task.** In the sandbox, a project has its
+  own hosts, memory and processor limits on top of the server's, and **More
+  options** in the new-task form changes them for one task. A change counts for
+  the next run, without a restart. An agent can only give its tasks less than it
+  has. For tools that cannot work through a proxy, a project can choose a direct
+  network, which has no control per host and needs containers. New options under `[container]`:
+  `max_cpus` and `max_memory`, the most a project or task can ask for, and
+  `model_addresses`, for an agent that uses a model on another address.

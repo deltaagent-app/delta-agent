@@ -36,6 +36,8 @@ import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { KeyHint } from "./KeyHint";
 import { PermissionModeField, inheritedPermission } from "./PermissionModeField";
+import { TaskSandboxFields } from "./TaskSandboxFields";
+import { emptyTaskSandbox, taskSandboxInput } from "../lib/sandbox";
 import { Button } from "@astryxdesign/core/Button";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -81,6 +83,7 @@ export function StartIssueDialog({
   const modelTouchedRef = useRef(false);
   /** "" follows the project's default. */
   const [permissionMode, setPermissionMode] = useState<PermissionMode | "">("");
+  const [sandbox, setSandbox] = useState(emptyTaskSandbox);
   const [brief, setBrief] = useState("");
   const [fieldErrors, setFieldErrors] = useState<IssueErrors>({});
   const [autostart, setAutostart] = useState(true);
@@ -110,6 +113,7 @@ export function StartIssueDialog({
     setEffort("");
     modelTouchedRef.current = false;
     setPermissionMode("");
+    setSandbox(emptyTaskSandbox);
     // Reset when the dialog opens for this issue.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, issue.id]);
@@ -250,6 +254,7 @@ export function StartIssueDialog({
     if (agentSupportsEffort(selectedAgent)) input.agent_effort = effort;
     // Absent inherits the project's default.
     if (permissionMode) input.permission_mode = permissionMode;
+    if (project?.sandbox) input.sandbox = taskSandboxInput(sandbox);
     try {
       const result = await startIssue(issue.id, input);
       onStarted(result.task);
@@ -371,6 +376,8 @@ export function StartIssueDialog({
             onChange={(value) => setBrief(value)}
             isDisabled={busy}
           />
+
+          <TaskSandboxFields project={project} value={sandbox} onChange={setSandbox} disabled={busy} />
 
           <div className="start-issue__toggles">
             <CheckboxInput

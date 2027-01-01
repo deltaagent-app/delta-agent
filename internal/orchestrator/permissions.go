@@ -751,7 +751,9 @@ func (o *Orchestrator) authorizeAgentMessage(ctx context.Context, c Caller, task
 	var mode string
 	var task model.Task
 	var recipe bool
+	var run model.Run
 	if live {
+		run = ar.run
 		mode, task, recipe = ar.run.PermissionMode, ar.task, ar.run.Sandbox != nil
 	}
 	o.mu.Unlock()
@@ -760,6 +762,9 @@ func (o *Orchestrator) authorizeAgentMessage(ctx context.Context, c Caller, task
 	}
 	if mode == "" {
 		mode = model.PermissionCLI
+	}
+	if err := o.authorizeSandboxReach(ctx, c, task, &run); err != nil {
+		return err
 	}
 	// A run from before its project got the sandbox has none to hold it.
 	own.sandboxed = own.sandboxed && recipe
@@ -924,6 +929,9 @@ func (o *Orchestrator) libraryPermission(ctx context.Context, c Caller, what, ki
 // its own task's mode, nor give one more.
 func (o *Orchestrator) automationPermission(ctx context.Context, c Caller, what, kind, stored string, in *string,
 	creating bool, tpl *model.Template, profile *model.AgentProfile, project *model.Project) (string, error) {
+	if err := o.authorizeSandboxAutomation(ctx, c, what, project); err != nil {
+		return "", err
+	}
 	if !creating {
 		if err := o.authorizePermissionEdit(ctx, c, what, stored); err != nil {
 			return "", err

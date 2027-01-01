@@ -76,6 +76,29 @@ func (o *Orchestrator) sandboxBubblewrap(ctx context.Context, runnerID string) (
 	return bwrap, err
 }
 
+// errSandboxDirectBox refuses a direct network in bubblewrap. It could only
+// share this machine's, where whatever listens on the loopback answers the
+// agent, Delta Agent and its terminal host too.
+var errSandboxDirectBox = errors.New("this project gives its tasks a direct network, which its sandbox has only in containers: " +
+	"have an admin set the project's network to \"Through Delta Agent\", or " + switchContainersOn)
+
+// holdRecipe leaves in r the limits this machine can hold for a run of task
+// taskID in bubblewrap, and where those come from.
+func (o *Orchestrator) holdRecipe(ctx context.Context, taskID string, r *model.SandboxRecipe) {
+	r.Limits = o.heldLimits(ctx, taskID, r.Limits)
+	if r.From == nil {
+		return
+	}
+	from := *r.From
+	if r.Limits.CPUs == "" {
+		from.CPUs = ""
+	}
+	if r.Limits.MemoryMax == "" {
+		from.Memory = ""
+	}
+	r.From = &from
+}
+
 // heldLimits are the limits of l that what bounds a run of task taskID here
 // can hold: a recipe says what a run got, not what was asked for.
 func (o *Orchestrator) heldLimits(ctx context.Context, taskID string, l model.SandboxLimits) model.SandboxLimits {
@@ -119,6 +142,9 @@ type boxLaunch struct {
 // anything else that runs beside such a task gets the repository read-only.
 // The caller adds the gateway and the program.
 func (o *Orchestrator) newBox(ctx context.Context, cwd string, recipe *model.SandboxRecipe, own gitguard.TaskSpec) (sandbox.Box, error) {
+	if sandbox.Direct(recipe) {
+		return sandbox.Box{}, errSandboxDirectBox
+	}
 	cfg := o.conf()
 	dataDir, home := strings.TrimSpace(cfg.Storage.DataDir), cfg.Container.Home
 	if dataDir == "" {

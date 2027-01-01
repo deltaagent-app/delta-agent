@@ -296,21 +296,30 @@ func (s *Server) handleSetProjectCostPolicy(w http.ResponseWriter, r *http.Reque
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// handleSetProjectSandbox switches the sandbox of a project's new runs on or
-// off. It is a route of its own so that neither an edit of the project nor an
-// agent's proposal for one reaches the switch.
-func (s *Server) handleSetProjectSandbox(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Enabled *bool `json:"enabled"`
+// handleProjectSandbox answers a project's sandbox with what the server gives
+// it, for its settings and the form for a new task.
+func (s *Server) handleProjectSandbox(w http.ResponseWriter, r *http.Request) {
+	view, err := s.orch.ProjectSandbox(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, err)
+		return
 	}
+	s.writeJSON(w, http.StatusOK, view)
+}
+
+// handleSetProjectSandbox changes the sandbox of a project's new runs: its
+// switch, hosts, limits and network. It is a route of its own so that neither
+// an edit of the project nor an agent's proposal for one reaches them.
+func (s *Server) handleSetProjectSandbox(w http.ResponseWriter, r *http.Request) {
+	var in orchestrator.SandboxProjectInput
 	if !decode(w, r, &in) {
 		return
 	}
-	if in.Enabled == nil {
-		s.writeErrorCode(w, http.StatusBadRequest, "invalid", "enabled is required")
+	if in == (orchestrator.SandboxProjectInput{}) {
+		s.writeErrorCode(w, http.StatusBadRequest, "invalid", "name at least one of enabled, hosts, cpus, memory and network")
 		return
 	}
-	project, err := s.orch.SetProjectSandbox(r.Context(), r.PathValue("id"), *in.Enabled)
+	project, err := s.orch.UpdateProjectSandbox(r.Context(), r.PathValue("id"), in)
 	if err != nil {
 		s.writeError(w, err)
 		return

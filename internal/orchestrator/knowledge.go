@@ -254,7 +254,11 @@ func (o *Orchestrator) composeTaskContextParts(ctx context.Context, in CreateTas
 		return taskContextParts{}, err
 	}
 	if sandboxed {
-		add("Network", o.sandboxNetworkSection(), dropReach)
+		section, err := o.sandboxNetworkSection(ctx, in.ProjectID, in.sandbox)
+		if err != nil {
+			return taskContextParts{}, err
+		}
+		add("Network", section, dropReach)
 	} else {
 		add("Network", o.containerNetworkSection(kind), dropReach)
 	}

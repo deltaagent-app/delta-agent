@@ -291,6 +291,11 @@ func (o *Orchestrator) switchTrigger(ctx context.Context, c Caller, id string, o
 	if err := refuseAgentUnpause(c, "trigger", trg.PausedReason, trg.Enabled, on); err != nil || trg.Enabled == on {
 		return trg, err
 	}
+	if on {
+		if err := o.authorizeSandboxStart(ctx, c, "trigger", trg.ProjectID); err != nil {
+			return nil, err
+		}
+	}
 	if err := o.st.SetTriggerEnabled(ctx, id, on); err != nil {
 		return nil, triggerNotFound(err, id)
 	}
@@ -341,6 +346,9 @@ func (o *Orchestrator) RotateTriggerSecretAs(ctx context.Context, c Caller, id s
 		return nil, triggerNotFound(err, id)
 	}
 	if err := o.authorizePermissionEdit(ctx, c, "trigger", current.PermissionMode); err != nil {
+		return nil, err
+	}
+	if err := o.authorizeSandboxStart(ctx, c, "trigger", current.ProjectID); err != nil {
 		return nil, err
 	}
 	secret, hash, err := newTriggerSecret()

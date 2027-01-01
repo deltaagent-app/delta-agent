@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
@@ -94,6 +95,8 @@ type EditTaskInput struct {
 	// PermissionMode changes the task's permission mode; absent or "" keeps
 	// it. An agent caller cannot raise it above its own task's mode.
 	PermissionMode *string `json:"permission_mode"`
+	// Sandbox changes the task's own hosts and limits, as at creation.
+	Sandbox *SandboxInput `json:"sandbox"`
 	// DependsOn "" removes the dependency.
 	DependsOn *string `json:"depends_on"`
 	// Autostart is the POST /api/tasks spelling; AutoStart the task field's.
@@ -116,7 +119,7 @@ type EditTaskInput struct {
 func (in EditTaskInput) onlyTitle() bool {
 	return in.Prompt == nil && in.ProfileID == nil && in.AgentKind == nil &&
 		in.AgentModel == nil && in.AgentEffort == nil && in.AgentAccount == nil &&
-		in.PermissionMode == nil && in.DependsOn == nil && in.Autostart == nil &&
+		in.PermissionMode == nil && in.Sandbox == nil && in.DependsOn == nil && in.Autostart == nil &&
 		in.AutoStart == nil && in.Worktree == nil && in.SkillIDs == nil &&
 		in.MemoryIDs == nil && in.RubricID == nil
 }
@@ -178,6 +181,9 @@ func (o *Orchestrator) EditTaskAs(ctx context.Context, c Caller, id string, in E
 	// own would hand the agent that autonomy; a rename changes nothing it runs.
 	if !in.onlyTitle() {
 		if err := o.authorizePermissionEdit(ctx, c, "task", task.PermissionMode); err != nil {
+			return nil, err
+		}
+		if err := o.authorizeSandboxReach(ctx, c, *task, nil); err != nil {
 			return nil, err
 		}
 	}
@@ -521,6 +527,21 @@ func (o *Orchestrator) planQueuedEdit(ctx context.Context, task model.Task, in E
 		}
 	}
 
+	if in.Sandbox != nil {
+		project, err := o.projectFor(ctx, task.ProjectID)
+		if err != nil {
+			return edit, nil, "", err
+		}
+		next, err := o.taskSandbox(ctx, in.caller, project, task.Sandbox, in.Sandbox)
+		if err != nil {
+			return edit, nil, "", err
+		}
+		if !reflect.DeepEqual(next.Clone(), task.Sandbox.Clone()) {
+			edit.Sandbox = next.Clone()
+			mark("sandbox")
+		}
+	}
+
 	if in.DependsOn != nil {
 		dep := strings.TrimSpace(*in.DependsOn)
 		if dep != task.DependsOn {
@@ -562,7 +583,7 @@ func (o *Orchestrator) planQueuedEdit(ctx context.Context, task model.Task, in E
 	// The context snapshot has not been delivered, so it is rendered again
 	// when what it is rendered from changes. The kind is among those inputs:
 	// the subtask protocol names the kind subtasks run on.
-	if agentRemoved || kindChanged || in.SkillIDs != nil || in.MemoryIDs != nil || in.RubricID != nil {
+	if agentRemoved || kindChanged || edit.Sandbox != nil || in.SkillIDs != nil || in.MemoryIDs != nil || in.RubricID != nil {
 		inputs := model.TaskContextInputs{SkillIDs: []string{}, MemoryIDs: []string{}}
 		if task.ContextInputs != nil {
 			inputs = *task.ContextInputs
@@ -593,6 +614,10 @@ func (o *Orchestrator) planQueuedEdit(ctx context.Context, task model.Task, in E
 			ScheduleID: task.ScheduleID,
 			TriggerID:  task.TriggerID,
 			question:   task.Question,
+			sandbox:    task.Sandbox,
+		}
+		if edit.Sandbox != nil {
+			contextIn.sandbox = edit.Sandbox
 		}
 		if task.CreatedByTaskID != "" {
 			contextIn.caller = AgentCaller(task.CreatedByTaskID)
