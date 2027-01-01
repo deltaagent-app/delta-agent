@@ -86,6 +86,32 @@ Limits worth knowing:
   poor fit for an automation nobody watches; the dialogs land in **Needs
   you**, unless an approval rule answers them.
 
+### The sandbox of a project
+
+An admin can switch on **Project settings → Run new tasks in Delta Agent's
+sandbox**. It is off by default and still being built. Each new task then gets
+its own list of what it may reach, which Delta Agent enforces around the agent,
+whatever the agent's own settings say:
+
+| | Read only | Ask first | Sandboxed | Full auto |
+| --- | --- | --- | --- | --- |
+| Workspace | Read only, except the folder for artifacts | Can be changed | Can be changed | Can be changed |
+| Network | The agent's model | The model and `[container] allow` | The model and `[container] allow` | Any host |
+| Delta Agent itself | Reads only | What a task may do | What a task may do | What a task may do |
+
+Auto-edit and Agent's own settings follow Ask first. Delta Agent does not
+enforce everything yet: commits stay possible on any branch, and only the
+agent's own settings hold back a push or a tool of a connection. The task page
+shows the list under **Sandbox** and marks each rule that is not enforced yet.
+
+- It needs [container isolation](/docs/user/guides/container-isolation.md#container-isolation).
+  With that off, or on a runner that is too old, new tasks fail to start with
+  the reason. They never run without the sandbox.
+- Running tasks finish the way they started. Queued tasks follow the project
+  when they start. You can switch back at any time.
+- An agent cannot change the switch, and an agent in Read only cannot start a
+  task that changes files.
+
 ### Approval rules
 
 A project can let Delta Agent answer some approvals for you: **Project

@@ -169,6 +169,41 @@ keeps the short invariants; this is the full text they summarise.
   and the keeper raises its descendants by parent pid (`tree` mode). Either
   falls back rather than fail a start. `[task_scope] enabled = false` runs
   exactly as before; the session scope (`kitty-….scope`) is never limited.
+- **Sandbox recipe.** With a project's sandbox switched on (`project.sandbox`,
+  off by default), every new run starts from a recipe (`model.SandboxRecipe`):
+  mounts, hosts, commits, push, credentials, rights on Delta Agent's API and
+  limits. `sandboxRecipe` (`sandbox_recipe.go`) makes it from the permission
+  mode, the project and the task before the start; it is stored with the run
+  (`run.sandbox`, names only) and never made again: a running task keeps its
+  own when the switch changes, and a queued one follows the project.
+  - **Modes.** Read only, Ask first, Unattended (`sandbox`) and Full auto each
+    have a column. `edit` and `cli` follow Ask first; the stored mode still
+    chooses the CLI's flags.
+
+    | | Read only | Ask first | Unattended | Full auto |
+    | --- | --- | --- | --- | --- |
+    | Workspace and Git folder | read-only, artifact folder writable | writable | writable | writable |
+    | Hosts | the model's | model and `[container] allow` | model and `[container] allow` | any |
+    | Delta Agent's API | reading (`403 sandbox_reads_only`) | as a task | as a task | as a task |
+    | Not enforced yet | tools | asking for a new host, own branch, push, tools | own branch, push, refusing secrets that ask, tools | public hosts only, own branch, push, tools |
+
+  - **Each rule is a pair**, `want` and `now`. They differ while nothing
+    enforces the rule, and the task page then says so. Never set `now` to what
+    is not enforced; a change that enforces a rule sets it and adds the word to
+    `carriedOut` in `internal/sandbox`.
+  - **An engine carries out the whole recipe or refuses it.** A container does
+    now (`internal/sandbox`: `Check`, `Policy`, `Mounts`), always on
+    `--network none` with the run's gateway, whatever `[container] network`
+    says. `[container]` off, a runner without the feature `sandbox-1`, an
+    unknown version or word and a link in place of the artifact folder all fail
+    the start. Nothing falls back to the host.
+  - **The switch is a person's**: an admin's, through a route of its own behind
+    the human gate. No agent tool proposes it.
+  - **Ranking** (`modeWithin`): Read only is below Ask first and Unattended,
+    which rank the same, below Full auto. So an agent in Read only cannot start
+    a task that writes. Without the switch `permissionWithin` ranks as before.
+  - One-shot containers (model lists, checks, probes) still follow
+    `[container]`, not the recipe.
 - **Container isolation.** With `[container] enabled = true` (not with
   `[agent_user]`) the run wrapper starts the agent with `docker|podman run`
   instead of a systemd scope (`container.go`): the workspace and git common
