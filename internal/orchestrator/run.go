@@ -600,6 +600,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 	var readyErr error // the agent's readiness, from waitAgentReady
 	fallback := false
 	for {
+		// The run's own view of the machine: in a bubblewrap sandbox it has
+		// another home, and its CLI runs inside (sandbox_bwrap.go).
+		mh = mh.forRun(run)
 		// The model: a family the task chose becomes one version here, when
 		// the run starts and on the machine it starts on. launch is the task
 		// as this attempt runs it; the task keeps its choice.
@@ -680,6 +683,10 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 					event["container_relay"] = o.gatewayRelayName(gw.key)
 				}
 			}
+		}
+		if scope != nil && scope.Box != nil {
+			event["sandbox"] = scope.Box.Recipe.Mode
+			event["sandbox_engine"] = "bubblewrap"
 		}
 		if fallback {
 			event["fallback"] = true
@@ -782,6 +789,17 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 				}
 				return o.failStart(ctx, task, run, att, "container gateway: "+err.Error(),
 					fmt.Errorf("container gateway: %w", err))
+			}
+		}
+
+		// The same proof for a bubblewrap sandbox: it starts, its gateway
+		// answers and the CLI is there.
+		if scope != nil && scope.Box != nil {
+			if err := o.ensureBox(actx, scope.Box); err != nil {
+				if o.startCheck(taskID, att) != startIntentNone || actx.Err() != nil {
+					return o.cancelStart(ctx, taskID, "")
+				}
+				return o.failStart(ctx, task, run, att, "sandbox: "+err.Error(), fmt.Errorf("sandbox: %w", err))
 			}
 		}
 
@@ -897,6 +915,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			// through the relay on the container's loopback.
 			env[envPlatformURL] = scope.Container.APIURL
 		}
+		if scope != nil && scope.Box != nil {
+			env[envPlatformURL] = scope.Box.APIURL
+		}
 		for k, v := range conns.env {
 			if _, taken := env[k]; !taken {
 				env[k] = v
@@ -945,7 +966,7 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			if scope.Unit != "" {
 				env[envPlatformTaskScope] = scope.Unit
 			}
-			if scope.Agent != nil || scope.Container != nil {
+			if scope.Agent != nil || scope.Container != nil || scope.Box != nil {
 				env[envPlatformAgentEnv] = agentEnvList(env)
 			}
 		}
@@ -990,6 +1011,8 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 				what := "agent user wrapper"
 				if scope.Container != nil {
 					what = "container wrapper"
+				} else if scope.Box != nil {
+					what = "sandbox wrapper"
 				}
 				return o.failStart(ctx, task, run, att, what+": "+err.Error(),
 					fmt.Errorf("%s: %w", what, err))
@@ -1406,8 +1429,8 @@ func (o *Orchestrator) runAgentEnv(task model.Task, run model.Run, runToken stri
 		return platformAPIEnv(o.runnerAPIURL(task.RunnerID), runToken, task)
 	}
 	env := platformAPIEnv(o.platformBaseURL(), runToken, task)
-	if o.agentReadHome() != "" {
-		// A separate agent user, or a container, runs with its own default
+	if o.runReadHome(run) != "" {
+		// A separate agent user, a container or a sandbox runs with its own default
 		// config; the operator's account directories are not readable to
 		// it. The account still applies through the sign-in Delta Agent holds
 		// for it, which the start adds (runAgentLogin).
@@ -3239,8 +3262,8 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 	session := ar.run.AgentSessionID
 	repoPath := ar.task.RepoPath
 	configDir := ar.task.AgentConfigDir
-	if o.agentReadHome() != "" {
-		configDir = o.claudeReadConfigDir(configDir)
+	if o.runReadHome(runSnap) != "" {
+		configDir = o.claudeRunReadDir(runSnap, configDir)
 	}
 	if ar.run.WorktreePath != "" {
 		// Claude keys its project transcript directory off the cwd, so the
@@ -3493,8 +3516,9 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 // pace.
 func (o *Orchestrator) openTranscript(ctx context.Context, task model.Task, run model.Run, ref transcript.RunRef) (transcript.Source, transcript.Cursor, error) {
 	taskID, runID := task.ID, run.ID
-	if !o.tr.Native(ref.AgentKind) {
-		src, err := o.tr.For(ref)
+	tr := o.transcriptsOf(run)
+	if !tr.Native(ref.AgentKind) {
+		src, err := tr.For(ref)
 		return src, transcript.Cursor{}, err
 	}
 	// After a restart, keep tailing a log already found under another
@@ -3513,9 +3537,9 @@ func (o *Orchestrator) openTranscript(ctx context.Context, task model.Task, run 
 			var session, path string
 			var findErr error
 			if ref.AgentKind == transcript.AgentAgy {
-				session, path, findErr = transcript.FindAgySessionByPrompt(o.tr.Home(), ref.RepoPath, task.Prompt, run.StartedAt, time.Time{})
+				session, path, findErr = transcript.FindAgySessionByPrompt(tr.Home(), ref.RepoPath, task.Prompt, run.StartedAt, time.Time{})
 			} else {
-				session, path, findErr = transcript.FindCodexSessionByPrompt(o.tr.Home(), ref.RepoPath, task.Prompt, run.StartedAt, time.Time{})
+				session, path, findErr = transcript.FindCodexSessionByPrompt(tr.Home(), ref.RepoPath, task.Prompt, run.StartedAt, time.Time{})
 			}
 			if findErr == nil && session != "" {
 				ref.AgentSessionID = session
@@ -3523,9 +3547,9 @@ func (o *Orchestrator) openTranscript(ctx context.Context, task model.Task, run 
 			}
 		}
 		if ref.AgentSessionID != "" {
-			if path, ok := o.detectRunTranscript(ref); ok {
+			if path, ok := detectRunTranscript(tr, ref); ok {
 				o.recordTranscript(ctx, taskID, runID, ref.AgentSessionID, path)
-				src, err := o.tr.For(ref)
+				src, err := tr.For(ref)
 				if err == nil && ref.AgentKind == transcript.AgentClaude && !elsewhere {
 					go o.watchClaudeOwner(ctx, taskID, runID, ref, path)
 				}
@@ -3544,7 +3568,7 @@ func (o *Orchestrator) openTranscript(ctx context.Context, task model.Task, run 
 					continue
 				}
 			}
-		} else if ref.AgentKind == transcript.AgentClaude || ref.AgentKind == transcript.AgentOpenCode || ref.AgentKind == transcript.AgentAgy || o.tr.Native(ref.AgentKind) {
+		} else if ref.AgentKind == transcript.AgentClaude || ref.AgentKind == transcript.AgentOpenCode || ref.AgentKind == transcript.AgentAgy || tr.Native(ref.AgentKind) {
 			if rec, err := o.recoverTranscript(ctx, task, run, time.Time{}); err == nil {
 				o.recordTranscript(ctx, taskID, runID, rec.session, rec.path)
 				return rec.src, rec.cur, nil
@@ -3595,12 +3619,12 @@ func (o *Orchestrator) missingTranscriptNotice(taskID, kind string) statusLine {
 	})
 }
 
-func (o *Orchestrator) detectRunTranscript(ref transcript.RunRef) (string, bool) {
-	if o.tr != nil {
-		if path, ok := o.tr.DetectLog(ref); ok {
+func detectRunTranscript(tr *transcript.Registry, ref transcript.RunRef) (string, bool) {
+	if tr != nil {
+		if path, ok := tr.DetectLog(ref); ok {
 			return path, true
 		}
-		return detectNativeTranscript(o.tr.HomeDir(), ref)
+		return detectNativeTranscript(tr.HomeDir(), ref)
 	}
 	return detectNativeTranscript("", ref)
 }

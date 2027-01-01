@@ -80,13 +80,16 @@ type taskScope struct {
 	// Container is the container the wrapper starts the agent in, or nil
 	// (container.go). Such a run has no systemd scope: the engine bounds it.
 	Container *containerLaunch
+	// Box is the bubblewrap sandbox the wrapper starts the agent in, or nil
+	// (sandbox_bwrap.go).
+	Box *boxLaunch
 }
 
 // failClosed reports a wrapper that is the run's isolation: without it on
 // PATH the agent would run as the operator, on the host. A start that
 // cannot install it must fail instead.
 func (s *taskScope) failClosed() bool {
-	return s != nil && (s.Agent != nil || s.Container != nil)
+	return s != nil && (s.Agent != nil || s.Container != nil || s.Box != nil)
 }
 
 // PathEnv is the PATH value for the workspace shell: the wrapper directory
@@ -285,12 +288,46 @@ func (o *Orchestrator) prepareTaskScopeOn(ctx context.Context, h *host, task mod
 	if err := h.mkdirAll(ctx, dir, 0o700); err != nil {
 		return fail("create wrapper directory: %v", err)
 	}
-	unit, keeper := "", ""
+	body, unit := o.boundWrapper(ctx, h, dir, task, run, wrapped{ts: cfg.TaskScope, bound: bound, id: id, target: target})
+	for _, wrapperName := range agentWrapperNames(run.AgentKind, binary, h.typesKind()) {
+		if err := h.writeScript(ctx, filepath.Join(dir, wrapperName), body); err != nil {
+			return fail("install wrapper: %v", err)
+		}
+	}
+	scope := &taskScope{Dir: dir, Binary: name, Agent: id, Bound: bound.kind}
+	if bound.kind == boundSystemd || bound.kind == boundCgroup {
+		// OOM ranks alone have no unit to name.
+		scope.Unit = unit
+		o.markScope(ctx, h, task.ID, unit)
+	}
+	return scope, nil
+}
+
+// wrapped is what a run's wrapper starts, and what bounds it.
+type wrapped struct {
+	ts    config.TaskScopeConfig
+	bound taskBound
+	// id is the agent user that target switches to, or nil.
+	id *agentIdentity
+	// target is the quoted command that starts the agent.
+	target string
+	// cpus caps the run's processors, "" for no cap.
+	cpus string
+	// around are the programs target puts around the agent: bubblewrap and
+	// Delta Agent's own. They keep the agent's rank.
+	around []string
+}
+
+// boundWrapper is the source of the wrapper in dir that runs w's target
+// within what bounds a run on the machine h, and the run's unit, "" when
+// nothing does. It writes the rank keeper the wrapper starts.
+func (o *Orchestrator) boundWrapper(ctx context.Context, h *host, dir string, task model.Task, run model.Run, w wrapped) (body, unit string) {
+	keeper := ""
 	var support systemdRunSupport
-	if bound.kind != boundNone {
+	if w.bound.kind != boundNone {
 		unit = taskScopeUnit(task.ID, run.ID)
-		if bound.kind == boundSystemd {
-			support = systemdRunSupportOn(ctx, h, bound.systemdRun)
+		if w.bound.kind == boundSystemd {
+			support = systemdRunSupportOn(ctx, h, w.bound.systemdRun)
 			// The scope goes into the task slice: give it its limit for
 			// all runs together, and set it again after a lift
 			// (taskslice.go).
@@ -304,33 +341,26 @@ func (o *Orchestrator) prepareTaskScopeOn(ctx context.Context, h *host, task mod
 		if err := h.writeScript(ctx, path, taskScopeKeeperScript()); err != nil {
 			o.log.Warn("task scope: write OOM rank keeper", "task", task.ID, "err", err)
 		} else {
-			keeper = taskScopeKeeperCommand(path, unit, cfg.TaskScope.OOMScoreAdjust, id, bound.keeperMode())
+			keeper = taskScopeKeeperCommand(path, unit, w.ts.OOMScoreAdjust, w.id, w.bound.keeperMode(w.around...))
 		}
 	}
 	prelude := ""
-	if id != nil {
+	if w.id != nil {
 		prelude = agentKeepPrelude()
 	}
-	var body string
-	switch bound.kind {
+	switch w.bound.kind {
 	case boundCgroup, boundRanks:
-		body = taskOwnWrapperScript(cfg.TaskScope, bound, unit, prelude, target, keeper)
+		w.bound.cpus = w.cpus
+		body = taskOwnWrapperScript(w.ts, w.bound, unit, prelude, w.target, keeper)
 	default:
-		body = taskWrapperScript(cfg.TaskScope, bound.systemdRun, unit,
-			fmt.Sprintf("Delta Agent task %s run %s (%s)", task.ID, run.ID, run.AgentKind), prelude, target, keeper, support)
-	}
-	for _, wrapperName := range agentWrapperNames(run.AgentKind, binary, h.typesKind()) {
-		if err := h.writeScript(ctx, filepath.Join(dir, wrapperName), body); err != nil {
-			return fail("install wrapper: %v", err)
+		var props []string
+		if quota := cpuQuota(w.cpus); quota != "" {
+			props = append(props, "CPUQuota="+quota)
 		}
+		body = taskWrapperScript(w.ts, w.bound.systemdRun, unit,
+			fmt.Sprintf("Delta Agent task %s run %s (%s)", task.ID, run.ID, run.AgentKind), prelude, w.target, keeper, support, props...)
 	}
-	scope := &taskScope{Dir: dir, Binary: name, Agent: id, Bound: bound.kind}
-	if bound.kind == boundSystemd || bound.kind == boundCgroup {
-		// OOM ranks alone have no unit to name.
-		scope.Unit = unit
-		o.markScope(ctx, h, task.ID, unit)
-	}
-	return scope, nil
+	return body, unit
 }
 
 // taskScopeRunnerOn is taskScopeRunner on the machine h: a runner's own
@@ -536,8 +566,8 @@ func taskScopeKeeperCommand(path, unit string, adj int, id *agentIdentity, mode 
 // ${VAR}, $$ and lone $VAR word in the agent's arguments, such as a custom
 // agent's [agents] args or a path under a data dir whose name holds a $.
 // The wrapper's own shell expands only "$@" there, which keeps
-// each argument as it was given.
-func taskWrapperScript(ts config.TaskScopeConfig, systemdRun, unit, description, prelude, target, keeper string, support systemdRunSupport) string {
+// each argument as it was given. props are properties on top of ts's.
+func taskWrapperScript(ts config.TaskScopeConfig, systemdRun, unit, description, prelude, target, keeper string, support systemdRunSupport, props ...string) string {
 	var b strings.Builder
 	b.WriteString("#!/bin/sh\n")
 	b.WriteString(taskScopeHeader)
@@ -593,7 +623,7 @@ func taskWrapperScript(ts config.TaskScopeConfig, systemdRun, unit, description,
 	b.WriteString(" --slice " + shellQuote(ts.Slice))
 	b.WriteString(" --unit " + shellQuote(unit))
 	b.WriteString(" --description " + shellQuote(description))
-	for _, prop := range taskScopeProperties(ts, support) {
+	for _, prop := range append(taskScopeProperties(ts, support), props...) {
 		b.WriteString(" -p " + shellQuote(prop))
 	}
 	b.WriteString(" -- ")
@@ -676,6 +706,8 @@ func taskScopeKeeperScriptAt(procRoot, cgroupRoot string) string {
 	b.WriteString("adj=$3\n")
 	b.WriteString("mode=${4:-scope}\n")
 	b.WriteString("dir=${5-}\n")
+	b.WriteString("box=${6-}\n")
+	b.WriteString("launcher=${7-}\n")
 	b.WriteString("proc=" + shellQuote(procRoot) + "\n")
 	b.WriteString("cgroot=" + shellQuote(cgroupRoot) + "\n")
 	// Ctrl-C in the pane reaches the whole foreground group, this keeper
@@ -735,6 +767,12 @@ below='BEGIN {
   for (p in in_) if (p != root) print p
   exit
 }'
+# around PID: the process is part of what a bubblewrap sandbox puts around the
+# agent: bubblewrap, or Delta Agent's own program before it becomes the agent.
+around() {
+  [ -n "$box" ] || return 1
+  [ "$proc/$1/exe" -ef "$box" ] || [ "$proc/$1/exe" -ef "$launcher" ]
+}
 # members: the processes to rank in $list: the scope's cgroup.procs, or in
 # tree mode the wrapper pid's descendants.
 members() {
@@ -832,17 +870,21 @@ if [ "$mode" = tree ]; then
 fi
 # Find the agent: from $pid down through each one's child, the first process
 # that runs as this keeper's user. $pid itself as the server's user; sudo's
-# child as an agent user.
+# child as an agent user. In a bubblewrap sandbox it is the first that is not
+# bubblewrap's own: those on the way keep their rank.
 euid self
 me=$u
 agent=
+skip=
 i=0
 while [ -z "$agent" ] && [ -n "$me" ] && [ "$i" -lt 600 ] && alive; do
   members
   cur=$pid
+  skip=" "
   while [ -n "$cur" ]; do
     euid "$cur"
-    if [ "$u" = "$me" ]; then agent=$cur; break; fi
+    if [ "$u" = "$me" ] && ! around "$cur"; then agent=$cur; break; fi
+    skip="$skip$cur "
     next=
     for p in $list; do
       parent "$p"
@@ -857,11 +899,14 @@ done
 # own PID: the process is part of the agent itself, a direct child of the
 # agent that runs the agent's own executable, such as OpenCode's
 # 'opencode serve' backend. It keeps the agent's rank: without it the agent
-# cannot go on, and its TUI waits for it forever.
+# cannot go on, and its TUI waits for it forever. So does the relay of a
+# bubblewrap sandbox, the agent's only way to its model.
 own() {
   [ -n "$agent" ] || return 1
   parent "$1"
-  [ "$pp" = "$agent" ] && [ "$proc/$1/exe" -ef "$proc/$agent/exe" ]
+  [ "$pp" = "$agent" ] || return 1
+  [ "$proc/$1/exe" -ef "$proc/$agent/exe" ] && return 0
+  [ -n "$launcher" ] && [ "$proc/$1/exe" -ef "$launcher" ]
 }
 empty=0
 while alive; do
@@ -880,6 +925,7 @@ while alive; do
   fi
   empty=0
   for p in $list; do
+    [ -n "$box" ] && case "$skip" in *" $p "*) continue;; esac
     [ "$p" = "$pid" ] || [ "$p" = "$agent" ] || own "$p" || printf '%s' "$adj" 2>/dev/null >"$proc/$p/oom_score_adj"
   done
   sleep "$tick"

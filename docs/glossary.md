@@ -734,7 +734,8 @@ Ask first, Auto-edit, Sandboxed or Full auto. Delta Agent passes it to the
 
 What one task may reach: files, hosts, secrets and memory. An admin switches it
 on for a project; the [permission mode](#permission-mode) decides the rules, and
-the task page lists them. It is still being built: a rule that Delta Agent does
+the task page lists them. A container carries them out, or bubblewrap on a
+Linux server without containers. It is still being built: a rule that Delta Agent does
 not enforce yet is marked.
 [Docs: The sandbox of a project](user/concepts/permissions.md#the-sandbox-of-a-project)
 

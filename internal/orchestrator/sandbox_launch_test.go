@@ -4,7 +4,6 @@ package orchestrator
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -217,22 +216,6 @@ func TestLaunchFromTheSandboxRecipe(t *testing.T) {
 				t.Errorf("a host outside the list after a restart: %q", resp)
 			}
 		})
-	}
-}
-
-// The switch on and containers off fails the start; the agent never runs on
-// the host instead.
-func TestSandboxWithoutContainersFailsTheStart(t *testing.T) {
-	l := launchInProject(t, true, "claude", model.PermissionAsk, func(c *config.Config) { c.Container.Enabled = false })
-	if l.task.Status != model.TaskFailed || !strings.Contains(l.task.Error, "[container]") {
-		t.Fatalf("task = %s %q", l.task.Status, l.task.Error)
-	}
-	if n := len(l.fake.startArgs()); n != 0 {
-		t.Fatalf("%d agents started", n)
-	}
-	run := model.Run{ID: "run_x", Sandbox: &model.SandboxRecipe{}}
-	if _, err := l.o.prepareRunScope(context.Background(), l.o.localHost(), l.task, run); !errors.Is(err, errSandboxNoEngine) {
-		t.Fatalf("prepareRunScope = %v", err)
 	}
 }
 

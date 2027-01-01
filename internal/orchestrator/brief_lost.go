@@ -179,7 +179,7 @@ func (o *Orchestrator) tookBrief(taskID, runID string) bool {
 		return false
 	}
 	brief, started, runner, kind := ar.task.Prompt, ar.run.StartedAt, ar.run.RunnerID, ar.run.AgentKind
-	repo := ar.task.RepoPath
+	repo, run := ar.task.RepoPath, ar.run
 	if ar.run.WorktreePath != "" {
 		repo = ar.run.WorktreePath
 	}
@@ -197,7 +197,7 @@ func (o *Orchestrator) tookBrief(taskID, runID string) bool {
 	if kind == transcript.AgentAgy {
 		find = transcript.FindAgySessionByPrompt
 	}
-	session, _, err := find(o.tr.Home(), filepath.Clean(repo), brief, started, time.Time{})
+	session, _, err := find(o.transcriptsOf(run).Home(), filepath.Clean(repo), brief, started, time.Time{})
 	return err == nil && session != ""
 }
 

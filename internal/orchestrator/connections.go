@@ -869,7 +869,7 @@ func (o *Orchestrator) connectionsDir(projectID string) (string, error) {
 // a runner, under the runner's data directory or its agent's home.
 func (o *Orchestrator) connectionsDirOn(h *host, projectID string) (string, error) {
 	base := h.stateDir()
-	if view := h.rebase(o.agentReadHome()); view != "" {
+	if view := h.readHome(); view != "" {
 		base = filepath.Join(view, ".local", "state", "platform")
 	}
 	if base == "" {
@@ -961,7 +961,7 @@ func (o *Orchestrator) agentSidePath(path string) string {
 
 // agentSidePathOn is agentSidePath on the machine h.
 func (o *Orchestrator) agentSidePathOn(ctx context.Context, h *host, path string) string {
-	view := h.rebase(o.agentReadHome())
+	view := h.readHome()
 	if view == "" || !within(path, view) {
 		return path
 	}

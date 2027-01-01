@@ -76,6 +76,8 @@ func (o *Orchestrator) opencodeServerReadable(src runLog) error {
 		return fmt.Errorf("a %s run has no OpenCode server", src.kind)
 	case src.pane == "":
 		return errors.New("the run has no pane")
+	case src.boxed:
+		return errors.New("the run's OpenCode server runs in the sandbox")
 	case o.containerEnabled():
 		return errors.New("the run's OpenCode server runs in a container")
 	}

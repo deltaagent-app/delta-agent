@@ -225,8 +225,10 @@ func (o *Orchestrator) DeleteSampleProject(ctx context.Context, id string) (*Del
 	}
 	for _, id := range runIDs {
 		// The sweep would remove an ended run's MCP call records later.
-		if dir, err := o.toolCallsDir(id); err == nil {
-			_ = os.RemoveAll(dir)
+		for _, h := range o.localHomes() {
+			if dir, err := o.toolCallsDirOn(h, id); err == nil {
+				_ = os.RemoveAll(dir)
+			}
 		}
 	}
 	o.removeEmptySamplesDir()

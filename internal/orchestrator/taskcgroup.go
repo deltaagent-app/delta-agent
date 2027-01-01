@@ -62,6 +62,8 @@ type taskBound struct {
 	// /proc/<pid>/cgroup names it, below the cgroup v2 mount.
 	cgroupDir string
 	nested    string
+	// cpus caps the processors of a run's own cgroup, "" for no cap.
+	cpus string
 }
 
 // taskWrappedEnv is set by a wrapper without a systemd scope for the agent
@@ -178,15 +180,49 @@ func TaskBoundWithoutSystemd(ctx context.Context) (cgroupDir string, ranks bool)
 // keeperMode is what the wrapper passes the rank keeper after its rank: the
 // keeper's mode and, for Delta Agent's own cgroup, the cgroup, both decided
 // by the wrapper as it runs ($keep and $cg, taskOwnWrapperScript). A
-// systemd scope passes nothing.
-func (b taskBound) keeperMode() string {
+// systemd scope passes nothing. around are the programs around the agent
+// (wrapped.around), which go last.
+func (b taskBound) keeperMode(around ...string) string {
+	mode, dir := "", ""
 	switch b.kind {
 	case boundCgroup:
-		return ` "$keep" "$cg"`
+		mode, dir = ` "$keep"`, ` "$cg"`
 	case boundRanks:
-		return " tree"
+		mode = " tree"
 	}
-	return ""
+	if len(around) == 0 {
+		return mode + dir
+	}
+	if mode == "" {
+		mode = " scope"
+	}
+	if dir == "" {
+		dir = " ''"
+	}
+	for _, p := range around {
+		dir += " " + shellQuote(p)
+	}
+	return mode + dir
+}
+
+// cpuQuota is a number of processors as systemd's CPUQuota= takes it, ""
+// for none.
+func cpuQuota(cpus string) string {
+	n, err := strconv.ParseFloat(cpus, 64)
+	if err != nil || n <= 0 {
+		return ""
+	}
+	return strconv.Itoa(max(1, int(n*100))) + "%"
+}
+
+// taskCgroupCPUs is sh that caps the processors of the cgroup "$cg". One the
+// machine refuses is left out.
+func taskCgroupCPUs(cpus string) string {
+	n, err := strconv.ParseFloat(cpus, 64)
+	if err != nil || n <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("[ \"$keep\" = cgroup ] && printf '%d 100000' 2>/dev/null >\"$cg/cpu.max\"\n", max(1000, int(n*100000)))
 }
 
 // taskCgroupLimits are a cgroup's memory files and [task_scope]'s values
@@ -292,6 +328,7 @@ func taskOwnWrapperScript(ts config.TaskScopeConfig, b taskBound, unit, prelude,
 		nested("case \"$cg\" in\n  *" + shellQuote(b.nested+"/delta-agent-task-") + "*.scope*)\n")
 		w.WriteString("cg=" + shellQuote(path.Join(b.cgroupDir, unit)) + "\n")
 		w.WriteString(taskCgroupMake(ts))
+		w.WriteString(taskCgroupCPUs(b.cpus))
 	}
 	w.WriteString(taskWrappedEnv + "=" + shellQuote(unit) + "; export " + taskWrappedEnv + "\n")
 	if keeper != "" {

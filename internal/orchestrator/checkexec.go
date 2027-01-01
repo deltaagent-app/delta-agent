@@ -2,11 +2,13 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"time"
 
 	"deltaagent.app/delta-agent/internal/checkrun"
 	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/store"
 	"deltaagent.app/delta-agent/internal/worktree"
 )
 
@@ -103,7 +105,8 @@ func checkDirResult(dir string) (checkResult, bool) {
 // runCheck runs one queued check where the task's agent runs: on its remote
 // runner (runnerID) as the runner's user (runRunnerCheck); in a one-shot
 // container like the task's when [container] is on (containerCheckProcess),
-// as the agent user when [agent_user] is set (agentCheckProcess), else with
+// in bubblewrap when the task's run was (boxCheckProcess), as the agent user
+// when [agent_user] is set (agentCheckProcess), else with
 // sh -c on the host as the server's user. A check that cannot start in its
 // container or as the agent user fails with the reason; it never runs as
 // the server's user instead. A host or agent-user check runs in a systemd
@@ -129,6 +132,22 @@ func (o *Orchestrator) runCheckHere(ctx context.Context, row model.CheckRun, tim
 		return runIsolatedCheck(ctx, timeout, "in a container",
 			"with [container] on, checks never run on the host",
 			func(ctx context.Context) (checkProcess, error) { return o.containerCheckProcess(ctx, row) })
+	}
+	// A run that bubblewrap kept from the host: what it wrote stays there.
+	if run, err := o.checkRunOf(ctx, row); ctx.Err() != nil {
+		return checkResult{status: model.CheckCancelled}
+	} else if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return checkResult{status: model.CheckError, reason: "read the run it checks: " + err.Error()}
+	} else if run != nil && run.Sandbox != nil {
+		return runIsolatedCheck(ctx, timeout, "in the sandbox",
+			"a check of a sandboxed run never runs on the host",
+			func(ctx context.Context) (checkProcess, error) {
+				p, err := o.boxCheckProcess(ctx, row)
+				if err != nil {
+					return p, err
+				}
+				return o.scopeCheck(ctx, row, p), nil
+			})
 	}
 	if !o.conf().AgentUser.Enabled() {
 		return runCheckProcess(ctx, o.scopeCheck(ctx, row, hostCheckProcess(row.Dir, row.Command)), timeout)

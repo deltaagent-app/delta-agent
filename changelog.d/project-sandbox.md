@@ -2,9 +2,13 @@
 
 - **A sandbox per project (still being built).** An admin can switch on **Run new
   tasks in Delta Agent's sandbox** in the project's settings. Each new task then
-  starts in a container with its own list of what it may reach, and the task page
-  shows that list. In Read only, the workspace cannot be changed, the agent
+  starts with its own list of what it may reach, and the task page shows that
+  list. A container carries the list out or, on Linux without `[container]`,
+  bubblewrap with the agent CLIs and tools already installed; folders with more
+  tools go in `[sandbox] tool_folders`. `delta-agent doctor` says whether
+  bubblewrap works, and a sandbox that cannot start fails the task. In Read only, the workspace cannot be changed, the agent
   reaches only its model, and its token only reads Delta Agent. Rules that are not
   enforced yet, such as commits on the task's own branch only, are marked. The
-  switch is off by default and needs `[container]` and up-to-date runners. See
+  switch is off by default; on a runner it needs `[container]` and an
+  up-to-date runner. See
   [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).

@@ -174,10 +174,6 @@ func sandboxLimits(cfg *config.Config) model.SandboxLimits {
 	return out
 }
 
-// errSandboxNoEngine refuses a start in a switched project without containers.
-var errSandboxNoEngine = errors.New("this project runs its tasks in the sandbox, which needs containers for now: " +
-	"switch [container] on in the configuration, or have an admin switch the project's sandbox off")
-
 // errSandboxOldRunner refuses a start on a runner that would leave the recipe
 // out.
 var errSandboxOldRunner = &RunnerUnsupportedError{Message: "this project runs its tasks in the sandbox, " +
@@ -242,8 +238,9 @@ func (o *Orchestrator) runSandbox(ctx context.Context, task model.Task, run mode
 		return nil, nil
 	}
 	cfg := o.conf()
-	if !cfg.Container.Enabled {
-		return nil, errSandboxNoEngine
+	bwrap, err := o.sandboxBubblewrap(ctx, task.RunnerID)
+	if err != nil {
+		return nil, err
 	}
 	r, err := sandboxRecipe(run.PermissionMode,
 		sandboxProject{Hosts: cfg.Container.Allow, Limits: sandboxLimits(cfg)},
@@ -253,6 +250,9 @@ func (o *Orchestrator) runSandbox(ctx context.Context, task model.Task, run mode
 	}
 	if err := sandbox.Check(r); err != nil {
 		return nil, fmt.Errorf("sandbox: %w", err)
+	}
+	if bwrap != "" {
+		r.Limits = o.heldLimits(ctx, task.ID, r.Limits)
 	}
 	return r, nil
 }

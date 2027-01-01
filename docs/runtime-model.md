@@ -191,12 +191,29 @@ keeps the short invariants; this is the full text they summarise.
     enforces the rule, and the task page then says so. Never set `now` to what
     is not enforced; a change that enforces a rule sets it and adds the word to
     `carriedOut` in `internal/sandbox`.
-  - **An engine carries out the whole recipe or refuses it.** A container does
-    now (`internal/sandbox`: `Check`, `Policy`, `Mounts`), always on
-    `--network none` with the run's gateway, whatever `[container] network`
-    says. `[container]` off, a runner without the feature `sandbox-1`, an
-    unknown version or word and a link in place of the artifact folder all fail
-    the start. Nothing falls back to the host.
+  - **An engine carries out the whole recipe or refuses it**
+    (`internal/sandbox`: `Check`, `Policy`, `Mounts`), without a network but the
+    run's gateway, whatever `[container] network` says. `[container]` on: a
+    container, always. Off: bubblewrap, on this machine, on Linux and without
+    `[agent_user]` (`sandboxBubblewrap`). A bubblewrap that is missing, older
+    than 0.8.0 or not allowed to make namespaces, a runner without containers or
+    the feature `sandbox-1`, an unknown version or word and a link in place of
+    the artifact folder all fail the start. Nothing falls back to the host.
+  - **Bubblewrap** (`sandbox_bwrap.go`). The wrapper makes the scope as for any
+    run and then execs `delta-agent sandbox-exec`, which clears the environment
+    to the listed names and becomes `bwrap` through a link named after the
+    agent. Inside, `sandbox-enter` starts the relay to the gateway's socket and
+    becomes the agent. The root is empty but for the system's folders, the CLI,
+    `[sandbox] tool_folders` (all read-only), the recipe's mounts and the
+    agents' home; a mount that would show Delta Agent's state is refused.
+    `ensureBox` starts such a box before the agent is typed and fails the start
+    with the reason.
+    Closing the pane ends `bwrap` and, with its pid namespace, everything in it;
+    the sweep of marked scopes stays as the net below. Only limits the machine
+    holds are kept in the recipe (`heldLimits`). Such a run has the agents' home
+    of the sandbox, so whatever reads its logs or sign-in asks for the run's
+    home (`runReadHome`, `host.forRun`), not the server's. Its checks run in the
+    box too, also after the project's switch went off.
   - **The switch is a person's**: an admin's, through a route of its own behind
     the human gate. No agent tool proposes it.
   - **Ranking** (`modeWithin`): Read only is below Ask first and Unattended,

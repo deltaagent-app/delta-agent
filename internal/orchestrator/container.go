@@ -338,14 +338,23 @@ func containerName(runID string) string {
 
 // prepareRunScope writes the run's wrapper: a container launch when
 // [container] is enabled, otherwise the task scope (or agent user) wrapper.
-// A run with a sandbox recipe starts in a container or not at all.
+// A run with a sandbox recipe starts in a container, in bubblewrap or not at
+// all.
 func (o *Orchestrator) prepareRunScope(ctx context.Context, h *host, task model.Task, run model.Run) (*taskScope, error) {
 	if run.Sandbox != nil {
-		switch {
-		case h == nil:
+		if h == nil {
 			return nil, errSandboxOldRunner
-		case !o.containerEnabled():
-			return nil, errSandboxNoEngine
+		}
+		bwrap, err := o.sandboxBubblewrap(ctx, h.runnerID())
+		if err != nil {
+			return nil, err
+		}
+		if bwrap != "" {
+			scope, err := o.prepareBoxScope(ctx, bwrap, task, run)
+			if err != nil {
+				return nil, fmt.Errorf("sandbox: %w", err)
+			}
+			return scope, nil
 		}
 	}
 	if h == nil {

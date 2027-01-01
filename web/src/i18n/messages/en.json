@@ -24400,8 +24400,8 @@
     "description": "Task page, sandbox: the workspace is writable."
   },
   "sandboxField.description": {
-    "defaultMessage": "Each new task gets its own list of what it may reach: files, hosts, secrets and memory. Delta Agent enforces part of that list so far; the task page shows which part. It needs containers on this server and up-to-date runners. Tasks that run now finish the way they started, and you can switch back at any time.",
-    "description": "Hint under the checkbox that runs a project’s tasks in the sandbox. “Containers” are Docker or Podman containers."
+    "defaultMessage": "Each new task gets its own list of what it may reach: files, hosts, secrets and memory. Delta Agent enforces part of that list so far; the task page shows which part. It needs containers or, on Linux, bubblewrap on this server, and containers on a runner. Tasks that run now finish the way they started, and you can switch back at any time.",
+    "description": "Hint under the checkbox that runs a project’s tasks in the sandbox. “Containers” are Docker or Podman containers; bubblewrap is a program: keep its name."
   },
   "sandboxField.descriptionAdmin": {
     "defaultMessage": "Each new task gets its own list of what it may reach. Delta Agent enforces part of that list so far. Only an admin can switch this.",
@@ -24412,8 +24412,8 @@
     "description": "Checkbox in a project’s settings, for an admin."
   },
   "sandboxField.noContainers": {
-    "defaultMessage": "Containers are off on this server, so new tasks of this project will fail to start. Switch on [container] in the configuration first.",
-    "description": "Warning under the checkbox while it is on. [container] is a section of the configuration file: keep it."
+    "defaultMessage": "Containers are off on this server. New tasks then start with bubblewrap, which needs Linux; where it does not work, and on every runner, they fail to start. Settings › Health shows whether it works here.",
+    "description": "Note under the checkbox while it is on and containers are off. bubblewrap is a program: keep its name. Settings › Health is a place in the panel."
   },
   "saveAsMenu.button.label": {
     "defaultMessage": "More",
@@ -27355,6 +27355,66 @@
   "server.health.security.linuxOnly.title": {
     "defaultMessage": "Linux-only protections",
     "description": "Settings › Health: the title of the note that names the protections this system does not have."
+  },
+  "server.health.security.projectSandbox.agentUser": {
+    "defaultMessage": "agents run as another user ([agent_user] name), and bubblewrap cannot start as that user",
+    "description": "Settings › Health: a check's finding. [agent_user] name is a setting: keep it. bubblewrap is a program."
+  },
+  "server.health.security.projectSandbox.apparmor": {
+    "defaultMessage": "AppArmor does not let bubblewrap make user namespaces",
+    "description": "Settings › Health: a check's finding. AppArmor and bubblewrap are programs; user namespaces are a Linux kernel feature."
+  },
+  "server.health.security.projectSandbox.failed": {
+    "defaultMessage": "bubblewrap cannot start a sandbox here",
+    "description": "Settings › Health: a check's finding; what the program said is shown beside it. bubblewrap is a program."
+  },
+  "server.health.security.projectSandbox.fix.agentUser": {
+    "defaultMessage": "Take [agent_user] name out of the configuration, or turn on [container]",
+    "description": "Settings › Health: a fix. [agent_user] name and [container] are settings: keep them."
+  },
+  "server.health.security.projectSandbox.fix.apparmor": {
+    "defaultMessage": "Load the AppArmor profile for bwrap that Ubuntu ships, or turn on [container]",
+    "description": "Settings › Health: a fix; the command is shown beside it. AppArmor, bwrap and Ubuntu are names. [container] is a config.toml section: keep it."
+  },
+  "server.health.security.projectSandbox.fix.install": {
+    "defaultMessage": "Install bubblewrap {min} or later, or turn on [container]",
+    "description": "Settings › Health: a fix; the install command is shown beside it. {min} is a version. [container] is a config.toml section: keep it."
+  },
+  "server.health.security.projectSandbox.fix.kernel": {
+    "defaultMessage": "Allow unprivileged user namespaces in the kernel's settings (sysctl), or turn on [container]",
+    "description": "Settings › Health: a fix. sysctl is a program; [container] is a config.toml section: keep both."
+  },
+  "server.health.security.projectSandbox.fix.other": {
+    "defaultMessage": "Solve what bwrap reports, or turn on [container]",
+    "description": "Settings › Health: a fix. bwrap is a program; [container] is a config.toml section: keep both."
+  },
+  "server.health.security.projectSandbox.kernel": {
+    "defaultMessage": "this system's kernel settings do not allow user namespaces, which bubblewrap needs",
+    "description": "Settings › Health: a check's finding. bubblewrap is a program; user namespaces are a Linux kernel feature."
+  },
+  "server.health.security.projectSandbox.missing": {
+    "defaultMessage": "bubblewrap (bwrap) is not installed",
+    "description": "Settings › Health: a check's finding. bubblewrap and bwrap are a program: keep both names."
+  },
+  "server.health.security.projectSandbox.ok": {
+    "defaultMessage": "bubblewrap can start a project's sandbox here, without containers",
+    "description": "Settings › Health: a check's finding, in lower case like the other findings. bubblewrap is a program: keep its name."
+  },
+  "server.health.security.projectSandbox.old": {
+    "defaultMessage": "{version} is too old: {min} or later is needed",
+    "description": "Settings › Health: a check's finding. {version} is what the program says, such as bubblewrap 0.6.1; {min} is a version."
+  },
+  "server.health.security.projectSandbox.title": {
+    "defaultMessage": "Project sandbox",
+    "description": "Settings › Health: the title of the check that the sandbox a project can run its tasks in works on this machine."
+  },
+  "server.health.security.projectSandbox.unused": {
+    "defaultMessage": "No project uses the sandbox now. Without containers Delta Agent starts it with bubblewrap, so tasks of a project that switches it on would fail at start.",
+    "description": "Settings › Health: what it means that the sandbox does not work while no project uses it. bubblewrap is a program."
+  },
+  "server.health.security.projectSandbox.used": {
+    "defaultMessage": "{count, plural, one {# project runs} other {# projects run}} tasks in the sandbox. Without containers Delta Agent starts it with bubblewrap, so those tasks fail at start; they never run outside it.",
+    "description": "Settings › Health: what it means that the sandbox does not work while projects use it. bubblewrap is a program."
   },
   "server.health.security.remote.acmePending": {
     "defaultMessage": "no certificate for {host} yet: the first HTTPS visit gets one",

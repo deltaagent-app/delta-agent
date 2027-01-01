@@ -2815,6 +2815,10 @@ Single-page React app, no SSR, served from `internal/api/dist`:
   (`bwrap` with Claude's namespaces and `/proc`, or `codex sandbox -- true`)
   and fails the start with bubblewrap's reason otherwise; a pass is cached
   for five minutes per engine, image and agent.
+  Without containers a sandboxed run is a bubblewrap box instead
+  (`sandbox_bwrap.go`, `docs/runtime-model.md`, Sandbox recipe): the wrapper of
+  a task scope around `delta-agent sandbox-exec`, `bwrap` and the agent, with
+  the gateway's socket mounted and a relay inside.
   Containers are named `delta-agent-<run id>` and labelled
   `dev.platform.instance=<data dir hash>`; a pane hangup ends an agent that
   exits on SIGHUP, and `sweepContainers` (on its own goroutine each sweep

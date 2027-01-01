@@ -107,13 +107,53 @@ Two things are outside it for now: the web search of Claude and Codex, which
 their provider does, and the project's checks, which run with the server's
 `[container]` network.
 
-- It needs [container isolation](/docs/user/guides/container-isolation.md#container-isolation).
-  With that off, or on a runner that is too old, new tasks fail to start with
-  the reason. They never run without the sandbox.
+- Two engines carry the list out, with the same limits. With
+  [container isolation](/docs/user/guides/container-isolation.md#container-isolation)
+  on, every sandbox is a container. With it off, a Linux server (WSL 2 too)
+  uses [bubblewrap](#the-sandbox-without-containers).
+- Where neither works, new tasks fail to start with the reason and what to do.
+  They never run without the sandbox. A runner needs containers and an
+  up-to-date Delta Agent.
 - Running tasks finish the way they started. Queued tasks follow the project
   when they start. You can switch back at any time.
 - An agent cannot change the switch, and an agent in Read only cannot start a
   task that changes files.
+
+#### The sandbox without containers
+
+On Linux with `[container]` off, Delta Agent starts the agent with
+[bubblewrap](https://github.com/containers/bubblewrap) 0.8.0 or newer. It uses
+the agent CLIs and tools this machine already has, so there is no image to
+build. The agent sees:
+
+- the system's folders (`/usr` and what belongs to it) and its own CLI, read-only;
+- the workspace and the repository's Git folder, as the table above says;
+- a temp folder of its own, and the agents' home
+  (`<data dir>/container-home`, or `[container] home`), not yours;
+- no network but the way to the hosts in the table and to Delta Agent.
+
+Your home folder is not there, so neither are tools installed in it. List
+their folders in the configuration and restart Delta Agent. Agents can read
+them but not change them, and a folder's `bin` goes on `PATH`:
+
+```toml
+[sandbox]
+tool_folders = ["~/.local/share/mise/installs/go/1.27"]
+```
+
+Your home folder as a whole is refused, and so is a folder that holds Delta
+Agent's own data.
+
+- **Sign-ins.** An agent uses the sign-in Delta Agent holds for its account.
+  Otherwise sign its CLI in once with `HOME` set to the agents' home.
+- **Limits.** The memory and processor limits of `[task_scope]` and
+  `[container] cpus` apply as far as this machine can hold them; the task page
+  shows the ones that do.
+- **Checks** of a task that ran in this sandbox run in it too.
+- **Is it allowed?** `delta-agent doctor` says whether bubblewrap is installed,
+  new enough and allowed to make a sandbox. Recent Ubuntu versions can block
+  it with AppArmor; doctor then shows the command that allows it.
+- It does not go together with `[agent_user]`.
 
 ### Approval rules
 

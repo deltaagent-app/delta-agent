@@ -7,8 +7,8 @@ import { isAdmin, useViewer } from "../lib/viewer";
 
 /**
  * Whether the project's new tasks run in the sandbox. An admin switches it;
- * everyone else reads it. It needs containers, and a start without them
- * fails, so the field says when the server has them off.
+ * everyone else reads it. Without containers a start needs bubblewrap on
+ * the server itself and fails elsewhere, so the field says when they are off.
  */
 export function SandboxField({ projectId, value, onChange, disabled }: {
   projectId: string;
