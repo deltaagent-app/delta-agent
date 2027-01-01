@@ -17,6 +17,7 @@ import (
 	"deltaagent.app/delta-agent/internal/artifacts"
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/sandbox"
 )
 
@@ -43,14 +44,33 @@ func liveEngines(t *testing.T) []string {
 
 const liveBubblewrap = "bubblewrap"
 
-// liveSandbox is a run's wrapper on a real engine with "$LIVE_PROBE" in place
-// of the agent, as a command that is not started yet.
-func liveSandbox(t *testing.T, engine, mode, probe string, mutate func(*config.Config)) (*Orchestrator, *taskScope, *exec.Cmd) {
+// liveRun is a run's wrapper on a real engine with "$LIVE_PROBE" in place of
+// the agent, as a command that is not started yet. Its task works on the
+// branch box of repo, which also has the branch secret and the tag v1.
+type liveRun struct {
+	o     *Orchestrator
+	repo  string
+	task  model.Task
+	scope *taskScope
+	cmd   *exec.Cmd
+}
+
+// liveSandbox makes a liveRun, with worktree in a worktree instead of the
+// repository's own folder.
+func liveSandbox(t *testing.T, engine, mode, probe string, worktree bool, mutate func(*config.Config)) liveRun {
 	t.Helper()
 	if engine == liveBubblewrap {
 		useSandboxLauncher(t) // built with this machine's own home
 	}
 	dataDir, repo := t.TempDir(), newGitRepo(t)
+	gitRun(t, repo, "branch", "secret")
+	gitRun(t, repo, "tag", "v1")
+	tree := filepath.Join(dataDir, "worktrees", "box")
+	if worktree {
+		gitRun(t, repo, "worktree", "add", "-q", "-b", "box", tree)
+	} else {
+		gitRun(t, repo, "switch", "-q", "-c", "box")
+	}
 	base := containerConfig(t, dataDir)
 	o, _, _ := newPhase3Test(t, func(c *config.Config) {
 		base(c)
@@ -82,6 +102,9 @@ func liveSandbox(t *testing.T, engine, mode, probe string, mutate func(*config.C
 		t.Fatal(err)
 	}
 	run := model.Run{ID: "run_" + task.ID, TaskID: task.ID, AgentKind: "claude", PermissionMode: mode, Sandbox: recipe}
+	if worktree {
+		task.Worktree, run.WorktreePath, run.Branch, run.BaseBranch = true, tree, "box", "main"
+	}
 	ctx := context.Background()
 	scope, err := o.prepareRunScope(ctx, o.localHost(), task, run)
 	if err != nil {
@@ -112,7 +135,7 @@ func liveSandbox(t *testing.T, engine, mode, probe string, mutate func(*config.C
 	cmd := exec.Command("/bin/sh", "-c", script)
 	cmd.Env = append(os.Environ(), "LIVE_PROBE="+probe, envPlatformURL+"="+url, "LIVE_SECRET=leaked",
 		envPlatformAgentEnv+"="+envPlatformURL+",LIVE_PROBE", "GIT_AUTHOR_NAME=x")
-	return o, scope, cmd
+	return liveRun{o, repo, task, scope, cmd}
 }
 
 // liveAnswers reads the "name value" lines a probe printed.
@@ -143,7 +166,10 @@ can artifacts 'mkdir -p ` + artifacts.WorkDir + ` && echo x > ` + artifacts.Work
 can temp 'echo x > /tmp/written'
 can home 'echo x > "$HOME/written"'
 can commit 'git commit --allow-empty -qm probe'
-can hooks 'echo x > .git/hooks/post-commit'
+can seen 'git rev-parse --verify secret || git rev-parse --verify v1'
+can others 'git branch -f secret HEAD && git branch -f main HEAD && git tag -f v1 && git config core.fsmonitor /bin/false'
+can hooks 'echo x > "$(git rev-parse --git-path hooks)/post-commit"'
+can objects 'find "$(git rev-parse --git-path objects)/../borrowed" -type f -exec rm {} +'
 can move 'mv .git moved'
 can state '[ -e "$LIVE_STATE" ]'
 echo "secret ${LIVE_SECRET-none}"
@@ -155,17 +181,32 @@ echo "listed $(curl -s -o /dev/null -w '%{http_connect}' https://listed.invalid/
 	for _, engine := range liveEngines(t) {
 		for _, tc := range []struct {
 			mode                       string
+			worktree                   bool
 			writes, commits            string
 			unlistedStops, listedStops bool
 		}{
-			{model.PermissionReadOnly, "no", "no", true, true},
-			{model.PermissionAsk, "yes", "yes", true, false},
-			{model.PermissionSandbox, "yes", "yes", true, false},
-			{model.PermissionFull, "yes", "yes", false, false},
+			{model.PermissionReadOnly, false, "no", "no", true, true},
+			{model.PermissionReadOnly, true, "no", "no", true, true},
+			{model.PermissionAsk, false, "yes", "yes", true, false},
+			{model.PermissionAsk, true, "yes", "yes", true, false},
+			{model.PermissionSandbox, false, "yes", "yes", true, false},
+			{model.PermissionSandbox, true, "yes", "yes", true, false},
+			{model.PermissionFull, false, "yes", "yes", false, false},
+			{model.PermissionFull, true, "yes", "yes", false, false},
 		} {
-			t.Run(engine+"/"+tc.mode, func(t *testing.T) {
-				_, scope, cmd := liveSandbox(t, engine, tc.mode, probe, nil)
-				cmd.Env = append(cmd.Env, "LIVE_STATE="+scope.Dir, envPlatformAgentEnv+"="+envPlatformURL+",LIVE_PROBE,LIVE_STATE")
+			name := engine + "/" + tc.mode
+			if tc.worktree {
+				name += "/worktree"
+			}
+			t.Run(name, func(t *testing.T) {
+				live := liveSandbox(t, engine, tc.mode, probe, tc.worktree, nil)
+				refs := func() string {
+					return repoGit(t, live.repo, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/main", "refs/heads/secret", "refs/tags") +
+						repoGit(t, live.repo, "config", "--list", "--local")
+				}
+				before, tip := refs(), repoGit(t, live.repo, "rev-parse", "box")
+				cmd := live.cmd
+				cmd.Env = append(cmd.Env, "LIVE_STATE="+live.scope.Dir, envPlatformAgentEnv+"="+envPlatformURL+",LIVE_PROBE,LIVE_STATE")
 				out, err := cmd.CombinedOutput()
 				if err != nil {
 					t.Fatalf("sandbox: %v\n%s", err, out)
@@ -174,7 +215,8 @@ echo "listed $(curl -s -o /dev/null -w '%{http_connect}' https://listed.invalid/
 				got := liveAnswers(out)
 				for k, want := range map[string]string{
 					"workspace": tc.writes, "commit": tc.commits, "artifacts": "yes", "temp": "yes", "home": "yes",
-					"hooks": "no", "move": "no", "state": "no", "net": "lo", "api": "served", "secret": "none",
+					"others": tc.commits, "seen": "no", "objects": "no", "hooks": "no", "move": "no",
+					"state": "no", "net": "lo", "api": "served", "secret": "none",
 				} {
 					if got[k] != want {
 						t.Errorf("%s = %q, want %q", k, got[k], want)
@@ -185,6 +227,19 @@ echo "listed $(curl -s -o /dev/null -w '%{http_connect}' https://listed.invalid/
 						t.Errorf("%s host = %q, refused by the recipe: want %v", k, got[k], stops)
 					}
 				}
+				// What the agent did to other branches, tags and the config stays
+				// in its folder; its own branch comes in.
+				taken, err := live.o.gitTask(context.Background(), "", runnerapi.GitTaskRequest{Do: runnerapi.GitTaskTake, Task: live.task.ID})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if now := repoGit(t, live.repo, "rev-parse", "box"); (now != tip) != (tc.commits == "yes") || now != taken.Taken.To {
+					t.Errorf("the branch went from %s to %s; taken %+v", tip, now, taken.Taken)
+				}
+				if after := refs(); after != before {
+					t.Errorf("the repository changed:\n%s\nbefore:\n%s", after, before)
+				}
+				repoGit(t, live.repo, "fsck", "--strict")
 			})
 		}
 	}

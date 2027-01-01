@@ -18,6 +18,7 @@ import (
 	"deltaagent.app/delta-agent/internal/checkrun"
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/container"
+	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/sandbox"
 	"deltaagent.app/delta-agent/internal/transcript"
@@ -153,6 +154,11 @@ func TestLaunchInBubblewrap(t *testing.T) {
 	}
 }
 
+func TestTaskGitFolderGoesWithTheSwitchWithoutContainers(t *testing.T) {
+	needBubblewrap(t)
+	switchOffAndRetry(t, containersOff)
+}
+
 // Tool folders and the workspace never open Delta Agent's own files to an
 // agent.
 func TestBubblewrapRefusesOwnState(t *testing.T) {
@@ -166,7 +172,7 @@ func TestBubblewrapRefusesOwnState(t *testing.T) {
 			containersOff(c)
 			mutate(c)
 		})
-		return o.newBox(ctx, repo, nil)
+		return o.newBox(ctx, repo, nil, gitguard.TaskSpec{})
 	}
 	box, err := boxOf(func(c *config.Config) { c.Sandbox.ToolFolders = []string{tools} })
 	if err != nil || !slices.ContainsFunc(box.Tools, func(m container.Mount) bool { return m.Source == tools && m.ReadOnly }) {
@@ -211,6 +217,12 @@ func TestCheckOfABubblewrapRun(t *testing.T) {
 	if _, err := os.Stat(marker); err == nil {
 		t.Error("the check wrote outside its checkout")
 	}
+	// The repository is the task's no more: the check reads it and no more.
+	git := row
+	git.Command = "git log -1 --format=tformat:read && ! git commit -q --allow-empty -m check && ! git config core.fsmonitor /bin/false"
+	if res := l.o.runCheckHere(context.Background(), git, 30*time.Second); res.status != model.CheckPassed || !strings.Contains(res.output, "read") {
+		t.Errorf("git in a check = %+v", res)
+	}
 	stubBwrap(t, "")
 	row.Command = "echo ran > " + filepath.Join(l.repo, "unboxed")
 	if res := l.o.runCheckHere(context.Background(), row, 30*time.Second); res.status != model.CheckError || !strings.Contains(res.reason, "bubblewrap") {
@@ -244,7 +256,7 @@ func TestLiveSandboxLimitsAndStop(t *testing.T) {
 		t.Skip("no systemd user manager here")
 	}
 	const probe = `sh -c 'sleep 300.488; :' & echo started; exec sleep 300.487`
-	_, scope, cmd := liveSandbox(t, liveBubblewrap, model.PermissionAsk, probe, func(c *config.Config) {
+	live := liveSandbox(t, liveBubblewrap, model.PermissionAsk, probe, false, func(c *config.Config) {
 		t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
 		on := true
 		c.TaskScope.Enabled = &on
@@ -254,6 +266,7 @@ func TestLiveSandboxLimitsAndStop(t *testing.T) {
 		// take the call for a nested one and make no scope.
 		c.TaskScope.Slice = "deltaagenttest.slice"
 	})
+	scope, cmd := live.scope, live.cmd
 	if scope.Bound != boundSystemd || scope.Unit == "" {
 		t.Fatalf("bound by %q, unit %q", scope.Bound, scope.Unit)
 	}

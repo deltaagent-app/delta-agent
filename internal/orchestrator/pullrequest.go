@@ -34,7 +34,7 @@ type PullRequestInput struct {
 // uncommitted changes there can be refused. g is the git of the task's
 // machine, where the request is opened.
 func (o *Orchestrator) requestBranch(ctx context.Context, taskID string) (*model.Task, *taskBranchRef, string, *taskGit, error) {
-	task, ref, err := o.taskBranch(ctx, taskID)
+	task, ref, err := o.settledBranch(ctx, taskID)
 	if err != nil {
 		return nil, nil, "", nil, err
 	}

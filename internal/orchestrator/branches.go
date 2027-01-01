@@ -491,6 +491,7 @@ func (o *Orchestrator) TaskBranch(ctx context.Context, taskID string) (*model.Ta
 	if err != nil {
 		return nil, err
 	}
+	o.showCommits(ctx, *task)
 	g, err := o.gitFor(*task)
 	if err != nil {
 		return nil, err

@@ -371,7 +371,7 @@ func (o *Orchestrator) closeTree(ctx context.Context, c *closeCase) {
 			c.work = &closeWork{kind: model.ClosedUnchanged}
 		}
 	}
-	_, ref, err := o.taskBranch(ctx, c.task.ID)
+	_, ref, err := o.settledBranch(ctx, c.task.ID)
 	switch {
 	case errors.Is(err, ErrNoBranch) && c.work != nil:
 		return

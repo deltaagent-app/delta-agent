@@ -3,6 +3,7 @@ package sandbox
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,7 +14,7 @@ import (
 
 func recipe(workspace string) *model.SandboxRecipe {
 	rule := func(now string) model.SandboxRule { return model.SandboxRule{Want: now, Now: now} }
-	commits := model.SandboxAnyBranch
+	commits := model.SandboxOwnBranch
 	if workspace == model.SandboxRead {
 		commits = model.SandboxNone
 	}
@@ -48,7 +49,8 @@ func TestCheckRefusesWhatItCannotCarryOut(t *testing.T) {
 		"read-only home":          func(r *model.SandboxRecipe) { r.Mounts[4].Access = model.SandboxRead },
 		"read-only artifacts":     func(r *model.SandboxRecipe) { r.Mounts[2].Access = model.SandboxRead },
 		"asks for a host":         func(r *model.SandboxRecipe) { r.Hosts.Other.Now = model.SandboxAsk },
-		"own branch":              func(r *model.SandboxRecipe) { r.Commits.Now = model.SandboxOwnBranch },
+		"own branch, shared":      func(r *model.SandboxRecipe) { r.Mounts[1].Shared = model.SandboxSharedRepository },
+		"any branch, not shared":  func(r *model.SandboxRecipe) { r.Commits.Now = model.SandboxAnyBranch },
 		"commits without writing": func(r *model.SandboxRecipe) { r.Commits.Now = model.SandboxNone },
 		"push that asks":          func(r *model.SandboxRecipe) { r.Push.Now = model.SandboxAsk },
 		"tools held":              func(r *model.SandboxRecipe) { r.Tools.Now = model.SandboxAllowed },
@@ -67,6 +69,12 @@ func TestCheckRefusesWhatItCannotCarryOut(t *testing.T) {
 		if _, err := Mounts(r, nil, t.TempDir()); err == nil {
 			t.Errorf("%s: has mounts", name)
 		}
+	}
+	// A run from before tasks had a Git folder of their own.
+	old := recipe(model.SandboxWrite)
+	old.Mounts[1].Shared, old.Commits.Now = model.SandboxSharedRepository, model.SandboxAnyBranch
+	if err := Check(old); err != nil || old.OwnGit() {
+		t.Errorf("a recipe that shares the repository: %v", err)
 	}
 	if Check(nil) == nil || Check(&model.SandboxRecipe{}) == nil {
 		t.Error("an absent or unreadable recipe was accepted")
@@ -131,5 +139,25 @@ func TestMounts(t *testing.T) {
 	}
 	if _, err = Mounts(recipe(model.SandboxRead), tree, linked); err == nil || !strings.Contains(err.Error(), "not a folder") {
 		t.Errorf("a linked artifact folder: %v", err)
+	}
+}
+
+// What runs beside a task with a Git folder of its own only reads the
+// repository, also where .git is a folder of the workspace.
+func TestReadOnlyGit(t *testing.T) {
+	cwd := t.TempDir()
+	hooks := filepath.Join(cwd, ".git", "hooks")
+	if err := os.MkdirAll(hooks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	got := ReadOnlyGit([]container.Mount{{Source: cwd}, {Source: hooks, ReadOnly: true}}, cwd)
+	want := []container.Mount{{Source: cwd}, {Source: filepath.Join(cwd, ".git"), ReadOnly: true}, {Source: hooks, ReadOnly: true}}
+	if !slices.Equal(got, want) {
+		t.Errorf("plain folder = %+v", got)
+	}
+	tree := t.TempDir()
+	got = ReadOnlyGit([]container.Mount{{Source: tree}, {Source: filepath.Join(cwd, ".git")}}, tree)
+	if want = []container.Mount{{Source: tree}, {Source: filepath.Join(cwd, ".git"), ReadOnly: true}}; !slices.Equal(got, want) {
+		t.Errorf("worktree = %+v", got)
 	}
 }

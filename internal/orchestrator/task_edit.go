@@ -826,6 +826,7 @@ func (o *Orchestrator) taskDeleted(ctx context.Context, deleted *model.Task, run
 	o.recordTaskDeleted(ctx, deleted)
 	o.removeTaskScopeDir(deleted.ID)
 	o.removeRunnerTaskScopeDirs(context.WithoutCancel(ctx), deleted.ID, scopeRunners(*deleted, runs), failed)
+	o.releaseTaskGits(ctx, *deleted, runs)
 	o.log.Info("task deleted", "task", deleted.ID, "status", deleted.Status)
 	if deleted.Status == model.TaskQueued {
 		o.kickQueue()

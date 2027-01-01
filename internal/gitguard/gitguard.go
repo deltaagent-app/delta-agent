@@ -137,6 +137,9 @@ var noRepository = filepath.Join(os.DevNull, "none")
 // folder whose repository is not the recorded one. init says that the
 // command makes a repository where there is none.
 func resolve(ctx context.Context, dir string, init bool) (plan, error) {
+	if inTaskFolder(dir) {
+		return plan{}, changed(dir, "it is in the Git folder of a task, where its agent writes", "")
+	}
 	if registry.empty() {
 		return plan{}, nil
 	}

@@ -142,6 +142,9 @@ type ContainerPrepareRequest struct {
 	// access it allows and the gateway its hosts. Policy then already holds
 	// its network, hosts and limits.
 	Recipe *model.SandboxRecipe `json:"recipe,omitempty"`
+	// TargetBranch is the branch the task's work is merged into, for a recipe
+	// that gives the task a Git folder of its own (FeatureGitTask).
+	TargetBranch string `json:"target_branch,omitempty"`
 }
 
 // ContainerPrepareResponse is what the server writes the wrapper from.

@@ -28376,6 +28376,14 @@
     "defaultMessage": "Warning: this run ran on Claude account \"{actual}\", not the selected \"{selected}\". Claude recorded this session as a different account than the one signed in under {selectedDir}, so its usage went to that account's plan. A credential in the pane's shell environment, such as CLAUDE_CODE_OAUTH_TOKEN, can cause this.",
     "description": "Status line in a task's conversation. {actual} and {selected} are Claude account labels; {selectedDir} is a folder; CLAUDE_CODE_OAUTH_TOKEN is an environment variable."
   },
+  "server.status.commitsAside": {
+    "defaultMessage": "{reason, select, rewritten {The agent rewrote its branch {branch}, so its last commit ({commit}) does not follow on what the branch holds here} diverged {The branch {branch} got other commits while the agent worked, so the agent''s commit ({commit}) does not follow on it} in_use {The branch {branch} is checked out in another folder, so the agent''s commit ({commit}) was not put on it} other {The agent committed ({commit}) outside its branch {branch}}}. The branch was left as it is and the commit is kept as {ref}. To use it, run `{use}` in the task''s folder; to drop it, `git update-ref -d {ref}`.",
+    "description": "Status line in a task's conversation. {branch} is a branch, {commit} a short commit id, {ref} a git ref and {use} a git command."
+  },
+  "server.status.commitsNotTaken": {
+    "defaultMessage": "The agent''s commits could not be brought into the repository: {error}. They stay in the task''s own Git folder, and Delta Agent tries again.",
+    "description": "Status line in a task's conversation. {error} is an error message, in English."
+  },
   "server.status.containerNoAPI": {
     "defaultMessage": "This container cannot reach Delta Agent's API, so the agent works without it: {error}",
     "description": "Status line in a task's conversation. {error} is in English."

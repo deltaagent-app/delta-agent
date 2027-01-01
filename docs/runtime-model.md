@@ -182,10 +182,11 @@ keeps the short invariants; this is the full text they summarise.
 
     | | Read only | Ask first | Unattended | Full auto |
     | --- | --- | --- | --- | --- |
-    | Workspace and Git folder | read-only, artifact folder writable | writable | writable | writable |
+    | Workspace and the task's Git folder | read-only, artifact folder writable | writable | writable | writable |
+    | Commits | none | own branch | own branch | own branch |
     | Hosts | the model's | model and `[container] allow` | model and `[container] allow` | any |
     | Delta Agent's API | reading (`403 sandbox_reads_only`) | as a task | as a task | as a task |
-    | Not enforced yet | tools | asking for a new host, own branch, push, tools | own branch, push, refusing secrets that ask, tools | public hosts only, own branch, push, tools |
+    | Not enforced yet | tools | asking for a new host, push, tools | push, refusing secrets that ask, tools | public hosts only, push, tools |
 
   - **Each rule is a pair**, `want` and `now`. They differ while nothing
     enforces the rule, and the task page then says so. Never set `now` to what
@@ -197,7 +198,7 @@ keeps the short invariants; this is the full text they summarise.
     container, always. Off: bubblewrap, on this machine, on Linux and without
     `[agent_user]` (`sandboxBubblewrap`). A bubblewrap that is missing, older
     than 0.8.0 or not allowed to make namespaces, a runner without containers or
-    the feature `sandbox-1`, an unknown version or word and a link in place of
+    the features `sandbox-1` and `git-task-1`, an unknown version or word and a link in place of
     the artifact folder all fail the start. Nothing falls back to the host.
   - **Bubblewrap** (`sandbox_bwrap.go`). The wrapper makes the scope as for any
     run and then execs `delta-agent sandbox-exec`, which clears the environment
@@ -213,14 +214,16 @@ keeps the short invariants; this is the full text they summarise.
     holds are kept in the recipe (`heldLimits`). Such a run has the agents' home
     of the sandbox, so whatever reads its logs or sign-in asks for the run's
     home (`runReadHome`, `host.forRun`), not the server's. Its checks run in the
-    box too, also after the project's switch went off.
+    box too, with the repository read-only, also after the project's switch went
+    off.
   - **The switch is a person's**: an admin's, through a route of its own behind
     the human gate. No agent tool proposes it.
   - **Ranking** (`modeWithin`): Read only is below Ask first and Unattended,
     which rank the same, below Full auto. So an agent in Read only cannot start
     a task that writes. Without the switch `permissionWithin` ranks as before.
   - Outside the recipe for now: one-shot containers (model lists, checks,
-    probes) follow `[container]`, and Claude's and Codex's web search runs at
+    probes) follow `[container]` (with the repository read-only beside a task
+    that has a Git folder of its own), and Claude's and Codex's web search runs at
     their provider, past the gateway.
 - **Container isolation.** With `[container] enabled = true` (not with
   `[agent_user]`) the run wrapper starts the agent with `docker|podman run`
@@ -416,6 +419,43 @@ keeps the short invariants; this is the full text they summarise.
   a submodule in it clean. Without isolation the agent is the operator and the
   repository's configuration applies as it is. Worktrees and live folders from
   before the records are taken over at start.
+- **A Git folder per task.** A run whose recipe has one (`OwnGit`) works in
+  `<data dir>/git-tasks/<task>/git`, on the runner when it runs there
+  (`internal/gitguard`: `TaskRepo`, `Take`, `Offer`, `Release`; the calls are in
+  `task_commits.go`).
+  - **What is in it.** Its own refs (the task's branch and the target branch),
+    index, config (the repository's, without credentials and programs) and
+    objects. The repository's objects are mounted read-only under `borrowed/`
+    and named in `objects/info/alternates`. The workspace's `.git` is read-only
+    and leads there; where it is a folder, the task's folder is mounted over it.
+  - **The folder is the agent's.** The host never runs git in it: `gitguard`
+    refuses, and its config and hooks are never read. Files are read through
+    `os.Root`, no link leads out, and objects are copied into a repository of
+    the host's that only then fetches the branch, with `fetch.fsckObjects` and
+    no tags. An object that is not there or broken fails the take.
+  - **When.** After each turn, when a run ends, and before the diff, merge,
+    push, request, move, done, cleanup, deletion, a retry and a subtask's start
+    from the branch. The sweep (`sweepTaskGits`, at start and every 5 minutes)
+    takes what a crash left. Before a follow-up the agent's branch gets what the
+    repository's got.
+  - **Fast-forward only.** The branch moves by compare-and-swap, with the host's
+    index, so a person's staged files stay staged. A commit that does not fit
+    (`rewritten`, `diverged`, `elsewhere`: on another branch, `in_use`: the
+    branch is checked out in another place) is kept at
+    `refs/delta-agent/kept/<task>/<commit>` and told once (`commits.aside` and a
+    line in the conversation). `settledCommits` then refuses merge, push,
+    request, move and every automatic done until a person used it or deleted
+    the ref; a person's own done goes through. Kept refs outlive the task.
+  - **Borrowed objects stay.** `refs/delta-agent/tasks/<task>/` names what the
+    folder builds on, so `git gc` keeps it. Done, cleanup, deletion and
+    retention take once more and remove the folder and these refs; a folder
+    whose commits cannot be taken stays, and the sweep tries again. Only a
+    forced cleanup gives them up.
+  - **Refused** (`ErrUnsupported`): bare, a partial clone, an unfinished merge,
+    rebase, cherry-pick or revert, and alternates that lead to no Git folder.
+    A folder without Git gets no Git mount.
+  - A parent does not see its subtasks' branches by name; their commits are
+    there by id.
 - **Context snapshot.** Skills, memories, rubric and any
   [kept instructions](#archived-named-agents) are rendered once into
   `task.context` (16 KiB cap) and stored; later library edits cannot rewrite

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"deltaagent.app/delta-agent/internal/container"
+	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/worktree"
 )
@@ -56,7 +57,7 @@ func TestReplacedRepositoryIsRefused(t *testing.T) {
 	if err := o.st.SetRunBaseTree(ctx, "run_cc", tree); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := o.containerMounts(ctx, repo); err != nil {
+	if _, err := o.containerMounts(ctx, repo, gitguard.TaskSpec{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := o.TaskDiff(ctx, "tsk_cc"); err != nil {
@@ -79,7 +80,7 @@ func TestReplacedRepositoryIsRefused(t *testing.T) {
 		t.Errorf("status = %v, want ErrRepositoryChanged", err)
 	}
 	noneRan(t, marker)
-	if _, err := o.containerMounts(ctx, repo); !errors.Is(err, worktree.ErrRepositoryChanged) {
+	if _, err := o.containerMounts(ctx, repo, gitguard.TaskSpec{}); !errors.Is(err, worktree.ErrRepositoryChanged) {
 		t.Errorf("mounts = %v, want ErrRepositoryChanged", err)
 	}
 	createCheck(t, o, project, "verify", "true", testCheckTimeoutSeconds, true)

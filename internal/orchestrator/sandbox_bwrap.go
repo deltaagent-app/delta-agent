@@ -13,6 +13,7 @@ import (
 
 	"deltaagent.app/delta-agent/internal/checkrun"
 	"deltaagent.app/delta-agent/internal/container"
+	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/sandbox"
 	"deltaagent.app/delta-agent/internal/transcript"
@@ -114,8 +115,10 @@ type boxLaunch struct {
 
 // newBox is a sandbox with the workspace cwd as its working folder, or the
 // agents' home with cwd "". A nil recipe gives the workspace read and write.
+// own is the task whose agent starts in it, with a Git folder of its own;
+// anything else that runs beside such a task gets the repository read-only.
 // The caller adds the gateway and the program.
-func (o *Orchestrator) newBox(ctx context.Context, cwd string, recipe *model.SandboxRecipe) (sandbox.Box, error) {
+func (o *Orchestrator) newBox(ctx context.Context, cwd string, recipe *model.SandboxRecipe, own gitguard.TaskSpec) (sandbox.Box, error) {
 	cfg := o.conf()
 	dataDir, home := strings.TrimSpace(cfg.Storage.DataDir), cfg.Container.Home
 	if dataDir == "" {
@@ -150,8 +153,11 @@ func (o *Orchestrator) newBox(ctx context.Context, cwd string, recipe *model.San
 		return b, nil
 	}
 	b.Workdir = filepath.Clean(cwd)
-	if b.Mounts, err = o.containerMounts(ctx, b.Workdir); err != nil {
+	if b.Mounts, err = o.containerMounts(ctx, b.Workdir, own); err != nil {
 		return sandbox.Box{}, err
+	}
+	if own.Key == "" && o.guard.TaskIn(b.Workdir) {
+		b.Mounts = sandbox.ReadOnlyGit(b.Mounts, b.Workdir)
 	}
 	if recipe != nil {
 		if b.Mounts, err = sandbox.Mounts(recipe, b.Mounts, b.Workdir); err != nil {
@@ -208,7 +214,12 @@ func boxEnv() []string {
 // Every failure is returned: the agent must not run on the host.
 func (o *Orchestrator) prepareBoxScope(ctx context.Context, bwrap string, task model.Task, run model.Run) (*taskScope, error) {
 	cfg, h, recipe := o.conf(), o.localHost(), run.Sandbox
-	box, err := o.newBox(ctx, workspaceCwd(task, run), recipe)
+	own, err := o.taskGitSpec(ctx, h, task, run)
+	if err != nil {
+		return nil, err
+	}
+	defer o.lockTaskGit(task.ID)()
+	box, err := o.newBox(ctx, workspaceCwd(task, run), recipe, own)
 	if err != nil {
 		return nil, err
 	}
@@ -396,7 +407,7 @@ func (o *Orchestrator) runBox(ctx context.Context, box sandbox.Box, env []string
 // CLI's name, in the sandbox of run: in the workspace dir, or in the home with
 // "". It has the run's folders, hosts and home, and the variables in env.
 func (o *Orchestrator) runInBox(ctx context.Context, run model.Run, dir, binary string, env []string, argv func(bin string) []string) ([]byte, error) {
-	box, err := o.newBox(ctx, dir, run.Sandbox)
+	box, err := o.newBox(ctx, dir, run.Sandbox, gitguard.TaskSpec{})
 	if err != nil {
 		return nil, err
 	}
@@ -450,7 +461,7 @@ func (o *Orchestrator) runsInBox(run model.Run) bool {
 // boxCheckProcess starts a check in the sandbox its task's run had. The code
 // it runs is the agent's, which the sandbox kept from the host.
 func (o *Orchestrator) boxCheckProcess(ctx context.Context, row model.CheckRun) (checkProcess, error) {
-	box, err := o.newBox(ctx, row.Dir, nil)
+	box, err := o.newBox(ctx, row.Dir, nil, gitguard.TaskSpec{})
 	if err != nil {
 		return checkProcess{}, err
 	}
