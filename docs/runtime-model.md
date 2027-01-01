@@ -102,6 +102,38 @@ keeps the short invariants; this is the full text they summarise.
   artifact workspace → task-scope wrapper + `workspace.create` → `agent.start`
   → deliver composed context + brief via `agent.prompt` → tail the native
   transcript (Claude, Codex, OpenCode and Antigravity CLI).
+- **Codex over structured messages** (pilot, `[agents] codex_app_server`, off
+  by default). A run's `transport` is fixed when it starts: empty is the
+  terminal app, `app-server` is `codex app-server` behind a bridge
+  (`internal/codexbridge`) in the run's pane. The pane outlives the server, so
+  a restarted server connects to the bridge's socket again
+  (`<data dir>/bridge/<run id>.sock`) and finds the turn and an open request
+  where they were. Resume starts a new bridge with `thread/resume`.
+  - `agentRoute` (`agent_route.go`) is what differs: start, status, send,
+    dialog, answer, interrupt. Everything before it is shared, so `pausedFor`,
+    the wrapper and run isolation are the same and fail closed the same way.
+    The router refuses to read or type into the screen of such a run
+    (`errNoScreen`); only the terminal view reads its pane.
+  - A thread always starts `read-only`, and each turn carries the run's own
+    sandbox and approval policy: a thread started with write access makes Codex
+    record the folder as trusted in the user's configuration.
+  - `approvalsReviewer` is always `user` and the start fails unless Codex
+    answers with it. Codex's own default in a trusted folder is `auto_review`,
+    which approves without asking anyone. An unknown launch argument, a sandbox
+    that differs from the one asked for, and the user's setting
+    `default_permissions` without a permission mode also fail the start.
+  - No second client may use the session. Any client's `turn/start` can set the
+    policy of the whole thread, so a terminal app attached with
+    `codex resume --remote` could lift the run's limits unseen. The bridge is
+    app-server's only client, over pipes. Its socket is private to the user and
+    on Linux it checks the caller's uid, and refuses processes of the run itself
+    where it can tell.
+  - Requests become `model.Dialog`. What the card cannot show is refused, not
+    guessed; an MCP form can only be declined. A message that starts with `/`
+    goes to the model as text. A message during a turn gets `409`.
+  - If Codex or its bridge dies, the run fails at once and retry resumes the
+    conversation; an open request is lost with it. Runs on a remote runner keep
+    the terminal app and say so in the conversation.
 - **Task memory scope.** Each run gets a private PATH wrapper
   (`<data dir>/task-scope/<task>/bin/<agent>`) that execs
   `systemd-run --user --scope` for `delta-agent-task-<task>-<run>.scope` under

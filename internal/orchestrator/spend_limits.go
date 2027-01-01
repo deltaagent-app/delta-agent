@@ -500,8 +500,7 @@ func (o *Orchestrator) notePause(ctx context.Context, a spendAlert) {
 // its run is still paused. An agent that is idle or in a dialog spends
 // nothing, and Esc would close or answer its dialog.
 func (o *Orchestrator) interruptAgent(ctx context.Context, taskID, runID, target, kind string) {
-	c := o.client()
-	if c == nil || target == "" {
+	if o.client() == nil || target == "" {
 		return
 	}
 	if status, err := o.agentStatus(ctx, target); err != nil || status != "working" {
@@ -512,7 +511,7 @@ func (o *Orchestrator) interruptAgent(ctx context.Context, taskID, runID, target
 	}
 	keyCtx, cancel := context.WithTimeout(ctx, agentStatusReadTimeout)
 	defer cancel()
-	if err := c.AgentSendKeys(keyCtx, target, interruptKeys(kind)); err != nil {
+	if err := o.routeTo(target).interrupt(keyCtx, target, kind); err != nil {
 		o.log.Warn("spend limit: interrupt agent", "task", taskID, "err", err)
 	}
 }

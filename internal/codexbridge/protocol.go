@@ -1,0 +1,147 @@
+// Package codexbridge keeps a `codex app-server` alive in a task's pane and
+// lets the server drive it over a private Unix socket.
+//
+// The bridge runs in the pane (`delta-agent codex-bridge`), starts app-server
+// on plain pipes and is its only client. The pane outlives the server, so the
+// agent does too: a server that restarts connects to the socket again and
+// reads where the agent is. app-server itself forgets a request it sent to a
+// client that went away only when it is killed, but what it is asking, which
+// turn runs and how the last one ended would all have to be pieced together
+// again; the bridge remembers just that.
+//
+// The bridge decides nothing. A running bridge keeps its old code when the
+// server is updated, so the meaning of a request (which question it is, what
+// may be answered) lives in the server.
+//
+// Both sides write one JSON object per line. The bridge sends its whole State
+// on connect and after every change, and a Reply to each Command. A change a
+// command caused is always sent before the command's reply.
+package codexbridge
+
+import "encoding/json"
+
+// Version is the protocol spoken over the socket.
+const Version = 1
+
+// Subcommand is the delta-agent command that runs a bridge: `--spec FILE`.
+const Subcommand = "codex-bridge"
+
+// Spec is how the bridge is started: a private file the server writes, so
+// that long arguments never pass through the pane's shell.
+type Spec struct {
+	Version int    `json:"version"`
+	Socket  string `json:"socket"`
+	// Exit is a file the bridge leaves saying how the agent ended, for a
+	// server that was not connected then.
+	Exit string `json:"exit,omitempty"`
+	// Command and Args start app-server. Command is the run's wrapper when
+	// the run has one: isolation is the wrapper's, not the bridge's.
+	Command string   `json:"command"`
+	Args    []string `json:"args"`
+	// ClientName, ClientTitle and ClientVersion name Delta Agent to Codex.
+	ClientName    string `json:"client_name"`
+	ClientTitle   string `json:"client_title"`
+	ClientVersion string `json:"client_version"`
+}
+
+// State is all the server needs to know about the agent.
+type State struct {
+	Version int `json:"version"`
+	// Ready is set once app-server answered initialize.
+	Ready bool `json:"ready"`
+	// Exited is set when app-server ended, with Exit saying how and the end
+	// of what it wrote to stderr. The bridge ends right after.
+	Exited bool   `json:"exited,omitempty"`
+	Exit   string `json:"exit,omitempty"`
+	// Thread is the conversation the server started or resumed.
+	Thread string `json:"thread,omitempty"`
+	// Active and Flags are the thread's status as Codex reports it.
+	Active bool     `json:"active,omitempty"`
+	Flags  []string `json:"flags,omitempty"`
+	// Turn is the turn that runs, "" for none, and Last the one that ended
+	// last.
+	Turn string `json:"turn,omitempty"`
+	Last *Turn  `json:"last,omitempty"`
+	// Requests are the requests Codex waits on, oldest first.
+	Requests []Request `json:"requests,omitempty"`
+	// Kept is what the server last asked the bridge to keep for it.
+	Kept json.RawMessage `json:"kept,omitempty"`
+}
+
+// Turn is a turn that ended.
+type Turn struct {
+	ID string `json:"id"`
+	// Status is completed, interrupted or failed.
+	Status string `json:"status"`
+	Error  string `json:"error,omitempty"`
+	// ErrorKind is Codex's own name for the error ("usageLimitExceeded").
+	ErrorKind string `json:"error_kind,omitempty"`
+}
+
+// Request is a request of Codex that a client has to answer.
+type Request struct {
+	ID     json.RawMessage `json:"id"`
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params"`
+	// Changes are the files of the edit a file approval is about: the
+	// approval itself names only the item.
+	Changes []Change `json:"changes,omitempty"`
+}
+
+// Change is one file of an edit.
+type Change struct {
+	Path  string `json:"path"`
+	Kind  string `json:"kind"`
+	Moved string `json:"moved,omitempty"`
+	// Diff is cut at maxDiff bytes, with Cut set.
+	Diff string `json:"diff,omitempty"`
+	Cut  bool   `json:"cut,omitempty"`
+}
+
+// Command is what the server sends. Exactly one of Method, Answer and Keep is
+// set.
+type Command struct {
+	ID int64 `json:"id"`
+	// Method and Params are a call for app-server, passed on as they are.
+	Method string          `json:"method,omitempty"`
+	Params json.RawMessage `json:"params,omitempty"`
+	// Answer is the id of the request answered, with Result or Error.
+	Answer json.RawMessage `json:"answer,omitempty"`
+	Result json.RawMessage `json:"result,omitempty"`
+	Error  *RPCError       `json:"error,omitempty"`
+	// Keep replaces State.Kept.
+	Keep json.RawMessage `json:"keep,omitempty"`
+}
+
+// RPCError is a JSON-RPC error.
+type RPCError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+func (e *RPCError) Error() string { return e.Message }
+
+// Codes of the bridge's own errors.
+const (
+	// CodeNotPending answers an Answer to a request that is no longer open.
+	CodeNotPending = -32001
+	// CodeExited answers what came after app-server ended.
+	CodeExited = -32002
+)
+
+// fromBridge is one line the bridge writes: a State or a Reply.
+type fromBridge struct {
+	State  *State          `json:"state,omitempty"`
+	ID     int64           `json:"id,omitempty"`
+	Result json.RawMessage `json:"result,omitempty"`
+	Error  *RPCError       `json:"error,omitempty"`
+}
+
+// rpcMessage is one line of app-server.
+type rpcMessage struct {
+	ID     json.RawMessage `json:"id,omitempty"`
+	Method string          `json:"method,omitempty"`
+	Params json.RawMessage `json:"params,omitempty"`
+	Result json.RawMessage `json:"result,omitempty"`
+	Error  *RPCError       `json:"error,omitempty"`
+}

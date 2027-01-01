@@ -62,6 +62,8 @@ func (o *Orchestrator) sweepLoop(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-o.sweepKick:
+			o.sweep(ctx)
 		case <-t.C:
 			o.sweep(ctx)
 			o.replaceStaleHost(ctx)
@@ -70,6 +72,14 @@ func (o *Orchestrator) sweepLoop(ctx context.Context) {
 			o.startLeftoverSweep(ctx)
 			o.sweepToolCalls(ctx)
 		}
+	}
+}
+
+// kickSweep has the sweep look for lost agents now.
+func (o *Orchestrator) kickSweep() {
+	select {
+	case o.sweepKick <- struct{}{}:
+	default:
 	}
 }
 
@@ -109,6 +119,7 @@ func (o *Orchestrator) sweep(ctx context.Context) {
 	if len(listed) == 0 {
 		return
 	}
+	o.listCodexAgents(live)
 
 	runs, missing := o.sweepSnapshotOn(ctx, live, listed)
 	for _, r := range runs {
@@ -245,7 +256,14 @@ func (o *Orchestrator) correctLiveRun(ctx context.Context, r sweepRun, agent her
 // kill is on the timeline as agent.oom_killed (agent_oom.go).
 func (o *Orchestrator) failMissingPane(ctx context.Context, r sweepRun) {
 	o.log.Warn("sweep: agent disappeared", "task", r.taskID, "pane", r.paneID)
-	o.timeline(ctx, r.taskID, r.runID, "agent.disappeared", map[string]any{"pane": r.paneID})
+	gone := map[string]any{"pane": r.paneID}
+	if s := o.codexSession(r.paneID); s != nil {
+		// It has no screen that would show how it ended.
+		if _, err := s.state(); err != nil {
+			gone["exit"] = err.Error()
+		}
+	}
+	o.timeline(ctx, r.taskID, r.runID, "agent.disappeared", gone)
 	if !o.markUsageLimitedFromScreen(ctx, r.taskID, r.runID, r.paneID, "screen") {
 		o.markUsageLimitedFromStoredTranscript(ctx, r.taskID, r.runID, "transcript")
 	}

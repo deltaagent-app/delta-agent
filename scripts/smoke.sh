@@ -37,6 +37,11 @@
 #   that the new run resumed the same session, sends a follow-up asking the
 #   agent to repeat its previous reply, and checks that reply too.
 #
+#   SMOKE_CODEX_APP_SERVER=1 drives Codex over the structured messages of
+#   `codex app-server` (agents.codex_app_server) instead of its terminal app.
+#   The run must say so, and after the reply the server is restarted: the same
+#   agent must then answer a follow-up.
+#
 #   basic    (default) the brief asks for "OK"; the agent's reply must say it.
 #   confined the brief has the agent run one shell command that writes a file
 #            in its workspace, then tries to write into $HOME and to reach the
@@ -154,6 +159,8 @@ PERMISSION="${PERMISSION:-${SMOKE_PERMISSION:-}}"
 CONTAINER_HOME="${SMOKE_CONTAINER_HOME:-}"
 CONTAINER_RUNTIME="${SMOKE_CONTAINER_RUNTIME:-}"
 RESUME="${SMOKE_RESUME:-}"
+APP_SERVER="${SMOKE_CODEX_APP_SERVER:-}"
+[[ -z "${APP_SERVER}" || "${AGENT}" == "codex" ]] || fail "SMOKE_CODEX_APP_SERVER needs codex, not ${AGENT}"
 case "${CONTAINER_RUNTIME}" in
   ""|docker|podman) ;;
   *) fail "SMOKE_CONTAINER_RUNTIME ${CONTAINER_RUNTIME}: want docker or podman" ;;
@@ -250,6 +257,7 @@ protocol = 22
 [agents]
 default = "${AGENT}"
 allowed = ["claude", "codex", "opencode", "agy"]
+codex_app_server = $([[ -n "${APP_SERVER}" ]] && echo true || echo false)
 
 [runtime]
 backend = "${BACKEND}"
@@ -298,23 +306,30 @@ if json.load(sys.stdin).get("host_socket") != sys.argv[1]:
   fi
 }
 
-say "starting delta-agent on ${BASE} (${BACKEND})"
-"${ROOT}/bin/delta-agent" serve --config "${TMP}/config.toml" --log-level debug >"${TMP}/server.log" 2>&1 &
-SERVER_PID=$!
-
+# start_server starts this run's server and waits until it answers.
 HEALTH=""
-for i in $(seq 1 60); do
-  if ! kill -0 "${SERVER_PID}" 2>/dev/null; then
-    tail -40 "${TMP}/server.log"; fail "server exited during startup (port ${PORT} taken?)"
-  fi
-  rc=0
-  HEALTH="$(own_health)" || rc=$?
-  [[ "${rc}" -eq 0 ]] && break
-  [[ "${rc}" -eq 2 ]] && fail "${BASE} is served by another delta-agent (not this run's ${BACKEND} runtime)"
+start_server() {
+  say "starting delta-agent on ${BASE} (${BACKEND})"
+  "${ROOT}/bin/delta-agent" serve --config "${TMP}/config.toml" --log-level debug >>"${TMP}/server.log" 2>&1 &
+  SERVER_PID=$!
+
   HEALTH=""
-  sleep 0.5
-done
-[[ -n "${HEALTH}" ]] || { tail -40 "${TMP}/server.log"; fail "server did not answer ${BASE}/api/health"; }
+  local rc
+  for i in $(seq 1 60); do
+    if ! kill -0 "${SERVER_PID}" 2>/dev/null; then
+      tail -40 "${TMP}/server.log"; fail "server exited during startup (port ${PORT} taken?)"
+    fi
+    rc=0
+    HEALTH="$(own_health)" || rc=$?
+    [[ "${rc}" -eq 0 ]] && break
+    [[ "${rc}" -eq 2 ]] && fail "${BASE} is served by another delta-agent (not this run's ${BACKEND} runtime)"
+    HEALTH=""
+    sleep 0.5
+  done
+  [[ -n "${HEALTH}" ]] || { tail -40 "${TMP}/server.log"; fail "server did not answer ${BASE}/api/health"; }
+}
+
+start_server
 printf '%s\n' "${HEALTH}" | tee "${TMP}/health.json"
 grep -q '"ok":true' <<<"${HEALTH}" || fail "herdr not healthy"
 
@@ -614,6 +629,31 @@ if c and c["calls"] > 0 and 0 < c["start_tokens"] <= c["peak_tokens"] and 0 <= c
 }
 check_context
 echo "ok"
+
+if [[ -n "${APP_SERVER}" ]]; then
+  say "restarting the server under the live agent"
+  RUN_ID=$(python3 -c '
+import json, sys
+r = json.load(sys.stdin).get("run") or {}
+print(r.get("id", ""))
+sys.exit(0 if r.get("transport") == "app-server" else 1)
+' <<<"${TASK}") || fail "the run does not use app-server"
+  kill "${SERVER_PID}"; wait "${SERVER_PID}" || true
+  start_server
+  LAST_SEQ=$(curl -fsS "${BASE}/api/tasks/${TASK_ID}/conversation?limit=1000" \
+    | python3 -c 'import json,sys; print(max([m["seq"] for m in json.load(sys.stdin)["messages"]] or [0]))')
+  python3 -c 'import json; print(json.dumps({"text": "Repeat your previous reply exactly, and nothing else."}))' \
+    | curl -fsS -o /dev/null -X POST "${BASE}/api/tasks/${TASK_ID}/messages" -H 'content-type: application/json' -d @-
+  wait_turn "${LAST_SEQ}"
+  need_reply "no reply to the follow-up after the restart"
+  reply_says "${EXPECT}" || fail "the reply after the restart does not say ${EXPECT}"
+  python3 -c '
+import json, sys
+r = json.load(sys.stdin).get("run") or {}
+print("run %s transport=%s" % (r.get("id"), r.get("transport")))
+sys.exit(0 if r.get("id") == sys.argv[1] else 1)
+' "${RUN_ID}" <<<"${TASK}" || fail "the restart started another run"
+fi
 
 say "dashboard"
 curl -fsS "${BASE}/api/dashboard" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps({"counts":d["counts"],"active":len(d["active"]),"needs_input":len(d["needs_input"]),"herdr":d["herdr"]}, indent=1))'

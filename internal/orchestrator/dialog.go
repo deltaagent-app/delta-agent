@@ -108,6 +108,8 @@ type liveAgent struct {
 	// unreported is set for a dialog herdr reports idle: it is read with
 	// prompt.Asking and only the screen shows when it closes.
 	unreported bool
+	// transport is the run's, which says how the answer gets there.
+	transport string
 	// logged is set for an unreported question only the agent's log proves:
 	// it is read with prompt.Parse while the log holds it open.
 	logged bool
@@ -144,7 +146,7 @@ func (o *Orchestrator) claimAnswer(taskID string) (liveAgent, error) {
 	return liveAgent{
 		taskID: taskID, runID: ar.run.ID, target: target,
 		paneID: ar.run.PaneID, kind: ar.run.AgentKind, unreported: ar.unreported,
-		logged: ar.unreported && ar.loggedQuestion,
+		logged: ar.unreported && ar.loggedQuestion, transport: ar.run.Transport,
 	}, nil
 }
 
@@ -218,7 +220,7 @@ func (o *Orchestrator) answerClaimed(ctx context.Context, la liveAgent, ans Dial
 	}
 
 	request := o.requestOpen(taskID, la.runID, d.ID)
-	summary, last, err := o.performAnswer(ctx, la, d, ans)
+	summary, last, err := o.routeOf(la.transport).answer(ctx, la, d, ans)
 	if err != nil {
 		o.log.Info("dialog: answer not sent", "task", taskID, "dialog", d.ID, "cursor", d.Cursor, "err", err)
 		o.capturePending(ctx, taskID, la.runID, la.target)
@@ -1079,10 +1081,16 @@ func (o *Orchestrator) readScreen(ctx context.Context, target string) (string, e
 	return r.Text, nil
 }
 
-// readDialog parses the dialog on the agent's screen. It returns the plain
-// dialog text as well, for the dashboard and as a fallback when no options
-// can be recognised. An unreported dialog is read the way it was found.
+// readDialog is what the agent asks, over the route its run uses. It returns
+// the plain dialog text as well, for the dashboard and as a fallback when no
+// options can be recognised.
 func (o *Orchestrator) readDialog(ctx context.Context, la liveAgent) (*model.Dialog, string, error) {
+	return o.routeTo(la.target).dialog(ctx, la)
+}
+
+// readScreenDialog parses the dialog on the agent's screen. An unreported
+// dialog is read the way it was found.
+func (o *Orchestrator) readScreenDialog(ctx context.Context, la liveAgent) (*model.Dialog, string, error) {
 	raw, err := o.readScreen(ctx, la.target)
 	if err != nil {
 		return nil, "", err

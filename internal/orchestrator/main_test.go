@@ -1,9 +1,12 @@
 package orchestrator
 
 import (
+	"context"
 	"os"
 	"testing"
 
+	"deltaagent.app/delta-agent/internal/codexbridge"
+	"deltaagent.app/delta-agent/internal/codexbridge/fakecodex"
 	"deltaagent.app/delta-agent/internal/secretbox"
 	"deltaagent.app/delta-agent/internal/userauth"
 )
@@ -11,6 +14,20 @@ import (
 // TestMain takes out of every test what only costs time: production's holds
 // and poll intervals, and its password and key hashing.
 func TestMain(m *testing.M) {
+	// The structured Codex tests start this binary again as the bridge and
+	// as Codex.
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case codexbridge.Subcommand:
+			if err := codexbridge.RunFile(context.Background(), os.Args[3], os.Stdout); err != nil {
+				os.Exit(1)
+			}
+			os.Exit(0)
+		case "app-server":
+			fakecodex.Main(os.Stdin, os.Stdout)
+			os.Exit(0)
+		}
+	}
 	newTimings = shortTimings
 	userauth.SetTestIterations(1000)
 	secretbox.SetTestKDFIterations(1000)

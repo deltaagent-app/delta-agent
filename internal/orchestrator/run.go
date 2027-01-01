@@ -705,6 +705,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		if run.PermissionMode != "" {
 			event["permission"] = run.PermissionMode
 		}
+		if run.Transport != "" {
+			event["transport"] = run.Transport
+		}
 		o.timeline(ctx, taskID, run.ID, "run.starting", event)
 		if run.Handoff != "" {
 			// The conversation shows the latest run only: say on this one
@@ -838,6 +841,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			if hook := o.claudeToolHookArgsOn(actx, mh, run, settings); len(hook) > 0 {
 				args, settings = append(args, hook...), nil
 			}
+		}
+		if run.RunnerID != "" && run.AgentKind == transcript.AgentCodex && o.conf().Agents.CodexAppServer {
+			o.appendRunStatus(ctx, taskID, run.ID, msgAppServerRunner, nil)
 		}
 		if run.PermissionMode != "" && run.PermissionMode != model.PermissionCLI {
 			o.appendStatusLine(ctx, taskID, run.ID, permissionStartStatus(run.PermissionMode))
@@ -1000,7 +1006,17 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		if binary := o.agentStartBinary(run.AgentKind, scope); binary != run.AgentKind {
 			startParams.Binary = binary
 		}
-		agent, err := o.startAgent(actx, startParams)
+		agent, err := o.routeOf(run.Transport).start(actx, agentLaunch{
+			task: launch, run: run, host: mh, scope: scope, params: startParams,
+		})
+		if err != nil && run.Transport != "" && o.startCheck(taskID, att) == startIntentNone && actx.Err() == nil {
+			// The reason is in the error, not on a screen that closes.
+			why := o.maskerForTask(ctx, taskID).Mask(err.Error())
+			o.timeline(ctx, taskID, run.ID, "agent.start_exited", map[string]any{
+				"agent": run.AgentKind, "resumed": run.Resumed, "screen": why,
+			})
+			o.appendStatusLine(ctx, taskID, run.ID, startExitedStatus(run.Resumed, why))
+		}
 		if err == nil {
 			if agent != nil {
 				if sid := sessionID(*agent); sid != "" {
@@ -1310,6 +1326,7 @@ func (o *Orchestrator) newStartRun(task model.Task, attempt int, previous, resum
 		StartedAt:      now,
 		LastActivityAt: now,
 		PermissionMode: permissionModeOf(task),
+		Transport:      o.runTransport(task, agentKind),
 
 		AgentModel:       agentModel,
 		AgentModelChoice: modelChoice,
@@ -2028,6 +2045,8 @@ func (o *Orchestrator) closeWorkspace(ctx context.Context, workspaceID string) {
 	if workspaceID == "" || o.client() == nil {
 		return
 	}
+	// First, or a session would take the end of its pane for a crash.
+	o.dropCodexSessions(func(s *codexSession) bool { return s.workspaceID == workspaceID })
 	if err := o.client().WorkspaceClose(ctx, workspaceID); err != nil {
 		o.log.Warn("close workspace", "workspace", workspaceID, "err", err)
 	}
@@ -2469,7 +2488,7 @@ func (o *Orchestrator) deliverPromptAs(ctx context.Context, taskID, text string,
 	if target == "" {
 		target = ar.run.PaneID
 	}
-	runID, kind := ar.run.ID, ar.run.AgentKind
+	runID, kind, transport := ar.run.ID, ar.run.AgentKind, ar.run.Transport
 	o.mu.Unlock()
 
 	if initial {
@@ -2592,7 +2611,10 @@ func (o *Orchestrator) deliverPromptAs(ctx context.Context, taskID, text string,
 		seq, err = o.st.AppendMessage(ctx, msg)
 		if err == nil {
 			current.initialPrompt = ""
-			current.initialTyped = text
+			if current.run.Transport == "" {
+				// Nothing was typed that a dialog could swallow.
+				current.initialTyped = text
+			}
 			current.run.PromptDeliveryID = initialDeliveryMarker(seq)
 		}
 		o.mu.Unlock()
@@ -2612,14 +2634,7 @@ func (o *Orchestrator) deliverPromptAs(ctx context.Context, taskID, text string,
 	o.markDelivering(taskID, runID, turn, text)
 	go func() {
 		defer o.endDelivering(taskID, runID, turn)
-		err := o.promptWhenNamed(context.Background(), herdr.AgentPromptParams{
-			Target: target,
-			Text:   text,
-			Wait: &herdr.PromptWait{
-				Until:     []string{"idle", "done", "blocked"},
-				TimeoutMS: int(turnTimeout / time.Millisecond),
-			},
-		})
+		err := o.routeOf(transport).send(context.Background(), target, text)
 		if err == nil && o.promptLeftInInput(taskID, runID, target, text, turn) {
 			err = errPromptLeftInInput
 		}

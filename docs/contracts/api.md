@@ -917,6 +917,7 @@ interface Run {
   agent_model?: string;
   agent_model_choice?: string;  // the family agent_model was resolved from ("claude-opus,newest"); absent for a task that names the model
   agent_session_id?: string; transcript_path?: string;
+  transport?: "app-server";     // Codex driven over structured messages: no terminal app, so POST /keys takes only esc; absent for the agent's terminal app
   status: "starting"|"running"|"needs_input"|"ended";
   started_at: string; ended_at?: string; exit_reason?: string;
   last_activity_at: string;

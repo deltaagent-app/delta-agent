@@ -48,6 +48,20 @@ func TestRunOptionsRootfulDocker(t *testing.T) {
 	}
 }
 
+// An agent driven over pipes keeps its stdin open without asking for a
+// terminal: an engine refuses -t where stdin is none.
+func TestRunOptionsStdinWithoutTerminal(t *testing.T) {
+	s := spec()
+	s.TTY, s.Stdin = false, true
+	got, err := RunOptions(Runtime{Name: Docker, Binary: "/usr/bin/docker"}, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if line := strings.Join(got, " "); !strings.Contains(line, "--init -i --name") {
+		t.Errorf("options = %s, want -i and no -t", line)
+	}
+}
+
 // Podman maps the operator's uid in itself and needs neither --user nor a
 // passwd file; a rootless Docker runs as its root, the operator on the host.
 func TestRunOptionsPodmanAndRootlessDocker(t *testing.T) {

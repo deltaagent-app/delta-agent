@@ -28044,6 +28044,10 @@
     "defaultMessage": "Answered “{question}”: {answer}",
     "description": "Status line in a task's conversation. {question} is the agent's question, as the agent wrote it; {answer} the option chosen or the text typed."
   },
+  "server.status.appServerRunner": {
+    "defaultMessage": "Codex runs in its terminal app: driving it over structured messages works only on this server's own machine for now.",
+    "description": "Status line in a task's conversation when a run starts on a remote runner while the setting agents.codex_app_server is on."
+  },
   "server.status.artifactBlockIgnored": {
     "defaultMessage": "Artifact block ignored: {problems}.",
     "description": "Status line in a task's conversation. {problems} says why for each block, in English, separated by semicolons."

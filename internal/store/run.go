@@ -27,7 +27,7 @@ const runColumns = `id, task_id, attempt, herdr_session,
 	agent_version, agent_compat,
 	context_calls, context_start, context_start_cached, context_peak,
 	context_compactions, context_compacted, context_cache_rewrites,
-	context_cache_rewrite_tokens, agent_model, agent_model_choice`
+	context_cache_rewrite_tokens, agent_model, agent_model_choice, transport`
 
 // CreateRun inserts a new run. StartedAt defaults to now, LastActivityAt to
 // StartedAt and Status to starting. Usage and Resumed are copied into their
@@ -92,8 +92,8 @@ func insertRun(ctx context.Context, ex sqlExecer, r model.Run) error {
 		                 cost_usd, model, context_window, resumed,
 		                 worktree_path, branch, base_commit, base_branch,
 		                 base_tree, pr_url, checkout_branch, permission_mode, billing, runner_id, handoff,
-		                 agent_version, agent_compat, agent_model, agent_model_choice)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		                 agent_version, agent_compat, agent_model, agent_model_choice, transport)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.ID, r.TaskID, r.Attempt, r.HerdrSession, nullString(r.WorkspaceID),
 		nullString(r.PaneID), nullString(r.AgentName), r.AgentKind, r.AgentAccount,
 		nullString(r.AgentSessionID), nullString(r.TranscriptPath), string(r.Status),
@@ -105,7 +105,7 @@ func insertRun(ctx context.Context, ex sqlExecer, r model.Run) error {
 		nullString(r.BaseCommit), nullString(r.BaseBranch),
 		nullString(r.BaseTree), nullString(r.PRURL), nullString(r.CheckoutBranch),
 		nullString(r.PermissionMode), nullString(r.Billing), r.RunnerID, r.Handoff,
-		r.AgentVersion, r.AgentCompat, r.AgentModel, r.AgentModelChoice)
+		r.AgentVersion, r.AgentCompat, r.AgentModel, r.AgentModelChoice, r.Transport)
 	if err != nil {
 		return wrapID("create run", r.ID, err)
 	}
@@ -873,7 +873,7 @@ func scanRun(sc rowScanner) (*model.Run, error) {
 		&r.AgentVersion, &r.AgentCompat,
 		&rc.Calls, &rc.StartTokens, &rc.StartCachedTokens, &rc.PeakTokens,
 		&rc.Compactions, &compacted, &rc.CacheRewrites, &rc.CacheRewriteTokens,
-		&r.AgentModel, &r.AgentModelChoice); err != nil {
+		&r.AgentModel, &r.AgentModelChoice, &r.Transport); err != nil {
 		return nil, err
 	}
 	r.Status = model.RunStatus(status)
