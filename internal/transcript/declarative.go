@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"deltaagent.app/delta-agent/internal/agentadapter"
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/pricing"
 )
@@ -90,20 +91,20 @@ func (a *declarativeAdapter) FindSessionByPrompt(ref RunRef, prompt string, from
 	if err != nil {
 		return "", "", fmt.Errorf("%w: %s: %v", ErrNoTranscript, a.spec.Kind, err)
 	}
-	matches, err := filepath.Glob(resolved)
+	matches, err := homefs.Glob(resolved)
 	if err != nil || len(matches) == 0 {
 		return "", "", fmt.Errorf("%w: no %s transcripts matched %s", ErrNoTranscript, a.spec.Kind, resolved)
 	}
 	sort.Slice(matches, func(i, j int) bool {
-		ii, errI := os.Stat(matches[i])
-		ij, errJ := os.Stat(matches[j])
+		ii, errI := homefs.Stat(matches[i])
+		ij, errJ := homefs.Stat(matches[j])
 		if errI != nil || errJ != nil {
 			return matches[i] > matches[j]
 		}
 		return ii.ModTime().After(ij.ModTime())
 	})
 	for _, path := range matches {
-		info, err := os.Stat(path)
+		info, err := homefs.Stat(path)
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
@@ -160,7 +161,7 @@ func (s *declarativeSource) Read(ctx context.Context, c Cursor) ([]model.Message
 	if c.Path != "" && c.Path != path {
 		c = Cursor{Path: path, Offset: 0}
 	}
-	f, err := os.Open(path)
+	f, err := homefs.Open(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, c, nil
@@ -308,7 +309,7 @@ func parseDeclarativeRecord(obj map[string]any, spec agentadapter.TranscriptSpec
 }
 
 func scanDeclarativeForPrompt(path string, spec agentadapter.TranscriptSpec, needle string) (string, bool) {
-	f, err := os.Open(path)
+	f, err := homefs.Open(path)
 	if err != nil {
 		return "", false
 	}

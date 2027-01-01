@@ -485,6 +485,11 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 	}
 	now := time.Now().UTC()
 	resumeFrom := o.resumeCandidateFor(*task, runs, opts)
+	homeChanged := false
+	if resumeFrom != nil && o.runHomeChanges(ctx, *task, *resumeFrom) {
+		// The conversation is in a home the new run does not have.
+		resumeFrom, homeChanged = nil, true
+	}
 	// A retry whose latest session never got a turn starts fresh; the
 	// timeline says why it did not resume.
 	resumeSkipped := opts.Resume && resumeFrom == nil && task.Status.Terminal() && len(runs) > 0 &&
@@ -498,6 +503,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		// The first fresh start after a move hands its agent the
 		// conversation so far (task_move.go).
 		run.Handoff = cmp.Or(o.questionHandoff(ctx, *task, runs), moveHandoff(runs))
+	}
+	if homeChanged && run.Handoff == "" {
+		run.Handoff = o.renderHomeHandoff(ctx, *task, runs)
 	}
 	if task.IsQuestion() {
 		// What it has to leave unchanged is the checkout as it is now, not
@@ -548,6 +556,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 	// from the recipe stored with the run. Nil in a project without the
 	// sandbox.
 	recipe, err := o.runSandbox(ctx, *task, run)
+	if err == nil && resumeFrom != nil && recipe.OwnHome() != resumeFrom.Sandbox.OwnHome() {
+		err = errors.New("the task's home changed while it was starting; start it again")
+	}
 	if err == nil && recipe != nil {
 		run.Sandbox = recipe
 		err = o.startSetSandbox(ctx, taskID, att, run.ID, recipe)
@@ -600,8 +611,8 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 	var readyErr error // the agent's readiness, from waitAgentReady
 	fallback := false
 	for {
-		// The run's own view of the machine: in a bubblewrap sandbox it has
-		// another home, and its CLI runs inside (sandbox_bwrap.go).
+		// The run's own view of the machine: its home can be the task's own,
+		// and with bubblewrap its CLI runs inside the sandbox (forRun).
 		mh = mh.forRun(run)
 		// The model: a family the task chose becomes one version here, when
 		// the run starts and on the machine it starts on. launch is the task
@@ -692,6 +703,10 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			event["fallback"] = true
 		} else if resumeSkipped {
 			event["resume_skipped"] = "no_conversation"
+			if homeChanged {
+				event["resume_skipped"] = "other_home"
+				o.appendRunStatus(ctx, taskID, run.ID, msgHomeChanged, nil)
+			}
 		}
 		if run.Handoff != "" {
 			// A fresh agent after a move or switch: its brief carries the
@@ -863,6 +878,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		settings := map[string]any{}
 		if login != nil {
 			maps.Copy(settings, login.settings)
+		}
+		if o.skipsClaudeWarning(actx, run) {
+			settings[claudeSkipWarning] = true
 		}
 		if !legacy {
 			// Both write their files on the agent's machine.
@@ -1429,7 +1447,7 @@ func (o *Orchestrator) runAgentEnv(task model.Task, run model.Run, runToken stri
 		return platformAPIEnv(o.runnerAPIURL(task.RunnerID), runToken, task)
 	}
 	env := platformAPIEnv(o.platformBaseURL(), runToken, task)
-	if o.runReadHome(run) != "" {
+	if o.runHome(run) != "" {
 		// A separate agent user, a container or a sandbox runs with its own default
 		// config; the operator's account directories are not readable to
 		// it. The account still applies through the sign-in Delta Agent holds
@@ -3276,7 +3294,7 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 	session := ar.run.AgentSessionID
 	repoPath := ar.task.RepoPath
 	configDir := ar.task.AgentConfigDir
-	if o.runReadHome(runSnap) != "" {
+	if o.runHome(runSnap) != "" {
 		configDir = o.claudeRunReadDir(runSnap, configDir)
 	}
 	if ar.run.WorktreePath != "" {
@@ -3572,7 +3590,8 @@ func (o *Orchestrator) openTranscript(ctx context.Context, task model.Task, run 
 			// The log may be under another account: a shell function or
 			// alias named claude can drop CLAUDE_CONFIG_DIR. Say so and
 			// tail it from there.
-			if !elsewhere && time.Now().After(deadline) {
+			// A task's own home has no other account to look under.
+			if !elsewhere && !run.Sandbox.OwnHome() && time.Now().After(deadline) {
 				if actual, path, ok := o.findClaudeLogElsewhere(ctx, ref); ok {
 					if !o.taskHasHeldClaudeLogin(ctx, task) {
 						selected := o.claudeAccountForDir(ctx, selectedClaudeDir(ref))
@@ -3633,6 +3652,8 @@ func (o *Orchestrator) missingTranscriptNotice(taskID, kind string) statusLine {
 	})
 }
 
+// detectRunTranscript finds a run's log with tr, the registry for the run's
+// home.
 func detectRunTranscript(tr *transcript.Registry, ref transcript.RunRef) (string, bool) {
 	if tr != nil {
 		if path, ok := tr.DetectLog(ref); ok {

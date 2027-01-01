@@ -1136,6 +1136,12 @@ export interface Project {
   /** The project's own hosts and limits there, changed the same way. */
   sandbox_settings?: SandboxSettings;
   /**
+   * Sandboxed tasks get a read-only copy of the person's own agent
+   * instructions and skills. Only an admin changes it
+   * (setProjectSandboxPersonal). Older servers omit it.
+   */
+  sandbox_personal?: boolean;
+  /**
    * The branches no agent of Agent mode merges into by itself; * stands for
    * any text. Older servers omit it.
    */
@@ -5903,6 +5909,32 @@ export function setProjectSandbox(
   change: Partial<SandboxSettings> & { enabled?: boolean },
 ): Promise<Project> {
   return request("PUT", `/api/projects/${encodeURIComponent(id)}/sandbox`, change);
+}
+
+/**
+ * Switches whether the project's sandboxed tasks get a read-only copy of the
+ * instructions and skills of the person Delta Agent runs as (admin).
+ */
+export function setProjectSandboxPersonal(id: string, enabled: boolean): Promise<Project> {
+  return request("PUT", `/api/projects/${encodeURIComponent(id)}/sandbox/personal`, { enabled });
+}
+
+/** An agent's own one-time warning that an admin accepts once for the server. */
+export interface AgentNotice {
+  id: string;
+  agent: string;
+  accepted_by?: string;
+  accepted_by_id?: string;
+  accepted_at?: string;
+}
+
+export function listAgentNotices(signal?: AbortSignal): Promise<{ notices: AgentNotice[] }> {
+  return request("GET", "/api/agent-notices", undefined, signal);
+}
+
+/** Accepts a warning for the server, or takes the acceptance back (admin). */
+export function setAgentNotice(id: string, accepted: boolean): Promise<AgentNotice> {
+  return request("PUT", `/api/agent-notices/${encodeURIComponent(id)}`, { accepted });
 }
 
 /** The limits that apply to all projects together. Null is no limit. */

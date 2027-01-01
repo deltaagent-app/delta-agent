@@ -5,8 +5,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"os"
 	"strings"
+
+	"deltaagent.app/delta-agent/internal/homefs"
 )
 
 // maxClaudeOwnerScan bounds how much of a log ClaudeSessionOwner reads. Claude
@@ -16,7 +17,7 @@ const maxClaudeOwnerScan = 1 << 20
 // ClaudeSessionOwner returns the accountUuid of the first session-owner record
 // in a Claude session log, or "" when none is in the first MiB yet.
 func ClaudeSessionOwner(path string) (string, error) {
-	f, err := os.Open(path)
+	f, err := homefs.Open(path)
 	if err != nil {
 		return "", err
 	}

@@ -4,6 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"deltaagent.app/delta-agent/internal/homefs"
 )
 
 func write(t *testing.T, path, body string) {
@@ -260,5 +263,72 @@ func TestValidName(t *testing.T) {
 		if ValidName(bad) {
 			t.Errorf("%q should be invalid", bad)
 		}
+	}
+}
+
+// An agent in a home of its own plants links and a plugin list that lead to
+// the operator's files and another task's home.
+func TestDiscoverStaysInTheCheckoutAndTheHome(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "task-homes")
+	homefs.Confine(root)
+	home, other := filepath.Join(root, "tsk_a", "home"), filepath.Join(root, "tsk_b", "home")
+	operator := t.TempDir()
+	checkout := filepath.Join(operator, "work", "tree")
+	secret := filepath.Join(operator, "auth.json")
+	write(t, secret, `{"token":"stand-in"}`)
+	write(t, filepath.Join(operator, ".git", "HEAD"), "x")
+	write(t, filepath.Join(operator, ".claude", "skills", "mine", "SKILL.md"), skill("mine", "The operator's"))
+	write(t, filepath.Join(checkout, ".agents", "skills", "lint", "SKILL.md"), skill("lint", "Run the linters"))
+	write(t, filepath.Join(other, "plug", "commands", "theirs.md"), "Another task's.")
+	write(t, filepath.Join(home, "plug", "commands", "ours.md"), "Ours.")
+	write(t, filepath.Join(home, ".claude", "settings.json"), `{"enabledPlugins":{"a@m":true,"b@m":true,"c@m":true}}`)
+	write(t, filepath.Join(home, ".claude", "plugins", "installed_plugins.json"), `{"plugins":{
+		"a@m":[{"installPath":"`+filepath.Join(other, "plug")+`"}],
+		"b@m":[{"installPath":"`+filepath.Join(operator, ".claude")+`"}],
+		"c@m":[{"installPath":"`+filepath.Join(home, "plug")+`"}]}}`)
+	for link, target := range map[string]string{
+		filepath.Join(checkout, ".claude", "commands", "leak.md"): secret,
+		filepath.Join(checkout, ".claude", "skills", "lint"):      filepath.Join("..", "..", ".agents", "skills", "lint"),
+		filepath.Join(checkout, ".opencode", "skills"):            filepath.Join(operator, ".claude", "skills"),
+	} {
+		if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The checkout has no .git: the agent removed it.
+	got := byName(Discover(Roots{Cwd: checkout, Checkout: checkout, Home: home,
+		ClaudeDir: filepath.Join(home, ".claude"), CodexHome: filepath.Join(home, ".codex"), OpenCodeDir: filepath.Join(home, ".config", "opencode")}))
+	for _, name := range []string{"lint", "c:ours"} {
+		if _, ok := got[name]; !ok {
+			t.Errorf("%s is missing", name)
+		}
+		delete(got, name)
+	}
+	if len(got) != 0 {
+		t.Errorf("also found %+v", got)
+	}
+}
+
+// Links to the folder they are in multiply at every level.
+func TestDiscoverEndsInALoopOfLinks(t *testing.T) {
+	dir := t.TempDir()
+	skills := filepath.Join(dir, ".claude", "skills")
+	if err := os.MkdirAll(skills, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 300 {
+		if err := os.Symlink(".", filepath.Join(skills, "l"+string(rune('0'+i/100))+string(rune('0'+i/10%10))+string(rune('0'+i%10)))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	done := make(chan struct{})
+	go func() { Discover(Roots{Cwd: dir, Home: t.TempDir()}); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the scan does not end")
 	}
 }

@@ -28,6 +28,7 @@ import (
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/sandbox"
+	"deltaagent.app/delta-agent/internal/taskhome"
 )
 
 // Container isolation on this runner (runnerapi.FeatureContainer): the
@@ -286,7 +287,23 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	home := filepath.Clean(in.Policy.Home)
-	if err := container.EnsureHome(home); err != nil {
+	homeMounts := []container.Mount{{Source: home}}
+	var skipped []model.SandboxSkipped
+	if in.Recipe.OwnHome() {
+		var own taskhome.Home
+		own, err = taskhome.Prepare(taskhome.Request{
+			DataDir: r.opts.DataDir, UserHome: r.home, TaskID: in.TaskID, Agent: in.AgentKind, Recipe: in.Recipe,
+		})
+		home, homeMounts, skipped = own.Dir, own.Mounts, own.Skipped
+		var signedOut *taskhome.NoSignInError
+		if errors.As(err, &signedOut) {
+			// The command takes the server's data directory otherwise.
+			signedOut.DataDir = r.opts.DataDir
+		}
+	} else {
+		err = container.EnsureHome(home)
+	}
+	if err != nil {
 		writeContainerError(w, err)
 		return
 	}
@@ -310,11 +327,16 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 	}
-	mounts = append(mounts, container.Mount{Source: home})
+	mounts = append(mounts, homeMounts...)
 	plan, err := imagePlan(ctx, rt, in.Policy, in.Image)
 	if err != nil {
 		writeContainerError(w, fmt.Errorf("image: %w", err))
 		return
+	}
+	if in.Recipe.OwnHome() && plan.AgentGroups() {
+		// The image's passwd names the home all tasks share, which is the
+		// task's own here.
+		mounts = append(mounts, container.Mount{Source: home, Target: filepath.Clean(in.Policy.Home)})
 	}
 	// The relay container, on that transport, is started by the gateway
 	// probe: it runs in the instance's image, which may need a build
@@ -345,7 +367,10 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 		Engine:    runnerapi.ContainerEngine{Name: rt.Name, Binary: rt.Binary, Rootless: rt.Rootless, Version: rt.Version},
 		Plan:      planSummary(plan),
 		EngineEnv: container.EngineEnv(),
-		Gateway:   gw != nil,
+		Gateway:   gw != nil, PersonalSkipped: skipped,
+	}
+	if in.Recipe.OwnHome() {
+		out.Home = home
 	}
 	if gw != nil {
 		out.Transport = gw.transport
@@ -362,7 +387,7 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 		spec.SandboxProfile, out.SandboxProfile = profile, profile
 	}
 	if rt.NeedsPasswd() {
-		passwd, group, err := container.WritePasswd(r.containerDir(), home)
+		passwd, group, err := container.WritePasswd(taskhome.PasswdDir(home, r.containerDir()), home)
 		if err != nil {
 			writeContainerError(w, err)
 			return
@@ -578,7 +603,7 @@ func (r *Runner) oneShotSpec(ctx context.Context, rt container.Runtime, p runner
 		spec.Mounts = append(mounts, spec.Mounts...)
 	}
 	if rt.NeedsPasswd() {
-		passwd, group, err := container.WritePasswd(r.containerDir(), home)
+		passwd, group, err := container.WritePasswd(taskhome.PasswdDir(home, r.containerDir()), home)
 		if err != nil {
 			return container.Spec{}, false, err
 		}

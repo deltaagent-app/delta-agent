@@ -474,6 +474,7 @@ interface Project {
   container_image: string;      // the image for "image"; kept while another source is chosen
   sandbox: boolean;             // default false; true starts new runs from a sandbox recipe (see Project sandbox)
   sandbox_settings: SandboxSettings; // the project's own hosts and limits there (see Project sandbox)
+  sandbox_personal: boolean;    // default false; true brings the person's own instructions and skills into it, read-only
   protected_branches: string[]; // branches no agent merges into by itself; * stands for any text; [] = none
   close_merged_tasks: boolean;  // default false; true marks a task done after a person merged its request (see Tasks after their merge)
   close_merged_since?: string;  // merges before this do not count; absent = every merge does, or the setting is off
@@ -2234,6 +2235,7 @@ fails or the redemption outcome is uncertain.
 | PUT | `/api/projects/{id}/cost-policy` | `ProjectCostUpdate` | 204 (human gate) |
 | GET | `/api/projects/{id}/sandbox` | – | `SandboxView` (see Project sandbox) |
 | PUT | `/api/projects/{id}/sandbox` | `{enabled?, hosts?, cpus?, memory?, network?}` | `Project` (human gate; 400 without any field) |
+| PUT | `/api/projects/{id}/sandbox/personal` | `{enabled}` | `Project` (admin, human gate; 400 without `enabled`) |
 | GET | `/api/projects/{id}/container-image` | – | `ProjectContainerImage` (see Project container image) |
 | GET | `/api/spend-policy` | – | `SpendStatus` (see Spend limits) |
 | PUT | `/api/spend-policy` | `SpendPolicyUpdate` | 204 (human gate; 409 `spend_policy_changed`) |
@@ -2244,6 +2246,8 @@ fails or the redemption outcome is uncertain.
 | GET | `/api/agent-logins` | – | `{accounts: AgentLogin[]}` (see Sign-ins Delta Agent holds) |
 | PUT | `/api/agent-logins` | `{kind, account?, method, value}` | `AgentLogin` (human gate; 400 unknown kind, account or method, or a value that does not fit; 503 `secrets_locked`) |
 | DELETE | `/api/agent-logins?kind=&account=` | – | `{deleted: true, kind, account}` (human gate; 404 when none is held) |
+| GET | `/api/agent-notices` | – | `{notices: AgentNotice[]}` (see Project sandbox) |
+| PUT | `/api/agent-notices/{id}` | `{accepted}` | `AgentNotice` (admin, human gate; 400 without `accepted`, 404 unknown notice) |
 | GET | `/api/tasks?status=&question=&repo=&profile_id=&agent_kind=&q=&sort=&limit=&offset=` | – | `{tasks: TaskSummary[]}` (`sort=asc` sorts by last update oldest first, default newest first; a parent's `subtasks` list its whole family, also subtasks the filters leave off the list; `status=review` leaves out the tasks that only answer a question about the code, `question=true` lists those in any status) |
 | GET | `/api/tasks/counts?question=&repo=&profile_id=&agent_kind=&q=` | – | `TaskCounts` (counts per status and total matching tasks; `status`, `sort`, `limit` and `offset` are ignored) |
 | GET | `/api/tasks/titles?ids=id,id` | – | `{titles: Record<string, string>}` (up to 500 ids; unknown ids left out; scoped to the selected project) |
@@ -2501,7 +2505,10 @@ Validation and lifecycle semantics:
   resumes only a session that got a turn: when no attempt on that session
   delivered the brief (the agent failed before it, so Claude never wrote the
   session), retry starts fresh and its `run.starting` event carries
-  `resume_skipped: "no_conversation"`. If the agent rejects the resume args,
+  `resume_skipped: "no_conversation"`. It is `"other_home"` when the task has
+  another home than that attempt (its project's sandbox was switched, or the
+  account's sign-in is held since): the new session then gets the conversation
+  so far with its brief. If the agent rejects the resume args,
   or exits before it is ready (Claude's "No conversation found with session
   ID"), that attempt ends with `exit_reason: "resume_failed"` and retry falls
   back once to a normal fresh start (new workspace, prompt delivered as
@@ -4201,8 +4208,8 @@ agent: `PATCH /api/projects/{id}` ignores the fields. Running tasks finish the
 way they started; queued tasks follow the project when they start. With it on,
 a start runs in a container, or with `[container]` off in bubblewrap on a Linux
 server. It fails where neither works, and on a runner without containers or
-without `sandbox-1`, `sandbox-hosts-1` and `git-task-1`. In bubblewrap a direct
-network fails the start too.
+without `sandbox-1`, `sandbox-hosts-1` and `git-task-1`, or `task-home-1` for a
+task with a home of its own. In bubblewrap a direct network fails the start too.
 
 ```ts
 type SandboxSettings = {
@@ -4235,6 +4242,26 @@ human_gate`, and so is a message to, an edit of or a retry of a task that
 reaches more than it, and a schedule or trigger set up from a task held below
 its project. See [the rules](../runtime-model.md).
 
+`PUT /api/projects/{id}/sandbox/personal` with `{"enabled": true|false}` switches whether
+those tasks get a read-only copy of the agent instructions and skills of the
+person Delta Agent runs as on that machine. What was left out is on the timeline
+as `sandbox.personal_skipped` `{count, files: {path, reason}[]}` (reason `link`,
+`sign_in`, `kind` or `size`; the first 20).
+
+`GET /api/agent-notices` lists the agents' own one-time warnings that an admin
+can accept for the whole server; the only one is `claude_skip_permissions`.
+Accepting one that is accepted already keeps who did it first.
+
+```ts
+type AgentNotice = {
+  id: "claude_skip_permissions";
+  agent: string;
+  accepted_by?: string;    // a name; absent = not accepted
+  accepted_by_id?: string;
+  accepted_at?: string;
+};
+```
+
 ```ts
 type SandboxRule = { want: string; now: string }; // what the mode asks for, and what holds for this run; they differ = not enforced yet
 type SandboxRecipe = {
@@ -4242,9 +4269,9 @@ type SandboxRecipe = {
   mode: PermissionMode;         // the column it follows: read_only | ask | sandbox | full
   task_mode?: PermissionMode;   // the task's own mode where that is another (cli and edit follow ask)
   mounts: {
-    part: "workspace" | "git" | "artifacts" | "home" | "temp";
+    part: "workspace" | "git" | "artifacts" | "home" | "temp" | "sign_in" | "personal";
     access: "read" | "write";
-    shared?: "repository" | "tasks"; // absent = the task's own
+    shared?: "repository" | "agent" | "tasks"; // absent = the task's own; agent = the tasks of the same agent
   }[];
   hosts: { model: string[]; list: string[]; own_model?: string[]; other: SandboxRule }; // other: refuse | ask | public | any; own_model: those of model from [container] model_addresses
   commits: SandboxRule;         // none | own_branch | any_branch
@@ -9786,7 +9813,7 @@ mutating route needs `operator`, and these need `admin`: `/api/users` and
 /api/settings`, `POST /api/settings/reset`, `POST /api/health/fix`, `POST
 /api/webhooks/test`, `GET /api/fs`, `POST/PATCH/DELETE` projects, `POST
 /api/projects/{id}/import`, `POST /api/projects/clone`, `POST
-/api/projects/sample`, `DELETE /api/projects/{id}/sample`, `PUT /api/projects/{id}/cost-policy`, `PUT /api/projects/{id}/sandbox`, `PUT /api/spend-policy`, `POST/PATCH/DELETE`
+/api/projects/sample`, `DELETE /api/projects/{id}/sample`, `PUT /api/projects/{id}/cost-policy`, `PUT /api/projects/{id}/sandbox`, `PUT /api/projects/{id}/sandbox/personal`, `PUT /api/agent-notices/{id}`, `PUT /api/spend-policy`, `POST/PATCH/DELETE`
 checks and dialog rules, `POST /api/skill-sources` and `…/{id}/pull`, `GET
 /api/tasks/{id}/secrets/{name}` (a value in plain text), `POST/PATCH/DELETE`
 secrets and connections, `POST /api/connections/catalog/{template}`, `PATCH
@@ -10383,6 +10410,7 @@ sign-in is on.
   route, `GET/PUT /api/me/model-preferences`, `GET
   /api/me/model-preferences/effective`, `PUT/DELETE /api/tasks/{id}/watch`, `PUT /api/tasks/{id}/keep-open`, `POST /api/notifications/held/release`, `POST/PATCH/DELETE` projects,
   `PUT /api/projects/{id}/cost-policy`, `PUT /api/projects/{id}/sandbox`,
+  `PUT /api/projects/{id}/sandbox/personal`, `PUT /api/agent-notices/{id}`,
   `PUT /api/spend-policy`, `PUT /api/agent-accounts`,
   `PUT /api/agent-billing`, `PUT/DELETE /api/agent-logins`,
   `POST /api/projects/{id}/import`, `POST /api/projects/clone`,

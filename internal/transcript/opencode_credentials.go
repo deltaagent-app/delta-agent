@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"deltaagent.app/delta-agent/internal/homefs"
 )
 
 // openCodeCredentialTimeout bounds one look at OpenCode's stored
@@ -66,7 +68,7 @@ func legacyOpenCodeAuth(homeDir, integration string) (stored, ok bool) {
 	}
 	candidates = append(candidates, filepath.Join(home, ".local", "share", "opencode", "auth.json"))
 	for _, path := range candidates {
-		raw, err := os.ReadFile(path)
+		raw, err := homefs.ReadFile(path)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}

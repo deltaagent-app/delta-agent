@@ -19,7 +19,8 @@ import (
 //
 // The container is the task's (oneShotSpec): the check's directory and the
 // repository's git directory mounted at their own paths (hooks and config
-// read-only), the container home as $HOME, the image of the task's project
+// read-only), the run's home as $HOME (without a sign-in folder: a check
+// needs none), the image of the task's project
 // (containerPlan), the configured network, [task_scope]'s memory limits and
 // [container] cpus, no capabilities. Its environment is the task container's terminal and locale
 // variables, passed by name; never the run's own (DELTA_AGENT_TOKEN, connection
@@ -56,7 +57,11 @@ func (o *Orchestrator) containerCheckProcess(ctx context.Context, row model.Chec
 	if err != nil {
 		return checkProcess{}, err
 	}
-	spec, relay, err := o.oneShotSpec(ctx, rt, row.Dir)
+	home, err := o.checkHome(ctx, o.localHost(), row)
+	if err != nil {
+		return checkProcess{}, err
+	}
+	spec, relay, err := o.oneShotSpec(ctx, rt, home, row.Dir)
 	if err != nil {
 		return checkProcess{}, err
 	}

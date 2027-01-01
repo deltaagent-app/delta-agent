@@ -2240,6 +2240,10 @@ type Project struct {
 	// SandboxSettings are the project's own hosts and limits in those
 	// recipes, set by the same route.
 	SandboxSettings SandboxSettings `json:"sandbox_settings"`
+	// SandboxPersonal gives the project's sandboxed tasks a read-only copy of
+	// the instructions and skills of the person Delta Agent runs as. Only an
+	// admin switches it, by a route of its own.
+	SandboxPersonal bool `json:"sandbox_personal"`
 	// Git reports that the folder is a git checkout with a commit, so a new
 	// task there runs in its own worktree by default. API responses fill it
 	// from the folder each time (absent means no); it is never stored.

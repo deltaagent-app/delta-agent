@@ -32,6 +32,8 @@ type sandboxTask struct {
 	// Question is a question about the code: nothing is written where it
 	// reads, so it has no artifact folder.
 	Question bool
+	// Home says whose home the run has and what goes with it.
+	Home sandboxHome
 }
 
 // sandboxMode is the column of the table of modes a stored mode follows.
@@ -135,8 +137,8 @@ func sandboxRecipe(mode model.PermissionMode, values sandboxValues, task sandbox
 	}
 	r.Mounts = append(r.Mounts,
 		model.SandboxMount{Part: model.SandboxTemp, Access: model.SandboxWrite},
-		model.SandboxMount{Part: model.SandboxHome, Access: model.SandboxWrite, Shared: model.SandboxSharedTasks},
 	)
+	r.Mounts = append(r.Mounts, task.Home.mounts()...)
 	return r, nil
 }
 
@@ -229,6 +231,19 @@ func (o *Orchestrator) SetProjectSandbox(ctx context.Context, id string, on bool
 	return o.GetProject(ctx, id)
 }
 
+// SetProjectSandboxPersonal switches whether the project's sandboxed tasks get
+// the person's own instructions and skills, from their next start on.
+func (o *Orchestrator) SetProjectSandboxPersonal(ctx context.Context, id string, on bool) (*model.Project, error) {
+	if err := o.st.SetProjectSandboxPersonal(ctx, id, on); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, fmt.Errorf("%w: project %s", ErrNotFound, id)
+		}
+		return nil, err
+	}
+	o.log.Info("project sandbox: the person's instructions and skills switched", "project", id, "on", on)
+	return o.GetProject(ctx, id)
+}
+
 // SandboxReadsOnly reports whether the run a task's token belongs to, its
 // latest, only reads Delta Agent's API.
 func (o *Orchestrator) SandboxReadsOnly(ctx context.Context, taskID string) (bool, error) {
@@ -258,9 +273,13 @@ func (o *Orchestrator) runSandbox(ctx context.Context, task model.Task, run mode
 	if err != nil {
 		return nil, fmt.Errorf("sandbox: read the project: %w", err)
 	}
+	home, err := o.taskSandboxHome(ctx, task, run.AgentKind)
+	if err != nil {
+		return nil, fmt.Errorf("sandbox: %w", err)
+	}
 	r, err := sandboxRecipe(run.PermissionMode,
 		combineSandbox(cfg, project.SandboxSettings, task.Sandbox),
-		sandboxTask{AgentKind: run.AgentKind, OwnModel: cfg.Container.ModelHosts(run.AgentKind), Question: task.IsQuestion()})
+		sandboxTask{AgentKind: run.AgentKind, OwnModel: cfg.Container.ModelHosts(run.AgentKind), Question: task.IsQuestion(), Home: home})
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,7 @@
 package orchestrator
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/sandbox"
+	"deltaagent.app/delta-agent/internal/taskhome"
 	"deltaagent.app/delta-agent/internal/transcript"
 )
 
@@ -138,15 +141,16 @@ type boxLaunch struct {
 
 // newBox is a sandbox with the workspace cwd as its working folder, or the
 // agents' home with cwd "". A nil recipe gives the workspace read and write.
-// own is the task whose agent starts in it, with a Git folder of its own;
-// anything else that runs beside such a task gets the repository read-only.
-// The caller adds the gateway and the program.
-func (o *Orchestrator) newBox(ctx context.Context, cwd string, recipe *model.SandboxRecipe, own gitguard.TaskSpec) (sandbox.Box, error) {
+// home is the task's own home, or "" for the one all tasks share. own is the
+// task whose agent starts in it, with a Git folder of its own; anything else
+// that runs beside such a task gets the repository read-only. The caller adds
+// the gateway, the program and what goes with the home.
+func (o *Orchestrator) newBox(ctx context.Context, home, cwd string, recipe *model.SandboxRecipe, own gitguard.TaskSpec) (sandbox.Box, error) {
 	if sandbox.Direct(recipe) {
 		return sandbox.Box{}, errSandboxDirectBox
 	}
 	cfg := o.conf()
-	dataDir, home := strings.TrimSpace(cfg.Storage.DataDir), cfg.Container.Home
+	dataDir, home := strings.TrimSpace(cfg.Storage.DataDir), cmp.Or(home, cfg.Container.Home)
 	if dataDir == "" {
 		return sandbox.Box{}, errors.New("no data directory")
 	}
@@ -160,9 +164,11 @@ func (o *Orchestrator) newBox(ctx context.Context, cwd string, recipe *model.San
 	if err := container.EnsureHome(home); err != nil {
 		return sandbox.Box{}, err
 	}
-	b := sandbox.Box{Home: home, Etc: filepath.Join(o.sandboxDir(), "etc"), Workdir: home, Self: self}
-	if err := os.MkdirAll(b.Etc, 0o700); err != nil {
-		return sandbox.Box{}, err
+	b := sandbox.Box{Home: home, Etc: taskhome.PasswdDir(home, filepath.Join(o.sandboxDir(), "etc")), Workdir: home, Self: self}
+	for _, dir := range []string{o.sandboxDir(), b.Etc} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return sandbox.Box{}, err
+		}
 	}
 	if err := sandbox.WriteEtc(b.Etc, home); err != nil {
 		return sandbox.Box{}, err
@@ -245,10 +251,16 @@ func (o *Orchestrator) prepareBoxScope(ctx context.Context, bwrap string, task m
 		return nil, err
 	}
 	defer o.lockTaskGit(task.ID)()
-	box, err := o.newBox(ctx, workspaceCwd(task, run), recipe, own)
+	home, homeMounts, err := o.containerRunHome(ctx, h, task, run)
 	if err != nil {
 		return nil, err
 	}
+	box, err := o.newBox(ctx, home, workspaceCwd(task, run), recipe, own)
+	if err != nil {
+		return nil, err
+	}
+	// The home is the box's own; the sign-in and the person's files go with it.
+	box.Mounts = append(box.Mounts, slices.DeleteFunc(homeMounts, func(m container.Mount) bool { return m.Source == home })...)
 	box.NestedSandbox = o.runCLISandboxed(run)
 	binary := o.agentBinary(run.AgentKind)
 	name := filepath.Base(binary)
@@ -433,7 +445,7 @@ func (o *Orchestrator) runBox(ctx context.Context, box sandbox.Box, env []string
 // CLI's name, in the sandbox of run: in the workspace dir, or in the home with
 // "". It has the run's folders, hosts and home, and the variables in env.
 func (o *Orchestrator) runInBox(ctx context.Context, run model.Run, dir, binary string, env []string, argv func(bin string) []string) ([]byte, error) {
-	box, err := o.newBox(ctx, dir, run.Sandbox, gitguard.TaskSpec{})
+	box, err := o.newBox(ctx, o.runHome(run), dir, run.Sandbox, gitguard.TaskSpec{})
 	if err != nil {
 		return nil, err
 	}
@@ -449,36 +461,6 @@ func (o *Orchestrator) runInBox(ctx context.Context, run model.Run, dir, binary 
 	return o.runBox(ctx, box, env, argv(program.Path)...)
 }
 
-// forRun is the machine h as run's agent sees it: for a run with a recipe
-// that bubblewrap carries out, its home is the sandbox's and its CLI runs
-// there.
-func (h *host) forRun(run model.Run) *host {
-	if h == nil || h.remote() || run.Sandbox == nil || h.o.containerEnabled() {
-		return h
-	}
-	boxed := *h
-	boxed.box = &run
-	return &boxed
-}
-
-// readHome is agentReadHome on the machine, as its runs see it.
-func (h *host) readHome() string {
-	if h.box != nil {
-		return h.o.conf().Container.Home
-	}
-	return h.rebase(h.o.agentReadHome())
-}
-
-// runReadHome is where the server reads the files of run's agent: its
-// sandbox's home, also once the configuration no longer has that sandbox's
-// engine, else agentReadHome.
-func (o *Orchestrator) runReadHome(run model.Run) string {
-	if run.Sandbox != nil && run.RunnerID == "" {
-		return o.conf().Container.Home
-	}
-	return o.agentReadHome()
-}
-
 // runsInBox reports whether run's agent is in a bubblewrap sandbox here.
 func (o *Orchestrator) runsInBox(run model.Run) bool {
 	return o.localHost().forRun(run).box != nil && run.RunnerID == ""
@@ -487,7 +469,11 @@ func (o *Orchestrator) runsInBox(run model.Run) bool {
 // boxCheckProcess starts a check in the sandbox its task's run had. The code
 // it runs is the agent's, which the sandbox kept from the host.
 func (o *Orchestrator) boxCheckProcess(ctx context.Context, row model.CheckRun) (checkProcess, error) {
-	box, err := o.newBox(ctx, row.Dir, nil, gitguard.TaskSpec{})
+	home, err := o.checkHome(ctx, o.localHost(), row)
+	if err != nil {
+		return checkProcess{}, err
+	}
+	box, err := o.newBox(ctx, home, row.Dir, nil, gitguard.TaskSpec{})
 	if err != nil {
 		return checkProcess{}, err
 	}
@@ -511,12 +497,12 @@ func (o *Orchestrator) checkRunOf(ctx context.Context, row model.CheckRun) (*mod
 	return o.st.LatestRun(ctx, row.TaskID)
 }
 
-// localHomes are this machine as its runs see it, once per home the agents
-// have here.
+// localHomes are this machine as its runs see it, once per home that agents
+// share here.
 func (o *Orchestrator) localHomes() []*host {
 	h := o.localHost()
 	homes := []*host{h}
-	if boxed := h.forRun(model.Run{Sandbox: &model.SandboxRecipe{}}); boxed != h {
+	if boxed := h.forRun(model.Run{Sandbox: &model.SandboxRecipe{}}); boxed.box != nil {
 		homes = append(homes, boxed)
 	}
 	return homes
@@ -524,16 +510,13 @@ func (o *Orchestrator) localHomes() []*host {
 
 // transcriptsOf reads the logs of run from the home its agent had.
 func (o *Orchestrator) transcriptsOf(run model.Run) *transcript.Registry {
-	if home := o.runReadHome(run); home != o.agentReadHome() {
-		return o.tr.At(home)
-	}
-	return o.tr
+	return o.tr.At(o.runHome(run))
 }
 
 // claudeRunReadDir is claudeReadConfigDir for run.
 func (o *Orchestrator) claudeRunReadDir(run model.Run, configDir string) string {
-	if run.Sandbox != nil && run.RunnerID == "" {
-		return filepath.Join(o.runReadHome(run), ".claude")
+	if home := o.runHome(run); home != "" {
+		return filepath.Join(home, ".claude")
 	}
 	return o.claudeReadConfigDir(configDir)
 }

@@ -62,7 +62,8 @@ func Check(r *model.SandboxRecipe) error {
 	seen := map[string]bool{}
 	for _, m := range r.Mounts {
 		switch m.Part {
-		case model.SandboxWorkspace, model.SandboxGit, model.SandboxArtifacts, model.SandboxHome, model.SandboxTemp:
+		case model.SandboxWorkspace, model.SandboxGit, model.SandboxArtifacts, model.SandboxHome, model.SandboxTemp,
+			model.SandboxSignInFolder, model.SandboxPersonal:
 		default:
 			return fmt.Errorf("the sandbox has no part %q", m.Part)
 		}
@@ -78,6 +79,14 @@ func Check(r *model.SandboxRecipe) error {
 		if r.Access(part) != model.SandboxWrite {
 			return fmt.Errorf("a container always has a writable %s folder; this recipe asks for another", part)
 		}
+	}
+	// What is mounted beside the home holds only for a home of the task's own:
+	// the one all tasks share has the sign-ins in it.
+	if !r.OwnHome() && (seen[model.SandboxSignInFolder] || seen[model.SandboxPersonal]) {
+		return errors.New("the sandbox recipe has a sign-in folder or personal files without a home of the task's own")
+	}
+	if seen[model.SandboxPersonal] && r.Access(model.SandboxPersonal) != model.SandboxRead {
+		return errors.New("the sandbox recipe lets the task write the person's own files")
 	}
 	workspace := r.Access(model.SandboxWorkspace)
 	if workspace == "" {

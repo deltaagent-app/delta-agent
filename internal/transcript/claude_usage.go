@@ -9,11 +9,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/pricing"
 )
 
@@ -312,7 +312,7 @@ func (t *claudeUsageTally) scan(ctx context.Context, mainPath string) error {
 }
 
 func (t *claudeUsageTally) scanFile(ctx context.Context, path string, main bool) error {
-	f, err := os.Open(path)
+	f, err := homefs.Open(path)
 	if err != nil {
 		return err
 	}
@@ -553,7 +553,7 @@ func (t *claudeUsageTally) pastCutoff(call claudeCallUsage) bool {
 // a session log, <dir>/<session>/subagents/*.jsonl, in name order.
 func claudeSubagentLogs(mainPath string) []string {
 	dir := filepath.Join(strings.TrimSuffix(mainPath, ".jsonl"), "subagents")
-	entries, err := os.ReadDir(dir)
+	entries, err := homefs.ReadDir(dir)
 	if err != nil {
 		return nil
 	}

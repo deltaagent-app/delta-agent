@@ -996,6 +996,9 @@ const mockOpenCodeProviders = [
   { id: "google", label: "Google Gemini" },
 ];
 
+/** Claude Code's one-time warning, as GET /api/agent-notices lists it. */
+let claudeWarning: import("./api").AgentNotice = { id: "claude_skip_permissions", agent: "claude" };
+
 /**
  * GET /api/agent-logins: each Claude account, then the other configured
  * built-in agents, with where their runs sign in on the host (the mock runs
@@ -13213,6 +13216,16 @@ export async function mockRequest(
     return { status: 201, body: clone(project) };
   }
 
+  const personalMatch = pathname.match(/^\/api\/projects\/([^/]+)\/sandbox\/personal$/);
+  if (method === "PUT" && personalMatch) {
+    const project = mockProjects.find((item) => item.id === decodeURIComponent(personalMatch[1]));
+    if (!project) return fail(404, "not_found", "Project not found");
+    const enabled = bodyObject(body).enabled;
+    if (typeof enabled !== "boolean") return fail(400, "invalid", "enabled is required");
+    project.sandbox_personal = enabled;
+    return { status: 200, body: clone(withProjectStats(project)) };
+  }
+
   const projectMatch = pathname.match(/^\/api\/projects\/([^/]+)(?:\/([^/]+))?$/);
   if (projectMatch) {
     const id = decodeURIComponent(projectMatch[1]);
@@ -14975,6 +14988,21 @@ export async function mockRequest(
     }
     emit("agent_login.updated");
     return { status: 200, body: { deleted: true, kind, account } };
+  }
+
+  if (method === "GET" && pathname === "/api/agent-notices") {
+    return { status: 200, body: { notices: [clone(claudeWarning)] } };
+  }
+
+  if (method === "PUT" && pathname === `/api/agent-notices/${claudeWarning.id}`) {
+    const accepted = bodyObject(body).accepted;
+    if (typeof accepted !== "boolean") return fail(400, "invalid", "accepted is required");
+    claudeWarning = {
+      id: claudeWarning.id,
+      agent: claudeWarning.agent,
+      ...(accepted ? { accepted_by: "Operator", accepted_by_id: "operator", accepted_at: new Date().toISOString() } : {}),
+    };
+    return { status: 200, body: clone(claudeWarning) };
   }
 
   if (method === "GET" && pathname === "/api/permission-modes") {

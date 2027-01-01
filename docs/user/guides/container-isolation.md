@@ -76,7 +76,9 @@ scope) runs `<engine> run --rm --init -it` with:
 - the container home mounted at its own path as `$HOME`. The agents' sign-ins,
   settings and transcripts live there, apart from yours, and Delta Agent reads
   the transcripts from it. Every Claude account shares the one sign-in there,
-  unless Delta Agent holds the account's own. The first use copies your git `user.name` and
+  unless Delta Agent holds the account's own. In a project with
+  [the sandbox](/docs/user/concepts/permissions.md#the-sandbox-of-a-project) on,
+  most tasks have a home of their own instead. The first use copies your git `user.name` and
   `user.email` into it, so commits are attributed as on the host.
 - the run's environment passed by name (`--env NAME`), never by value, so a
   connection value never reaches the engine's command line.

@@ -196,7 +196,9 @@ Usage:
                                 agent-user remove undoes it
   delta-agent container build      build the agent image for [container] (--pull: newest agents)
   delta-agent container login [AGENT]
-                                sign an agent in inside a container (default claude)
+                                sign an agent in inside a container (default claude);
+                                codex or agy with --sandbox: for its tasks in projects
+                                with the sandbox on
   delta-agent container shell      open a shell in a container with the container home
   delta-agent token url            print a one-time link that signs a browser in to the
                                 running server, without the operator token

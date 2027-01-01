@@ -352,6 +352,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("PUT /api/projects/{id}/cost-policy", s.handleSetProjectCostPolicy)
 	s.mux.HandleFunc("GET /api/projects/{id}/sandbox", s.handleProjectSandbox)
 	s.mux.HandleFunc("PUT /api/projects/{id}/sandbox", s.handleSetProjectSandbox)
+	s.mux.HandleFunc("PUT /api/projects/{id}/sandbox/personal", s.handleSetProjectSandboxPersonal)
 	s.mux.HandleFunc("GET /api/projects/{id}/container-image", s.handleProjectContainerImage)
 	s.mux.HandleFunc("GET /api/projects/{id}/merged-tasks", s.handleMergedTasks)
 	s.mux.HandleFunc("GET /api/spend-policy", s.handleSpendStatus)
@@ -621,6 +622,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/agent-logins", s.handleListAgentLogins)
 	s.mux.HandleFunc("PUT /api/agent-logins", s.handleSetAgentLogin)
 	s.mux.HandleFunc("DELETE /api/agent-logins", s.handleDeleteAgentLogin)
+	s.mux.HandleFunc("GET /api/agent-notices", s.handleListAgentNotices)
+	s.mux.HandleFunc("PUT /api/agent-notices/{id}", s.handleSetAgentNotice)
 	// Pause and the emergency stop. Instance-wide or one project, named in
 	// the body; never scoped by the project header.
 	s.mux.HandleFunc("GET /api/pause", s.handlePauseState)

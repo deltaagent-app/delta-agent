@@ -62,10 +62,13 @@ export function SandboxLimitFields({ cpus, memory, onChange, above, levels, maxi
  * and a network through the gateway, and fails elsewhere, so the field says
  * when they are off.
  */
-export function SandboxField({ projectId, value, onChange, disabled }: {
+export function SandboxField({ projectId, value, onChange, personal, onPersonalChange, disabled }: {
   projectId: string;
   value: SandboxDraft;
   onChange: (value: SandboxDraft) => void;
+  /** The person's own instructions and skills come along, read-only. */
+  personal: boolean;
+  onPersonalChange: (value: boolean) => void;
   disabled: boolean;
 }): ReactNode {
   const admin = isAdmin(useViewer().role);
@@ -86,6 +89,17 @@ export function SandboxField({ projectId, value, onChange, disabled }: {
         isDisabled={off}
         className="checkbox-row"
       />
+      {value.enabled ? (
+        <CheckboxInput
+          size="sm"
+          label={t("sandboxField.personal.label")}
+          description={t("sandboxField.personal.description")}
+          value={personal}
+          onChange={onPersonalChange}
+          isDisabled={disabled || !admin}
+          className="checkbox-row"
+        />
+      ) : null}
       <div aria-live="polite">
         {value.enabled && image.data && !image.data.enabled ? (
           <p className="sandbox-field__warning">{t("sandboxField.noContainers")}</p>

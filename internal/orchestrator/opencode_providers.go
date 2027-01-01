@@ -247,8 +247,9 @@ func (o *Orchestrator) heldOpenCodeProviders(ctx context.Context) []opencodeProv
 // A task that chose a provider's model must run on the held key: when the
 // runtime's OpenCode stores its own credential for that provider, which
 // OpenCode would use instead, the start fails and says how to remove it. A
-// runner's OpenCode is not read here.
-func (o *Orchestrator) runOpenCodeLogins(ctx context.Context, task model.Task) (*runLogin, error) {
+// runner's OpenCode is not read here, and a task's own home (ownHome) has no
+// credential.
+func (o *Orchestrator) runOpenCodeLogins(ctx context.Context, task model.Task, ownHome bool) (*runLogin, error) {
 	stored, err := o.st.ListAgentLogins(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read the sign-ins Delta Agent holds: %w", err)
@@ -282,7 +283,7 @@ func (o *Orchestrator) runOpenCodeLogins(ctx context.Context, task model.Task) (
 			return nil, fmt.Errorf("the %s API key Delta Agent holds for OpenCode cannot be opened with this secrets key: "+
 				"enter it again under Settings › Subscriptions › Advanced", p.Label)
 		}
-		if chosen == p.ID && task.RunnerID == "" {
+		if chosen == p.ID && task.RunnerID == "" && !ownHome {
 			if where, own := o.opencodeOwnCredential(ctx, p.ID); own {
 				return nil, fmt.Errorf("OpenCode in %s has a %s sign-in of its own, which it uses before the key Delta Agent holds: "+
 					"remove it there with `opencode auth logout %s`, or remove Delta Agent's under Settings › Subscriptions › Advanced",

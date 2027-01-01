@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,6 +31,12 @@ const containerUsage = `Usage:
                                       in inside a container, into the container home; not
                                       needed for a Claude account Delta Agent holds a sign-in
                                       for (Settings › Subscriptions › Advanced)
+  delta-agent container login codex|agy --sandbox [--data-dir DIR]
+                                      sign the agent in for its tasks in projects with the
+                                      sandbox on, apart from the container home; on a
+                                      runner, DIR is that runner's data directory. On a
+                                      Linux server without [container], this machine's own
+                                      CLI signs in
   delta-agent container shell [--project P]
                                       open a shell in a container with the container home,
                                       in project P's image when given
@@ -52,6 +60,12 @@ func runContainer(args []string) {
 	cfgPath := fs.String("config", "", "configuration file")
 	pull := fs.Bool("pull", false, "rebuild with the newest base image and agent releases")
 	projectArg := fs.String("project", "", "a project's id, name or folder")
+	sandboxed := fs.Bool("sandbox", false, "login: sign in for the tasks of projects with the sandbox on")
+	dataDir := fs.String("data-dir", "", "login --sandbox: the data directory to sign in for, such as a runner's")
+	// The agent may come before the flags.
+	if sub == "login" && len(rest) > 1 && !strings.HasPrefix(rest[0], "-") {
+		rest = append(slices.Clone(rest[1:]), rest[0])
+	}
 	_ = fs.Parse(rest)
 
 	fail := func(format string, a ...any) {
@@ -70,9 +84,15 @@ func runContainer(args []string) {
 	if effective.Network.Offline {
 		fail("container commands are disabled in offline mode")
 	}
-	rt, err := container.Find(ctx, cfg.Container.Runtime)
-	if err != nil {
-		fail("%v", err)
+	if (*sandboxed || *dataDir != "") && sub != "login" || *dataDir != "" && !*sandboxed {
+		fail("--sandbox goes with login, and --data-dir with --sandbox")
+	}
+	here := *sandboxed && signsInHere(cfg, runtime.GOOS, *dataDir)
+	var rt container.Runtime
+	if !here {
+		if rt, err = container.Find(ctx, cfg.Container.Runtime); err != nil {
+			fail("%v", err)
+		}
 	}
 	var project *model.Project
 	plan := container.DefaultPlan(cfg.Container.Image)
@@ -126,23 +146,39 @@ func runContainer(args []string) {
 		if custom, ok := cfg.CustomAgent(kind); ok {
 			bin = filepath.Base(custom.Binary)
 		}
-		cmd := container.LoginCommand(kind, interactiveHostNetwork(rt))
+		hostNetwork := here || interactiveHostNetwork(rt)
+		cmd := container.LoginCommand(kind, hostNetwork)
 		cmd[0] = bin
-		if n := heldAgentLogins(ctx, cfg)[kind]; n > 0 {
+		if *dataDir != "" {
+			if cfg.Storage.DataDir, err = filepath.Abs(config.Expand(*dataDir)); err != nil {
+				fail("%v", err)
+			}
+		}
+		if *sandboxed {
+			if why := sandboxLoginRefusal(cfg.Storage.DataDir, kind); why != "" {
+				fail("%s", why)
+			}
+		} else if n := heldAgentLogins(ctx, cfg)[kind]; n > 0 {
 			fmt.Printf("Delta Agent holds a sign-in for %d %s account(s) (Settings › Subscriptions › Advanced), which their runs use in every runtime. "+
 				"This signs the container home in for the accounts without one.\n", n, kind)
 		}
 		switch {
 		case kind == "claude":
 			fmt.Println("Claude Code starts in the container home. Sign in when it asks, then leave it with /exit.")
-		case kind == "codex" && !interactiveHostNetwork(rt):
+		case kind == "codex" && !hostNetwork:
 			fmt.Println("The container runs in a VM here, which a browser sign-in cannot call back to: Codex signs in with a device code.")
-		case kind == "opencode" && !interactiveHostNetwork(rt):
+		case kind == "opencode" && !hostNetwork:
 			fmt.Println("The container runs in a VM here, which a browser sign-in cannot call back to: choose an API key or a headless (device code) method.")
-		case kind == "agy" && !interactiveHostNetwork(rt):
+		case kind == "agy" && !hostNetwork:
 			fmt.Println("The container runs in a VM here, which a browser sign-in cannot call back to: Antigravity CLI prints a sign-in URL and asks for the authorization code.")
 		}
-		os.Exit(runInteractiveContainer(ctx, cfg, rt, plan, "", cmd))
+		if here {
+			os.Exit(machineSandboxLogin(ctx, cfg, kind, cmd))
+		}
+		if *sandboxed {
+			os.Exit(containerSandboxLogin(ctx, cfg, rt, plan, kind, cmd))
+		}
+		os.Exit(runInteractiveContainer(ctx, cfg, rt, plan, "", sharedCLIHome(cfg), cmd))
 	case "shell":
 		if fs.NArg() != 0 {
 			fail("shell takes no arguments")
@@ -151,7 +187,7 @@ func runContainer(args []string) {
 		if project != nil {
 			projectID = project.ID
 		}
-		os.Exit(runInteractiveContainer(ctx, cfg, rt, plan, projectID, []string{"/bin/sh", "-l"}))
+		os.Exit(runInteractiveContainer(ctx, cfg, rt, plan, projectID, sharedCLIHome(cfg), []string{"/bin/sh", "-l"}))
 	default:
 		fmt.Fprint(os.Stderr, containerUsage)
 		os.Exit(2)
@@ -192,11 +228,11 @@ func buildContainerImage(ctx context.Context, cfg config.Config, rt container.Ru
 func interactiveHostNetwork(rt container.Runtime) bool { return !rt.InVM() }
 
 // runInteractiveContainer runs argv in a container of plan's image on this
-// terminal, with the container home as home and working directory, and
+// terminal, with home as its home and working directory, and
 // returns its exit code. With an engine on this machine it shares the
 // host's network, so a sign-in that redirects the browser to a localhost
 // port reaches the CLI waiting there.
-func runInteractiveContainer(ctx context.Context, cfg config.Config, rt container.Runtime, plan container.ImagePlan, projectID string, argv []string) int {
+func runInteractiveContainer(ctx context.Context, cfg config.Config, rt container.Runtime, plan container.ImagePlan, projectID string, home cliHome, argv []string) int {
 	var err error
 	if plan.Layered() {
 		err = container.EnsureImage(ctx, rt, plan, buildOptions(cfg, os.Stderr, projectID))
@@ -207,7 +243,7 @@ func runInteractiveContainer(ctx context.Context, cfg config.Config, rt containe
 		fmt.Fprintf(os.Stderr, "delta-agent container: %v\n", err)
 		return 1
 	}
-	spec, err := homeContainerSpec(cfg, rt)
+	spec, err := homeContainerSpec(cfg, rt, home)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "delta-agent container: %v\n", err)
 		return 1
@@ -236,19 +272,32 @@ func runInteractiveContainer(ctx context.Context, cfg config.Config, rt containe
 	return 0
 }
 
-// homeContainerSpec is a container with only the container home mounted,
-// as its home and working directory: what a task container has, without a
-// workspace.
-func homeContainerSpec(cfg config.Config, rt container.Runtime) (container.Spec, error) {
+// cliHome is the home of a container the CLI runs.
+type cliHome struct {
+	dir string
+	// mounts are the home and what goes with it.
+	mounts []container.Mount
+	// passwd is the folder for the passwd file that names the home.
+	passwd string
+}
+
+// sharedCLIHome is the container home.
+func sharedCLIHome(cfg config.Config) cliHome {
 	home := cfg.Container.Home
-	if err := container.EnsureHome(home); err != nil {
+	return cliHome{dir: home, mounts: []container.Mount{{Source: home}}, passwd: filepath.Join(cfg.Storage.DataDir, "container")}
+}
+
+// homeContainerSpec is a container with only home mounted, as its home and
+// working directory: what a task container has, without a workspace.
+func homeContainerSpec(cfg config.Config, rt container.Runtime, home cliHome) (container.Spec, error) {
+	if err := container.EnsureHome(home.dir); err != nil {
 		return container.Spec{}, err
 	}
 	spec := container.Spec{
 		Labels:  map[string]string{"dev.platform.instance.cli": container.Instance(cfg.Storage.DataDir)},
-		Workdir: home,
-		Home:    home,
-		Mounts:  []container.Mount{{Source: home}},
+		Workdir: home.dir,
+		Home:    home.dir,
+		Mounts:  home.mounts,
 		UID:     os.Getuid(),
 		GID:     os.Getgid(),
 	}
@@ -258,7 +307,7 @@ func homeContainerSpec(cfg config.Config, rt container.Runtime) (container.Spec,
 		spec.Network = container.NetworkHost
 	}
 	if rt.NeedsPasswd() {
-		passwd, group, err := container.WritePasswd(filepath.Join(cfg.Storage.DataDir, "container"), home)
+		passwd, group, err := container.WritePasswd(home.passwd, home.dir)
 		if err != nil {
 			return container.Spec{}, err
 		}
@@ -276,7 +325,7 @@ func containerRunOutput(ctx context.Context, cfg config.Config, rt container.Run
 // containerRunOutputWith is containerRunOutput in a container that lets a
 // CLI's own sandbox run inside it when sandboxProfile is set.
 func containerRunOutputWith(ctx context.Context, cfg config.Config, rt container.Runtime, sandboxProfile string, argv ...string) (string, error) {
-	spec, err := homeContainerSpec(cfg, rt)
+	spec, err := homeContainerSpec(cfg, rt, sharedCLIHome(cfg))
 	if err != nil {
 		return "", err
 	}

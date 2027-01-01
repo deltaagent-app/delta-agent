@@ -69,7 +69,7 @@ func (o *Orchestrator) openLocalRecovery(task model.Task, run model.Run, until t
 	if run.WorktreePath != "" {
 		repo = run.WorktreePath
 	}
-	dir, readHome, tr := "", o.runReadHome(run), o.transcriptsOf(run)
+	dir, home, tr := "", o.runHome(run), o.transcriptsOf(run)
 	session, path := run.AgentSessionID, ""
 	var err error
 	switch run.AgentKind {
@@ -81,7 +81,6 @@ func (o *Orchestrator) openLocalRecovery(task model.Task, run model.Run, until t
 			session, path, err = transcript.FindClaudeSessionByPrompt(dir, repo, task.Prompt, run.StartedAt, until)
 		}
 	case transcript.AgentCodex:
-		home := readHome
 		if session != "" {
 			path, err = transcript.DetectCodexLog(home, repo, session)
 		} else {
@@ -89,13 +88,12 @@ func (o *Orchestrator) openLocalRecovery(task model.Task, run model.Run, until t
 		}
 	case transcript.AgentOpenCode:
 		if session == "" {
-			session, err = transcript.FindOpenCodeSessionByPrompt(readHome, repo, task.Prompt, run.StartedAt, until)
+			session, err = transcript.FindOpenCodeSessionByPrompt(home, repo, task.Prompt, run.StartedAt, until)
 		}
 		if err == nil {
-			path, err = transcript.DetectOpenCodeDB(readHome, repo, session)
+			path, err = transcript.DetectOpenCodeDB(home, repo, session)
 		}
 	case transcript.AgentAgy:
-		home := readHome
 		if session != "" {
 			path, err = transcript.DetectAgyLog(home, repo, session)
 		} else {

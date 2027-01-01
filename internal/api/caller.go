@@ -404,6 +404,8 @@ var humanGateRoutes = []struct{ method, pattern string }{
 	// an agent storing one would choose whose account later tasks spend.
 	{http.MethodPut, "/api/agent-logins"},
 	{http.MethodDelete, "/api/agent-logins"},
+	// A warning about skipping permission checks is for a person to read.
+	{http.MethodPut, "/api/agent-notices/*"},
 	{http.MethodPatch, "/api/settings"},
 	{http.MethodPost, "/api/settings/reset"},
 	// The pause is the human's brake: an agent neither applies nor lifts it,
@@ -430,6 +432,7 @@ var humanGateRoutes = []struct{ method, pattern string }{
 	{http.MethodPut, "/api/projects/*/cost-policy"},
 	// What holds the project's agents is not theirs to loosen.
 	{http.MethodPut, "/api/projects/*/sandbox"},
+	{http.MethodPut, "/api/projects/*/sandbox/personal"},
 	{http.MethodPut, "/api/spend-policy"},
 	{http.MethodDelete, "/api/projects/*"},
 	// Deleting a sample removes its folder, its worktrees and its tasks.

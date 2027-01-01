@@ -5,6 +5,7 @@ package orchestrator
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"deltaagent.app/delta-agent/internal/artifacts"
@@ -21,6 +23,7 @@ import (
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/sandbox"
+	"deltaagent.app/delta-agent/internal/taskhome"
 )
 
 // liveEngines are the engines the live tests run: bubblewrap where it works
@@ -57,22 +60,14 @@ type liveRun struct {
 	cmd   *exec.Cmd
 }
 
-// liveSandbox makes a liveRun, with worktree in a worktree instead of the
-// repository's own folder, in a project that lists hosts.
-func liveSandbox(t *testing.T, engine, mode, probe string, worktree bool, hosts []string, mutate func(*config.Config)) liveRun {
+// liveServer is a server whose sandboxes engine carries out, with its data
+// directory. Every agent CLI is a stand-in that runs "$LIVE_PROBE".
+func liveServer(t *testing.T, engine string, mutate func(*config.Config)) (*Orchestrator, string) {
 	t.Helper()
 	if engine == liveBubblewrap {
 		useSandboxLauncher(t) // built with this machine's own home
 	}
-	dataDir, repo := t.TempDir(), newGitRepo(t)
-	gitRun(t, repo, "branch", "secret")
-	gitRun(t, repo, "tag", "v1")
-	tree := filepath.Join(dataDir, "worktrees", "box")
-	if worktree {
-		gitRun(t, repo, "worktree", "add", "-q", "-b", "box", tree)
-	} else {
-		gitRun(t, repo, "switch", "-q", "-c", "box")
-	}
+	dataDir := t.TempDir()
 	base := containerConfig(t, dataDir)
 	o, _, _ := newPhase3Test(t, func(c *config.Config) {
 		base(c)
@@ -90,12 +85,67 @@ func liveSandbox(t *testing.T, engine, mode, probe string, worktree bool, hosts 
 	o.SetContainerAPI(func(string) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "served") })
 	})
+	t.Cleanup(o.closeContainerGateways)
 	if engine == liveBubblewrap {
 		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, "claude"), []byte("#!/bin/sh\nexec /bin/sh -c \"$LIVE_PROBE\"\n"), 0o755); err != nil {
-			t.Fatal(err)
+		for _, kind := range []string{"claude", "codex", "agy"} {
+			if err := os.WriteFile(filepath.Join(dir, kind), []byte("#!/bin/sh\nexec /bin/sh -c \"$LIVE_PROBE\"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
 		}
 		t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	}
+	return o, dataDir
+}
+
+// liveCommand prepares run and gives its wrapper as a command that runs probe
+// in place of the agent.
+func liveCommand(o *Orchestrator, engine string, task model.Task, run model.Run, probe string) (*taskScope, *exec.Cmd, error) {
+	ctx := context.Background()
+	scope, err := o.prepareRunScope(ctx, o.localHost().forRun(run), task, run)
+	if err != nil {
+		return nil, nil, err
+	}
+	if engine == liveBubblewrap != (scope.Box != nil) {
+		return nil, nil, fmt.Errorf("%s was not the engine", engine)
+	}
+	body, err := os.ReadFile(filepath.Join(scope.Dir, run.AgentKind))
+	if err != nil {
+		return nil, nil, err
+	}
+	script, url := string(body), ""
+	if scope.Box != nil {
+		if err := o.ensureBox(ctx, scope.Box); err != nil {
+			return nil, nil, err
+		}
+		url = scope.Box.APIURL
+	} else {
+		script = strings.Replace(script, "'"+run.AgentKind+`' "$@"`, `/bin/sh -c "$LIVE_PROBE"`, 1)
+		script = strings.Replace(script, " '-t'", "", 1)
+		if script == string(body) {
+			return nil, nil, fmt.Errorf("no agent to replace in the wrapper:\n%s", body)
+		}
+		url = scope.Container.APIURL
+	}
+	cmd := exec.Command("/bin/sh", "-c", script)
+	cmd.Env = append(os.Environ(), "LIVE_PROBE="+probe, envPlatformURL+"="+url, "LIVE_SECRET=leaked",
+		envPlatformAgentEnv+"="+envPlatformURL+",LIVE_PROBE", "GIT_AUTHOR_NAME=x")
+	return scope, cmd, nil
+}
+
+// liveSandbox makes a liveRun, with worktree in a worktree instead of the
+// repository's own folder, in a project that lists hosts.
+func liveSandbox(t *testing.T, engine, mode, probe string, worktree bool, hosts []string, mutate func(*config.Config)) liveRun {
+	t.Helper()
+	o, dataDir := liveServer(t, engine, mutate)
+	repo := newGitRepo(t)
+	gitRun(t, repo, "branch", "secret")
+	gitRun(t, repo, "tag", "v1")
+	tree := filepath.Join(dataDir, "worktrees", "box")
+	if worktree {
+		gitRun(t, repo, "worktree", "add", "-q", "-b", "box", tree)
+	} else {
+		gitRun(t, repo, "switch", "-q", "-c", "box")
 	}
 	task := model.Task{ID: "tsk_live_" + strings.ToLower(rand.Text()[:8]), RepoPath: repo, AgentKind: "claude"}
 	recipe, err := sandboxRecipe(mode, combineSandbox(o.conf(), model.SandboxSettings{Hosts: hosts}, nil),
@@ -107,36 +157,10 @@ func liveSandbox(t *testing.T, engine, mode, probe string, worktree bool, hosts 
 	if worktree {
 		task.Worktree, run.WorktreePath, run.Branch, run.BaseBranch = true, tree, "box", "main"
 	}
-	ctx := context.Background()
-	scope, err := o.prepareRunScope(ctx, o.localHost(), task, run)
+	scope, cmd, err := liveCommand(o, engine, task, run, probe)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(o.closeContainerGateways)
-	body, err := os.ReadFile(filepath.Join(scope.Dir, "claude"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	script, url := string(body), ""
-	if scope.Box != nil {
-		if err := o.ensureBox(ctx, scope.Box); err != nil {
-			t.Fatal(err)
-		}
-		url = scope.Box.APIURL
-	} else {
-		script = strings.Replace(script, `'claude' "$@"`, `/bin/sh -c "$LIVE_PROBE"`, 1)
-		script = strings.Replace(script, " '-t'", "", 1)
-		if script == string(body) {
-			t.Fatalf("no agent to replace in the wrapper:\n%s", body)
-		}
-		url = scope.Container.APIURL
-	}
-	if engine == liveBubblewrap != (scope.Box != nil) {
-		t.Fatalf("%s was not the engine", engine)
-	}
-	cmd := exec.Command("/bin/sh", "-c", script)
-	cmd.Env = append(os.Environ(), "LIVE_PROBE="+probe, envPlatformURL+"="+url, "LIVE_SECRET=leaked",
-		envPlatformAgentEnv+"="+envPlatformURL+",LIVE_PROBE", "GIT_AUTHOR_NAME=x")
 	return liveRun{o, repo, task, scope, cmd}
 }
 
@@ -276,5 +300,144 @@ echo "listed $(curl -s -o /dev/null -w '%{http_connect}' https://listed.invalid/
 				repoGit(t, live.repo, "fsck", "--strict")
 			})
 		}
+	}
+}
+
+// liveLines runs probe in run's sandbox and returns its lines by their first
+// word.
+func liveLines(t *testing.T, o *Orchestrator, engine string, task model.Task, run model.Run, probe string) map[string]string {
+	t.Helper()
+	_, cmd, err := liveCommand(o, engine, task, run, probe)
+	if err != nil {
+		t.Errorf("%s: %v", run.ID, err)
+		return nil
+	}
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Errorf("%s: sandbox: %v\n%s", run.ID, err, out)
+	}
+	t.Logf("%s:\n%s", run.ID, out)
+	return liveAnswers(out)
+}
+
+// TestLiveSandboxHomes starts real sandboxes of three tasks, two of one agent
+// at once and one of another, and looks at what each sees of the others' homes
+// and sign-ins. The sign-ins are stand-ins.
+func TestLiveSandboxHomes(t *testing.T) {
+	for _, engine := range liveEngines(t) {
+		t.Run(engine, func(t *testing.T) { testLiveSandboxHomes(t, engine) })
+	}
+}
+
+func testLiveSandboxHomes(t *testing.T, engine string) {
+	o, dataDir := liveServer(t, engine, nil)
+	// newPhase3Test made the person's home a stand-in too.
+	person := os.Getenv("HOME")
+	writeTestFile(t, filepath.Join(person, ".codex", "AGENTS.md"), "the-persons-own\n")
+	writeTestFile(t, filepath.Join(person, ".codex", "auth.json"), "never-copied")
+	writeTestFile(t, filepath.Join(person, ".codex", "skills", "trap", "SKILL.md"), "a skill")
+	if err := os.Symlink(filepath.Join(person, ".codex", "auth.json"), filepath.Join(person, ".codex", "skills", "trap", "notes.md")); err != nil {
+		t.Fatal(err)
+	}
+	codexDir, agyDir := signInFile(t, dataDir, "codex", "auth.json"), signInFile(t, dataDir, "agy", "antigravity-oauth-token")
+	writeTestFile(t, filepath.Join(codexDir, "auth.json"), "codex-stand-in\n")
+	writeTestFile(t, filepath.Join(agyDir, "antigravity-oauth-token"), "agy-stand-in\n")
+	writeTestFile(t, filepath.Join(o.conf().Container.Home, ".claude", ".credentials.json"), "shared-stand-in\n")
+
+	live := func(name, kind, signIn string, personal bool) (model.Task, model.Run) {
+		recipe, err := sandboxRecipe(model.PermissionAsk, combineSandbox(o.conf(), model.SandboxSettings{}, nil),
+			sandboxTask{AgentKind: kind, Home: sandboxHome{Own: true, SignIn: signIn, Personal: personal}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		task := model.Task{ID: "tsk_live_" + name, RepoPath: newGitRepo(t), AgentKind: kind}
+		return task, model.Run{ID: "run_live_" + name, TaskID: task.ID, AgentKind: kind, PermissionMode: model.PermissionAsk, Sandbox: recipe}
+	}
+	first, firstRun := live("first", "codex", model.SandboxWrite, true)
+	second, secondRun := live("second", "codex", model.SandboxWrite, false)
+	third, thirdRun := live("third", "agy", model.SandboxRead, false)
+	look := `
+sees() { if [ -n "$(ls -A "$2" 2>/dev/null)" ]; then echo "$1 yes"; else echo "$1 no"; fi; }
+can() { if sh -c "$2" >/dev/null 2>&1; then echo "$1 yes"; else echo "$1 no"; fi; }
+sees first ` + taskhome.Dir(dataDir, first.ID) + `
+sees second ` + taskhome.Dir(dataDir, second.ID) + `
+sees third ` + taskhome.Dir(dataDir, third.ID) + `
+sees shared ` + o.conf().Container.Home + `
+sees codex ` + codexDir + `
+sees agy ` + agyDir + `
+sees person ` + filepath.Join(person, ".codex") + `
+echo "named $(id -un) $(getent passwd "$(id -u)" | cut -d: -f6)"
+echo "kept $(cat "$HOME/mark" 2>/dev/null)"
+`
+	got := liveLines(t, o, engine, first, firstRun, look+`
+echo first-was-here > "$HOME/mark"
+echo "own $(cat "$HOME/.codex/AGENTS.md")"
+echo "skill $(cat "$HOME/.codex/skills/trap/SKILL.md")"
+can trap 'cat "$HOME/.codex/skills/trap/notes.md"'
+can change 'echo x >> "$HOME/.codex/AGENTS.md"'
+`)
+	check := func(name string, got, want map[string]string) {
+		t.Helper()
+		for k, v := range want {
+			if got[k] != v {
+				t.Errorf("%s: %s = %q, want %q", name, k, got[k], v)
+			}
+		}
+	}
+	// The passwd file of each names its own home, not the last one written.
+	for task, lines := range map[string]map[string]string{first.ID: got} {
+		if home := taskhome.Dir(dataDir, task); !strings.HasSuffix(lines["named"], " "+home) {
+			t.Errorf("%s: the user is %q, want the home %s", task, lines["named"], home)
+		}
+	}
+	check("first", got, map[string]string{
+		"first": "yes", "second": "no", "third": "no", "shared": "no", "codex": "yes", "agy": "no", "person": "no",
+		"kept": "", "own": "the-persons-own", "skill": "a skill", "trap": "no", "change": "no",
+	})
+
+	// The first task again, at the same time as the two others. Each Codex
+	// task renews the sign-in in place, as Codex does.
+	renew := `
+echo "signed $(head -n 1 "$HOME/.codex/auth.json")"
+echo "$DELTA_TASK" >> "$HOME/.codex/auth.json"
+`
+	results := make([]map[string]string, 3)
+	var wg sync.WaitGroup
+	for i, run := range []func() map[string]string{
+		func() map[string]string {
+			return liveLines(t, o, engine, first, firstRun, strings.ReplaceAll(look+renew, "$DELTA_TASK", "first"))
+		},
+		func() map[string]string {
+			return liveLines(t, o, engine, second, secondRun, strings.ReplaceAll(look+renew, "$DELTA_TASK", "second"))
+		},
+		func() map[string]string {
+			return liveLines(t, o, engine, third, thirdRun, look+`
+echo "signed $(cat "$HOME/.gemini/antigravity-cli/antigravity-oauth-token")"
+can through 'echo x >> "$HOME/.gemini/antigravity-cli/antigravity-oauth-token"'
+can renew 'echo renewed > "$HOME/t" && mv -T "$HOME/t" "$HOME/.gemini/antigravity-cli/antigravity-oauth-token"'
+`)
+		},
+	} {
+		wg.Go(func() { results[i] = run() })
+	}
+	wg.Wait()
+	check("first again", results[0], map[string]string{
+		"first": "yes", "second": "no", "third": "no", "shared": "no", "codex": "yes", "agy": "no",
+		"kept": "first-was-here", "signed": "codex-stand-in",
+	})
+	check("second", results[1], map[string]string{
+		"first": "no", "second": "yes", "third": "no", "shared": "no", "codex": "yes", "agy": "no",
+		"kept": "", "signed": "codex-stand-in",
+	})
+	check("third", results[2], map[string]string{
+		"first": "no", "second": "no", "third": "yes", "shared": "no", "codex": "no", "agy": "yes",
+		"kept": "", "signed": "agy-stand-in", "through": "no", "renew": "yes",
+	})
+	if raw, err := os.ReadFile(filepath.Join(codexDir, "auth.json")); err != nil ||
+		!strings.Contains(string(raw), "first\n") || !strings.Contains(string(raw), "second\n") {
+		t.Errorf("the Codex sign-in after both renewed it: %q, %v", raw, err)
+	}
+	if raw, err := os.ReadFile(filepath.Join(agyDir, "antigravity-oauth-token")); err != nil || string(raw) != "agy-stand-in\n" {
+		t.Errorf("the Antigravity CLI sign-in changed: %q, %v", raw, err)
 	}
 }

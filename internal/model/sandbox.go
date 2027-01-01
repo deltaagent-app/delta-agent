@@ -1,5 +1,7 @@
 package model
 
+import "time"
+
 // SandboxRecipeVersion is the recipe's format. An engine refuses a recipe of
 // a version it does not know: it could not carry out what it does not read.
 const SandboxRecipeVersion = 1
@@ -89,7 +91,8 @@ type SandboxMount struct {
 	Part   string `json:"part"`
 	Access string `json:"access"`
 	// Shared says whose it is besides this task's: SandboxSharedRepository
-	// or SandboxSharedTasks, empty for the task's own.
+	// (the repository's other tasks), SandboxSharedAgent (the tasks of the
+	// same agent) or SandboxSharedTasks (all tasks), empty for the task's own.
 	Shared string `json:"shared,omitempty"`
 }
 
@@ -99,17 +102,24 @@ const (
 	// folder it belongs to (without what git runs on the host, which is
 	// always read-only), SandboxArtifacts the folder for artifacts in the
 	// workspace, SandboxHome the agent's home and SandboxTemp the folder for
-	// temporary files.
+	// temporary files. SandboxSignInFolder holds the agent's sign-in and
+	// nothing else; SandboxPersonal is a copy of the instructions and skills
+	// of the person Delta Agent runs as. Both go only with a home of the
+	// task's own.
 	SandboxWorkspace = "workspace"
 	SandboxGit       = "git"
 	SandboxArtifacts = "artifacts"
 	SandboxHome      = "home"
 	SandboxTemp      = "temp"
 
+	SandboxSignInFolder = "sign_in"
+	SandboxPersonal     = "personal"
+
 	SandboxRead  = "read"
 	SandboxWrite = "write"
 
 	SandboxSharedRepository = "repository"
+	SandboxSharedAgent      = "agent"
 	SandboxSharedTasks      = "tasks"
 )
 
@@ -166,20 +176,65 @@ func (r *SandboxRecipe) Access(part string) string {
 
 // OwnGit reports whether the run has a Git folder of its own, with its own
 // branches and index, instead of the repository's.
-func (r *SandboxRecipe) OwnGit() bool {
+func (r *SandboxRecipe) OwnGit() bool { return r.own(SandboxGit) }
+
+// OwnHome reports whether the run's home belongs to its task alone. A run
+// without a recipe has the home all tasks share.
+func (r *SandboxRecipe) OwnHome() bool { return r.own(SandboxHome) }
+
+// own reports whether part is there and the task shares it with nothing.
+func (r *SandboxRecipe) own(part string) bool {
 	if r == nil {
 		return false
 	}
 	for _, m := range r.Mounts {
-		if m.Part == SandboxGit {
+		if m.Part == part {
 			return m.Shared == ""
 		}
 	}
 	return false
 }
 
+// SandboxSkipped is a file of the person's own instructions and skills that
+// was not brought into a task's home.
+type SandboxSkipped struct {
+	// Path is where it is in the person's home.
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+}
+
+// Why a file was left out.
+const (
+	// SandboxSkipLink is a link that leads out of the folders taken,
+	// SandboxSkipSignIn a file that can hold a sign-in, SandboxSkipKind one
+	// that cannot be read as a file or folder, and SandboxSkipSize more than
+	// one copy takes.
+	SandboxSkipLink   = "link"
+	SandboxSkipSignIn = "sign_in"
+	SandboxSkipKind   = "kind"
+	SandboxSkipSize   = "size"
+)
+
 // ReadsAPI reports whether the run's token only reads Delta Agent's API. A
 // recipe that cannot be read gives no more than that.
 func (r *SandboxRecipe) ReadsAPI() bool {
 	return r != nil && r.API.Now != SandboxTask
+}
+
+// NoticeClaudeSkipPermissions is Claude Code's warning about skipping its
+// permission checks, which it shows once per home.
+const NoticeClaudeSkipPermissions = "claude_skip_permissions"
+
+// AgentNotice is a one-time warning of an agent's own that an admin can accept
+// for the whole server, so that a task with a home of its own starts without
+// it.
+type AgentNotice struct {
+	ID string `json:"id"`
+	// Agent is the agent that shows it.
+	Agent string `json:"agent"`
+	// AcceptedBy is the name of who accepted it and AcceptedByID the account
+	// behind it, or ActorOperator. All three are empty until someone did.
+	AcceptedBy   string     `json:"accepted_by,omitempty"`
+	AcceptedByID string     `json:"accepted_by_id,omitempty"`
+	AcceptedAt   *time.Time `json:"accepted_at,omitempty"`
 }

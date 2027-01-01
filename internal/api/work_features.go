@@ -729,6 +729,7 @@ var workFeatures = []workFeature{
 		group:   groupNoTool,
 		routes: []string{
 			"PUT /api/projects/{id}/sandbox",
+			"PUT /api/projects/{id}/sandbox/personal",
 		},
 		reason: "The sandbox is what holds the agents of a project; an agent neither loosens nor proposes to loosen it.",
 	},
@@ -779,6 +780,15 @@ var workFeatures = []workFeature{
 			"DELETE /api/agent-logins",
 		},
 		reason: "Signing in to an agent account or subscription stays on its own screen so credentials never pass through an agent; the agent links to the screen instead.",
+	},
+	{
+		feature: "Accept a coding agent's own one-time warnings for the whole server",
+		group:   groupNoTool,
+		routes: []string{
+			"GET /api/agent-notices",
+			"PUT /api/agent-notices/{id}",
+		},
+		reason: "The warning says what an agent without permission checks can do; a person reads it and answers for it.",
 	},
 	{
 		feature: "Deliver task-scoped secret values to a running coding task",

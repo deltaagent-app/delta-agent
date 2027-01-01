@@ -154,7 +154,7 @@ func (o *Orchestrator) runLogOf(run model.Run) runLog {
 		if run.RunnerID == "" {
 			src.calls = o.toolCallRecordsOn(o.localHost().forRun(run), run.ID)
 		} else if rc := o.runnerConn(run.RunnerID); rc != nil && rc.facts != nil {
-			src.calls = o.toolCallRecordsOn(&host{o: o, rc: rc}, run.ID)
+			src.calls = o.toolCallRecordsOn((&host{o: o, rc: rc}).forRun(run), run.ID)
 		}
 	}
 	return src

@@ -33,14 +33,15 @@ type sandboxLaunch struct {
 	event   map[string]any
 }
 
-func launchInProject(t *testing.T, on bool, kind, mode string, mutate func(*config.Config)) sandboxLaunch {
+// before runs once the project is there, right before the start.
+func launchInProject(t *testing.T, on bool, kind, mode string, mutate func(*config.Config), before ...func(*sandboxLaunch)) sandboxLaunch {
 	t.Helper()
-	return launchWithSandbox(t, on, SandboxProjectInput{}, kind, mode, mutate)
+	return launchWithSandbox(t, on, SandboxProjectInput{}, kind, mode, mutate, before...)
 }
 
 // launchWithSandbox is launchInProject with hosts, limits or a network of the
 // project's own.
-func launchWithSandbox(t *testing.T, on bool, own SandboxProjectInput, kind, mode string, mutate func(*config.Config)) sandboxLaunch {
+func launchWithSandbox(t *testing.T, on bool, own SandboxProjectInput, kind, mode string, mutate func(*config.Config), before ...func(*sandboxLaunch)) sandboxLaunch {
 	t.Helper()
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	eng := newFakeEngine(t)
@@ -87,6 +88,10 @@ func launchWithSandbox(t *testing.T, on bool, own SandboxProjectInput, kind, mod
 		_ = l.o.transition(id, model.TaskStopped, model.RunEnded, "")
 		l.o.branchRefreshWG.Wait()
 	})
+	l.task.ProjectID = project.ID
+	for _, f := range before {
+		f(&l)
+	}
 	// A start that is refused answers with an error and a failed task.
 	_, _ = l.o.StartTask(ctx, id)
 	task, err := l.st.GetTask(ctx, id)

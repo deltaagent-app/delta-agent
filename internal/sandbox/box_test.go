@@ -32,6 +32,27 @@ func at(list []string, args ...string) int {
 	return -1
 }
 
+// Whichever of the home and the workspace lies in the other comes last, or
+// it would be hidden, and with it what is read-only in it.
+func TestBoxHomeAndWorkspaceInEachOther(t *testing.T) {
+	b := testBox(t)
+	outer, mid, inner := filepath.Dir(b.Home), b.Home, filepath.Join(b.Home, "work")
+	if err := os.Mkdir(inner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b.Workdir = inner
+	b.Mounts = []container.Mount{{Source: outer}, {Source: inner}, {Source: filepath.Join(inner, ".git"), ReadOnly: true}}
+	args, err := b.Args()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []int{at(args, "--bind", outer, outer), at(args, "--bind", mid, mid), at(args, "--bind", inner, inner),
+		at(args, "--ro-bind", filepath.Join(inner, ".git"), filepath.Join(inner, ".git"))}
+	if got[0] < 0 || !slices.IsSorted(got) {
+		t.Errorf("places %v in %q", got, args)
+	}
+}
+
 // Later mounts hide earlier ones, so the order decides what an agent can
 // write: tools before the workspace, what goes over the workspace after it,
 // and the empty root closed last.
@@ -48,8 +69,8 @@ func TestBoxMountsInOrder(t *testing.T) {
 	last := -1
 	for _, want := range [][]string{
 		{"--unshare-all"}, {"--ro-bind", "/usr", "/usr"}, {"--ro-bind", "/opt/tools", "/opt/tools"},
-		{"--bind", b.Workdir, b.Workdir}, {"--ro-bind", over, over}, {"--bind", "/a", "/b"},
-		{"--bind", b.Home, b.Home}, {"--ro-bind", "/gw", container.GatewayMount}, {"--remount-ro", "/"},
+		{"--bind", b.Home, b.Home}, {"--bind", b.Workdir, b.Workdir}, {"--ro-bind", over, over}, {"--bind", "/a", "/b"},
+		{"--ro-bind", "/gw", container.GatewayMount}, {"--remount-ro", "/"},
 	} {
 		i := at(args, want...)
 		if i <= last {

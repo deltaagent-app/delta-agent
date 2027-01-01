@@ -3381,6 +3381,34 @@
         ],
         "type": "object"
       },
+      "AgentNotice": {
+        "description": "AgentNotice is a one-time warning of an agent's own that an admin can accept\nfor the whole server, so that a task with a home of its own starts without\nit.",
+        "properties": {
+          "accepted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "accepted_by": {
+            "description": "AcceptedBy is the name of who accepted it and AcceptedByID the account\nbehind it, or ActorOperator. All three are empty until someone did.",
+            "type": "string"
+          },
+          "accepted_by_id": {
+            "type": "string"
+          },
+          "agent": {
+            "description": "Agent is the agent that shows it.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent",
+          "id"
+        ],
+        "type": "object"
+      },
       "AgentPlan": {
         "description": "A plan an agent drafted in a private thread: a parent issue with ordered sub-issues. Nothing of it exists in Work until its owner approves it.",
         "type": "object",
@@ -13336,6 +13364,10 @@
             "description": "Sandbox starts every new run of the project from a sandbox recipe\n(SandboxRecipe). Off unless an admin switches it on, by a route of its\nown: neither the project's other settings nor an agent change it.",
             "type": "boolean"
           },
+          "sandbox_personal": {
+            "description": "SandboxPersonal gives the project's sandboxed tasks a read-only copy of\nthe instructions and skills of the person Delta Agent runs as. Only an\nadmin switches it, by a route of its own.",
+            "type": "boolean"
+          },
           "sandbox_settings": {
             "$ref": "#/components/schemas/SandboxSettings",
             "description": "SandboxSettings are the project's own hosts and limits in those recipes,\nset by the same route."
@@ -13367,6 +13399,7 @@
           "permission_mode",
           "protected_branches",
           "sandbox",
+          "sandbox_personal",
           "sandbox_settings",
           "unattended_permission_mode",
           "updated_at"
@@ -15353,7 +15386,7 @@
             "type": "string"
           },
           "shared": {
-            "description": "Shared says whose it is besides this task's: repository or tasks, empty\nfor the task's own.",
+            "description": "Shared says whose it is besides this task's: SandboxSharedRepository\n(the repository's other tasks), SandboxSharedAgent (the tasks of the\nsame agent) or SandboxSharedTasks (all tasks), empty for the task's own.",
             "type": "string"
           }
         },
@@ -24192,6 +24225,174 @@
           }
         },
         "summary": "Stores the sign-in of one account, replacing the one it held",
+        "tags": [
+          "Agents"
+        ],
+        "x-human-gate": true,
+        "x-required-role": "admin"
+      }
+    },
+    "/api/agent-notices": {
+      "get": {
+        "description": "handleListAgentNotices lists the one-time warnings of the agents that an\nadmin can accept for the whole server, with who accepted each and when.\n\n**Documented contract:** Returns: `{notices: AgentNotice[]}`",
+        "operationId": "getAgentNotices",
+        "parameters": [
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "notices": {
+                      "items": {
+                        "$ref": "#/components/schemas/AgentNotice"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "notices"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "List the agents' one-time warnings an admin can accept",
+        "tags": [
+          "Agents"
+        ],
+        "x-human-gate": false,
+        "x-required-role": "viewer"
+      }
+    },
+    "/api/agent-notices/{id}": {
+      "put": {
+        "description": "handleSetAgentNotice accepts a warning for the whole server, or takes the\nacceptance back.\n\n**Documented contract:** Body: `{\"accepted\": true}` · Returns: `AgentNotice` (human gate)",
+        "operationId": "putAgentNoticesByID",
+        "parameters": [
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "accepted": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "accepted"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentNotice"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Accept an agent's one-time warning for the whole server, or take that back",
         "tags": [
           "Agents"
         ],
@@ -39515,6 +39716,107 @@
           }
         },
         "summary": "Switch project sandbox",
+        "tags": [
+          "Projects"
+        ],
+        "x-human-gate": true,
+        "x-required-role": "admin"
+      }
+    },
+    "/api/projects/{id}/sandbox/personal": {
+      "put": {
+        "description": "**Documented contract:** Body: `{\"enabled\": true}` · Returns: `Project` (human gate)",
+        "operationId": "putProjectsByIDSandboxPersonal",
+        "parameters": [
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Switch the person's own instructions and skills in a project's sandbox on or off",
         "tags": [
           "Projects"
         ],

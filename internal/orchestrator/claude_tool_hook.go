@@ -6,11 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/store"
@@ -238,7 +238,7 @@ func (o *Orchestrator) claudeToolCalls(ctx context.Context, src runLog) (transcr
 	calls, err := transcript.ClaudePendingTools(ctx, src.path, src.session, src.calls)
 	for _, name := range calls.Done {
 		if filepath.Base(name) == name {
-			_ = os.Remove(filepath.Join(src.calls, name))
+			_ = homefs.Remove(filepath.Join(src.calls, name))
 		}
 	}
 	return calls, err
@@ -258,9 +258,7 @@ func (o *Orchestrator) sweepToolCalls(ctx context.Context) {
 	}
 	o.mu.Unlock()
 	defer o.forgetClaudeRunUsage(live)
-	for _, h := range o.localHomes() {
-		o.sweepToolCallsOn(ctx, h, live)
-	}
+	o.sweepToolCallsOn(ctx, o.localHost(), live)
 	for _, rc := range o.connectedRunners() {
 		if ctx.Err() != nil {
 			return
@@ -271,8 +269,57 @@ func (o *Orchestrator) sweepToolCalls(ctx context.Context) {
 	}
 }
 
-// sweepToolCallsOn is sweepToolCalls for the record folders on machine h.
+// sweepToolCallsOn is sweepToolCalls for the record folders on machine h: in
+// the home all tasks share, and in the homes of their own that live runs have.
 func (o *Orchestrator) sweepToolCallsOn(ctx context.Context, h *host, live map[string]model.Run) {
+	shared := []*host{h}
+	if !h.remote() {
+		shared = o.localHomes()
+	}
+	for _, h := range shared {
+		o.sweepToolCallsIn(ctx, h, "", live)
+	}
+	for task, own := range o.toolCallHomes(h, live) {
+		o.sweepToolCallsIn(ctx, own, task, live)
+	}
+}
+
+// toolCallHomes are the tasks with a home of their own to sweep on machine h:
+// those with a live run there, and those that had one at the last sweep, for
+// the last thing that run wrote.
+func (o *Orchestrator) toolCallHomes(h *host, live map[string]model.Run) map[string]*host {
+	now := map[string]*host{}
+	for _, run := range live {
+		if run.RunnerID == h.runnerID() && run.Sandbox.OwnHome() {
+			now[run.TaskID] = h.forRun(run)
+		}
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	out := maps.Clone(now)
+	for task, home := range o.toolHomes[h.runnerID()] {
+		if out[task] == nil {
+			// The connection is this sweep's.
+			own := *h
+			own.home = home
+			out[task] = &own
+		}
+	}
+	last := make(map[string]string, len(now))
+	for task, own := range now {
+		last[task] = own.home
+	}
+	if o.toolHomes == nil {
+		o.toolHomes = map[string]map[string]string{}
+	}
+	o.toolHomes[h.runnerID()] = last
+	return out
+}
+
+// sweepToolCallsIn sweeps the record folders in the home of h, which is that
+// of task alone unless task is "". An agent writes in its own home, so a
+// folder there counts only for a run of that task.
+func (o *Orchestrator) sweepToolCallsIn(ctx context.Context, h *host, task string, live map[string]model.Run) {
 	root, err := o.toolCallsRootOn(h)
 	if err != nil {
 		return
@@ -287,6 +334,9 @@ func (o *Orchestrator) sweepToolCallsOn(ctx context.Context, h *host, live map[s
 			continue
 		}
 		if run, ok := live[id]; ok {
+			if task != "" && run.TaskID != task {
+				continue
+			}
 			src := o.runLogOf(run)
 			if src.runner == h.runnerID() {
 				o.collectClaudeRunUsage(ctx, h, filepath.Join(root, id), run)
@@ -303,6 +353,9 @@ func (o *Orchestrator) sweepToolCallsOn(ctx context.Context, h *host, live map[s
 		}
 		run, err := o.st.GetRun(ctx, id)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if run != nil && task != "" && run.TaskID != task {
 			continue
 		}
 		if run == nil || run.EndedAt != nil {

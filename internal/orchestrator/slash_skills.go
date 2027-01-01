@@ -12,6 +12,7 @@ import (
 	artifactspkg "deltaagent.app/delta-agent/internal/artifacts"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/store"
+	"deltaagent.app/delta-agent/internal/taskhome"
 )
 
 // maxSkillRefs bounds the skills one message may name.
@@ -64,16 +65,16 @@ func (o *Orchestrator) TaskSkills(ctx context.Context, taskID string) ([]SlashSk
 	if task == nil {
 		return nil, fmt.Errorf("%w: task %s", ErrNotFound, taskID)
 	}
-	cwd, home := task.RepoPath, o.agentReadHome()
-	if run, err := o.st.LatestRun(ctx, taskID); err == nil && run != nil {
-		cwd, home = workspaceCwd(*task, *run), o.runReadHome(*run)
+	cwd, run := task.RepoPath, model.Run{}
+	if latest, err := o.st.LatestRun(ctx, taskID); err == nil && latest != nil {
+		cwd, run = workspaceCwd(*task, *latest), *latest
 	}
-	return o.slashCatalog(ctx, *task, cwd, home)
+	return o.slashCatalog(ctx, *task, cwd, run)
 }
 
-// slashCatalog scans disk and the library for one task, its working folder
-// and the home its agent has (empty: the server's own).
-func (o *Orchestrator) slashCatalog(ctx context.Context, task model.Task, cwd, home string) ([]SlashSkill, error) {
+// slashCatalog scans disk and the library for one task, its working folder and
+// the home that run, the zero Run before the first, has.
+func (o *Orchestrator) slashCatalog(ctx context.Context, task model.Task, cwd string, run model.Run) ([]SlashSkill, error) {
 	var library []model.Skill
 	if strings.TrimSpace(task.ProjectID) != "" {
 		rows, err := o.st.ListSkills(ctx, store.SkillFilter{ProjectID: task.ProjectID})
@@ -87,11 +88,25 @@ func (o *Orchestrator) slashCatalog(ctx context.Context, task model.Task, cwd, h
 		// list them yet: the menu offers the library.
 		return skillCatalog(task.AgentKind, nil, library), nil
 	}
-	claudeDir := o.claudeReadConfigDir(task.AgentConfigDir)
-	if home != "" {
-		claudeDir = filepath.Join(home, ".claude")
+	home := o.runHome(run)
+	roots := agentskills.Roots{Cwd: cwd, ClaudeDir: o.claudeRunReadDir(run, task.AgentConfigDir), Home: home}
+	if run.Sandbox != nil {
+		// Its agent sees nothing of this machine beside the checkout, and a
+		// link there that leads out is the agent's own work.
+		roots.Checkout = cwd
+		if home != "" {
+			roots.CodexHome = filepath.Join(home, ".codex")
+		}
 	}
-	entries := agentskills.Discover(agentskills.Roots{Cwd: cwd, ClaudeDir: claudeDir, Home: home})
+	entries := agentskills.Discover(roots)
+	if run.Sandbox.OwnHome() {
+		// The person's own are links out of the home, which are not followed
+		// there: they are read from the copy the links lead to.
+		personal := taskhome.PersonalDir(home)
+		entries = append(entries, agentskills.Discover(agentskills.Roots{
+			ClaudeDir: filepath.Join(personal, ".claude"), CodexHome: filepath.Join(personal, ".codex"), Home: personal,
+		})...)
+	}
 	return skillCatalog(task.AgentKind, entries, library), nil
 }
 
@@ -351,7 +366,7 @@ func (o *Orchestrator) applySlashSkills(ctx context.Context, task model.Task, ru
 		return text, nil, nil
 	}
 	cwd := workspaceCwd(task, run)
-	catalog, err := o.slashCatalog(ctx, task, cwd, o.runReadHome(run))
+	catalog, err := o.slashCatalog(ctx, task, cwd, run)
 	if err != nil {
 		return "", nil, err
 	}

@@ -6012,6 +6012,70 @@
     "defaultMessage": "Notes you keep stay in use in your other threads with this agent.",
     "description": "Agent mode: the notes an agent keeps for a person between threads. Under the checkbox in the question before deleting a thread."
   },
+  "agentNotices.accept": {
+    "defaultMessage": "Read and accept",
+    "description": "Settings: button that opens the warning."
+  },
+  "agentNotices.accept.confirm": {
+    "defaultMessage": "Accept for this server",
+    "description": "Button in the same dialog."
+  },
+  "agentNotices.accept.description": {
+    "defaultMessage": "In Full auto, Claude Code runs commands and changes files without asking. What it does can go wrong, and text it reads can mislead it. You accept that for every sandboxed Claude task on this server. Delta Agent records your name and the time. You can take it back here.",
+    "description": "Text of the same dialog. “Full auto” is a permission mode: keep the name as it is translated elsewhere."
+  },
+  "agentNotices.accept.title": {
+    "defaultMessage": "Let Claude Code skip its permission checks?",
+    "description": "Title of the dialog in which an admin accepts the warning."
+  },
+  "agentNotices.accepted": {
+    "defaultMessage": "Accepted by {name} on {date}",
+    "description": "Settings: {name} is a person, {date} a date with a time."
+  },
+  "agentNotices.claude.label": {
+    "defaultMessage": "Claude Code",
+    "description": "Settings: the agent CLI whose warning about skipping permission checks the row is about. A product name."
+  },
+  "agentNotices.loadError": {
+    "defaultMessage": "The agent warnings could not be loaded.",
+    "description": "Settings: shown with a button to try again."
+  },
+  "agentNotices.note": {
+    "defaultMessage": "Claude Code warns once per home folder before it skips its permission checks. In a project with the sandbox on, a Claude task with a home folder of its own would stop at that warning. Accept it once here and those tasks start without it.",
+    "description": "Settings: text under “Agent warnings”. Skipping permission checks is what the permission mode “Full auto” does."
+  },
+  "agentNotices.status.accepted": {
+    "defaultMessage": "Accepted",
+    "description": "Settings: short state beside the warning’s name."
+  },
+  "agentNotices.status.open": {
+    "defaultMessage": "Not accepted",
+    "description": "Settings: short state beside the warning’s name: nobody accepted it yet."
+  },
+  "agentNotices.title": {
+    "defaultMessage": "Agent warnings",
+    "description": "Settings, Subscriptions › Advanced: heading above the one-time warnings of agent CLIs that an admin can accept."
+  },
+  "agentNotices.toast.accepted": {
+    "defaultMessage": "Warning accepted for this server",
+    "description": "Message after accepting."
+  },
+  "agentNotices.toast.withdrawn": {
+    "defaultMessage": "Acceptance taken back",
+    "description": "Message after taking it back."
+  },
+  "agentNotices.withdraw": {
+    "defaultMessage": "Take back",
+    "description": "Settings and dialog: button that takes the acceptance back."
+  },
+  "agentNotices.withdraw.description": {
+    "defaultMessage": "New sandboxed Claude tasks in Full auto show the warning again and wait for an answer. Tasks that run now go on.",
+    "description": "Text of the same dialog."
+  },
+  "agentNotices.withdraw.title": {
+    "defaultMessage": "Take the acceptance back?",
+    "description": "Title of the dialog that takes the acceptance back."
+  },
   "agentPause.chat": {
     "defaultMessage": "{name} is paused. It still answers, but changes nothing in Work and does nothing by itself until you resume it.",
     "description": "Agent mode: notice in a chat with a paused agent, beside the button Resume agent. {name} is an agent."
@@ -24343,6 +24407,14 @@
     "defaultMessage": "The agent’s own web search is not limited yet: its provider does the searching.",
     "description": "Note under the Network rule of a task's sandbox. Claude and Codex can search the web at their provider, outside the sandbox."
   },
+  "sandbox.personal.label": {
+    "defaultMessage": "Your own files",
+    "description": "Task page, sandbox: label of the person’s own agent instructions and skills."
+  },
+  "sandbox.personal.read": {
+    "defaultMessage": "Agent instructions and skills, read-only",
+    "description": "Task page, sandbox: what the run gets of the person’s own files."
+  },
   "sandbox.push.agent": {
     "defaultMessage": "Only the agent’s own settings hold it back",
     "description": "Task page, sandbox: Delta Agent does not stop a push."
@@ -24388,8 +24460,12 @@
     "description": "Task page, sandbox: a folder that is shared."
   },
   "sandbox.shared.label": {
-    "defaultMessage": "Shared for now",
-    "description": "Task page, sandbox: label of folders that are not separate per task yet."
+    "defaultMessage": "Shared",
+    "description": "Task page, sandbox: label of folders that other tasks use too."
+  },
+  "sandbox.shared.signIn": {
+    "defaultMessage": "The agent’s sign-in folder, with tasks of the same agent",
+    "description": "Task page, sandbox: a folder that is shared."
   },
   "sandbox.title": {
     "defaultMessage": "Sandbox",
@@ -24522,6 +24598,14 @@
   "sandboxField.noContainers": {
     "defaultMessage": "Containers are off on this server. New tasks then start with bubblewrap, which needs Linux; where it does not work, and on every runner, they fail to start. Settings › Health shows whether it works here.",
     "description": "Note under the checkbox while it is on and containers are off. bubblewrap is a program: keep its name. Settings › Health is a place in the panel."
+  },
+  "sandboxField.personal.description": {
+    "defaultMessage": "Tasks with a home folder of their own get a read-only copy from the account Delta Agent runs as on that machine. Files that can hold a sign-in, and links that lead elsewhere, stay out; the task’s conversation names them.",
+    "description": "Hint under that checkbox. “Account” is the user account of the operating system."
+  },
+  "sandboxField.personal.label": {
+    "defaultMessage": "Bring my own agent instructions and skills",
+    "description": "Checkbox in a project’s settings, under the sandbox checkbox while that is on."
   },
   "saveAsMenu.button.label": {
     "defaultMessage": "More",
@@ -26604,6 +26688,26 @@
     "defaultMessage": "Container sandbox",
     "description": "Settings › Health: the title of the check that an agent CLI's own command sandbox (bubblewrap) runs inside a task container."
   },
+  "server.health.container.sandboxSignIn.fix": {
+    "defaultMessage": "Sign it in for the sandbox",
+    "description": "Settings › Health: a fix; the command is shown beside it."
+  },
+  "server.health.container.sandboxSignIn.missing": {
+    "defaultMessage": "sandbox: {kind} is not signed in for its sandboxed tasks",
+    "description": "Settings › Health: {kind} is the agent's kind, such as codex."
+  },
+  "server.health.container.sandboxSignIn.missing.explain": {
+    "defaultMessage": "In a project with the sandbox on, {agent} signs in from a folder of its own, not from the container home. Its tasks there do not start without a sign-in. Nothing is wrong if you use {agent} only in other projects.",
+    "description": "Settings › Health: what the missing sign-in means. {agent} is an agent CLI's name."
+  },
+  "server.health.container.sandboxSignIn.ok": {
+    "defaultMessage": "sandbox: {kind} is signed in for its sandboxed tasks",
+    "description": "Settings › Health: {kind} is the agent's kind, such as codex."
+  },
+  "server.health.container.sandboxSignIn.title": {
+    "defaultMessage": "{agent} in projects with the sandbox on",
+    "description": "Settings › Health: the title of a check. {agent} is an agent CLI's name."
+  },
   "server.health.container.signIn.title": {
     "defaultMessage": "{agent} in containers",
     "description": "Settings › Health: the title of an agent CLI's sign-in check inside task containers. {agent} is a product name."
@@ -28627,6 +28731,14 @@
   "server.status.resumedNoSession": {
     "defaultMessage": "Resumed the previous agent session.",
     "description": "Status line in a task's conversation."
+  },
+  "server.status.sandboxHomeChanged": {
+    "defaultMessage": "This task has another home folder than before, so the agent starts a new session and gets the conversation so far with its brief.",
+    "description": "Status line in a task's conversation, after the project's sandbox was switched or Delta Agent got the account's sign-in."
+  },
+  "server.status.sandboxPersonalSkipped": {
+    "defaultMessage": "{count, plural, one {# of your own instruction or skill files stayed out of the sandbox} other {# of your own instruction and skill files stayed out of the sandbox}}: {files}. A file that can hold a sign-in, a link that leads elsewhere and a file that is too large are never copied.",
+    "description": "Status line in a task's conversation. {files} lists the first few file names, separated by commas."
   },
   "server.status.skillFilesNotWritten": {
     "defaultMessage": "Could not write skill files: {problems}.",

@@ -131,6 +131,7 @@ var projectScopes = []scopeRoute{
 	{http.MethodGet, "/api/agent-accounts", scopeNone, ""},
 	{http.MethodGet, "/api/agent-billing", scopeNone, ""},
 	{http.MethodGet, "/api/agent-logins", scopeNone, ""},
+	{http.MethodGet, "/api/agent-notices", scopeNone, ""},
 	{http.MethodGet, "/api/packs/starters", scopeNone, ""},
 	{http.MethodGet, "/api/setup", scopeNone, ""},
 	{http.MethodGet, "/api/settings", scopeNone, ""},

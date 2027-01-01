@@ -210,6 +210,7 @@ func checkContainer(ctx context.Context, env checkEnv, rep health.Reporter) {
 			rep.Check(c)
 		}
 	}
+	checkSandboxSignIns(ctx, cfg, rep)
 
 	checkProjectImages(cfg, &rt, rep)
 	rep.Check(checkContainerAgentName(rt))

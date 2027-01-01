@@ -178,8 +178,9 @@ func (o *Orchestrator) tookBrief(taskID, runID string) bool {
 		o.mu.Unlock()
 		return false
 	}
-	brief, started, runner, kind := ar.task.Prompt, ar.run.StartedAt, ar.run.RunnerID, ar.run.AgentKind
-	repo, run := ar.task.RepoPath, ar.run
+	brief, run := ar.task.Prompt, ar.run
+	started, runner, kind := run.StartedAt, run.RunnerID, run.AgentKind
+	repo := ar.task.RepoPath
 	if ar.run.WorktreePath != "" {
 		repo = ar.run.WorktreePath
 	}
@@ -188,7 +189,7 @@ func (o *Orchestrator) tookBrief(taskID, runID string) bool {
 		return false
 	}
 	if runner != "" {
-		return o.runnerHasLog(runner, kind, filepath.Clean(repo), brief, started)
+		return o.runnerHasLog(runner, kind, o.runnerRunHome(run), filepath.Clean(repo), brief, started)
 	}
 	if o.tr == nil {
 		return false
@@ -202,9 +203,9 @@ func (o *Orchestrator) tookBrief(taskID, runID string) bool {
 }
 
 // runnerHasLog asks runner whether a log of an agent of kind in repo begun
-// since started holds brief, and closes the log it opened to say so. A runner that
+// (and home, when it has one of its own) since started holds brief, and closes the log it opened to say so. A runner that
 // is away or does not answer counts as having one.
-func (o *Orchestrator) runnerHasLog(runner, kind, repo, brief string, started time.Time) bool {
+func (o *Orchestrator) runnerHasLog(runner, kind, home, repo, brief string, started time.Time) bool {
 	rc := o.runnerConn(runner)
 	if rc == nil {
 		return true
@@ -213,7 +214,7 @@ func (o *Orchestrator) runnerHasLog(runner, kind, repo, brief string, started ti
 	defer cancel()
 	var resp runnerapi.TranscriptOpenResponse
 	err := rc.call(ctx, runnerapi.PathTranscriptOpen, runnerapi.TranscriptOpenRequest{
-		Ref:       runnerapi.RunRef{AgentKind: kind, RepoPath: repo, Cwd: repo},
+		Ref:       runnerapi.RunRef{AgentKind: kind, Home: home, RepoPath: repo, Cwd: repo},
 		Prompt:    brief,
 		StartedAt: started,
 	}, &resp)

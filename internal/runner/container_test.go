@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,6 +22,7 @@ import (
 	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
+	"deltaagent.app/delta-agent/internal/taskhome"
 	"deltaagent.app/delta-agent/internal/tunnel"
 )
 
@@ -501,6 +503,53 @@ func TestRunnerCarriesOutTheSandboxRecipe(t *testing.T) {
 		if got := socketGet(t, sock, "http://"+host+"/") != http.StatusForbidden; got != want {
 			t.Errorf("%s allowed = %v, want %v", host, got, want)
 		}
+	}
+
+	// Codex signs in from its own folder on this machine, which the start
+	// needs, and the person's files come along read-only.
+	codex := *recipe
+	codex.Mounts = append(slices.Clone(recipe.Mounts),
+		model.SandboxMount{Part: model.SandboxSignInFolder, Access: model.SandboxWrite, Shared: model.SandboxSharedAgent},
+		model.SandboxMount{Part: model.SandboxPersonal, Access: model.SandboxRead})
+	r.home = t.TempDir()
+	for path, body := range map[string]string{"AGENTS.md": "mine", "auth.json": "never"} {
+		if err := os.MkdirAll(filepath.Join(r.home, ".codex"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(r.home, ".codex", path), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	with := in
+	with.TaskID, with.RunID, with.Name, with.AgentKind, with.Recipe = "tsk_codex", "run_codex", "platform-run_codex", "codex", &codex
+	if status := post(t, r, runnerapi.PathContainerPrepare, with, nil); status == http.StatusOK {
+		t.Error("Codex started without a sign-in for the sandbox")
+	}
+	login, err := taskhome.NewLogin(r.opts.DataDir, "codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(login.Home, ".codex", "auth.json"), []byte("stand-in"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := login.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if status := post(t, r, runnerapi.PathContainerPrepare, with, &prep); status != http.StatusOK {
+		t.Fatalf("prepare codex: %d", status)
+	}
+	home := taskhome.Dir(r.opts.DataDir, "tsk_codex")
+	opts = strings.Join(prep.Opts, " ")
+	bind := func(dir string) string { return "type=bind,source=" + dir + ",target=" + dir }
+	if prep.Home != home || !strings.Contains(opts, bind(home)) || !strings.Contains(opts, bind(taskhome.SignInDir(r.opts.DataDir, "codex"))) ||
+		!strings.Contains(opts, bind(taskhome.PersonalDir(home))+",readonly") || strings.Contains(opts, in.Policy.Home) {
+		t.Errorf("home %s, options = %s", prep.Home, opts)
+	}
+	if raw, err := os.ReadFile(filepath.Join(home, ".codex", "AGENTS.md")); err != nil || string(raw) != "mine" {
+		t.Errorf("the person's instructions = %q, %v", raw, err)
+	}
+	if raw, err := os.ReadFile(filepath.Join(home, ".codex", "auth.json")); err != nil || string(raw) != "stand-in" {
+		t.Errorf("the task's sign-in = %q, %v", raw, err)
 	}
 
 	in.RunID, in.Name, in.Policy.Network = "run_open", "platform-run_open", "full"

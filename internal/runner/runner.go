@@ -34,6 +34,7 @@ import (
 	"deltaagent.app/delta-agent/internal/pricing"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/runtimebackend"
+	"deltaagent.app/delta-agent/internal/taskhome"
 	"deltaagent.app/delta-agent/internal/transcript"
 	"deltaagent.app/delta-agent/internal/tunnel"
 	"deltaagent.app/delta-agent/internal/worktree"
@@ -123,6 +124,7 @@ func New(opts Options) (*Runner, error) {
 	if err := os.MkdirAll(opts.DataDir, 0o700); err != nil {
 		return nil, fmt.Errorf("data directory: %w", err)
 	}
+	taskhome.Confine(opts.DataDir)
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, fmt.Errorf("home directory: %w", err)
@@ -218,7 +220,7 @@ func (r *Runner) makeHello() tunnel.Hello {
 	// run left running, the status of several requests in one call, and the
 	// merge of exactly the commit that was checked, where a branch stands
 	// against its Git host, and exact moves of a main checkout.
-	h.Features = append(h.Features, runnerapi.FeatureMachine, runnerapi.FeatureContainer, runnerapi.FeatureSandbox, runnerapi.FeatureSandboxHosts, runnerapi.FeatureEvents,
+	h.Features = append(h.Features, runnerapi.FeatureMachine, runnerapi.FeatureContainer, runnerapi.FeatureSandbox, runnerapi.FeatureSandboxHosts, runnerapi.FeatureTaskHome, runnerapi.FeatureEvents,
 		runnerapi.FeatureCheckIsolation, runnerapi.FeatureBranches, runnerapi.FeatureUpkeep, runnerapi.FeatureStartTarget,
 		runnerapi.FeatureScopeMemory, runnerapi.FeatureScopeEnd, runnerapi.FeaturePressure,
 		runnerapi.FeatureAgentVersions, runnerapi.FeatureAgentContainerVersion, runnerapi.FeatureOpenCodeCredential,

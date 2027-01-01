@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -101,10 +102,19 @@ func (b Box) Args() ([]string, error) {
 		m.ReadOnly = true
 		args = append(args, bindArgs(m)...)
 	}
-	for _, m := range b.Mounts {
+	// What is mounted later covers what is there, so the home comes right
+	// after a folder it lies in and before one that lies in it, such as a
+	// workspace in the agents' home.
+	after := 0
+	for i, m := range b.Mounts {
+		if under(b.Home, mountTarget(m)) {
+			after = i + 1
+		}
+	}
+	for _, m := range slices.Insert(slices.Clone(b.Mounts), after, container.Mount{Source: b.Home}) {
 		args = append(args, bindArgs(m)...)
 	}
-	args = append(args, "--bind", b.Home, b.Home, "--ro-bind", b.Self, boxSelf)
+	args = append(args, "--ro-bind", b.Self, boxSelf)
 	if b.Gateway != "" {
 		args = append(args, "--ro-bind", b.Gateway, container.GatewayMount)
 	}
@@ -113,15 +123,15 @@ func (b Box) Args() ([]string, error) {
 }
 
 func bindArgs(m container.Mount) []string {
-	flag, target := "--bind", m.Target
+	flag := "--bind"
 	if m.ReadOnly {
 		flag = "--ro-bind"
 	}
-	if target == "" {
-		target = m.Source
-	}
-	return []string{flag, m.Source, target}
+	return []string{flag, m.Source, mountTarget(m)}
 }
+
+// mountTarget is where m is in the box: at its own path unless it names one.
+func mountTarget(m container.Mount) string { return cmp.Or(m.Target, m.Source) }
 
 // sharePath shows a system path read-only, or nothing when this machine has
 // none. A link into /usr stays a link, as tools read some of them as one.

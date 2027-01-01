@@ -267,6 +267,29 @@ keeps the short invariants; this is the full text they summarise.
     off.
   - **The switch is a person's**: an admin's, through a route of its own behind
     the human gate. No agent tool proposes it.
+  - **The home.** A task has a home of its own
+    (`<data dir>/task-homes/<task>/home`), as long as the task, so a retry
+    resumes; deleting the task, retention and the sweep at boot remove it. It
+    holds no other agent's sign-in. Codex and Antigravity CLI sign in from a
+    folder per agent (`agent-signins/<agent>/default`) that is mounted only for
+    that agent's tasks. Claude Code needs a sign-in Delta Agent holds, OpenCode a
+    provider key it holds. A task without one, and a custom agent, keep the
+    container home, and the recipe then says `shared: tasks`. Why, per CLI:
+    `docs/notes/agent-homes.md`.
+  - **Everything that reads a run's home asks for that run's**
+    (`host.forRun`, `o.runHome`, `transcript.Registry.At`), never
+    `config.AgentReadHome` alone. The agent writes there, so paths go through
+    `internal/homefs`, which opens them below that home only. A new reader that
+    uses package `os` on such a path follows an agent's link.
+  - **A retry whose home changed starts fresh** with the conversation so far in
+    its brief (`resume_skipped: "other_home"`).
+  - **The person's own instructions and skills** come along, as a read-only
+    copy, only when an admin switched that on (`project.sandbox_personal`). Only
+    the files `internal/taskhome/personal.go` lists, never a settings folder;
+    links that lead out and files that can hold a sign-in are left out.
+  - **Claude Code's warning about skipping permission checks** is accepted once
+    for the server by an admin (`agent_notice`), behind the human gate. Runs in a
+    fresh home then start without it.
   - **Ranking** (`modeWithin`): Read only is below Ask first and Unattended,
     which rank the same, below Full auto. So an agent in Read only cannot start
     a task that writes. Without the switch `permissionWithin` ranks as before.

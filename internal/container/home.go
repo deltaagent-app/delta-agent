@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"deltaagent.app/delta-agent/internal/homefs"
 )
 
 // Instance labels the containers of one Delta Agent instance: a hash of its
@@ -39,11 +41,11 @@ func EnsureHome(home string) error {
 	if !filepath.IsAbs(home) {
 		return fmt.Errorf("container home %q is not an absolute path", home)
 	}
-	if err := os.MkdirAll(home, 0o700); err != nil {
+	if err := homefs.MkdirAll(home, 0o700); err != nil {
 		return fmt.Errorf("create container home: %w", err)
 	}
 	gitconfig := filepath.Join(home, ".gitconfig")
-	if _, err := os.Lstat(gitconfig); err == nil || !errors.Is(err, os.ErrNotExist) {
+	if _, err := homefs.Lstat(gitconfig); err == nil || !errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	var b strings.Builder
@@ -63,7 +65,7 @@ func EnsureHome(home string) error {
 	if b.Len() == 0 {
 		return nil
 	}
-	if err := os.WriteFile(gitconfig, []byte(b.String()), 0o600); err != nil {
+	if err := homefs.WriteFile(gitconfig, []byte(b.String()), 0o600); err != nil {
 		return fmt.Errorf("write container git identity: %w", err)
 	}
 	return nil

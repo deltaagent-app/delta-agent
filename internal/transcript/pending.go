@@ -9,10 +9,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"deltaagent.app/delta-agent/internal/homefs"
 )
 
 // A permission dialog that draws a command on several lines cannot say on
@@ -92,7 +93,7 @@ func PendingCommands(ctx context.Context, kind, path, sessionID string) ([]Pendi
 // readLogTail returns the complete records in the last maxPendingScan bytes
 // of a JSONL log.
 func readLogTail(path string) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := homefs.Open(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, fmt.Errorf("%w: %s does not exist", ErrNoTranscript, path)

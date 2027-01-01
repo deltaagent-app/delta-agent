@@ -251,7 +251,7 @@ func TestOpenCodeGoLoginRow(t *testing.T) {
 		t.Fatalf("held row = %+v", row)
 	}
 	// OpenCode's own runs do not take it: OpenCode signs in to Go itself.
-	if login, err := o.runOpenCodeLogins(ctx, model.Task{AgentKind: "opencode", AgentModel: "opencode-go/glm-5.3"}); err != nil || login != nil {
+	if login, err := o.runOpenCodeLogins(ctx, model.Task{AgentKind: "opencode", AgentModel: "opencode-go/glm-5.3"}, false); err != nil || login != nil {
 		t.Fatalf("OpenCode run login = %+v, %v", login, err)
 	}
 }

@@ -293,7 +293,7 @@ func checkContainerGateway(cfg config.Config, rt container.Runtime, rep health.R
 		defer srv.Close()
 	}
 
-	spec, err := homeContainerSpec(cfg, rt)
+	spec, err := homeContainerSpec(cfg, rt, sharedCLIHome(cfg))
 	if err != nil {
 		fail(msgGatewayError, err)
 		return

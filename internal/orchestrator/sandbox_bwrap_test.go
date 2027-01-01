@@ -4,6 +4,7 @@ package orchestrator
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -21,6 +22,7 @@ import (
 	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/sandbox"
+	"deltaagent.app/delta-agent/internal/taskhome"
 	"deltaagent.app/delta-agent/internal/transcript"
 )
 
@@ -137,7 +139,7 @@ func TestLaunchInBubblewrap(t *testing.T) {
 				t.Errorf("arguments %q", starts)
 			}
 			home := l.o.conf().Container.Home
-			if got := l.o.runReadHome(l.run); got != home {
+			if got := l.o.runHome(l.run); got != home {
 				t.Errorf("home = %s", got)
 			}
 			if got := l.o.transcriptsOf(l.run).Home(); got != home {
@@ -151,6 +153,91 @@ func TestLaunchInBubblewrap(t *testing.T) {
 				t.Errorf("the operator's account folder reaches the sandbox: %v", env)
 			}
 		})
+	}
+}
+
+// Without containers a task has the same homes as in one: its own where its
+// agent can sign in there, with no more than that agent's sign-in.
+func TestHomesInBubblewrap(t *testing.T) {
+	needBubblewrap(t)
+	signIns := func(l *sandboxLaunch) {
+		signInFile(t, l.dataDir, "codex", "auth.json")
+		signInFile(t, l.dataDir, "agy", "antigravity-oauth-token")
+	}
+	for _, tc := range []struct {
+		name, kind string
+		before     func(*sandboxLaunch)
+		own        bool
+		flag       string
+	}{
+		{"codex", "codex", signIns, true, "--bind"},
+		{"agy", "agy", signIns, true, "--ro-bind"},
+		{"claude with a held sign-in", "claude", holdClaude(t), true, ""},
+		{"claude with its own", "claude", signIns, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := launchInProject(t, true, tc.kind, model.PermissionAsk, containersOff, tc.before)
+			if l.task.Status == model.TaskFailed {
+				t.Fatalf("start failed: %s", l.task.Error)
+			}
+			home, etc := l.o.conf().Container.Home, filepath.Join(l.o.sandboxDir(), "etc")
+			if tc.own {
+				home = taskhome.Dir(l.dataDir, l.task.ID)
+				etc = taskhome.PasswdDir(home, etc)
+			}
+			if got := l.o.runHome(l.run); got != home || l.run.Sandbox.OwnHome() != tc.own {
+				t.Errorf("the server reads %s, want %s; recipe %+v", got, home, l.run.Sandbox.Mounts)
+			}
+			raw, err := os.ReadFile(filepath.Join(l.dataDir, taskScopeRootName, l.task.ID, "bin", ".sandbox", l.run.ID+".json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var spec sandbox.Spec
+			if err := json.Unmarshal(raw, &spec); err != nil {
+				t.Fatal(err)
+			}
+			if !hasArgs(spec.Args, []string{"--bind", home, home}) || !slices.Contains(spec.Set, "HOME="+home) {
+				t.Errorf("home %s is not the box's: %q %q", home, spec.Args, spec.Set)
+			}
+			if passwd, err := os.ReadFile(filepath.Join(etc, "passwd")); err != nil || !strings.Contains(string(passwd), ":"+home+":") {
+				t.Errorf("passwd names another home: %s %v", passwd, err)
+			}
+			for _, agent := range []string{"codex", "agy"} {
+				dir := taskhome.SignInDir(l.dataDir, agent)
+				if want := agent == tc.kind; slices.Contains(spec.Args, dir) != want || want && !hasArgs(spec.Args, []string{tc.flag, dir, dir}) {
+					t.Errorf("sign-in of %s, want %v %s: %q", agent, want, tc.flag, spec.Args)
+				}
+			}
+			// A command beside the task, such as its checks, has its home and no
+			// sign-in.
+			if tc.own {
+				row := model.CheckRun{TaskID: l.task.ID, RunID: l.run.ID, Dir: l.repo}
+				if got, err := l.o.checkHome(context.Background(), l.o.localHost(), row); err != nil || got != home {
+					t.Errorf("checks have %s, %v", got, err)
+				}
+			}
+		})
+	}
+	l := launchInProject(t, true, "codex", model.PermissionAsk, containersOff)
+	if l.task.Status != model.TaskFailed || !strings.Contains(l.task.Error, "container login codex --sandbox") || len(l.fake.startArgs()) != 0 {
+		t.Errorf("without a sign-in: %s %q", l.task.Status, l.task.Error)
+	}
+}
+
+// Switching the sandbox on moves a task to the home sandboxed tasks share, so
+// its conversation is not there to resume.
+func TestBubblewrapHomeIsNotTheOperators(t *testing.T) {
+	needBubblewrap(t)
+	l := launchInProject(t, false, "claude", model.PermissionAsk, containersOff)
+	ctx := context.Background()
+	if l.o.runHomeChanges(ctx, l.task, l.run) {
+		t.Error("the same home counts as another")
+	}
+	if _, err := l.o.SetProjectSandbox(ctx, l.task.ProjectID, true); err != nil {
+		t.Fatal(err)
+	}
+	if !l.o.runHomeChanges(ctx, l.task, l.run) {
+		t.Error("the sandbox's home counts as the operator's")
 	}
 }
 
@@ -172,7 +259,7 @@ func TestDirectNetworkIsRefusedInBubblewrap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.o.newBox(context.Background(), l.repo, recipe, gitguard.TaskSpec{}); !errors.Is(err, errSandboxDirectBox) {
+	if _, err := l.o.newBox(context.Background(), "", l.repo, recipe, gitguard.TaskSpec{}); !errors.Is(err, errSandboxDirectBox) {
 		t.Errorf("newBox = %v", err)
 	}
 }
@@ -195,7 +282,7 @@ func TestBubblewrapRefusesOwnState(t *testing.T) {
 			containersOff(c)
 			mutate(c)
 		})
-		return o.newBox(ctx, repo, nil, gitguard.TaskSpec{})
+		return o.newBox(ctx, "", repo, nil, gitguard.TaskSpec{})
 	}
 	box, err := boxOf(func(c *config.Config) { c.Sandbox.ToolFolders = []string{tools} })
 	if err != nil || !slices.ContainsFunc(box.Tools, func(m container.Mount) bool { return m.Source == tools && m.ReadOnly }) {

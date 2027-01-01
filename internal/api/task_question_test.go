@@ -196,6 +196,36 @@ func TestAReadOnlySandboxsTokenReads(t *testing.T) {
 	if code != http.StatusOK || !strings.Contains(string(raw), `"effective":{"hosts":["db.internal:5432"]`) {
 		t.Errorf("an agent's read = %d %s", code, raw)
 	}
+	// The person's own files, and the warning an admin accepts for the
+	// server: an agent can do neither.
+	personal, notice := path+"/personal", srv.URL+"/api/agent-notices/"+model.NoticeClaudeSkipPermissions
+	for _, token := range []string{reads, works} {
+		if code, _, raw := doRequest(t, c, http.MethodPut, personal, map[string]any{"enabled": true}, bearer(token)); code != http.StatusForbidden {
+			t.Errorf("an agent brought the person's files: %d %s", code, raw)
+		}
+		if code, _, raw := doRequest(t, c, http.MethodPut, notice, map[string]any{"accepted": true}, bearer(token)); code != http.StatusForbidden {
+			t.Errorf("an agent accepted the warning: %d %s", code, raw)
+		}
+	}
+	for url, body := range map[string]map[string]any{personal: {}, notice: {}} {
+		if code, _, _ := doRequest(t, c, http.MethodPut, url, body, bearer(human)); code != http.StatusBadRequest {
+			t.Errorf("%s without a value = %d", url, code)
+		}
+	}
+	if code, _, raw := doRequest(t, c, http.MethodPut, personal, map[string]any{"enabled": true}, bearer(human)); code != http.StatusOK || !strings.Contains(string(raw), `"sandbox_personal":true`) {
+		t.Errorf("an admin's switch = %d %s", code, raw)
+	}
+	if code, _, raw := doRequest(t, c, http.MethodPut, notice, map[string]any{"accepted": true}, bearer(human)); code != http.StatusOK ||
+		!strings.Contains(string(raw), `"accepted_at"`) || !strings.Contains(string(raw), `"accepted_by"`) {
+		t.Errorf("an admin's acceptance = %d %s", code, raw)
+	}
+	if code, _, raw := doRequest(t, c, http.MethodGet, srv.URL+"/api/agent-notices", nil, bearer(human)); code != http.StatusOK || !strings.Contains(string(raw), `"accepted_at"`) {
+		t.Errorf("the accepted warning = %d %s", code, raw)
+	}
+	if code, _, _ := doRequest(t, c, http.MethodPut, srv.URL+"/api/agent-notices/other", map[string]any{"accepted": true}, bearer(human)); code != http.StatusNotFound {
+		t.Errorf("unknown warning = %d", code)
+	}
+
 	gone := srv.URL + "/api/projects/prj_gone/sandbox"
 	if code, _, _ := doRequest(t, c, http.MethodPut, gone, map[string]any{"enabled": true}, bearer(human)); code != http.StatusNotFound {
 		t.Errorf("unknown project = %d", code)

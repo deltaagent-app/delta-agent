@@ -33,6 +33,7 @@ import (
 	"deltaagent.app/delta-agent/internal/scratchpad"
 	"deltaagent.app/delta-agent/internal/skillrepo"
 	"deltaagent.app/delta-agent/internal/store"
+	"deltaagent.app/delta-agent/internal/taskhome"
 	"deltaagent.app/delta-agent/internal/transcript"
 	"deltaagent.app/delta-agent/internal/worktree"
 )
@@ -220,6 +221,9 @@ type Orchestrator struct {
 	// test can wait for one before changing the checkout under it.
 	branchRefreshWG sync.WaitGroup
 	byPane          map[string]string // paneID -> taskID
+	// toolHomes are the homes of their own, by task, that the last sweep of
+	// record folders read on each machine (claude_tool_hook.go).
+	toolHomes map[string]map[string]string
 	// serverWatches is the sweep's view of each live run's agent server
 	// (taskID -> watch), touched only by the sweep goroutine. serverProbe
 	// replaces herdr in a test; its zero value asks herdr.
@@ -777,6 +781,7 @@ func New(d Deps) *Orchestrator {
 	// The file is the base; stored overrides are layered on it before any
 	// loop starts, so the first queue pass already sees them.
 	o.loadSettings(d.Config, d.Settings)
+	taskhome.Confine(o.conf().Storage.DataDir)
 	o.initReleaseState()
 	o.registerCustomAdapters()
 	if err := o.loadCustomConnectionCatalog(d.Config.Connections.CatalogFile); err != nil {

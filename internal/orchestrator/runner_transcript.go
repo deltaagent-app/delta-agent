@@ -268,11 +268,21 @@ func (o *Orchestrator) locateRunnerLogs(ctx context.Context, task model.Task, ru
 	if legacy {
 		return true
 	}
-	ref.Home = h.rebase(o.agentReadHome())
+	ref.Home = h.forRun(run).readHome()
 	dir, err := o.runnerClaudeConfigDir(ctx, h, task, run)
 	if err != nil {
 		return false
 	}
 	ref.ConfigDir = dir
 	return true
+}
+
+// runnerRunHome is the home of a run on a runner when its task has one of its
+// own, "" otherwise or when the runner is away.
+func (o *Orchestrator) runnerRunHome(run model.Run) string {
+	rc := o.runnerConn(run.RunnerID)
+	if rc == nil || rc.facts == nil {
+		return ""
+	}
+	return (&host{o: o, rc: rc}).forRun(run).home
 }

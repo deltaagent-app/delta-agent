@@ -120,6 +120,31 @@ their provider does, and the project's checks, which run with the server's
 - An agent cannot change the switch, and an agent in Read only cannot start a
   task that changes files.
 
+**Home folder.** Each task has a home folder of its own, which stays until the task is
+deleted. It sees no other task's conversation, settings or caches, and no other
+agent's sign-in:
+
+| Agent | What its tasks use |
+| --- | --- |
+| Codex, Antigravity CLI | A home of their own, and one sign-in for all tasks of that agent: run `delta-agent container login codex --sandbox` (or `agy`) once per machine. Codex tasks can change that sign-in, because Codex renews it |
+| Claude Code | A home of their own when [Delta Agent holds the account's sign-in](/docs/user/concepts/sign-ins.md#sign-ins-delta-agent-holds). Without one, the home that other tasks use too |
+| OpenCode | A home of their own on a provider whose key Delta Agent holds. Otherwise the home that other tasks use |
+| Agents you added | The home that other tasks use |
+
+The task page says under **Shared** what a task shares and with which tasks. A
+new home is empty, so a task downloads its packages again.
+
+- **Bring my own agent instructions and skills** gives those tasks a read-only
+  copy of, for example, your `~/.claude/CLAUDE.md` and skills. An admin switches
+  it on per project. Files that can hold a sign-in, and links that lead
+  elsewhere, stay out, and the conversation names them. A file that your
+  `CLAUDE.md` imports is not copied. On a runner, they are the files of the user
+  the runner runs as.
+- Claude Code warns once per home before it skips its permission checks. An
+  admin can accept that once for the server under **Settings → Subscriptions →
+  Advanced → Agent warnings**. Delta Agent records who did and when. Without it,
+  Claude tasks in Full auto stop at the warning.
+
 **Hosts and limits.** Each project has its own, on the same page, and **New
 task → More options** changes them for one task. A change counts for the next
 run, without a restart; a running task keeps what it started with. The task page
@@ -167,8 +192,9 @@ build. The agent sees:
 - the system's folders (`/usr` and what belongs to it) and its own CLI, read-only;
 - the workspace and the [task's own Git folder](#commits-of-a-task-in-the-sandbox),
   as the table above says;
-- a temp folder of its own, and the agents' home
-  (`<data dir>/container-home`, or `[container] home`), not yours;
+- a temp folder of its own, and [its own home folder](#the-sandbox-of-a-project)
+  or the one tasks share (`<data dir>/container-home`, or `[container] home`),
+  not yours;
 - no network but the way to the hosts in the table and to Delta Agent.
 
 Your home folder is not there, so neither are tools installed in it. List
@@ -183,8 +209,10 @@ tool_folders = ["~/.local/share/mise/installs/go/1.27"]
 Your home folder as a whole is refused, and so is a folder that holds Delta
 Agent's own data.
 
-- **Sign-ins.** An agent uses the sign-in Delta Agent holds for its account.
-  Otherwise sign its CLI in once with `HOME` set to the agents' home.
+- **Sign-ins.** `delta-agent container login codex --sandbox` (or `agy`) works
+  here too: without containers it runs the CLI installed on this machine. It
+  prints the address to open. Claude Code and OpenCode use the sign-in Delta Agent
+  holds; without one, sign the CLI in once with `HOME` set to the shared home.
 - **Limits.** The memory and processor limits apply as far as this machine can
   hold them; the task page shows the ones that do.
 - **Checks** of a task that ran in this sandbox run in it too. They can read the
