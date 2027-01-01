@@ -7,12 +7,13 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
 	"deltaagent.app/delta-agent/internal/childproc"
+	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/model"
 )
 
@@ -91,7 +92,7 @@ func writeSnapshotTree(ctx context.Context, root, index string, objectEnv ...str
 	if len(objectEnv) > 0 {
 		args = append(args, "-c", "core.splitIndex=false")
 	}
-	if _, err := gitEnv(ctx, root, env, append(args, "add", "-A", "--", ".")...); err != nil {
+	if err := addAll(ctx, root, env, args); err != nil {
 		return "", err
 	}
 	out, err := gitEnv(ctx, root, env, append(args, "write-tree")...)
@@ -103,6 +104,80 @@ func writeSnapshotTree(ctx context.Context, root, index string, objectEnv ...str
 		return "", errors.New("write-tree returned no tree")
 	}
 	return tree, nil
+}
+
+// addAll stages the whole work tree at root into the index env names, without
+// entering a nested repository. options go before git's subcommand.
+func addAll(ctx context.Context, root string, env, options []string) error {
+	nested, err := dropNested(ctx, root, env, options)
+	if err != nil {
+		return err
+	}
+	if _, err := gitEnv(ctx, root, env, slices.Concat(options, []string{"add", "-A", "--", "."})...); err != nil {
+		return err
+	}
+	return keepNested(ctx, root, env, options, nested)
+}
+
+// nestedEntry is a repository nested in the work tree, as the index records
+// it: a commit at a path.
+type nestedEntry struct{ object, path string }
+
+// nestedEntries lists the nested repositories in the index env names.
+func nestedEntries(ctx context.Context, root string, env, options []string) ([]nestedEntry, error) {
+	out, err := gitEnv(ctx, root, env, slices.Concat(options, []string{"ls-files", "-s", "-z"})...)
+	if err != nil {
+		return nil, err
+	}
+	var nested []nestedEntry
+	for rec := range strings.SplitSeq(out, "\x00") {
+		// <mode> SP <object> SP <stage> TAB <path>
+		meta, path, _ := strings.Cut(rec, "\t")
+		if f := strings.Fields(meta); len(f) == 3 && f[0] == nestedMode {
+			nested = append(nested, nestedEntry{f[1], path})
+		}
+	}
+	return nested, nil
+}
+
+// nestedMode is the index mode of a nested repository.
+const nestedMode = "160000"
+
+// dropNested takes the nested repositories out of the temporary index and
+// returns them. To see whether a recorded one changed, git add runs git status
+// in it, under that repository's own configuration, and nothing on the
+// command line stops it. One that the index does not know is only asked for
+// its commit.
+func dropNested(ctx context.Context, root string, env, options []string) ([]nestedEntry, error) {
+	nested, err := nestedEntries(ctx, root, env, options)
+	if err != nil || len(nested) == 0 {
+		return nil, err
+	}
+	var paths strings.Builder
+	for _, n := range nested {
+		paths.WriteString(n.path + "\x00")
+	}
+	return nested, gitInput(ctx, root, env, paths.String(), slices.Concat(options, []string{"update-index", "--force-remove", "-z", "--stdin"})...)
+}
+
+// keepNested puts back the nested repositories that git add did not find again
+// although their folder is there: a submodule that is not checked out.
+func keepNested(ctx context.Context, root string, env, options []string, nested []nestedEntry) error {
+	var entries strings.Builder
+	for _, n := range nested {
+		dir := filepath.Join(root, filepath.FromSlash(n.path))
+		if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+			continue
+		}
+		if left, err := os.ReadDir(dir); err != nil || len(left) > 0 {
+			continue
+		}
+		entries.WriteString(nestedMode + " " + n.object + "\t" + n.path + "\x00")
+	}
+	if entries.Len() == 0 {
+		return nil
+	}
+	return gitInput(ctx, root, env, entries.String(), slices.Concat(options, []string{"update-index", "-z", "--index-info"})...)
 }
 
 // seedIndex copies the real index to path and keeps its modification time, so
@@ -245,6 +320,9 @@ func Toplevel(ctx context.Context, dir string) (string, error) {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
+		if errors.Is(err, ErrRepositoryChanged) {
+			return "", err
+		}
 		return "", fmt.Errorf("%w: %s", ErrNotRepository, dir)
 	}
 	root := strings.TrimSpace(out)
@@ -276,8 +354,11 @@ func HeadCommit(ctx context.Context, dir string) (string, error) {
 // overrides anything the server inherited.
 func gitEnv(ctx context.Context, dir string, env []string, args ...string) (string, error) {
 	full := append([]string{"-C", dir}, args...)
-	cmd := exec.CommandContext(ctx, "git", full...)
-	cmd.Env = append(os.Environ(), env...)
+	cmd, err := gitguard.Command(ctx, dir, args...)
+	if err != nil {
+		return "", err
+	}
+	cmd.Env = append(cmd.Environ(), env...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -285,6 +366,22 @@ func gitEnv(ctx context.Context, dir string, env []string, args ...string) (stri
 		return stdout.String(), &CommandError{Args: full, Err: err, Stderr: stderr.String()}
 	}
 	return stdout.String(), nil
+}
+
+// gitInput is gitEnv with input on standard input, its output dropped.
+func gitInput(ctx context.Context, dir string, env []string, input string, args ...string) error {
+	cmd, err := gitguard.Command(ctx, dir, args...)
+	if err != nil {
+		return err
+	}
+	cmd.Env = append(cmd.Environ(), env...)
+	cmd.Stdin = strings.NewReader(input)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := childproc.Run(cmd); err != nil {
+		return &CommandError{Args: append([]string{"-C", dir}, args...), Err: err, Stderr: stderr.String()}
+	}
+	return nil
 }
 
 // MergeBase is the best common ancestor of commits a and b (any revisions)

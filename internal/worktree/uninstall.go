@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"deltaagent.app/delta-agent/internal/gitguard"
 )
 
 // UninstallWorktree is one registered worktree under the configured worktree
@@ -238,6 +240,8 @@ func deleteUninstallBranch(ctx context.Context, root, branch string) error {
 		}
 		return fmt.Errorf("worktree: delete branch %s in %s: %w", branch, root, err)
 	}
+	// What stays of its configuration, should this fail, does no harm.
+	_ = gitguard.DropBranchConfig(ctx, root, branch)
 	return nil
 }
 

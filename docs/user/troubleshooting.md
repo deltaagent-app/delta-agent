@@ -247,8 +247,34 @@ directory. Common causes:
   Installing herdr hooks (`herdr integration install ...`) records the
   session id reliably.
 
+## A folder's Git repository was changed
+
+*The Git repository of this folder was changed* means that a task's folder no
+longer leads to the repository it had when its task started, or that its Git
+configuration got a setting that would run a program. Delta Agent then runs no
+Git in the folder and starts no run in it. The message names the folder, the
+reason and a file under `git-guard` in the data directory.
+
+- You did not make the change: put the folder back as it was, or clean up the
+  task's worktree and retry the task. Look at what the agent did first.
+- You made it yourself, for example with `git init`, `git worktree move` or a new
+  filter in `.git/config`: delete the file the message names. Delta Agent then
+  takes the folder as it is.
+- The message says that a setting runs something *which an agent can change*:
+  the program is a file in the repository or in a task's folder. Put a copy of it
+  outside those folders and name that one in the setting.
+
+With [container isolation](/docs/user/guides/container-isolation.md) or a
+[separate agent user](/docs/user/guides/agent-user.md), hooks that the agent can
+write do not run when Delta Agent commits, merges or pushes. That includes hooks
+kept in the repository's files, such as Husky's. Under the agent user those are
+all hooks but Git LFS's. The server's log names each one.
+They still run for you and for the agent.
+
 ## Known limits
 
+- **Submodules.** Delta Agent's Git does not look inside them: a submodule on
+  another commit is a change, uncommitted files in it are not shown.
 - **Artifacts** are stored as HTML in SQLite (1.5 MiB each) and keep their
   newest 50 earlier versions as history. There are no binary attachments
   beyond images: image artifacts are limited to 10 MiB and must be PNG,

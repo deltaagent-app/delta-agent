@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/model"
 )
 
@@ -78,6 +79,10 @@ func Checkouts(ctx context.Context, dir string) ([]Checkout, error) {
 		c := Checkout{
 			Path: r.Path, Head: r.Head, Main: i == 0, Detached: r.Detached,
 			Bare: r.Bare, Locked: r.Locked, Missing: r.Prunable,
+		}
+		if i > 0 && !c.Missing && !gitguard.Belongs(dir, r.Path) {
+			// Listed, but the folder leads to another repository.
+			c.Missing = true
 		}
 		if name, ok := strings.CutPrefix(r.Branch, "refs/heads/"); ok {
 			c.Branch = name
@@ -920,5 +925,7 @@ func DeleteBranch(ctx context.Context, dir, branch, base string, force bool) (st
 	if _, err := git(ctx, root, "branch", "-D", branch); err != nil {
 		return "", fmt.Errorf("worktree: delete branch %s: %w", branch, err)
 	}
+	// What stays of its configuration, should this fail, does no harm.
+	_ = gitguard.DropBranchConfig(ctx, root, branch)
 	return head, nil
 }

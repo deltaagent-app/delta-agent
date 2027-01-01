@@ -88,8 +88,9 @@ func callsWith(calls []string, parts ...string) []string {
 func containerRunner(t *testing.T, serverURL string) *Runner {
 	t.Helper()
 	r := &Runner{
-		opts: Options{ServerURL: serverURL, DataDir: t.TempDir()},
-		log:  slog.New(slog.NewTextHandler(io.Discard, nil)),
+		opts:  Options{ServerURL: serverURL, DataDir: t.TempDir()},
+		log:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+		guard: testGuard(t),
 	}
 	t.Cleanup(r.closeGateways)
 	return r

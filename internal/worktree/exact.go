@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -27,8 +29,10 @@ var (
 const treeTimeout = 30 * time.Second
 
 // TreeState reads the commit the checkout that holds dir is on, and whether
-// it is clean: no staged, changed or untracked file, no changed submodule and
-// no file Git was told not to look at (assume-unchanged, skip-worktree).
+// it is clean: no staged, changed or untracked file, no submodule that is
+// checked out and no file Git was told not to look at (assume-unchanged,
+// skip-worktree). What a checked-out submodule holds cannot be read without
+// running git under its own configuration, so it is never called clean.
 // Ignored files do not count: installed packages and build results are there
 // in every checkout that can run a test.
 func TreeState(ctx context.Context, dir string) (commit string, clean bool, err error) {
@@ -42,7 +46,7 @@ func TreeState(ctx context.Context, dir string) (commit string, clean bool, err 
 		return "", false, err
 	}
 	out, err := git(ctx, root, "--no-optional-locks", "-c", "core.fsmonitor=false", "status",
-		"--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none")
+		"--porcelain=v1", "-z", "--untracked-files=all")
 	if err != nil {
 		return "", false, fmt.Errorf("worktree: status: %w", err)
 	}
@@ -57,6 +61,15 @@ func TreeState(ctx context.Context, dir string) (commit string, clean bool, err 
 		// "H path" is an ordinary file; a lower-case letter is assume-unchanged
 		// and S skip-worktree.
 		if f != "" && f[0] != 'H' {
+			return commit, false, nil
+		}
+	}
+	nested, err := nestedEntries(ctx, root, nil, []string{"--no-optional-locks"})
+	if err != nil {
+		return "", false, fmt.Errorf("worktree: list files: %w", err)
+	}
+	for _, n := range nested {
+		if left, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(n.path))); err == nil && len(left) > 0 {
 			return commit, false, nil
 		}
 	}

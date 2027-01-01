@@ -33,7 +33,7 @@ func pauseGitAfterWorktreeAdd(t *testing.T) (createdPath, releasePath string, re
 	t.Setenv("PLATFORM_TEST_WORKTREE_CREATED", createdPath)
 	t.Setenv("PLATFORM_TEST_WORKTREE_RELEASE", releasePath)
 	script := `#!/bin/sh
-if [ "$1" = "-C" ] && [ "$3" = "worktree" ] && [ "$4" = "add" ]; then
+if case " $* " in *" worktree add "*) true ;; *) false ;; esac; then
   "$PLATFORM_TEST_REAL_GIT" "$@"
   status=$?
   if [ "$status" -eq 0 ]; then
@@ -666,7 +666,7 @@ func TestCancelledWorktreeCleanupFailureIsRecorded(t *testing.T) {
 	t.Setenv("PLATFORM_TEST_CLEANUP_RELEASE", releasePath)
 	t.Setenv("PLATFORM_TEST_FAIL_WORKTREE_REMOVE", "1")
 	script := `#!/bin/sh
-if [ "$1" = "-C" ] && [ "$3" = "worktree" ] && [ "$4" = "add" ]; then
+if case " $* " in *" worktree add "*) true ;; *) false ;; esac; then
   "$PLATFORM_TEST_REAL_GIT" "$@" || exit $?
   : > "$PLATFORM_TEST_CLEANUP_READY"
   while [ ! -f "$PLATFORM_TEST_CLEANUP_RELEASE" ]; do
@@ -675,7 +675,7 @@ if [ "$1" = "-C" ] && [ "$3" = "worktree" ] && [ "$4" = "add" ]; then
   echo "add failed on purpose" >&2
   exit 1
 fi
-if [ "$1" = "-C" ] && [ "$3" = "worktree" ] && [ "$4" = "remove" ] && [ "$PLATFORM_TEST_FAIL_WORKTREE_REMOVE" = "1" ]; then
+if case " $* " in *" worktree remove "*) true ;; *) false ;; esac && [ "$PLATFORM_TEST_FAIL_WORKTREE_REMOVE" = "1" ]; then
   echo "remove failed on purpose" >&2
   exit 1
 fi

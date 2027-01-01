@@ -38,8 +38,9 @@ func TestLiveRunnerCheckContainer(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(data) })
 	r := &Runner{
-		opts: Options{ServerURL: "http://127.0.0.1:1", DataDir: data},
-		log:  slog.New(slog.NewTextHandler(io.Discard, nil)),
+		opts:  Options{ServerURL: "http://127.0.0.1:1", DataDir: data},
+		log:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+		guard: testGuard(t),
 	}
 	t.Cleanup(r.closeGateways)
 	repo := filepath.Join(data, "..", filepath.Base(data)+"-repo")

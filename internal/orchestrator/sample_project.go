@@ -361,6 +361,7 @@ func (o *Orchestrator) removeOrphanSampleWorktree(ctx context.Context, sampleDir
 	if err := r.RemoveAll(filepath.Base(path)); err != nil {
 		return false, err
 	}
+	o.guard.Forget(path)
 	return true, nil
 }
 
@@ -388,6 +389,7 @@ func (o *Orchestrator) removeSampleFolder(ctx context.Context, dir string) error
 	if err := r.RemoveAll(filepath.Base(filepath.Clean(dir))); err != nil {
 		return fmt.Errorf("remove the sample's folder: %w", err)
 	}
+	o.guard.Forget(dir)
 	return nil
 }
 

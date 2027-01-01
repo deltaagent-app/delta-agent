@@ -172,7 +172,8 @@ keeps the short invariants; this is the full text they summarise.
 - **Container isolation.** With `[container] enabled = true` (not with
   `[agent_user]`) the run wrapper starts the agent with `docker|podman run`
   instead of a systemd scope (`container.go`): the workspace and git common
-  dir mounted at their own paths (its `hooks` and `config` read-only), a
+  dir mounted at their own paths (its `hooks` and `config` read-only, and
+  `.git` itself held in place: read-only when it is a linked worktree's file), a
   container home (`<data dir>/container-home`) as `$HOME`, env by name only,
   `[task_scope]` memory limits, no capabilities. The image is the project's
   (`project.container_image_source`): its repository's
@@ -344,6 +345,35 @@ keeps the short invariants; this is the full text they summarise.
   starts the `.oomwatch` keeper as the agent user too (`sudo -n -u <agent> --
   /bin/sh -s`, script on stdin, still outside the scope); it keeps sudo's
   child, the agent, at 0 and raises the agent's children to 500.
+- **The host's git in a task's folder.** Every git call on a checkout goes
+  through `internal/gitguard`. The repository of a worktree Delta Agent made,
+  and of each folder a container or the agent user gets, is recorded in
+  `<data dir>/git-guard`; a folder whose `.git` leads elsewhere is refused
+  (`ErrRepositoryChanged`, API code `repository_changed`), for git and for the
+  next run. In a folder an isolated agent had, git is told the repository
+  instead of looking for it, runs no fsmonitor and no automatic cleanup, and
+  runs hooks through wrappers in `git-guard/hooks`. Configuration the agent
+  could write counts only when it names nothing to run (`harmlessKeys`), or was
+  there before the agent and names no file the agent can change (`agentFile`);
+  a hook it could write is left out with a warning in the log, unless it is Git
+  LFS's own, which runs from the checked text. That covers every file for the
+  agent user, and what no mount protects for a container.
+  The agent can change a file between the check and git reading it, so git
+  never opens the repository's own `config`: `GIT_COMMON_DIR` names a folder in
+  `git-guard/common` with the checked settings as its `config` and links to the
+  repository's data (`common.go`). A command that is there to write
+  configuration is refused, because that copy would take the change;
+  `DropBranchConfig` and `InheritConfig` do by hand what `branch -D` and
+  `worktree add` do besides their work. A program the person configured
+  themselves still runs, whatever files of the work tree it goes on to run.
+  A `.git` that is not the recorded one is refused wherever an agent could have
+  put it there, also while a run or the server starts. Deleting the record
+  named in the error accepts the folder as it is. Nowhere does git enter a
+  nested repository: a submodule on another commit counts as a change,
+  uncommitted files inside one do not, and `TreeState` calls no checkout with
+  a submodule in it clean. Without isolation the agent is the operator and the
+  repository's configuration applies as it is. Worktrees and live folders from
+  before the records are taken over at start.
 - **Context snapshot.** Skills, memories, rubric and any
   [kept instructions](#archived-named-agents) are rendered once into
   `task.context` (16 KiB cap) and stored; later library edits cannot rewrite
