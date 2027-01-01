@@ -264,6 +264,20 @@ write do not run when Delta Agent commits, merges or pushes. That includes hooks
 kept in the repository's files, such as Husky's. The server's log names each one.
 They still run for you and for the agent.
 
+## A task's commits are not on its branch
+
+This is about a task in [the sandbox of a project](/docs/user/concepts/permissions.md#commits-of-a-task-in-the-sandbox).
+
+- **The conversation names a commit that is kept apart.** The agent rewrote its
+  branch or committed on another one. Use the commit or drop it, with the
+  commands in the message. Until then the task is not merged or pushed.
+- **The conversation says that the commits could not be taken.** The message has
+  the reason. They are still in the task's Git folder, and Delta Agent tries
+  again every few minutes and when you open the changes. On a runner, it waits
+  for the runner to connect.
+- **The start says that a repository is not supported.** The message says what
+  to change, such as a merge that is not finished.
+
 ## Known limits
 
 - **Submodules.** Delta Agent's Git does not look inside them: a submodule on

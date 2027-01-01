@@ -96,12 +96,13 @@ whatever the agent's own settings say:
 | | Read only | Ask first | Sandboxed | Full auto |
 | --- | --- | --- | --- | --- |
 | Workspace | Read only, except the folder for artifacts | Can be changed | Can be changed | Can be changed |
+| Commits | None | On the task's own branch | On the task's own branch | On the task's own branch |
 | Network | The agent's model | The model and `[container] allow` | The model and `[container] allow` | Any host |
 | Delta Agent itself | Reads only | What a task may do | What a task may do | What a task may do |
 
 Auto-edit and Agent's own settings follow Ask first. Delta Agent does not
-enforce everything yet: commits stay possible on any branch, and only the
-agent's own settings hold back a push or a tool of a connection. The task page
+enforce everything yet: only the agent's own settings hold back a push or a
+tool of a connection. The task page
 shows the list under **Sandbox** and marks each rule that is not enforced yet.
 Two things are outside it for now: the web search of Claude and Codex, which
 their provider does, and the project's checks, which run with the server's
@@ -114,6 +115,41 @@ their provider does, and the project's checks, which run with the server's
   when they start. You can switch back at any time.
 - An agent cannot change the switch, and an agent in Read only cannot start a
   task that changes files.
+
+#### Commits of a task in the sandbox
+
+The task works in a Git folder of its own. It holds the task's branch and the
+branch it will be merged into; the agent can read the repository's commits, and
+cannot change its other branches, tags, settings, hooks or history. This holds
+in a worktree and in the project's own folder, here and on a runner.
+
+Delta Agent brings the commits into the repository after each turn, and before
+a review, a merge, a push, a retry and when the task is stopped or done. Only
+new commits on the task's own branch come in. Everything else the agent made
+there, such as another branch or a tag, stays behind.
+
+**When commits are kept apart.** An agent can rewrite its branch (an amended or
+rebased commit), commit on another branch, or go on while you committed too.
+Delta Agent then leaves the branch as it is, keeps the agent's commit under a
+name of its own and says so in the conversation, with the command to use it:
+
+- **Use it** with that command in the task's folder. It does not change files
+  there.
+- **Drop it** with `git update-ref -d` and the name.
+
+Until you choose, Delta Agent does not merge, push, open a request, move the
+task to another machine or mark it done by itself. You can still mark it done:
+the commit stays in the repository under its name.
+
+Some repositories need a word:
+
+| Repository | In the sandbox |
+| --- | --- |
+| Shallow clone, Git LFS, a clone that borrows from another, a detached HEAD, no commits yet | Works |
+| Submodules | Can be read and used; a commit inside a submodule needs a task of its own |
+| Partial clone, bare repository | The start is refused, with what to do |
+| A merge or rebase that is not finished | The start is refused until you finish or abort it |
+| A folder without Git | Works, without commits |
 
 ### Approval rules
 

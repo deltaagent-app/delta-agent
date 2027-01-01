@@ -4196,7 +4196,7 @@ sandbox of a project's new runs on or off. Only an admin can, and never an
 agent: `PATCH /api/projects/{id}` ignores the field. Running tasks finish the
 way they started; queued tasks follow the project when they start. With it on,
 a start fails while `[container]` is off or on a runner that does not announce
-`sandbox-1`.
+`sandbox-1` and `git-task-1`.
 
 ```ts
 type SandboxRule = { want: string; now: string }; // what the mode asks for, and what holds for this run; they differ = not enforced yet
@@ -4221,7 +4221,14 @@ type SandboxRecipe = {
 ```
 
 `agent` as `now` means that nothing outside the agent's own program holds the
-rule.
+rule. A `git` mount without `shared` is a Git folder of the task's own; runs from
+before that have `shared: "repository"` with `commits.now: "any_branch"`.
+
+The task's timeline then has `commits.taken` (`branch`, `from`, `to`, `commits`),
+`commits.aside` (`branch`, `reason`: `rewritten | diverged | elsewhere | in_use`,
+`commit`, `ref`, `on`: the other branch) and `commits.not_taken` (`error`). While
+a commit is kept aside, merge, publish, opening a request and moving the task
+answer `409 conflict` with its ref.
 
 ### Project cost policy
 
