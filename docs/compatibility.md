@@ -18,7 +18,7 @@ endpoints it reads.
 | Claude Code | 2.1.0 | 2.1.x | 35, recorded with 2.1 to 2.1.358 |
 | Codex | 0.170.0 | 0.180.x | 37, recorded with 0.169 to 0.180.0 |
 | OpenCode | 2.0.0 | 2.7.x | 45, recorded with 2.0.32 to 2.7.0 |
-| Antigravity CLI | 1.6.0 | 1.6.x | 24, recorded with 1.6.1 to 1.6.6 |
+| Antigravity CLI | 1.6.0 | 1.6.x | 35, recorded with 1.6.1 to 1.6.7 |
 
 What Delta Agent does with the version it finds:
 
@@ -201,6 +201,17 @@ was not recorded. Each is read by the tests of the packages named.
 | `agy_166_question_steps_q1` | First of two questions | 1.6.6 | dialog parsing, agent status (built-in host) |
 | `agy_166_question_steps_q2` | Second of two questions, several answers | 1.6.6 | dialog parsing, agent status (built-in host) |
 | `agy_166_working` | Spinner while generating | 1.6.6 | agent status (built-in host) |
+| `agy_167_subagent_create` | A subagent asks to create a file, on the card above the input box, with a second request waiting | 1.6.7 | dialog parsing, agent status (built-in host), answers and rules |
+| `agy_167_subagent_create_open` | The same request with its options in the subagent's view | 1.6.7 | dialog parsing, agent status (built-in host) |
+| `agy_167_subagent_create_closed` | A subagent's view with the options of its request put away | 1.6.7 | dialog parsing, agent status (built-in host), answers and rules |
+| `agy_167_subagent_answered` | A subagent's view after its request was answered | 1.6.7 | dialog parsing, agent status (built-in host), answers and rules |
+| `agy_167_subagent_command` | A subagent asks to run a command that wraps on the card | 1.6.7 | dialog parsing, agent status (built-in host), answers and rules |
+| `agy_167_subagent_command_open` | The same command in the subagent's view, wrapped at another width | 1.6.7 | dialog parsing, agent status (built-in host) |
+| `agy_167_subagent_narrow` | A subagent's request on the card of a 60-column terminal | 1.6.7 | dialog parsing, agent status (built-in host), answers and rules |
+| `agy_167_subagent_narrow_open` | The same request in the subagent's view at 60 columns | 1.6.7 | dialog parsing, agent status (built-in host) |
+| `agy_167_subagent_behind` | An approval of the main agent with a subagent's request on the card above it | 1.6.7 | dialog parsing, agent status (built-in host) |
+| `agy_167_subagent_long` | A subagent's command too long for the screen: the card's heading is out of sight | 1.6.7 | dialog parsing, agent status (built-in host), answers and rules |
+| `agy_167_subagent_long_open` | The same command in the subagent's view, its options out of sight | 1.6.7 | dialog parsing, agent status (built-in host) |
 
 ## Files and endpoints Delta Agent reads
 

@@ -277,6 +277,11 @@ func (o *Orchestrator) answerClaimed(ctx context.Context, la liveAgent, ans Dial
 	if last != nil {
 		same[last.ID] = true
 	}
+	if d.Subagent {
+		// Its view showed the request gone: the same one on screen now is
+		// another subagent's.
+		same = nil
+	}
 	if err := o.confirmAnswer(ctx, la, d, same, summary); err != nil {
 		return err
 	}
@@ -316,6 +321,9 @@ func (o *Orchestrator) performAnswer(ctx context.Context, la liveAgent, d *model
 		return "", nil, fmt.Errorf("%w: option %d does not exist", ErrInvalid, idx)
 	}
 	opt := d.Options[idx]
+	if d.Subagent {
+		return opt.Label, nil, o.answerSubagent(ctx, la, d, idx)
+	}
 	if d.Multi {
 		if opt.Submit {
 			return o.answerMulti(ctx, la, d, checkedIndexes(d), ans.Text)
@@ -908,7 +916,7 @@ func (o *Orchestrator) recordAnswer(ctx context.Context, la liveAgent, d *model.
 	if cur, ok := o.active[la.taskID]; ok && cur.run.ID == la.runID {
 		cur.answeredDialog, cur.answeredAt = d.ID, time.Now()
 		cur.asked = askedOnce{}
-		if d.Request != nil {
+		if d.Request != nil || d.Subagent {
 			// A permission request comes from a running turn: the agent
 			// took its brief, so no startup dialog is left for it to wait
 			// behind and afterDialog has nothing to send or type again.

@@ -1,0 +1,40 @@
+  [0m[94mmain › self: Long Runner[0m
+  [0m[38;5;220m●[0m running · Gemini Helium (XHigh) · 37s · 5 steps
+  [0m[90mID: 00000000-0000-4000-8000-000000000001[0m
+  [0m[90m────────────────────────────────────────────────────────────[0m
+
+  [0m[1mPrompt[0m
+  [0m[37mRead /tmp/demo-repo/build.txt using your read_file tool, and run its exact full multi-line content as one[0m
+  [0m[37msingle shell command using your run_command tool. Do nothing else, then reply with the command output (or[0m
+  [0m[37many error).[0m
+  [0m[90m────────────────────────────────────────────────────────────[0m
+
+  [0m[1mTools[0m
+    [0m[37mRead, Bash[0m
+  [0m[90m────────────────────────────────────────────────────────────[0m
+
+  [0m[1m[38;5;220m⚠ Approval Required[0m
+    [0m[94m> Bash[0m
+      for f in one two three; do
+        echo "step 00 of the demo build for $f, which writes a fairly long line of text so that it wraps
+      in the terminal" >> out-00.log
+        echo "step 01 of the demo build for $f, which writes a fairly long line of text so that it wraps
+      in the terminal" >> out-01.log
+        echo "step 02 of the demo build for $f, which writes a fairly long line of text so that it wraps
+      in the terminal" >> out-02.log
+        echo "step 03 of the demo build for $f, which writes a fairly long line of text so that it wraps
+      in the terminal" >> out-03.log
+        echo "step 04 of the demo build for $f, which writes a fairly long line of text so that it wraps
+      in the terminal" >> out-04.log
+        echo "step 05 of the demo build for $f, which writes a fairly long line of text so that it wraps
+      in the terminal" >> out-05.log
+        echo "step 06 of the demo build for $f, which writes a fairly long line of text so that it wraps
+      in the terminal" >> out-06.log
+        echo "step 07 of the demo build for $f, which writes a fairly long line of text so that it wraps
+      in the terminal" >> out-07.log
+        echo "step 08 of the demo build for $f, which writes a fairly long line of text so that it wraps
+      in the terminal" >> out-08.log
+        echo "step 09 of the demo build for $f, which writes a fairly long line of text so that it wraps
+[0m[90m  (1–37 of 86 lines)[0m
+  [0m[1m[94m↑/↓[0m[90m navigate · [0m[1m[94m1/2[0m[90m select · [0m[1m[94menter[0m[90m confirm · [0m[1m[94mesc[0m[90m cancel[0m
+                                   [0m[2mGemini Helium · xhigh · 1 subagent · /agents · [0m[33m⚑ 1 needs you[0m[2m · alt+[ agents[0m

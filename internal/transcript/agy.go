@@ -378,14 +378,19 @@ type agySource struct {
 	// behind is set when the last Read stopped at maxAgyReadBytes with
 	// complete records still unread.
 	behind atomic.Bool
+
+	// denied caches, per subagent, whether its log ends at a denied request
+	// (agy_denied.go).
+	deniedMu sync.Mutex
+	denied   map[string]agyDeniedLog
 }
 
 func (s *agySource) Close() error { return nil }
 
 // Background returns the jobs the agent has running as of the records Read
-// has consumed.
+// has consumed, without the subagents that stopped at a denied request.
 func (s *agySource) Background() []model.BackgroundJob {
-	return s.bg.jobs(time.Now())
+	return s.withoutDenied(s.bg.jobs(time.Now()))
 }
 
 // Behind reports whether the last Read left records for the next one.

@@ -88,6 +88,11 @@ Limits worth knowing:
   so in Ask first Delta Agent adds the rule `write_file(*)` to its ask list.
   Antigravity puts ask rules before allow rules: your own allow rules for
   commands still apply, those for file writes do not.
+- A subagent of Antigravity CLI asks for its own edits and commands, and the
+  task shows each request in turn. The CLI waits **60 seconds** for an answer
+  and then goes on without that action; Delta Agent cannot make it wait longer.
+  A request too long for the agent's screen can only be answered in the
+  terminal, and the task says so.
 - Ask first stops before every edit and every command that could change
   anything (Codex runs commands that only read without asking), so it is a
   poor fit for an automation nobody watches; the dialogs land in **Needs

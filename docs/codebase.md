@@ -439,6 +439,7 @@ The built-in terminal host (`[runtime] backend = "direct"`), served by
 | `claude_run_usage.go` | Plan usage from runs on a held OAuth token: `claudeStatusLineSetting` writes the run's `statusline.sh` (`statusLineShell`: saves its input as `statusline.json`, then runs the user's or project's own status line, `claudeOwnStatusLine`), `collectClaudeRunUsage` stores new readings from `sweepToolCalls`, `ClaudeRunReports` gives the usage reader those made since the token was stored |
 | `unreported.go` | Questions herdr reports `idle` (Claude's external imports): `unreportedOn` (screen check via `prompt.Asking`), `parkUnreported`, `unreportedNext` (after an answer), `stillUnreported` (idle observations), `unreportedGone`/`dropUnreported`, `watchAfterDialog`/`afterDialog` (post-answer watch until the transcript echoes the initial prompt: park on the next question, or one Enter for a brief typed before the UI started, or on Codex the brief typed again when it is lost; started whether the answer leaves the agent idle or working; the task stays `running` meanwhile, `activeRun.holdsSettle`, and `replayStatus` settles it after), `errUnreportedDialog` |
 | `open_question.go` | Keeps a turn from settling while its agent asks something the runtime reads idle: `parkIfAsking` (before every settle) and `askingOn` (the screen, then `transcript.OpenCalls`), `parkAsked` (reads again while no options are found), `questionLogged` (the tailer saw a question call: look at a settled task once more), `parkIfStillAsking` (that look, also after a restart) |
+| `dialog_subagent.go` | Requests of Antigravity CLI's subagents: `answerSubagent` (in the subagent's own view, and back), `watchSubagents` (the tailer's look at the screen while subagents run) |
 | `brief_lost.go` | A Codex or Antigravity CLI brief lost behind the folder-trust question: `briefOn` (in the input box, echoed above it, or gone), `retypeLostBrief` (types it once more and waits for the turn, `prompt.retyped`; `activeRun.briefRetyped` keeps it to once per run), `tookBrief` (a session log of the checkout already holds the brief, `transcript.FindCodexSessionByPrompt` or `FindAgySessionByPrompt`, or the runner's `PathTranscriptOpen` for a runner task; a runner that cannot be asked counts as yes) |
 | `opencode_startup.go` | `awaitOpenCodeComposer`: before an OpenCode run's brief, waits for the composer's agent row and recovers "Session location unavailable" (Enter, then Enter on the picker's own directory; `agent.recovering`), else `errOpenCodeLocation` (`agent_location_unavailable`) or a timeout (`agent.ready_unconfirmed`, brief typed anyway). A model still marked "(unavailable)" (OpenCode 2.7, until its provider is loaded) counts as loading |
 | `opencode_mcp.go` | The MCP servers an OpenCode run has configured: `opencodeMCPServers` finds the run's private `opencode serve --stdio --port 0` (`opencodeRunServer`: `findAgentPID`/`findServer`; refused in a container, as the agent user, without a private server), reads its one loopback listener and `OPENCODE_PASSWORD` from `/proc` (`opencodeServerEndpoint`, same network namespace and process before and after; the password never kept or logged), and asks its `GET /api/mcp` for the session's directory (`listOpenCodeMCP`); `opencodeMCPList` replaces it in tests |
@@ -694,6 +695,7 @@ SQLite database plus fake herdr clients.
 | `codex_background.go` | Codex unified-exec sessions, code-mode `exec` script steps |
 | `opencode_background.go` | OpenCode `shell` parts with `metadata.shellID` |
 | `agy_background.go` | Antigravity CLI background `run_command`, `schedule` timers/crons, `run_workflow` and `invoke_subagent` |
+| `agy_denied.go` | Leaves out the subagents whose own log ends at a request the person denied (`withoutDenied`) |
 | `usage.go` | `Usage` (cumulative totals, plus `Last`: the newest main-conversation call as a `LastCall`), `UsageReader`, `ExitUsageReader` (a source whose agent writes closing totals on exit) |
 | `testdata/` | Captured logs for parser tests |
 
@@ -719,7 +721,9 @@ question, so open notes do not change the question's id.
 `opencode.go`: `OpenCodeStartupScreen` classifies an OpenCode TUI opening a
 session (loading, composer ready, location unavailable, worktree picker with
 or without the session's own directory). Antigravity CLI has a recorded
-welcome screen (`agy_welcome`) and uses the generic dialog parser only; its
+welcome screen (`agy_welcome`) and uses the generic dialog parser, except for a
+subagent's request (`agy_subagent.go`: the card and the subagent's view as one
+dialog, `SubagentView`, `SubagentWaiting`, `SameSubagentRequest`); its
 approvals are not parsed into `Dialog.Request` yet. Parser changes need a captured
 screen in `testdata`, listed in `testdata/fixtures.json` (agent, version,
 what it shows; the `formats` list names the files and endpoints other
