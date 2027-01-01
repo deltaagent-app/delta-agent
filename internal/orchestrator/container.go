@@ -19,6 +19,7 @@ import (
 	"deltaagent.app/delta-agent/internal/i18n"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
+	"deltaagent.app/delta-agent/internal/sandbox"
 	"deltaagent.app/delta-agent/internal/store"
 	"deltaagent.app/delta-agent/internal/transcript"
 )
@@ -140,6 +141,9 @@ type containerLaunch struct {
 	RunnerImage   runnerapi.ContainerImage
 	RunnerGateway bool
 	RunnerRelay   string
+	// Recipe is the sandbox recipe the container starts from, nil in a
+	// project without the switch (sandbox_recipe.go).
+	Recipe *model.SandboxRecipe
 }
 
 // containerEnabled reports whether agents run in containers.
@@ -333,7 +337,16 @@ func containerName(runID string) string {
 
 // prepareRunScope writes the run's wrapper: a container launch when
 // [container] is enabled, otherwise the task scope (or agent user) wrapper.
+// A run with a sandbox recipe starts in a container or not at all.
 func (o *Orchestrator) prepareRunScope(ctx context.Context, h *host, task model.Task, run model.Run) (*taskScope, error) {
+	if run.Sandbox != nil {
+		switch {
+		case h == nil:
+			return nil, errSandboxOldRunner
+		case !o.containerEnabled():
+			return nil, errSandboxNoEngine
+		}
+	}
 	if h == nil {
 		// A runner of an older build starts its agents without a wrapper:
 		// no task scope. A container or agent user was refused before the
@@ -382,6 +395,16 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, task model.Tas
 	if err != nil {
 		return nil, err
 	}
+	// A recipe's run has no network but its gateway, whatever [container]
+	// network says: that is what holds it to its hosts.
+	recipe := run.Sandbox
+	gwMode, network := o.containerGatewayMode(), o.containerSpecNetwork()
+	if recipe != nil {
+		if mounts, err = sandbox.Mounts(recipe, mounts, cwd); err != nil {
+			return nil, err
+		}
+		gwMode, network = gatewayAllowlist, container.NetworkNone
+	}
 	mounts = append(mounts, container.Mount{Source: home})
 	plan, err := o.containerPlan(ctx, task.ProjectID, rt)
 	if err != nil {
@@ -390,8 +413,12 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, task model.Tas
 	// The run's gateway serves Delta Agent's API to the agent and, on the
 	// allowlist network, is its only way out.
 	var gw *runGateway
-	if mode := o.containerGatewayMode(); mode != "" {
-		gw, err = o.openRunGateway(task.ID, run.ID, run.AgentKind, mode, container.Transport(rt))
+	if gwMode != "" {
+		if recipe != nil {
+			gw, err = o.openRecipeGateway(task.ID, run.ID, recipe, container.Transport(rt))
+		} else {
+			gw, err = o.openRunGateway(task.ID, run.ID, run.AgentKind, gwMode, container.Transport(rt))
+		}
 		if err != nil {
 			return nil, fmt.Errorf("container gateway: %w", err)
 		}
@@ -411,7 +438,7 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, task model.Tas
 		Home:    home,
 		Env:     containerEnv(rt),
 		Mounts:  mounts,
-		Network: o.containerSpecNetwork(),
+		Network: network,
 		UID:     os.Getuid(),
 		GID:     os.Getgid(),
 		CPUs:    cfg.Container.CPUs,
@@ -432,7 +459,11 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, task model.Tas
 		}
 		spec.SandboxProfile = profile
 	}
-	containerLimits(&spec, cfg.TaskScope)
+	if recipe != nil {
+		recipeLimits(&spec, recipe)
+	} else {
+		containerLimits(&spec, cfg.TaskScope)
+	}
 	if rt.NeedsPasswd() {
 		passwd, group, err := container.WritePasswd(filepath.Join(dataDir, "container"), home)
 		if err != nil {
@@ -467,7 +498,7 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, task model.Tas
 	launch := &containerLaunch{
 		Runtime: rt, Name: name, Plan: plan, ProjectID: task.ProjectID,
 		SandboxProfile: spec.SandboxProfile, Agent: run.AgentKind, Binary: binary,
-		Gateway: gw,
+		Gateway: gw, Recipe: recipe,
 	}
 	if gw != nil {
 		launch.APIURL = container.GatewayURL()

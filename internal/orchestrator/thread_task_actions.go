@@ -185,7 +185,7 @@ func (p *actionPerson) changeTask(ctx context.Context, o *Orchestrator, id strin
 
 // caller is the agent acting for the person in a project.
 func (p *actionPerson) caller(project *model.Project) Caller {
-	return p.reader.Caller.forThread(projectPermissionDefault(project, false))
+	return p.reader.Caller.forThread(projectPermissionDefault(project, false)).inSandbox(project != nil && project.Sandbox)
 }
 
 func (p *actionPerson) agentID() string {

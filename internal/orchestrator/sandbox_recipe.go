@@ -1,0 +1,290 @@
+package orchestrator
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"deltaagent.app/delta-agent/internal/artifacts"
+	"deltaagent.app/delta-agent/internal/config"
+	"deltaagent.app/delta-agent/internal/container"
+	"deltaagent.app/delta-agent/internal/egress"
+	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/sandbox"
+	"deltaagent.app/delta-agent/internal/store"
+)
+
+// The sandbox recipe of a run: one answer to "what may this agent reach",
+// made from the permission mode, the project and the task before the start
+// (sandboxRecipe), stored with the run, and carried out by internal/sandbox.
+// Only a project with the switch on has one (model.Project.Sandbox); every
+// other start goes as if this file were not there.
+
+// sandboxProject is what a project puts into its runs' recipes. Hosts and
+// limits are the server's for now; a project's own belong here.
+type sandboxProject struct {
+	// Hosts are the hosts it may reach besides the model's.
+	Hosts  []string
+	Limits model.SandboxLimits
+}
+
+// sandboxTask is what a task puts into its runs' recipes. Hosts and limits
+// of its own belong here.
+type sandboxTask struct {
+	AgentKind string
+	// Question is a question about the code: nothing is written where it
+	// reads, so it has no artifact folder.
+	Question bool
+}
+
+// sandboxMode is the column of the table of modes a stored mode follows.
+// Auto-edit is Ask first: with the edits inside the sandbox there is nothing
+// left to tell them apart. The agent's own settings are Ask first too: they
+// say nothing Delta Agent can hold an agent to.
+func sandboxMode(mode model.PermissionMode) (model.PermissionMode, error) {
+	switch mode {
+	case model.PermissionReadOnly, model.PermissionAsk, model.PermissionSandbox, model.PermissionFull:
+		return mode, nil
+	case model.PermissionEdit, model.PermissionCLI, "":
+		return model.PermissionAsk, nil
+	}
+	return "", fmt.Errorf("the sandbox has no permission mode %q", mode)
+}
+
+// sandboxRecipe combines a permission mode with the project's and the task's
+// settings. It reads nothing else: the same three give the same recipe.
+//
+// Each rule says what the mode asks for and what holds today. A change that
+// enforces a rule sets Now to Want here and teaches internal/sandbox the word.
+func sandboxRecipe(mode model.PermissionMode, project sandboxProject, task sandboxTask) (*model.SandboxRecipe, error) {
+	column, err := sandboxMode(mode)
+	if err != nil {
+		return nil, err
+	}
+	if mode == "" {
+		mode = model.PermissionCLI
+	}
+	held := func(rule string) model.SandboxRule { return model.SandboxRule{Want: rule, Now: rule} }
+	r := &model.SandboxRecipe{
+		Version: model.SandboxRecipeVersion,
+		Mode:    column,
+		Hosts: model.SandboxHosts{
+			Model: append([]string{}, egress.AgentHosts(task.AgentKind)...),
+			List:  append([]string{}, project.Hosts...),
+			Other: held(model.SandboxRefuse),
+		},
+		API: held(model.SandboxTask),
+		// A person answers for a secret set to "always ask" in every mode.
+		AskSecrets: held(model.SandboxAsk),
+		Credentials: []model.SandboxCredential{
+			{Kind: model.SandboxSignIn, Name: task.AgentKind},
+			{Kind: model.SandboxRunToken},
+		},
+		Limits: project.Limits,
+	}
+	if mode != column {
+		r.TaskMode = mode
+	}
+	tree := model.SandboxWrite
+	switch column {
+	case model.PermissionReadOnly:
+		tree = model.SandboxRead
+		r.Hosts.List = []string{}
+		r.Commits = held(model.SandboxNone)
+		// The model's hosts take no push, and there is nothing to push.
+		r.Push = held(model.SandboxNone)
+		r.API = held(model.SandboxReading)
+		r.AskSecrets = held(model.SandboxNone)
+		r.Tools = model.SandboxRule{Want: model.SandboxReading, Now: model.SandboxAgent}
+	case model.PermissionAsk:
+		r.Hosts.Other = model.SandboxRule{Want: model.SandboxAsk, Now: model.SandboxRefuse}
+		r.Commits = model.SandboxRule{Want: model.SandboxOwnBranch, Now: model.SandboxAnyBranch}
+		r.Push = model.SandboxRule{Want: model.SandboxAsk, Now: model.SandboxAgent}
+		r.Tools = model.SandboxRule{Want: model.SandboxAllowedAsk, Now: model.SandboxAgent}
+	case model.PermissionSandbox:
+		r.Commits = model.SandboxRule{Want: model.SandboxOwnBranch, Now: model.SandboxAnyBranch}
+		r.Push = model.SandboxRule{Want: model.SandboxNone, Now: model.SandboxAgent}
+		r.AskSecrets = model.SandboxRule{Want: model.SandboxRefuse, Now: model.SandboxAsk}
+		r.Tools = model.SandboxRule{Want: model.SandboxAllowed, Now: model.SandboxAgent}
+	case model.PermissionFull:
+		r.Hosts.Other = model.SandboxRule{Want: model.SandboxPublic, Now: model.SandboxAnyHost}
+		r.Commits = model.SandboxRule{Want: model.SandboxOwnBranch, Now: model.SandboxAnyBranch}
+		r.Push = model.SandboxRule{Want: model.SandboxOwnBranch, Now: model.SandboxAgent}
+		r.Tools = model.SandboxRule{Want: model.SandboxAllButAsk, Now: model.SandboxAgent}
+	}
+	r.Mounts = []model.SandboxMount{
+		{Part: model.SandboxWorkspace, Access: tree},
+		{Part: model.SandboxGit, Access: tree, Shared: model.SandboxSharedRepository},
+	}
+	if !task.Question {
+		r.Mounts = append(r.Mounts, model.SandboxMount{Part: model.SandboxArtifacts, Access: model.SandboxWrite})
+	}
+	r.Mounts = append(r.Mounts,
+		model.SandboxMount{Part: model.SandboxTemp, Access: model.SandboxWrite},
+		model.SandboxMount{Part: model.SandboxHome, Access: model.SandboxWrite, Shared: model.SandboxSharedTasks},
+	)
+	return r, nil
+}
+
+// sandboxRank orders the modes by what their recipes let an agent reach.
+// Ask first and Unattended reach the same and differ in who answers, so they
+// rank the same, and so does all that follows Ask first. Read only is below
+// them: its agent cannot hand out work that writes.
+var sandboxRank = map[model.PermissionMode]int{
+	model.PermissionReadOnly: 0,
+	model.PermissionAsk:      1,
+	model.PermissionSandbox:  1,
+	model.PermissionFull:     2,
+}
+
+// modeWithin reports whether mode m gives an agent no more than own does, in
+// a project that runs its tasks in the sandbox or in one that does not
+// (permissionWithin).
+func modeWithin(sandboxed bool, m, own model.PermissionMode) bool {
+	if !sandboxed {
+		return permissionWithin(m, own)
+	}
+	cm, err := sandboxMode(m)
+	if err != nil {
+		return false
+	}
+	co, err := sandboxMode(own)
+	return err == nil && sandboxRank[cm] <= sandboxRank[co]
+}
+
+// modeWithinProject is modeWithin for a project by id. One that cannot be read
+// needs m to be within own either way.
+func (o *Orchestrator) modeWithinProject(ctx context.Context, projectID string, m, own model.PermissionMode) bool {
+	sandboxed, err := o.projectSandboxed(ctx, projectID)
+	if err != nil {
+		return modeWithin(false, m, own) && modeWithin(true, m, own)
+	}
+	return modeWithin(sandboxed, m, own)
+}
+
+// sandboxLimits are the limits a run gets today: [container] cpus and
+// [task_scope]'s memory limits, as containerLimits applies them.
+func sandboxLimits(cfg *config.Config) model.SandboxLimits {
+	out := model.SandboxLimits{CPUs: cfg.Container.CPUs}
+	if ts := cfg.TaskScope; ts.TaskScopeEnabled() && ts.MemoryMax != "" {
+		out.MemoryMax, out.MemoryHigh, out.SwapMax = ts.MemoryMax, ts.MemoryHigh, ts.MemorySwapMax
+	}
+	return out
+}
+
+// errSandboxNoEngine refuses a start in a switched project without containers.
+var errSandboxNoEngine = errors.New("this project runs its tasks in the sandbox, which needs containers for now: " +
+	"switch [container] on in the configuration, or have an admin switch the project's sandbox off")
+
+// errSandboxOldRunner refuses a start on a runner that would leave the recipe
+// out.
+var errSandboxOldRunner = &RunnerUnsupportedError{Message: "this project runs its tasks in the sandbox, " +
+	"which a runner of an older build cannot start: update the runner"}
+
+// recipeLimits copies the recipe's limits into spec.
+func recipeLimits(spec *container.Spec, r *model.SandboxRecipe) {
+	spec.CPUs = r.Limits.CPUs
+	containerLimits(spec, config.TaskScopeConfig{
+		MemoryMax: r.Limits.MemoryMax, MemoryHigh: r.Limits.MemoryHigh, MemorySwapMax: r.Limits.SwapMax,
+	})
+}
+
+// projectSandboxed reports whether a project's new runs start from a recipe.
+// A project that cannot be read is an error: the start must not go without.
+func (o *Orchestrator) projectSandboxed(ctx context.Context, projectID string) (bool, error) {
+	if projectID == "" || o.st == nil {
+		return false, nil
+	}
+	p, err := o.st.GetProject(ctx, projectID)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return p.Sandbox, nil
+}
+
+// SetProjectSandbox switches the sandbox of a project's new runs on or off. A
+// run that is going keeps what it started with; a queued task follows the
+// project when it starts.
+func (o *Orchestrator) SetProjectSandbox(ctx context.Context, id string, on bool) (*model.Project, error) {
+	if err := o.st.SetProjectSandbox(ctx, id, on); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, fmt.Errorf("%w: project %s", ErrNotFound, id)
+		}
+		return nil, err
+	}
+	o.log.Info("project sandbox switched", "project", id, "on", on)
+	return o.GetProject(ctx, id)
+}
+
+// SandboxReadsOnly reports whether the run a task's token belongs to, its
+// latest, only reads Delta Agent's API.
+func (o *Orchestrator) SandboxReadsOnly(ctx context.Context, taskID string) (bool, error) {
+	run, err := o.st.LatestRun(ctx, taskID)
+	if err != nil || run == nil {
+		return false, err
+	}
+	return run.Sandbox != nil && run.Sandbox.ReadsAPI(), nil
+}
+
+// runSandbox is the recipe run starts with: nil in a project without the
+// switch, and an error when the recipe cannot be made or carried out here.
+func (o *Orchestrator) runSandbox(ctx context.Context, task model.Task, run model.Run) (*model.SandboxRecipe, error) {
+	on, err := o.projectSandboxed(ctx, task.ProjectID)
+	if err != nil {
+		return nil, fmt.Errorf("sandbox: read the project: %w", err)
+	}
+	if !on {
+		return nil, nil
+	}
+	cfg := o.conf()
+	if !cfg.Container.Enabled {
+		return nil, errSandboxNoEngine
+	}
+	r, err := sandboxRecipe(run.PermissionMode,
+		sandboxProject{Hosts: cfg.Container.Allow, Limits: sandboxLimits(cfg)},
+		sandboxTask{AgentKind: run.AgentKind, Question: task.IsQuestion()})
+	if err != nil {
+		return nil, err
+	}
+	if err := sandbox.Check(r); err != nil {
+		return nil, fmt.Errorf("sandbox: %w", err)
+	}
+	return r, nil
+}
+
+// withConnections is r with the connections the run was given, by name.
+func withConnections(r *model.SandboxRecipe, names []string) *model.SandboxRecipe {
+	out := *r
+	out.Credentials = slices.Clone(r.Credentials)
+	for _, name := range names {
+		out.Credentials = append(out.Credentials, model.SandboxCredential{Kind: model.SandboxConnection, Name: name})
+	}
+	return &out
+}
+
+// sandboxNetworkSection is the "## Network" block of a task in a project with
+// the sandbox on. The context is written once and a queued task's mode can
+// still change, so it says what every mode reaches.
+func (o *Orchestrator) sandboxNetworkSection() string {
+	list := "nothing more (the server lists no hosts)"
+	if allow := o.conf().Container.Allow; len(allow) > 0 {
+		list = strings.Join(allow, ", ")
+	}
+	return "## Network\n" +
+		"This task's agent runs in a sandbox with no network of its own. Delta Agent's\n" +
+		"proxy (HTTP_PROXY and HTTPS_PROXY are set) lets it reach its model and, by\n" +
+		"permission mode:\n" +
+		"- Read only: nothing more. The workspace is read-only too, apart from\n" +
+		"  " + artifacts.WorkDir + "; write other files to the temporary folder.\n" +
+		"- Ask first and Sandboxed: " + list + ".\n" +
+		"- Full auto: any host.\n" +
+		"Any other host is refused with HTTP 403, and there is no DNS or direct\n" +
+		"connection, so git over SSH does not work (use https remotes) and a tool that\n" +
+		"ignores the proxy variables cannot connect. When the work needs another host,\n" +
+		"say which one and ask the human to add it to [container] allow."
+}

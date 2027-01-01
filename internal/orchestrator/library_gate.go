@@ -90,7 +90,7 @@ func (o *Orchestrator) authorizeLibraryReach(ctx context.Context, c Caller, proj
 		return nil
 	}
 	own, ok, err := o.agentOwnPermission(ctx, c)
-	if err != nil || !ok || own == model.PermissionFull {
+	if err != nil || !ok || own.mode == model.PermissionFull {
 		return err
 	}
 	targets, err := o.projectPermissionTargets(ctx, projectID)
@@ -98,12 +98,12 @@ func (o *Orchestrator) authorizeLibraryReach(ctx context.Context, c Caller, proj
 		return err
 	}
 	for _, t := range targets {
-		if permissionWithin(t.mode, own) {
+		if own.covers(t.mode) {
 			continue
 		}
 		return humanGate("this %s %s, and %s runs in %s, more than this task's own permission mode (%s); "+
 			"only the human can make this change. %s",
-			what, reach, t.what, permissionLabel(t.mode), permissionLabel(own), libraryAlternative(what))
+			what, reach, t.what, permissionLabel(t.mode), permissionLabel(own.mode), libraryAlternative(what))
 	}
 	return nil
 }

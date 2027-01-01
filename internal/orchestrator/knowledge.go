@@ -249,7 +249,15 @@ func (o *Orchestrator) composeTaskContextParts(ctx context.Context, in CreateTas
 	}
 	// On the allowlist network the agent is told what it can reach, so a
 	// refused host reads as policy rather than an outage.
-	add("Network", o.containerNetworkSection(kind), dropReach)
+	sandboxed, err := o.projectSandboxed(ctx, in.ProjectID)
+	if err != nil {
+		return taskContextParts{}, err
+	}
+	if sandboxed {
+		add("Network", o.sandboxNetworkSection(), dropReach)
+	} else {
+		add("Network", o.containerNetworkSection(kind), dropReach)
+	}
 	// Connections and secrets name what the agent can reach; secret values
 	// never enter the context.
 	if mods.On(modules.Connections) {

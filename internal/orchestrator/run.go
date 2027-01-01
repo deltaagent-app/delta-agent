@@ -544,6 +544,21 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		return o.failStart(ctx, task, run, att, err.Error(), err)
 	}
 
+	// What the run may reach is settled once, here: every step below works
+	// from the recipe stored with the run. Nil in a project without the
+	// sandbox.
+	recipe, err := o.runSandbox(ctx, *task, run)
+	if err == nil && recipe != nil {
+		run.Sandbox = recipe
+		err = o.startSetSandbox(ctx, taskID, att, run.ID, recipe)
+	}
+	if err != nil {
+		if errors.Is(err, errStartCancelled) {
+			return o.cancelStart(ctx, taskID, "")
+		}
+		return o.failStart(ctx, task, run, att, err.Error(), err)
+	}
+
 	// No workspace is created before this step. prepareWorktree removes a
 	// newly created checkout if cancellation or a failed path write wins before
 	// its path is recorded, and a later attempt can adopt a clean checkout left
@@ -650,8 +665,11 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			if scope.Container.SandboxProfile != "" {
 				event["container_sandbox"] = true
 			}
+			if scope.Container.Recipe != nil {
+				event["sandbox"] = scope.Container.Recipe.Mode
+			}
 			if scope.Container.Runner != nil && scope.Container.RunnerGateway {
-				event["container_gateway"] = o.conf().Container.Network
+				event["container_gateway"] = o.runnerRecipePolicy(scope.Container.Runner, scope.Container.Recipe).Network
 				if scope.Container.RunnerRelay != "" {
 					event["container_relay"] = scope.Container.RunnerRelay
 				}
@@ -801,6 +819,15 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			// A connection can change things outside the checkout, where no
 			// read-only mode reaches.
 			conns = o.prepareConnectionsOn(actx, mh, launch, run)
+			if run.Sandbox != nil && len(conns.loaded) > 0 {
+				run.Sandbox = withConnections(recipe, conns.loaded)
+				if err := o.startSetSandbox(ctx, taskID, att, run.ID, run.Sandbox); err != nil {
+					if errors.Is(err, errStartCancelled) {
+						return o.cancelStart(ctx, taskID, "")
+					}
+					return o.failStart(ctx, task, run, att, "save sandbox recipe: "+err.Error(), err)
+				}
+			}
 		}
 		args = append(args, conns.args...)
 		// The permission mode maps onto the CLI's own flags (and, for
@@ -1051,6 +1078,7 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 				failed := run
 				run = o.newStartRun(*task, len(runs)+2, &failed, nil, time.Now().UTC())
 				run.Handoff = o.questionHandoff(ctx, *task, runs)
+				run.Sandbox = recipe
 				if err := o.startCreateRun(ctx, *task, att, &run); err != nil {
 					if errors.Is(err, errStartCancelled) {
 						return o.cancelStart(ctx, taskID, "")
@@ -1903,6 +1931,17 @@ func (o *Orchestrator) startSetModel(ctx context.Context, taskID string, att *st
 		return errStartCancelled
 	}
 	return o.st.SetRunAgentModel(ctx, runID, mdl)
+}
+
+// startSetSandbox records the recipe a run starts with, refused once a stop or
+// done won the attempt.
+func (o *Orchestrator) startSetSandbox(ctx context.Context, taskID string, att *startAttempt, runID string, recipe *model.SandboxRecipe) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if !o.startWriteAllowedLocked(taskID, att) {
+		return errStartCancelled
+	}
+	return o.st.SetRunSandbox(ctx, runID, recipe)
 }
 
 // cancelStart cleans up a start attempt that lost to a user stop/done and

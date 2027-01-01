@@ -62,7 +62,9 @@ func askedPermissions(project *model.Project, to projectPermissions, reason stri
 	mode := func(name, was, is string) {
 		switch {
 		case was == is:
-		case permissionWithin(is, was):
+		// Until the agents' own checks are off, two modes of one rank in the
+		// sandbox still differ in what a person is asked: that is not less.
+		case permissionWithin(is, was) && modeWithin(project.Sandbox, is, was):
 			asked.Less = append(asked.Less, name)
 		default:
 			asked.More = append(asked.More, name)
