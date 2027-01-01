@@ -43,6 +43,8 @@ func shortTimings() timings {
 	t.turnStartPoll /= scale
 	t.transcriptPoll /= scale
 	t.transcriptSlowPoll /= scale
+	t.turnEndWait /= scale
+	t.turnEndPoll /= scale
 	return t
 }
 
