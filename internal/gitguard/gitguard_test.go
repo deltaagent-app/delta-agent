@@ -103,8 +103,7 @@ func TestWritableConfigAndHooks(t *testing.T) {
 	run(t, repo, "config", "filter.mine.clean", good)
 	write(t, filepath.Join(repo, ".git", "info", "attributes"), "*.txt filter=mine\n", 0o644)
 	hooks := filepath.Join(repo, ".git", "hooks")
-	hookLog := filepath.Join(t.TempDir(), "hook")
-	write(t, filepath.Join(hooks, "post-commit"), "#!/bin/sh\ntouch '"+hookLog+"'\n", 0o755)
+	write(t, filepath.Join(hooks, "post-commit"), "#!/bin/sh\ntouch '"+marker+"'\n", 0o755)
 	r, err := s.Isolate(t.Context(), tree, Options{ConfigWritable: true})
 	if err != nil {
 		t.Fatal(err)
@@ -113,19 +112,13 @@ func TestWritableConfigAndHooks(t *testing.T) {
 		t.Fatalf("repo = %+v", r)
 	}
 
-	// What was there before keeps working, and so does ordinary config.
+	// A program that was named before keeps working, and so does ordinary
+	// config. A hook does not: what it runs is not known.
 	run(t, repo, "config", "branch.task.description", "text")
 	run(t, repo, "config", "remote.origin.url", "https://git.example/acme/repo.git")
 	write(t, filepath.Join(tree, "a.txt"), "two\n", 0o644)
-	if out, err := guarded(t, tree, "commit", "-q", "-am", "two"); err != nil || !exists(goodRan) || !exists(hookLog) {
-		t.Fatalf("commit: %v %s; filter ran %v, hook ran %v", err, out, exists(goodRan), exists(hookLog))
-	}
-
-	// A hook that is new or has another text is left out.
-	write(t, filepath.Join(hooks, "pre-commit"), "#!/bin/sh\ntouch '"+marker+"'\n", 0o755)
-	write(t, filepath.Join(hooks, "post-commit"), "#!/bin/sh\ntouch '"+marker+"'\n", 0o755)
-	if out, err := guarded(t, tree, "commit", "-q", "--allow-empty", "-m", "three"); err != nil {
-		t.Fatalf("commit: %v %s", err, out)
+	if out, err := guarded(t, tree, "commit", "-q", "-am", "two"); err != nil || !exists(goodRan) || exists(marker) {
+		t.Fatalf("commit: %v %s; filter ran %v, hook ran %v", err, out, exists(goodRan), exists(marker))
 	}
 	for _, kv := range [][2]string{
 		{"core.fsmonitor", planted}, {"diff.external", planted}, {"filter.mine.clean", planted},

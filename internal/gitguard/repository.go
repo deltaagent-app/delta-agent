@@ -30,6 +30,15 @@ type repository struct {
 	bare           bool
 }
 
+// env names the repository to git, with common as its shared Git folder.
+func (r *repository) env(common string) []string {
+	env := []string{"GIT_DIR=" + r.gitDir, "GIT_COMMON_DIR=" + common}
+	if !r.bare {
+		env = append(env, "GIT_WORK_TREE="+r.top)
+	}
+	return env
+}
+
 // gitFileLimit bounds reading a .git or commondir file.
 const gitFileLimit = 64 << 10
 

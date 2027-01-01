@@ -351,12 +351,23 @@ keeps the short invariants; this is the full text they summarise.
   `<data dir>/git-guard`; a folder whose `.git` leads elsewhere is refused
   (`ErrRepositoryChanged`, API code `repository_changed`), for git and for the
   next run. In a folder an isolated agent had, git is told the repository
-  instead of looking for it, runs no fsmonitor, and runs hooks through
-  wrappers in `git-guard/hooks`. Configuration the agent could write counts
-  only when it names nothing to run (`harmlessKeys`) or was there before the
-  agent; a hook it could write is left out with a warning in the log, unless
-  it was there before or is Git LFS's own. That covers every file for the
-  agent user, and what no mount protects for a container. Deleting the record
+  instead of looking for it, runs no fsmonitor and no automatic cleanup, and
+  runs hooks through wrappers in `git-guard/hooks`. Configuration the agent
+  could write counts only when it names nothing to run (`harmlessKeys`), or was
+  there before the agent and names no file the agent can change (`agentFile`);
+  a hook it could write is left out with a warning in the log, unless it is Git
+  LFS's own, which runs from the checked text. That covers every file for the
+  agent user, and what no mount protects for a container.
+  The agent can change a file between the check and git reading it, so git
+  never opens the repository's own `config`: `GIT_COMMON_DIR` names a folder in
+  `git-guard/common` with the checked settings as its `config` and links to the
+  repository's data (`common.go`). A command that is there to write
+  configuration is refused, because that copy would take the change;
+  `DropBranchConfig` and `InheritConfig` do by hand what `branch -D` and
+  `worktree add` do besides their work. A program the person configured
+  themselves still runs, whatever files of the work tree it goes on to run.
+  A `.git` that is not the recorded one is refused wherever an agent could have
+  put it there, also while a run or the server starts. Deleting the record
   named in the error accepts the folder as it is. Nowhere does git enter a
   nested repository: a submodule on another commit counts as a change,
   uncommitted files inside one do not, and `TreeState` calls no checkout with

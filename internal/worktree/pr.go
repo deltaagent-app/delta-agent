@@ -317,6 +317,11 @@ func pinnedRemote(ctx context.Context, root string, dest RequestDestination, key
 	if err != nil || pushID(push) != dest.PushID {
 		return "", nil, nil, fmt.Errorf("%w: the push address changed, reopen the dialog", ErrNoRemote)
 	}
+	// Git runs the hooks and the configuration of a repository on this machine
+	// that it pushes to.
+	if key == "pushurl" && gitguard.AgentWrites(root, push) {
+		return "", nil, nil, fmt.Errorf("%w: %s is a folder that an agent can write in, whose hooks a push would run", ErrNoRemote, push)
+	}
 	// Git gives its transport helper and pre-push hook the URL in argv.
 	// Keep credentials in Git credential helpers, out of those arguments.
 	if strings.Contains(push, "://") {

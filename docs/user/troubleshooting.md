@@ -260,11 +260,15 @@ reason and a file under `git-guard` in the data directory.
 - You made it yourself, for example with `git init`, `git worktree move` or a new
   filter in `.git/config`: delete the file the message names. Delta Agent then
   takes the folder as it is.
+- The message says that a setting runs something *which an agent can change*:
+  the program is a file in the repository or in a task's folder. Put a copy of it
+  outside those folders and name that one in the setting.
 
 With [container isolation](/docs/user/guides/container-isolation.md) or a
 [separate agent user](/docs/user/guides/agent-user.md), hooks that the agent can
 write do not run when Delta Agent commits, merges or pushes. That includes hooks
-kept in the repository's files, such as Husky's. The server's log names each one.
+kept in the repository's files, such as Husky's. Under the agent user those are
+all hooks but Git LFS's. The server's log names each one.
 They still run for you and for the agent.
 
 ## Known limits

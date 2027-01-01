@@ -727,7 +727,9 @@ are parsed from plain text:
 - Never start git on a checkout with `exec.Command`: `gitguard.Command` builds
   the command, and `gitguard.PrepareCLI` prepares gh, glab and az. Add
   variables with `append(cmd.Environ(), …)`; `os.Environ()` would drop the
-  ones that name the repository. A test that puts a fake `git` on PATH must not
+  ones that name the repository. It refuses a command that writes
+  configuration in a folder an isolated agent has: the change would be lost. A
+  test that puts a fake `git` on PATH must not
   count arguments: options go before and after the subcommand.
 - Start gh, glab, az and any git that can reach a host through `childproc`
   (`Run`, or `Bound` and `Settle`). Killing only git leaves its credential
