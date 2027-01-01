@@ -12,7 +12,7 @@ import (
 // endOpenCodeTurn adds the idle row that ends the turn of an opencodeLog.
 func endOpenCodeTurn(t *testing.T, path, data string) {
 	t.Helper()
-	db, err := sql.Open("sqlite", path)
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		t.Fatal(err)
 	}
