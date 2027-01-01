@@ -58,8 +58,10 @@ type liveRun struct {
 }
 
 // liveSandbox makes a liveRun, with worktree in a worktree instead of the
-// repository's own folder, in a project that lists hosts.
-func liveSandbox(t *testing.T, engine, mode, probe string, worktree bool, hosts []string, mutate func(*config.Config)) liveRun {
+// repository's own folder, in a project that lists hosts. before runs ahead of
+// the gateway.
+func liveSandbox(t *testing.T, engine, mode, probe string, worktree bool, hosts []string, mutate func(*config.Config),
+	before ...func(*Orchestrator, model.Task, model.Run)) liveRun {
 	t.Helper()
 	if engine == liveBubblewrap {
 		useSandboxLauncher(t) // built with this machine's own home
@@ -106,6 +108,9 @@ func liveSandbox(t *testing.T, engine, mode, probe string, worktree bool, hosts 
 	run := model.Run{ID: "run_" + task.ID, TaskID: task.ID, AgentKind: "claude", PermissionMode: mode, Sandbox: recipe}
 	if worktree {
 		task.Worktree, run.WorktreePath, run.Branch, run.BaseBranch = true, tree, "box", "main"
+	}
+	for _, prepare := range before {
+		prepare(o, task, run)
 	}
 	ctx := context.Background()
 	scope, err := o.prepareRunScope(ctx, o.localHost(), task, run)
