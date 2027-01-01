@@ -12,7 +12,7 @@
   reaches public hosts, and a private address only when it is listed. In the other modes the agent commits on the task's own
   branch and can change nothing else in the repository; Delta Agent brings its
   commits in after each turn and keeps a rewritten commit apart until you choose.
-  Rules that are not enforced yet, such as who may push, are marked. The switch is
+  Rules that are not enforced yet, such as the tools of a connection, are marked. The switch is
   off by default; on a runner it needs `[container]` and an up-to-date runner. See
   [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).
 - **Hosts and limits per project and per task.** In the sandbox, a project has its
@@ -23,3 +23,11 @@
   network, which has no control per host and needs containers. New options under `[container]`:
   `max_cpus` and `max_memory`, the most a project or task can ask for, and
   `model_addresses`, for an agent that uses a model on another address.
+- **The sandbox asks you.** In Ask first, a host that nobody listed, a secret set to
+  "always ask" and a push wait for your answer on the task, the dashboard and
+  **Waiting on me**. A command waits up to 30 seconds for it; after that the agent
+  gets a message when you answer. Allow a host for the task or, as an admin, for the
+  project. Delta Agent pushes the commits you allow to the task's own branch, never
+  forced, and the agent never gets the Git sign-in. Sandboxed and Read only refuse
+  without asking. A runner needs this version to ask. See
+  [Questions from the sandbox](docs/user/concepts/permissions.md#questions-from-the-sandbox).

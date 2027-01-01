@@ -741,6 +741,13 @@ folder of its own, and Delta Agent brings its commits into the repository. It is
 still being built: a rule that Delta Agent does not enforce yet is marked.
 [Docs: The sandbox of a project](user/concepts/permissions.md#the-sandbox-of-a-project)
 
+### Sandbox question
+
+What a task in the [sandbox](#sandbox) asks a person in Ask first before
+something leaves it: a host that is not listed, or a push. A person answers for
+the task, an admin also for the whole project; an agent never can.
+[Docs: Questions from the sandbox](user/concepts/permissions.md#questions-from-the-sandbox)
+
 ### Issue
 
 A piece of work in the backlog, such as `ABC-42`, kept before it is ready to

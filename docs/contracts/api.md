@@ -320,6 +320,8 @@ interface TaskView extends Task {
   background?: BackgroundJob[]; // work the live run left running; drives waiting
   pending_secret_requests?: number; // consent requests waiting for the human (list and detail)
   secret_requests?: SecretRequest[]; // this task's consent requests, newest first; GET /api/tasks/{id}
+  pending_sandbox_questions?: number; // what the sandboxed run asks a person (list and detail)
+  sandbox_questions?: SandboxQuestion[]; // those of the latest run, newest first; GET /api/tasks/{id}
   spend?: TaskSpend;             // spend against its task limit; GET /api/tasks/{id}, only when a task limit applies (see Spend limits)
 }
 
@@ -329,12 +331,12 @@ interface TaskView extends Task {
 // links, but no context, context_inputs or rubric; prompt is an excerpt of at
 // most 240 characters (ending in "…" when cut); run is a RunSummary; and the
 // detail-only TaskView fields (stats, children, rubric_checks, checks, dialog,
-// secret_requests, spend) are absent. Subtasks are listed without profile.
+// secret_requests, sandbox_questions, spend) are absent. Subtasks are listed without profile.
 // GET /api/tasks/{id} still returns the full TaskView.
 interface TaskSummary extends Omit<Task,
   | "context" | "context_inputs" | "rubric" | "run" | "stats" | "children"
   | "rubric_checks" | "rubric_check_ids" | "checks" | "checks_defined"
-  | "dialog" | "secret_requests" | "spend"> {
+  | "dialog" | "secret_requests" | "sandbox_questions" | "spend"> {
   prompt: string;               // excerpt: at most 240 characters, "…" when cut
   run?: RunSummary;
   usage?: TaskUsageSummary;     // total task cost over every run
@@ -348,6 +350,7 @@ interface TaskSummary extends Omit<Task,
   handed_back_at?: string;
   background?: BackgroundJob[];
   pending_secret_requests?: number;
+  pending_sandbox_questions?: number;
 }
 
 interface RunSummary {
@@ -989,6 +992,8 @@ interface DashboardRun {
   warning_msgs?: ServerMessage[]; // mirrors TaskView.warning_msgs
   background?: BackgroundJob[]; // mirrors TaskView.background
   pending_secret_requests?: number; // mirrors TaskView.pending_secret_requests
+  pending_sandbox_questions?: number; // mirrors TaskView.pending_sandbox_questions
+  sandbox_questions?: SandboxQuestion[]; // those questions, oldest first
   parent_id?: string;          // on a subtask: the task that delegated it
   subtask_key?: string;        // on a subtask: its key within the parent
   parent_title?: string;       // on a subtask: the parent's title
@@ -999,6 +1004,7 @@ interface DashboardRun {
 
 interface Dashboard {
   counts: Record<TaskStatus|"total"|"done_today", number>;
+  sandbox_questions?: number;   // tasks under needs_input that are at work and whose sandbox asks something
   needs_input: DashboardRun[];
   active: DashboardRun[];
   recently_done: DashboardRun[];
@@ -2399,6 +2405,8 @@ fails or the redemption outcome is uncertain.
 | POST | `/api/secret-requests/{id}/approve` | `{}` | `SecretDecision` (human gate; 409 `illegal_transition` unless pending) |
 | POST | `/api/secret-requests/{id}/deny` | `{}` | `SecretDecision` (human gate; 409 `illegal_transition` unless pending) |
 | POST | `/api/secret-requests/{id}/revoke` | `{}` | `SecretDecision` (human gate; 409 `illegal_transition` unless approved) |
+| POST | `/api/sandbox-questions/{id}/answer` | `{answer}`: `task`, `project` or `no` | `SandboxAnswered` (human gate, operator role; `project` needs the admin role and a host; 409 `illegal_transition` unless pending) |
+| POST | `/api/tasks/{id}/push-request` | `{reason}` | `SandboxPush` (a run token of that very task; 200 pushed, 202 a person is asked; see [Sandbox questions](#sandbox-questions)) |
 | GET | `/api/learnings?task_id=&profile_id=&status=&kind=&limit=` | – | `{learnings: Learning[]}` |
 | POST | `/api/learnings/{id}/accept` | `{memory_id?\|skill_id?, group?, scope?}` | `{learning, memory?\|skill?}` 200 |
 | POST | `/api/learnings/{id}/dismiss` | `{}` | `Learning` |
@@ -9467,8 +9475,8 @@ interface SecretDecision {
 - Approve, deny and revoke are human gates. Approving lets that task read the
   secret for the rest of the task (every run) until revoked; it does not
   extend to other tasks. Approve and deny tell the task's agent in its
-  conversation when it is live and idle (`notified`); otherwise the agent
-  learns on its next read. Each decision writes `secret.approved`,
+  conversation when it is live and idle (`notified`); otherwise it is told
+  once it is idle, unless a read already showed it. Each decision writes `secret.approved`,
   `secret.denied` or `secret.revoked` and publishes `task.updated`.
 - Deleting a secret revokes its pending and approved requests. Deleting a
   task deletes its requests; deleting a project deletes its secrets, requests
@@ -9482,6 +9490,66 @@ interface SecretDecision {
   shared secret, `scope`/`projects` when created or when they changed, and
   `template` when a connection is created from the catalogue; never a value)
   and publish `connection.updated` or `secret.updated`.
+
+#### Sandbox questions
+
+What a task in Delta Agent's sandbox asks a person before something leaves it
+(Ask first; `docs/runtime-model.md`, Questions at the edge). A secret set to
+"always ask" keeps its own request, above; in Sandboxed and Read only that
+request is refused at once (403 `human_gate`).
+
+```ts
+interface SandboxQuestion {
+  id: string;
+  project_id: string;
+  task_id: string;
+  run_id: string;
+  kind: "host" | "push";
+  host?: string;                // as the agent asked for it; untrusted text
+  port?: number;
+  private?: boolean;            // the name leads to a private network, at address
+  own_machine?: boolean;        // ... or to the machine the task runs on
+  address?: string;
+  branch?: string;              // a push: the task's own branch
+  commit?: string;              // a yes pushes this commit and no later one
+  commits?: number;             // how many it adds; absent when unknown
+  reason?: string;              // a push: the agent's words; untrusted text
+  doing?: string;               // what the agent was busy with (masked); untrusted text
+  status: "pending" | "allowed" | "denied";
+  scope?: "task" | "project";   // what a yes holds for
+  decided_by?: string;          // the account; absent for the operator
+  outcome?: string;             // what went wrong with an allowed push
+  created_at: string;
+  decided_at?: string;
+  told_at?: string;             // when the agent heard the answer
+}
+interface SandboxAnswered {
+  question: SandboxQuestion;
+  notified: boolean;            // the agent heard it by now: its connection went on, or a message
+}
+interface SandboxPush {
+  status: "asked" | "pushed";
+  branch: string;
+  commit: string;
+  message: string;              // for the agent
+  question?: SandboxQuestion;   // when asked
+}
+```
+
+- `POST /api/sandbox-questions/{id}/answer` is a human gate: no run token and
+  no Agent-mode agent passes it. `task` adds a host to the task's sandbox
+  hosts, `project` to the project's (403 without the admin role, 400 for a
+  push), `no` refuses. It opens the host in the live run at once. A yes to a
+  push pushes before it answers; what went wrong is in `question.outcome`.
+- `POST /api/tasks/{id}/push-request` takes `{reason}` (required, at most 1000
+  characters) from the task's own run token. While a push waits for an
+  answer, asking again returns that question, for the commit it names. 403 `human_gate` in Sandboxed and after a no
+  to that commit, 403 `sandbox_reads_only` in Read only, 400 outside the
+  sandbox, 409 `conflict` with the reason when nothing can be pushed: no
+  commits, a protected branch, another branch, a rewritten commit that waits
+  for a person, or history that the Git host's branch does not lead to.
+- Asking and answering write `sandbox.asked` and `sandbox.answered`, a push
+  `sandbox.pushed`, and each publishes `task.updated`.
 
 #### Registry logins
 
@@ -9791,7 +9859,7 @@ checks and dialog rules, `POST /api/skill-sources` and `…/{id}/pull`, `GET
 /api/tasks/{id}/secrets/{name}` (a value in plain text), `POST/PATCH/DELETE`
 secrets and connections, `POST /api/connections/catalog/{template}`, `PATCH
 /api/projects/{id}/connections/{connection_id}`, `POST
-/api/secret-requests/{id}/*`, registry logins, `POST/DELETE
+/api/secret-requests/{id}/*`, `POST /api/sandbox-questions/{id}/*`, registry logins, `POST/DELETE
 /api/claude/accounts`, `PUT /api/agent-accounts`, `PUT /api/agent-billing`, `PUT/DELETE
 /api/agent-logins`, `PUT/DELETE /api/issues/tracker` and `PATCH
 /api/issues/settings`. `GET /api/health/diagnostics` and the two
@@ -10375,6 +10443,7 @@ sign-in is on.
   /api/issues/tracker/test|sync`, `POST /api/issues/{id}/external|comments`,
   `DELETE /api/issue-views/{id}`, `POST/PATCH/DELETE`
   checks and dialog rules, `POST /api/secret-requests/{id}/approve|deny|revoke`,
+  `POST /api/sandbox-questions/{id}/answer`,
   `POST/PATCH/DELETE` secrets and connections, `POST
   /api/connections/catalog/{template}`, `PATCH
   /api/projects/{id}/connections/{connection_id}`, every `/api/admin/*` route,
@@ -10394,8 +10463,9 @@ sign-in is on.
   Every route that needs the admin role is also a human gate, so an operator
   cannot reach it through an agent's token.
 - The task-scoped secret routes (`GET /api/tasks/{id}/secrets`, `GET
-  …/secrets/{name}`, `POST …/secrets/{name}/request`) accept a run token only
-  for its own task; another task's id is `403 task_scope`.
+  …/secrets/{name}`, `POST …/secrets/{name}/request`) and `POST
+  /api/tasks/{id}/push-request` accept a run token only for its own task;
+  another task's id is `403 task_scope`.
 - The run token of a task that only answers a question about the code
   (`task.question`) reads: any method but `GET` and `HEAD`, and every
   task-scoped secret route, is `403 question_reads_only`. The run token of a

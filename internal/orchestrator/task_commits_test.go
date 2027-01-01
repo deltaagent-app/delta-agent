@@ -41,6 +41,9 @@ func (a taskAgent) git(t *testing.T, args ...string) string {
 // commit writes name and commits it, with further arguments for git commit.
 func (a taskAgent) commit(t *testing.T, name, text string, args ...string) string {
 	t.Helper()
+	if a.dir == "" {
+		t.Fatal("the task has no work folder: did it start?")
+	}
 	if err := os.WriteFile(filepath.Join(a.dir, name), []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}

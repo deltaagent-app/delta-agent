@@ -617,17 +617,22 @@ func (o *Orchestrator) isPushing(id string) bool {
 	return o.asks.pushing[id]
 }
 
-func (o *Orchestrator) markPushing(id string, on bool) {
+// markPushing says whether that changed anything: false for a second mark.
+func (o *Orchestrator) markPushing(id string, on bool) bool {
 	o.asks.tellMu.Lock()
 	defer o.asks.tellMu.Unlock()
+	if o.asks.pushing[id] == on {
+		return false
+	}
 	if !on {
 		delete(o.asks.pushing, id)
-		return
+		return true
 	}
 	if o.asks.pushing == nil {
 		o.asks.pushing = map[string]bool{}
 	}
 	o.asks.pushing[id] = true
+	return true
 }
 
 // pendingQuestions counts the questions that wait for a person, per task, for

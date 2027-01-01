@@ -7,6 +7,7 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"deltaagent.app/delta-agent/internal/config"
@@ -293,4 +294,22 @@ func consentOf(err error) string {
 		return refused.Code
 	}
 	return ""
+}
+
+// An agent that asks many times at once raises one question.
+func TestSandboxPushOneAtATime(t *testing.T) {
+	l, a, _ := pushingTask(t, model.PermissionAsk, nil)
+	a.commit(t, "new.txt", "one")
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if _, err := l.o.RequestTaskPush(context.Background(), l.task.ID, "please"); err != nil && !errors.Is(err, ErrConflict) {
+				t.Errorf("a push beside another: %v", err)
+			}
+		})
+	}
+	wg.Wait()
+	if all, err := l.st.ListTaskSandboxQuestions(context.Background(), l.task.ID); err != nil || len(all) != 1 {
+		t.Errorf("%d questions, %v, want 1", len(all), err)
+	}
 }

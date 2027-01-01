@@ -105,10 +105,9 @@ func (o *Orchestrator) RequestTaskPush(ctx context.Context, taskID, reason strin
 	reason = plainLine(mask.Mask(reason), maxSecretReason)
 	// One at a time for a task: each one asks the Git host.
 	asking := "task " + taskID
-	if o.isPushing(asking) {
+	if !o.markPushing(asking, true) {
 		return nil, conflict("a push of this task is being looked at already")
 	}
-	o.markPushing(asking, true)
 	defer o.markPushing(asking, false)
 	ctx, cancel := context.WithTimeout(ctx, pushAskTimeout)
 	defer cancel()

@@ -97,13 +97,17 @@ whatever the agent's own settings say:
 | --- | --- | --- | --- | --- |
 | Workspace | Read only, except the folder for artifacts | Can be changed | Can be changed | Can be changed |
 | Commits | None | On the task's own branch | On the task's own branch | On the task's own branch |
-| Network | The agent's model | The model and the listed hosts | The model and the listed hosts | Any public host, and the listed hosts |
+| Network | The agent's model | The model and the listed hosts; another host asks you | The model and the listed hosts | Any public host, and the listed hosts |
+| Secrets set to "always ask" | None | Ask you | Refused | Ask you |
+| Push | None | Asks you | None; you push from the review | The task's own branch, in a worktree |
 | Delta Agent itself | Reads only | What a task may do | What a task may do | What a task may do |
 
 Auto-edit and Agent's own settings follow Ask first. Delta Agent does not
-enforce everything yet: only the agent's own settings hold back a push or a
-tool of a connection. The task page
-shows the list under **Sandbox** and marks each rule that is not enforced yet.
+enforce everything yet: only the agent's own settings hold back a tool of a
+connection. A task with a connection, or a secret it can read without asking,
+may hold a Git sign-in of its own, so its push rule is not enforced either. The
+task page shows the list under **Sandbox** and marks each rule that is not
+enforced yet.
 Two things are outside it for now: the web search of Claude and Codex, which
 their provider does, and the project's checks, which run with the server's
 `[container]` network.
@@ -156,6 +160,36 @@ choose **Network → Direct** for the project. Tasks reach every host, private
 addresses included, and the list of hosts holds nothing back. Read only keeps
 reaching its model alone. This needs containers: without them, a task of such a
 project fails to start, except in Read only.
+
+#### Questions from the sandbox
+
+In Ask first, work that would leave the sandbox waits for you. The question
+stands on the task's page, on the dashboard and under **Waiting on me**, and
+your devices get the usual notification.
+
+| The agent wants | The question shows | Your answers |
+| --- | --- | --- |
+| A host that is not listed | The host and port, whether it is on your private network or on this machine, and what the agent was doing | **For this task**, **Always in this project** (admins), **No** |
+| A secret set to "always ask" | Its name and the agent's reason | **Allow**, **Deny** |
+| A push | The branch, the commit and the agent's reason | **Push**, **No** |
+
+- The command waits for up to 30 seconds and goes on when you allow the host in
+  time. After that it fails, and the agent gets a message when you answer, so a
+  late answer counts too.
+- **For this task** also holds when you retry the task. **Always in this
+  project** adds the host to the project's list, for its next runs too.
+- A yes to a push is for the commits in the question. Delta Agent pushes them
+  to the task's own branch, never forced and never to a protected branch, and
+  opens no pull request. The agent never gets the Git sign-in.
+- Only people can answer. An agent cannot, not even for a task it started.
+- The host is text from the agent. Read it well: a name that looks familiar can
+  lead somewhere else, and what the task can read can be sent there.
+- A task can have five questions open and ask twenty per run. More is refused.
+- Cloud metadata, link-local addresses and Delta Agent's own port are refused
+  without a question. So is every new host in Read only and Sandboxed, and a
+  private one that is not listed in Full auto. The agent is told why.
+- To say whether a host is private, Delta Agent looks its name up before it asks
+  you. Whoever runs that name's DNS can see that.
 
 #### The sandbox without containers
 
