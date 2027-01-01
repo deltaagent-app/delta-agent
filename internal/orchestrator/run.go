@@ -97,6 +97,9 @@ type timings struct {
 	// or the native log, and transcriptSlowPoll the cadence once the log is
 	// overdue.
 	transcriptPoll, transcriptSlowPoll time.Duration
+	// turnEndWait bounds the wait for a settled turn's end in the agent's log,
+	// read every turnEndPoll.
+	turnEndWait, turnEndPoll time.Duration
 }
 
 // newTimings gives a new orchestrator its waits. A variable so the test binary
@@ -129,6 +132,8 @@ func defaultTimings() timings {
 		turnStartPoll:       200 * time.Millisecond,
 		transcriptPoll:      500 * time.Millisecond,
 		transcriptSlowPoll:  5 * time.Second,
+		turnEndWait:         2 * time.Second,
+		turnEndPoll:         250 * time.Millisecond,
 	}
 }
 
@@ -3172,7 +3177,12 @@ func (o *Orchestrator) settleTurn(ctx context.Context, taskID string, turn int64
 	if !settled {
 		return true
 	}
-	o.timeline(ctx, taskID, runID, "turn.settled", map[string]any{"agent_status": status, "error": errString(promptErr)})
+	cause := errString(promptErr)
+	if promptErr == nil && (status == "idle" || status == "done") {
+		cause = o.turnError(ctx, taskID, runID, turn)
+	}
+	// The read above may have used up ctx.
+	o.timeline(context.WithoutCancel(ctx), taskID, runID, "turn.settled", map[string]any{"agent_status": status, "error": cause})
 	return false
 }
 
