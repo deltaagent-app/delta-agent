@@ -58,6 +58,9 @@ enabled = true
 # network = "full" # full: internet, not this machine's services (Linux); allowlist: only the model API and allow; host: share the host network
 # allow = []       # with network = "allowlist": hosts besides the model API, e.g. "github.com", "*.npmjs.org"
 # cpus = ""        # e.g. "2"; empty: no CPU cap
+# max_cpus = ""    # the most a project or task can ask for in the sandbox; empty: cpus
+# max_memory = ""  # the same for memory, e.g. "16G"; empty: [task_scope] memory_max
+# model_addresses = [] # a model on another address, e.g. "claude=https://llm.example.com" (sandbox only)
 # home = ""        # default: <data dir>/container-home
 ```
 
@@ -134,6 +137,10 @@ agent works without Delta Agent's API.
 | `full` (default) | everything | no on Linux; its loopback under Docker Desktop or a Podman machine | through the run's gateway |
 | `allowlist` | only the agent's model API and `allow` | no | through the run's gateway |
 | `host` (Linux) | everything | everything | directly, as on the host |
+
+In a project with the [sandbox](/docs/user/concepts/permissions.md#the-sandbox-of-a-project)
+on, the project decides instead of `network`: its tasks go through the gateway,
+with the project's hosts added to `allow`, or use a direct network.
 
 **The run's gateway.** On `full` and `allowlist` every run gets a small HTTP
 server of its own on a Unix socket in `<data dir>/container/gw/<run id>/`

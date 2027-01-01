@@ -96,7 +96,7 @@ whatever the agent's own settings say:
 | | Read only | Ask first | Sandboxed | Full auto |
 | --- | --- | --- | --- | --- |
 | Workspace | Read only, except the folder for artifacts | Can be changed | Can be changed | Can be changed |
-| Network | The agent's model | The model and `[container] allow` | The model and `[container] allow` | Any host |
+| Network | The agent's model | The model and the listed hosts | The model and the listed hosts | Any public host, and the listed hosts |
 | Delta Agent itself | Reads only | What a task may do | What a task may do | What a task may do |
 
 Auto-edit and Agent's own settings follow Ask first. Delta Agent does not
@@ -114,6 +114,42 @@ their provider does, and the project's checks, which run with the server's
   when they start. You can switch back at any time.
 - An agent cannot change the switch, and an agent in Read only cannot start a
   task that changes files.
+
+**Hosts and limits.** Each project has its own, on the same page, and **New
+task → More options** changes them for one task. A change counts for the next
+run, without a restart; a running task keeps what it started with. The task page
+shows each value and where it comes from.
+
+| | Server | Project | Task |
+| --- | --- | --- | --- |
+| Hosts | `[container] allow` | Added | Added |
+| Processors and memory | `[container] cpus`, `[task_scope] memory_max` | Takes the server's place | Takes the project's place |
+
+Nobody can go above `[container] max_cpus` and `max_memory`. Without them the
+server's own limits are the most. An agent can only give the tasks it starts
+fewer hosts and lower limits than it has itself.
+
+What a listed host opens:
+
+- `api.example.com` opens ports 80 and 443; `db.internal:5432` opens that port
+  alone.
+- A name or address on your private network opens only when that exact name or
+  address is listed. `*.example.com` opens public addresses only.
+- A service on the machine the task runs on opens only through that machine's
+  address, such as `192.168.1.10:5432`. Inside the container `127.0.0.1` is the
+  container itself, so list the machine's network address. Delta Agent's own
+  port never opens this way.
+- Link-local and cloud metadata addresses never open.
+
+**A model on another address.** An agent that you pointed at another base URL
+reaches it after the operator adds it to the configuration:
+`model_addresses = ["claude=https://llm.example.com"]` under `[container]`. That
+also works in Read only.
+
+**Direct network.** Some tools cannot work through a proxy. An admin can then
+choose **Network → Direct** for the project. Tasks reach every host, private
+addresses included, and the list of hosts holds nothing back. Read only keeps
+reaching its model alone.
 
 ### Approval rules
 

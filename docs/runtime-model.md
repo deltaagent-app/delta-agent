@@ -183,20 +183,67 @@ keeps the short invariants; this is the full text they summarise.
     | | Read only | Ask first | Unattended | Full auto |
     | --- | --- | --- | --- | --- |
     | Workspace and Git folder | read-only, artifact folder writable | writable | writable | writable |
-    | Hosts | the model's | model and `[container] allow` | model and `[container] allow` | any |
+    | Hosts | the model's | model and listed | model and listed | every public host, and listed |
     | Delta Agent's API | reading (`403 sandbox_reads_only`) | as a task | as a task | as a task |
-    | Not enforced yet | tools | asking for a new host, own branch, push, tools | own branch, push, refusing secrets that ask, tools | public hosts only, own branch, push, tools |
+    | Not enforced yet | tools | asking for a new host, own branch, push, tools | own branch, push, refusing secrets that ask, tools | own branch, push, tools |
 
   - **Each rule is a pair**, `want` and `now`. They differ while nothing
     enforces the rule, and the task page then says so. Never set `now` to what
     is not enforced; a change that enforces a rule sets it and adds the word to
     `carriedOut` in `internal/sandbox`.
   - **An engine carries out the whole recipe or refuses it.** A container does
-    now (`internal/sandbox`: `Check`, `Policy`, `Mounts`), always on
-    `--network none` with the run's gateway, whatever `[container] network`
-    says. `[container]` off, a runner without the feature `sandbox-1`, an
+    now (`internal/sandbox`: `Check`, `Policy`, `Mounts`), on
+    `--network none` with the run's gateway unless the project chose a direct
+    network, whatever `[container] network`
+    says. `[container]` off, a runner without the feature `sandbox-hosts-1`, an
     unknown version or word and a link in place of the artifact folder all fail
     the start. Nothing falls back to the host.
+  - **Hosts and limits** are combined when the run starts
+    (`combineSandbox`, `sandbox_values.go`), so a change needs no restart and a
+    live run keeps its own. `recipe.from` says where each comes from.
+
+    | | Server | Project (admin) | Task (a person) | An agent |
+    | --- | --- | --- | --- | --- |
+    | Hosts | `[container] allow` | added | added | `only_hosts` takes away |
+    | CPUs, memory | `cpus`, `[task_scope] memory_max` | replaces | replaces | only lower |
+    | Above the maximum (`max_cpus`, `max_memory`) | – | refused | refused | refused |
+    | Network | gateway | gateway or direct | – | gateway when `only_hosts` is set |
+
+    A maximum that is lowered later cuts what was stored. Empty is the server's
+    own limit, so nobody raises a limit until the operator sets a maximum.
+  - **An agent only tightens.** What it starts gets at most what its own task
+    has: naming more is a human gate, and what it does not name is held down on
+    the task (`only_hosts`, `max_cpus`, `max_memory`), also when the project
+    grows later. It does not message, edit or retry a task that reaches more,
+    and one held below its project sets up, changes, runs or resumes no
+    schedule or trigger there. An Agent-mode agent has the project's values. A
+    new path that starts work calls `taskSandbox` or
+    `authorizeSandboxStart`; `TestAgentCannotWidenItsSandbox` lists them all.
+  - **What a listed host opens** (`egress.NewSandboxPolicy`, `address.go`). The
+    gateway looks the name up once, checks every address and connects to an
+    address it checked.
+
+    | Listed | Opens | Ports |
+    | --- | --- | --- |
+    | `api.example.com` | that name, on the internet or the private network | 80 and 443, or the one named |
+    | `*.example.com` | names under it, on the internet only | the same |
+    | `10.0.0.5:5432` | that address | the same |
+    | `192.168.1.10:5432` of this machine, or `localhost:5432` | that service of this machine; a name that leads here does not | the same |
+
+    Full auto adds every public host on every port. Never opened, listed or not:
+    Delta Agent's own port, link-local, cloud metadata, multicast, unspecified
+    and reserved ranges, IPv6 tunnels (6to4, Teredo, NAT64 of anything that is
+    not public) and IPv6 outside `2000::/3` but unique-local. IPv4-mapped
+    addresses count as their IPv4. The built-in model hosts never lead to a
+    private address.
+  - **A model of your own** is reached through `[container] model_addresses`
+    (`"<agent>=<address>"`), in Read only too. Only the configuration is read:
+    the container home, where the agent's own setting is, can be written by the
+    agent, and no request takes an address.
+  - **A direct network** (`recipe.network = "direct"`) is the engine's own, with
+    the gateway for the API alone: no host is held back, and `other.now` is
+    `any`. Read only and a task with `only_hosts` keep the gateway. An engine
+    that cannot give a network of its own refuses it.
   - **The switch is a person's**: an admin's, through a route of its own behind
     the human gate. No agent tool proposes it.
   - **Ranking** (`modeWithin`): Read only is below Ask first and Unattended,
