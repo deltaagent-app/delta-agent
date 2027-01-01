@@ -1598,6 +1598,76 @@ details.md-alert[open] > .md-alert__body {
   min-width: 0;
 }
 
+/* A phone's row of steps (components/StepRun.tsx): one line between two texts.
+   It wears no plate, so the texts stay the bright thing. */
+.step-run {
+  min-width: 0;
+}
+
+.step-run__summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: var(--fs-12);
+  cursor: pointer;
+  list-style: none;
+}
+
+.step-run__summary::-webkit-details-marker {
+  display: none;
+}
+
+.step-run__summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.step-run__chevron {
+  flex: none;
+  color: var(--faint);
+  transition: transform var(--motion);
+}
+
+.step-run[open] > .step-run__summary .step-run__chevron {
+  transform: rotate(90deg);
+}
+
+.step-run__count,
+.step-run__failed {
+  flex: none;
+}
+
+.step-run__count {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.step-run__failed {
+  margin-left: auto;
+  color: var(--on-red);
+  font-weight: 600;
+}
+
+.step-run__latest {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-run__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 0 6px;
+}
+
 .thinking-block__summary {
   display: inline-flex;
   align-items: center;
@@ -2092,6 +2162,10 @@ details.md-alert[open] > .md-alert__body {
   min-width: 0;
   color: var(--muted);
   font-size: var(--fs-11);
+}
+
+.background-jobs__chevron {
+  display: none;
 }
 
 .background-jobs__list {
@@ -4585,12 +4659,51 @@ button.review-line__gutter:focus-visible {
 @media (max-width: 720px) {
   .page.page--task {
     --gutter-x: 16px;
-    /* The top bar is the only shell chrome above the task page; the fixed
-       bottom tab bar is kept clear of the docks. */
-    --task-page-offset: var(--task-top, var(--topbar-height));
+    /* The app's top bar steps aside (shell.css); the fixed bottom tab bar is
+       kept clear of the docks. */
+    --task-page-offset: var(--task-top, 0px);
     height: calc(100vh - var(--task-page-offset) - var(--bottom-nav-height, 0px));
     height: calc(100dvh - var(--task-page-offset) - var(--bottom-nav-height, 0px));
-    min-height: 420px;
+    min-height: 320px;
+  }
+
+  /* One row for the action bar, whatever the task's state: back, title and
+     lamp, Stop, More and the primary action. */
+  .task-action-bar__inner,
+  .task-action-bar .task-header__actions {
+    flex-wrap: nowrap;
+  }
+
+  /* Beside the title the primary action is its icon; its name stays for
+     screen readers. */
+  .detail-main[data-collapsed] .detail-primary {
+    width: 44px;
+    padding: 0;
+    gap: 0;
+  }
+
+  .detail-main[data-collapsed] .detail-primary__label,
+  .task-bar__status .status-pill__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .task-header .detail-action {
+    width: auto;
+    margin: 4px 0 -8px -10px;
+    padding: 0 10px;
+    gap: 6px;
+  }
+
+  .task-header .detail-action__label {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
   }
 
   /* Touch targets: every button and tab at least 44px tall, and a small
@@ -4631,13 +4744,15 @@ button.review-line__gutter:focus-visible {
     -webkit-line-clamp: 3;
   }
 
+  /* The groups share their lines: one chip per line left the title alone on
+     the first screen. */
   .detail-meta {
-    gap: 6px 16px;
-    margin-top: 10px;
+    gap: 6px 10px;
+    margin-top: 6px;
   }
 
   .detail-meta__group {
-    gap: 6px 10px;
+    display: contents;
   }
 
   .detail-meta__branch {
@@ -4657,17 +4772,98 @@ button.review-line__gutter:focus-visible {
   }
 
   .conversation__inner {
-    gap: 20px;
-    padding-top: 18px;
-    padding-bottom: 24px;
+    gap: 14px;
+    padding-top: 12px;
+    padding-bottom: 16px;
+  }
+
+  .message-group__head {
+    margin-bottom: 4px;
+  }
+
+  .message-group__content {
+    gap: 4px;
+  }
+
+  .message-group[data-role="user"] .message-group__head {
+    margin-bottom: 4px;
+  }
+
+  /* A round key in the corner: the pill lay over the text it leads past. */
+  .jump-latest {
+    right: 12px;
+    bottom: 10px;
+    left: auto;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    transform: none;
+  }
+
+  .jump-latest__label {
+    display: none;
+  }
+
+  /* What waits above the composer is one line until it is opened. */
+  .background-jobs,
+  .open-questions {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .background-jobs[open],
+  .open-questions[open] {
+    padding-bottom: 10px;
+  }
+
+  .background-jobs__head,
+  .open-questions__head {
+    min-height: 44px;
+  }
+
+  .background-jobs:not([open]) .background-jobs__hint,
+  .open-questions__hint {
+    display: none;
+  }
+
+  .background-jobs__chevron {
+    display: block;
+    flex: none;
+    margin-left: auto;
+    color: var(--faint);
+    transform: rotate(180deg);
+  }
+
+  .background-jobs[open] .background-jobs__chevron {
+    transform: none;
+  }
+
+  .background-jobs[open] .background-jobs__hint {
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  .secret-consent {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .secret-request {
+    padding: 10px 12px;
+  }
+
+  .detail-panel > .agent-finish {
+    margin: 0 var(--gutter-x) 16px;
   }
 
   .message-group[data-role="user"] {
-    padding: 12px 14px 14px;
+    padding: 8px 12px 10px;
   }
 
   .composer-shell {
-    padding: 8px 10px 10px;
+    padding: 6px 8px;
   }
 
   .composer__textarea textarea {
@@ -4716,6 +4912,21 @@ button.review-line__gutter:focus-visible {
     display: none;
   }
 
+  .approval__head {
+    flex-wrap: nowrap;
+  }
+
+  .approval__title {
+    flex: none;
+  }
+
+  .approval__hint {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .dialog-option__input {
     flex-wrap: wrap;
     padding-left: 10px;
@@ -4747,8 +4958,13 @@ button.review-line__gutter:focus-visible {
   }
 
   .task-changes__head {
-    flex-direction: column;
     gap: 10px;
+  }
+
+  /* The path keeps its copy key on its line. */
+  .task-changes__meta .meta-chip:has(+ .copy-button) {
+    flex: 1 1 calc(100% - 60px);
+    min-width: 0;
   }
 
   .task-changes__generated {
@@ -4780,23 +4996,6 @@ button.review-line__gutter:focus-visible {
   .tool-card__summary,
   .rail-ids__summary {
     min-height: 44px;
-  }
-}
-
-@media (max-width: 520px) {
-  .task-action-bar__inner {
-    flex-wrap: wrap;
-    gap: 6px 10px;
-  }
-
-  .task-action-bar .task-header__actions {
-    flex: 0 1 auto;
-    flex-wrap: wrap;
-    margin-left: auto;
-  }
-
-  .detail-main[data-collapsed] .task-bar__lead {
-    flex: 1 1 100%;
   }
 }
 

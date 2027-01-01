@@ -1519,21 +1519,23 @@ form.issue-tracker-actions > :first-child {
     min-height: 44px;
   }
 
-  .issues-filterbar,
-  .issues-filterbar .filterbar__controls {
+  /* Search first, then the switches in as few rows as they fit. */
+  .issues-filterbar {
+    justify-content: flex-start;
+    gap: 8px;
     width: 100%;
+  }
+
+  .issues-filterbar .filterbar__controls {
+    display: contents;
   }
 
   .checkbox-row.issues-closed-toggle {
     height: 44px;
   }
 
-  .issues-filterbar__right {
-    flex-basis: 100%;
-    justify-content: flex-start;
-  }
-
   .issues-filterbar__right .filter-search {
+    order: -1;
     flex: 1 1 100%;
     max-width: none;
   }

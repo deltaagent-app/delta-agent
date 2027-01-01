@@ -1130,6 +1130,7 @@ web/src/
   lib/remarkAlerts.ts      remark plugin: `> [!NOTE]`/Obsidian callouts/`> **Warning:**` → data-alert
   hooks/useApi.ts          fetch + refresh/poll helper; `scope` drops data on a project switch;
                            skips `setData` when the response is unchanged
+  hooks/usePhone.ts        whether the page has the phone layout (≤720px), for what CSS cannot do
   hooks/useDebounced.ts    debounced value with a max wait
   hooks/useCollapsedGroups.ts  collapsed group keys, optionally kept in localStorage
   hooks/useWaitingThreads.ts   the threads that need the person, of every agent: one read for the mode switch and a thread's way back
@@ -1278,7 +1279,8 @@ Component groups:
   `QueueHoldChip` (dashed "Waiting for reset at …" chip on a
   usage-held queued task; labels from `queueHoldLabel` in `lib/format.ts`),
   `SwitchTaskDialog` (subscription and model picker for a task that hit a usage
-  limit, opened from the task notice or More menu), `BriefBox`, `Composer`, `SkillMenu`, `Conversation`, `MessageBlock`, `OpenQuestions`,
+  limit, opened from the task notice or More menu), `BriefBox`, `Composer`, `SkillMenu`, `Conversation`, `MessageBlock`,
+  `StepRun` (a phone's folded row of tool calls, output and thinking), `OpenQuestions`,
   `Markdown` (+ `MermaidDiagram`, lazy-loaded, and `MermaidViewer`, its enlarged view), `ApprovalBar`, `Dialog`, `TerminalDrawer`, `DiffBlock`,
   `TaskChanges` (Changes tab, review bar) with `ReviewDiff` (per-file diff, line and file
   comments), `LineDiagram`, `SubtaskLamps` (a parent's small family lamps on

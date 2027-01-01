@@ -6,6 +6,7 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Dialog } from "../../components/Dialog";
+import { usePhone } from "../../hooks/usePhone";
 import { Icon } from "../../components/Icon";
 import { Markdown } from "../../components/Markdown";
 import { toast } from "../../hooks/useToasts";
@@ -195,6 +196,7 @@ export function useWorkSources({
     [threadId, onPending, onSaved],
   );
 
+  const phone = usePhone();
   const attached = Boolean(shown?.projects.length);
   const dialog = open ? <SourcesDialog initial={shown} activeProjects={activeProjects} limited={linked !== "all"} onClose={() => setOpen(false)} save={save} busy={busy} /> : null;
   const button = attached || activeProjects.length ? (
@@ -205,6 +207,7 @@ export function useWorkSources({
       size="sm"
       variant="ghost"
       icon={<Icon name="folder" size={13} />}
+      isIconOnly={phone}
       isDisabled={disabled || busy}
       onClick={() => setOpen(true)}
     />

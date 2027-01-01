@@ -19,11 +19,13 @@ import { agentLabel, formatClock, formatDateTime, formatNumber } from "../lib/fo
 import { AgentBadge } from "./AgentBadge";
 import { CopyButton } from "./CopyButton";
 import { FailureNotice, MessageBlock, failureCode, statusMentions } from "./MessageBlock";
+import { foldSteps, isStep, StepRun, unfold } from "./StepRun";
 import { questionsIn } from "../lib/openQuestions";
 import { EmptyState } from "./EmptyState";
 import { Skeleton } from "./Skeleton";
 import { Icon } from "./Icon";
 import { Button } from "@astryxdesign/core/Button";
+import { usePhone } from "../hooks/usePhone";
 import { useUserNames, useViewer } from "../lib/viewer";
 
 type Unit =
@@ -112,7 +114,8 @@ function statusNotice(status: Task["status"]): string | null {
   }
 }
 
-function groupUnits(display: Message[], initialId: string): Unit[] {
+/** folded: tool output joins the agent's own group, whose steps the phone folds (StepRun.tsx). */
+function groupUnits(display: Message[], initialId: string, folded: boolean): Unit[] {
   const units: Unit[] = [];
   for (const message of display) {
     const isNotice = message.kind === "status" || message.kind === "error" || message.role === "system";
@@ -121,7 +124,7 @@ function groupUnits(display: Message[], initialId: string): Unit[] {
       continue;
     }
     // A question the agent asked without waiting reads as its own words.
-    const role = questionsIn(message).length ? "assistant" : message.role;
+    const role = questionsIn(message).length || (folded && isStep(message)) ? "assistant" : message.role;
     const last = units[units.length - 1];
     // Two people writing in turn are two groups, each under its own name. An
     // agent that writes for a person has a name and no id.
@@ -180,6 +183,7 @@ export const Conversation = memo(function Conversation({
 }): ReactNode {
   const viewer = useViewer();
   const names = useUserNames();
+  const phone = usePhone();
   const pinnedRef = useRef(true);
   const [pinned, setPinned] = useState(true);
   const [visibleCount, setVisibleCount] = useState(WINDOW_SIZE);
@@ -322,6 +326,7 @@ export const Conversation = memo(function Conversation({
       focusedSeqRef.current = focusSeq;
       pinnedRef.current = false;
       setPinned(false);
+      unfold(element);
       element.scrollIntoView({ block: "center" });
       element.classList.add("message-anchor--flash");
       window.setTimeout(() => element.classList.remove("message-anchor--flash"), 1800);
@@ -330,8 +335,8 @@ export const Conversation = memo(function Conversation({
   }, [focusMessage, focusSeq, visibleCount]);
 
   const units = useMemo(
-    () => groupUnits(visibleDisplay, initialId),
-    [visibleDisplay, initialId],
+    () => groupUnits(visibleDisplay, initialId, phone),
+    [visibleDisplay, initialId, phone],
   );
 
   const waiting = messages.length === 0 ? statusNotice(task.status) : null;
@@ -585,7 +590,7 @@ export const Conversation = memo(function Conversation({
                 >
                   {formatClock(unit.at)}
                 </time>
-                {unit.messages.length > 1 ? (
+                {unit.messages.length > 1 && !phone ? (
                   <span className="message-group__count">{formatNumber(unit.messages.length)}</span>
                 ) : null}
                 {lastMessage.partial ? (
@@ -601,11 +606,15 @@ export const Conversation = memo(function Conversation({
                 ) : null}
               </header>
               <div className="message-group__content">
-                {unit.messages.map((message) => (
-                  <div className="message-anchor" id={`msg-${message.id}`} key={message.id}>
-                    <MessageBlock message={message} />
-                  </div>
-                ))}
+                {(phone ? foldSteps(unit.messages) : unit.messages.map((message) => [message])).map((part) =>
+                  part.length > 1 ? (
+                    <StepRun key={part[0].id} messages={part} />
+                  ) : (
+                    <div className="message-anchor" id={`msg-${part[0].id}`} key={part[0].id}>
+                      <MessageBlock message={part[0]} />
+                    </div>
+                  ),
+                )}
               </div>
             </article>
           );
@@ -644,7 +653,9 @@ export const Conversation = memo(function Conversation({
             aria-label={streaming ? t("conversation.jump.streaming") : t("conversation.jump")}
           >
             <Icon name="arrow-down" size={13} />
-            {streaming ? t("conversation.newOutput") : t("conversation.jump")}
+            <span className="jump-latest__label">
+              {streaming ? t("conversation.newOutput") : t("conversation.jump")}
+            </span>
           </PlainButton>
         </div>
       ) : null}

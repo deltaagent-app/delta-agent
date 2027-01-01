@@ -370,6 +370,7 @@ export function GlobalSearch({
             tooltip={t("globalSearch.close.tooltip")}
           >
             <KeyHint>esc</KeyHint>
+            <Icon name="close" size={18} className="search-palette__x" />
           </PlainButton>
         </div>
 
