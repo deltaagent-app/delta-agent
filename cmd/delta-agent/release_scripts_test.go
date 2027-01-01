@@ -748,6 +748,32 @@ func TestChangelogEntriesAreValid(t *testing.T) {
 	}
 }
 
+// The merge queue squashes a pull request into one ordinary commit, so changes
+// lists every first-parent commit since the last tag, not only merge commits.
+func TestReleaseChangesListsSquashedPullRequests(t *testing.T) {
+	f := newReleaseFixture(t)
+	writeTestScript(t, f.root, "internal/store/migrations/0001_init.sql", "SELECT 1;\n")
+	f.git("add", "internal")
+	f.git("commit", "-qm", "Before the release (#1)")
+	f.git("tag", "v1.4.2")
+	f.git("commit", "-q", "--allow-empty", "-m", "First squashed change (#2)", "-m", "Its description.")
+	f.git("checkout", "-q", "-b", "side")
+	f.git("commit", "-q", "--allow-empty", "-m", "A step on a side branch")
+	f.git("checkout", "-q", "-")
+	f.git("merge", "-q", "--no-ff", "-m", "Merge the side branch", "side")
+	f.git("commit", "-q", "--allow-empty", "-m", "Second squashed change (#3)")
+
+	out, err := runScript(t, f.root, nil, "sh", "scripts/release.sh", "changes")
+	if err != nil {
+		t.Fatalf("changes: %v\n%s", err, out)
+	}
+	_, got, found := strings.Cut(out, "\nMerged:\n")
+	want := "  Second squashed change (#3)\n  Merge the side branch\n  First squashed change (#2)"
+	if !found || got != want {
+		t.Errorf("merged =\n%s\nwant\n%s\nin\n%s", got, want, out)
+	}
+}
+
 func writeTestScript(t *testing.T, root, rel, body string) {
 	t.Helper()
 	name := filepath.Join(root, filepath.FromSlash(rel))

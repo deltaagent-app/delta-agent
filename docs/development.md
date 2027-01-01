@@ -838,7 +838,8 @@ prints the next patch's pre-release with the commit, `1.4.3-dev.3+g1a2b3c4`
    **Upgrade notes**. `scripts/release.sh changes` lists what they must
    cover: the migrations added since the last tag (and the schema versions
    they move between), changes under `internal/config`, changes to
-   `docs/contracts/api.md`, and the merged branches. Commit it.
+   `docs/contracts/api.md`, and the merged pull requests (the commits on main
+   since that tag, one for each). Commit it.
 3. Optionally try the build: `make release RELEASE=v1.4.2` after tagging
    locally, or `make release` before (a try-out named by
    `scripts/version.sh`). It writes `release/`; `sh release/install.sh --from
