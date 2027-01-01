@@ -158,7 +158,17 @@ func validHostname(h string) bool {
 // allows nothing.
 type Policy struct {
 	rules []Rule
+	// any allows every host on every port (NewOpenPolicy).
+	any bool
+	// Refusal is the reason a refused destination is answered with; empty
+	// names the server's allowlist.
+	Refusal string
 }
+
+// NewOpenPolicy allows every host on every port. The gateway still refuses
+// the addresses it never connects to: this machine's own, link-local and
+// multicast ones.
+func NewOpenPolicy() *Policy { return &Policy{any: true} }
 
 // NewPolicy allows every rule given, duplicates dropped.
 func NewPolicy(rules ...Rule) *Policy {
@@ -188,6 +198,9 @@ func (p *Policy) Allows(host string, port int) bool {
 	host = normalizeHost(host)
 	if host == "" {
 		return false
+	}
+	if p.any {
+		return port > 0 && port <= 65535
 	}
 	for _, r := range p.rules {
 		if r.Port == 0 {

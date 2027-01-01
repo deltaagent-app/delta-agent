@@ -144,7 +144,11 @@ func (g *Gateway) check(ctx context.Context, host string, port int) ([]netip.Add
 		return nil, http.StatusForbidden, "this container reaches the internet itself; the gateway is no proxy"
 	}
 	if !g.Policy.Allows(host, port) {
-		return nil, http.StatusForbidden, "not on the container allowlist ([container] allow)"
+		reason := g.Policy.Refusal
+		if reason == "" {
+			reason = "not on the container allowlist ([container] allow)"
+		}
+		return nil, http.StatusForbidden, reason
 	}
 	addrs, err := g.resolve(ctx, host)
 	if err != nil {
