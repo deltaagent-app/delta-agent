@@ -137,7 +137,8 @@ func (o *Orchestrator) leaveSubagent(ctx context.Context, la liveAgent) {
 // subagentLook is how often the screen of an agent with subagents is read for
 // their requests. Nothing else tells in time: the next request takes the place
 // of an answered or expired one while the agent stays blocked, and herdr has no
-// rule for the card. A variable so tests can shorten it.
+// rule for the card: it reports the main agent, working or idle. A variable so
+// tests can shorten it.
 var subagentLook = 2 * time.Second
 
 // watchSubagents keeps the request shown for runID the one on screen while
@@ -165,12 +166,55 @@ func (o *Orchestrator) watchSubagents(ctx context.Context, taskID, runID string,
 	switch {
 	case status == "blocked":
 		o.refreshDialog(ctx, taskID, runID, target, false)
-	case status != "idle" && status != "done":
+	case status != "idle" && status != "done" && status != "working":
 	case unreported:
 		if !o.stillUnreported(ctx, taskID, runID, target) {
 			o.replayStatus(taskID, runID)
 		}
+	case status == "working":
+		o.parkIfSubagentAsks(ctx, taskID, runID, target)
 	default:
 		o.parkIfStillAsking(ctx, taskID, runID)
 	}
+}
+
+// parkIfSubagentAsks parks a running task whose agent the runtime reads working
+// on the request of a subagent its screen shows. Only the card or the
+// subagent's view counts: an approval of the main agent itself reads blocked.
+func (o *Orchestrator) parkIfSubagentAsks(ctx context.Context, taskID, runID, target string) {
+	o.mu.Lock()
+	cur, ok := o.active[taskID]
+	if !ok || cur.run.ID != runID || cur.lastStatus != "working" || cur.task.Status != model.TaskRunning {
+		o.mu.Unlock()
+		return
+	}
+	kind, seq := cur.run.AgentKind, cur.statusSeq
+	o.mu.Unlock()
+	raw, err := o.readVisible(ctx, target)
+	if err != nil || !prompt.SubagentWaiting(kind, raw) {
+		return
+	}
+	q := o.askingOn(ctx, taskID, runID, raw)
+	if q == nil {
+		return
+	}
+	o.mu.Lock()
+	cur, ok = o.active[taskID]
+	stale := !ok || cur.run.ID != runID || cur.statusSeq != seq || cur.answering || cur.task.Status != model.TaskRunning
+	o.mu.Unlock()
+	if !stale {
+		o.parkAsked(ctx, taskID, runID, target, q)
+	}
+}
+
+// subagentHolds reports whether runID is parked on a subagent's request that is
+// still on screen. The main agent can work on meanwhile, so its working status
+// does not mean that the request was answered.
+func (o *Orchestrator) subagentHolds(ctx context.Context, taskID, runID, target string) bool {
+	o.mu.Lock()
+	cur, ok := o.active[taskID]
+	parked := ok && cur.run.ID == runID && cur.unreported && cur.run.AgentKind == transcript.AgentAgy &&
+		(cur.dialog == nil || cur.dialog.Subagent)
+	o.mu.Unlock()
+	return parked && o.stillUnreported(ctx, taskID, runID, target)
 }

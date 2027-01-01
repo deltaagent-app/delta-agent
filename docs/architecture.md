@@ -1738,7 +1738,10 @@ screen it just read as that view: on the main screen Esc interrupts the agent. A
 request that does not fit on the screen is not read; the task then waits in
 `needs_input` with the terminal's text. While subagents run, `watchSubagents`
 reads the screen every 2 seconds, since herdr has no rule for the card and the
-next request in the queue comes without a status event.
+next request in the queue comes without a status event. herdr keeps reporting
+the main agent as working or idle under the card, so a task parked on it stays
+in `needs_input` through a working status while the request is on screen
+(`subagentHolds`).
 
 ### Auto-answer rules
 

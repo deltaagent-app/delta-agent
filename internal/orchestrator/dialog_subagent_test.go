@@ -35,6 +35,11 @@ type agySubagents struct {
 	stuck, rotate bool
 }
 
+// agyWorkingList is the main agent at work on a reply with a numbered list. Its
+// footer names Esc, as the one under a dialog does.
+var agyWorkingList = "● Spawned 2 subagents\n\n  Steps:\n  1. Writer makes a file\n  2. Runner runs it\n\n" +
+	strings.Repeat("─", 40) + "\n>\n" + strings.Repeat("─", 40) + "\nesc to cancel\n"
+
 func subagentScreen(t *testing.T, name string) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("..", "prompt", "testdata", name+".ansi"))
@@ -69,6 +74,8 @@ func (s *agySubagents) draw() {
 		s.screen = subagentScreen(s.t, "agy_167_subagent_answered")
 	case len(s.queue) > 0:
 		s.screen = subagentScreen(s.t, s.queue[0])
+	case s.idle == "working":
+		s.screen = agyWorkingList
 	default:
 		s.screen = "Done\n" + strings.Repeat("─", 40) + "\n>\n" + strings.Repeat("─", 40) + "\n? for shortcuts\n"
 	}
@@ -271,5 +278,113 @@ func TestAgySubagentRequestExpired(t *testing.T) {
 	got, err := o.GetTask(t.Context(), taskID)
 	if err != nil || got.Dialog == nil || got.Dialog.Title != "self: Runner needs approval for Bash" {
 		t.Fatalf("dialog = %+v, %v", got, err)
+	}
+}
+
+// herdr reads the card of a subagent working while the main agent works. The
+// task shows the request, keeps it through the working status that herdr goes on
+// reporting, and runs on once it was answered or expired.
+func TestAgySubagentRequestWhileWorking(t *testing.T) {
+	old := subagentLook
+	subagentLook = 0
+	t.Cleanup(func() { subagentLook = old })
+	for _, c := range []struct {
+		name, request string
+		answer        bool
+	}{
+		{"approved", subagentCreate, true},
+		{"expired", subagentCreate, false},
+		{"too long", "agy_167_subagent_long", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			fake := newAgySubagents(t, "working", subagentCreate)
+			const taskID = "tsk_agy_subagent_working"
+			o, _ := newAgyDialogOrchestrator(t, fake.agyFakeDialog, taskID)
+			show := func(queue ...string) {
+				fake.mu.Lock()
+				defer fake.mu.Unlock()
+				fake.idle, fake.queue = "working", queue
+				fake.draw()
+			}
+			show()
+			if err := o.st.SetTaskStatus(t.Context(), taskID, model.TaskRunning, ""); err != nil {
+				t.Fatal(err)
+			}
+			o.mu.Lock()
+			ar := o.active[taskID]
+			runID := ar.run.ID
+			ar.task.Status, ar.lastStatus, ar.turnID = model.TaskRunning, "working", 1
+			ar.background = []model.BackgroundJob{{ID: "sub_1", Kind: model.BackgroundAgent}}
+			o.byPane["pane_1"] = taskID
+			o.mu.Unlock()
+			var last time.Time
+			look := func() { o.watchSubagents(t.Context(), taskID, runID, &last) }
+			working := func() {
+				o.onAgentStatus(t.Context(), herdr.AgentStatusEvent{PaneID: "pane_1", AgentStatus: "working"})
+			}
+			want := func(after string, status model.TaskStatus, dialog bool) *model.Dialog {
+				t.Helper()
+				got, err := o.GetTask(t.Context(), taskID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got.Task.Status != status || (got.Dialog != nil) != dialog {
+					t.Fatalf("after %s: status %s, dialog %+v; want %s, %v", after, got.Task.Status, got.Dialog, status, dialog)
+				}
+				return got.Dialog
+			}
+			readable := c.request == subagentCreate
+
+			look()
+			want("a look at a list in a reply", model.TaskRunning, false)
+			show(c.request)
+			look()
+			want("the request came up", model.TaskNeedsInput, readable)
+			working()
+			want("another working status", model.TaskNeedsInput, readable)
+			o.settleTurn(t.Context(), taskID, 1, nil, true)
+			want("the wait for the turn ended early", model.TaskNeedsInput, readable)
+			look()
+			d := want("the next look", model.TaskNeedsInput, readable)
+
+			if !c.answer {
+				show()
+				look()
+				want("the request expired", model.TaskRunning, false)
+				return
+			}
+			yes := 0
+			if err := o.AnswerDialog(t.Context(), taskID, DialogAnswer{DialogID: d.ID, Option: &yes}); err != nil {
+				t.Fatal(err)
+			}
+			want("the answer", model.TaskRunning, false)
+			answers, view, stray := fake.state()
+			if !slices.Equal(answers, []string{subagentCreate + " yes"}) || view != "" || stray != 0 {
+				t.Fatalf("answers %v, view %q, %d stray esc", answers, view, stray)
+			}
+			look()
+			want("a look after the answer", model.TaskRunning, false)
+		})
+	}
+}
+
+// A subagent's request answered in the terminal while the main agent works: the
+// next working status is enough to go on, without another look.
+func TestAgySubagentAnsweredInTerminalWhileWorking(t *testing.T) {
+	fake := newAgySubagents(t, "working", subagentCreate)
+	const taskID = "tsk_agy_subagent_terminal"
+	o, d := newAgyDialogOrchestrator(t, fake.agyFakeDialog, taskID)
+	o.mu.Lock()
+	ar := o.active[taskID]
+	ar.lastStatus, ar.dialog, ar.unreported = "working", d, true
+	o.byPane["pane_1"] = taskID
+	o.mu.Unlock()
+	fake.mu.Lock()
+	fake.idle, fake.queue = "working", nil
+	fake.draw()
+	fake.mu.Unlock()
+	o.onAgentStatus(t.Context(), herdr.AgentStatusEvent{PaneID: "pane_1", AgentStatus: "working"})
+	if got, err := o.GetTask(t.Context(), taskID); err != nil || got.Task.Status != model.TaskRunning || got.Dialog != nil {
+		t.Fatalf("task = %+v, %v", got, err)
 	}
 }

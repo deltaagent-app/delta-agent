@@ -112,7 +112,7 @@ func Asking(agent, capture string) *model.Dialog {
 		}
 	}
 	b := p.locate()
-	if b == nil || !p.hinted(b) {
+	if b == nil || !p.hinted(b) || agent == "agy" && p.agyInputBelow(b.last) {
 		return nil
 	}
 	return p.build(b)
