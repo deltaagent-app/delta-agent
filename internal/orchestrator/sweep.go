@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"deltaagent.app/delta-agent/internal/herdr"
@@ -87,6 +88,10 @@ func (o *Orchestrator) sweep(ctx context.Context) {
 	if o.client() == nil {
 		return
 	}
+	// A runner that connects sweeps beside the loop, and the watches below
+	// belong to one pass at a time.
+	o.sweepMu.Lock()
+	defer o.sweepMu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, sweepPassTimeout)
 	defer cancel()
 
@@ -119,9 +124,10 @@ func (o *Orchestrator) sweep(ctx context.Context) {
 	if len(listed) == 0 {
 		return
 	}
-	o.listCodexAgents(live)
+	away := o.listCodexAgents(live)
 
 	runs, missing := o.sweepSnapshotOn(ctx, live, listed)
+	missing = slices.DeleteFunc(missing, func(r sweepRun) bool { return away[r.paneID] })
 	for _, r := range runs {
 		o.correctLiveRun(ctx, r, live[r.paneID])
 	}

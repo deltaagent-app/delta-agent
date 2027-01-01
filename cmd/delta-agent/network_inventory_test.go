@@ -64,6 +64,7 @@ var networkSites = map[string]string{
 	"internal/orchestrator/webhooks.go":              "Webhooks Do http.Client http.NewRequestWithContext",
 	"internal/pricing/catalog.go":                    "Pricing Do http.Client http.Client http.Client http.NewRequestWithContext",
 	"internal/runner/container.go":                   "Runners http.DefaultTransport http.Transport httputil.ReverseProxy",
+	"internal/runner/codexbridge.go":                 "Runtime DialContext",
 	"internal/runner/runner.go":                      "Runners Dial DialContext DialContext",
 	"internal/runnerapi/events.go":                   "Runners Do http.NewRequestWithContext",
 	"internal/runnerapi/move.go":                     "Runners Do Do http.NewRequestWithContext http.NewRequestWithContext",

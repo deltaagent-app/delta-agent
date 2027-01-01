@@ -862,8 +862,8 @@ type AgentsConfig struct {
 	AutocompactTokens int64 `toml:"autocompact_tokens"`
 	// CodexAppServer drives Codex tasks over the messages of
 	// `codex app-server` instead of typing into its terminal app and reading
-	// the screen. A pilot: unset means off. Only runs on this machine take
-	// it; one on a runner keeps the terminal app.
+	// the screen. A pilot: unset means off. A run on a runner too old for
+	// it keeps the terminal app.
 	CodexAppServer bool `toml:"codex_app_server"`
 }
 

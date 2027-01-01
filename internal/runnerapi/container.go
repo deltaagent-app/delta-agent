@@ -129,6 +129,9 @@ type ContainerPrepareRequest struct {
 	Env []string `json:"env,omitempty"`
 	// Sandboxed asks for the seccomp profile a CLI's own sandbox needs.
 	Sandboxed bool `json:"sandboxed,omitempty"`
+	// StdinOnly gives the container no terminal, only its input kept open,
+	// for an agent driven over messages (FeatureCodexBridge).
+	StdinOnly bool `json:"stdin_only,omitempty"`
 }
 
 // ContainerPrepareResponse is what the server writes the wrapper from.

@@ -494,6 +494,14 @@ func TestRunnerContainerLaunch(t *testing.T) {
 	if target, err := os.Readlink(link); err != nil || target != "/usr/bin/podman" {
 		t.Fatalf("engine link = %q, %v", target, err)
 	}
+	if prepared.StdinOnly {
+		t.Fatal("a terminal app got a container without a terminal")
+	}
+	structured := run
+	structured.Transport = model.TransportAppServer
+	if _, err := o.prepareRunScope(ctx, fm.host, task, structured); err != nil || !prepared.StdinOnly {
+		t.Fatalf("a structured run's container: stdin only %v, %v", prepared.StdinOnly, err)
+	}
 
 	if err := o.ensureContainerImage(ctx, task.ID, run.ID, scope.Container); err != nil {
 		t.Fatal(err)

@@ -35,7 +35,7 @@ Three reasons to go on, and two to go slowly:
 | --- | --- |
 | Is an open request delivered again when the server reconnects? | Yes, with the same id, while app-server lives. After app-server was killed it is gone and the turn reads `interrupted`. The bridge keeps app-server alive and remembers the request |
 | Does it start without a terminal in a container? | Yes. In rootless Podman the container gets `-i` without `-t`; approval, questions, a server restart, interrupt and resume all worked there. Docker accepts the same options, but a whole task was not run on it |
-| On a remote runner? | Not yet. The bridge would start there, but its socket is not relayed to the server. Such a run keeps the terminal app |
+| On a remote runner? | Yes. The bridge runs there and its socket is relayed through the runner's connection. A lost connection does not end the run. A runner of an older version keeps the terminal app |
 | Can a person and the server use one session safely? | **No.** Of two answers the first wins, which is harmless. But any client's `turn/start` sets the sandbox and approval policy of the whole thread, so an attached terminal app can lift the run's limits |
 | Does Codex ask the person? | Only when told to. In a trusted folder `approvalsReviewer` defaults to `auto_review`, also with nothing configured |
 | Does starting a thread change anything for the user? | With write access it records the folder as trusted in the user's configuration. The pilot starts every thread read-only and sends the policy with each turn |
@@ -88,9 +88,7 @@ handles separately.
 ## Before the other agents start
 
 1. Use the Codex route for real work for a while, with the option on.
-2. Relay the bridge's socket for remote runners, or the two routes stay needed
-   for one agent.
-3. Generalise `internal/codexbridge` only when Claude Code's bridge is written.
+2. Generalise `internal/codexbridge` only when Claude Code's bridge is written.
    `agentRoute` in the orchestrator is the part that is shared already.
 
 Tests of how each CLI starts should cover both routes of Codex.

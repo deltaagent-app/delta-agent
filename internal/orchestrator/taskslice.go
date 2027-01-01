@@ -156,8 +156,8 @@ func memTotal(meminfo []byte) uint64 {
 	return 0
 }
 
-// sliceWatch is the sweep's view of the task slice on one machine. Only the
-// sweep goroutine touches it.
+// sliceWatch is the sweep's view of the task slice on one machine. Only a
+// sweep pass touches it (sweepMu).
 type sliceWatch struct {
 	// applied is set once this server set slice_memory_high there.
 	applied bool

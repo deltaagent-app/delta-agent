@@ -252,6 +252,8 @@ func (f *resumeFakeHerdr) serve(conn net.Conn) {
 
 func (f *resumeFakeHerdr) handle(method string, params json.RawMessage) (any, map[string]any) {
 	switch method {
+	case "ping":
+		return map[string]any{"type": "pong", "version": "0.9.5", "protocol": 22}, nil
 	case "session.snapshot":
 		f.mu.Lock()
 		snap := f.snapshot

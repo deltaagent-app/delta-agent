@@ -132,8 +132,15 @@ keeps the short invariants; this is the full text they summarise.
     guessed; an MCP form can only be declined. A message that starts with `/`
     goes to the model as text. A message during a turn gets `409`.
   - If Codex or its bridge dies, the run fails at once and retry resumes the
-    conversation; an open request is lost with it. Runs on a remote runner keep
-    the terminal app and say so in the conversation.
+    conversation; an open request is lost with it.
+  - On a remote runner the bridge, its start file and its socket are there, and
+    the server reaches the socket through the runner's connection
+    (`runnerapi.PathCodexBridge`, feature `codex-bridge-1`). While the
+    connection is away the run keeps its last known state and an action on it is
+    refused; on reconnect the server joins the same bridge. Only `410 Gone` (the
+    runner has no such bridge) or the bridge's exit file ends the run. Any other
+    failure says nothing about the agent, so the run is left alone. A runner too
+    old for the feature keeps the terminal app, and the conversation says so.
 - **Task memory scope.** Each run gets a private PATH wrapper
   (`<data dir>/task-scope/<task>/bin/<agent>`) that execs
   `systemd-run --user --scope` for `delta-agent-task-<task>-<run>.scope` under

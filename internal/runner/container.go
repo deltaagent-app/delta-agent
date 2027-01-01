@@ -317,7 +317,7 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 		env = append(env, "IS_SANDBOX=1")
 	}
 	spec := container.Spec{
-		Name: in.Name, Labels: in.Labels, TTY: true, Workdir: cwd, Home: home,
+		Name: in.Name, Labels: in.Labels, TTY: !in.StdinOnly, Stdin: in.StdinOnly, Workdir: cwd, Home: home,
 		Env: env, Mounts: mounts, Network: specNetwork(in.Policy.Network),
 		UID: os.Getuid(), GID: os.Getgid(), AgentGroups: plan.AgentGroups(),
 	}

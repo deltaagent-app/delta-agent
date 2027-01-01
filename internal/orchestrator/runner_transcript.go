@@ -238,7 +238,7 @@ func (o *Orchestrator) openRunnerTranscript(ctx context.Context, task model.Task
 				o.appendStatusLine(ctx, taskID, runID, o.missingTranscriptNotice(taskID, ref.AgentKind))
 			}
 			if ref.PaneID != "" {
-				if a, err := o.router.AgentGet(ctx, ref.PaneID); err == nil {
+				if a, err := o.routeOf(run.Transport).status(ctx, ref.PaneID); err == nil {
 					if sid := sessionID(*a); sid != "" && sid != req.Ref.AgentSessionID {
 						req.Ref.AgentSessionID = sid
 						o.log.Info("agent session id changed", "task", taskID, "session", sid)
