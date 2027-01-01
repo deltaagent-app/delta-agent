@@ -15,6 +15,7 @@ import (
 
 	_ "modernc.org/sqlite" // pure-Go SQLite driver
 
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/pricing"
 )
@@ -78,12 +79,30 @@ func openOpenCodeDB(ctx context.Context, path string) (*sql.DB, error) {
 	if !isRegularFile(path) {
 		return nil, fmt.Errorf("%w: no opencode database at %s", ErrNoTranscript, path)
 	}
-	db, err := sql.Open("sqlite", opencodeDSN(path))
+	db, err := openLogDB(path)
 	if err != nil {
 		return nil, fmt.Errorf("%w: open opencode database: %v", ErrNoTranscript, err)
 	}
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
+	return db, nil
+}
+
+// openLogDB opens an agent's database read-only. In a task's own home the
+// agent can put a link where its database was, which SQLite would follow
+// (homefs.CheckDB).
+func openLogDB(path string) (*sql.DB, error) {
+	if err := homefs.CheckDB(path); err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", opencodeDSN(path))
+	if err != nil {
+		return nil, err
+	}
+	if err := homefs.SameDB(db, path); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	return db, nil
 }
 

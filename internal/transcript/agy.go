@@ -4,14 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"net/url"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -19,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/pricing"
 )
@@ -116,7 +115,7 @@ func FindAgySessionByPrompt(homeDir, repoPath, prompt string, from, until time.T
 		return "", "", fmt.Errorf("%w: resolve home directory: %v", ErrNoTranscript, err)
 	}
 	brain := filepath.Join(base, "brain")
-	entries, err := os.ReadDir(brain)
+	entries, err := homefs.ReadDir(brain)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return "", "", fmt.Errorf("%w: no agy conversations directory", ErrNoTranscript)
@@ -146,7 +145,7 @@ func FindAgySessionByPrompt(homeDir, repoPath, prompt string, from, until time.T
 				continue
 			}
 		}
-		info, err := os.Stat(candidate)
+		info, err := homefs.Stat(candidate)
 		if err != nil {
 			continue
 		}
@@ -185,7 +184,7 @@ func FindAgySessionByPrompt(homeDir, repoPath, prompt string, from, until time.T
 // agyConversationHead returns the first typed user message of a conversation
 // and when it was recorded.
 func agyConversationHead(path string) (string, time.Time, bool) {
-	f, err := os.Open(path)
+	f, err := homefs.Open(path)
 	if err != nil {
 		return "", time.Time{}, false
 	}
@@ -227,7 +226,7 @@ func agyConversationWorkspace(base, sessionID string) string {
 }
 
 func agyHistoryWorkspace(path, sessionID string) string {
-	f, err := os.Open(path)
+	f, err := homefs.Open(path)
 	if err != nil {
 		return ""
 	}
@@ -254,7 +253,7 @@ func agyHistoryWorkspace(path, sessionID string) string {
 }
 
 func agyMetadataWorkspace(path, sessionID string) string {
-	raw, err := os.ReadFile(path)
+	raw, err := homefs.ReadFile(path)
 	if err != nil {
 		return ""
 	}
@@ -284,7 +283,7 @@ func agyDBWorkspace(path, sessionID string) string {
 	if !isRegularFile(path) {
 		return ""
 	}
-	db, err := sql.Open("sqlite", opencodeDSN(path))
+	db, err := openLogDB(path)
 	if err != nil {
 		return ""
 	}
@@ -307,7 +306,7 @@ func agyDBWorkspace(path, sessionID string) string {
 }
 
 func agyLastConversationWorkspace(path, sessionID string) string {
-	raw, err := os.ReadFile(path)
+	raw, err := homefs.ReadFile(path)
 	if err != nil {
 		return ""
 	}
@@ -405,7 +404,7 @@ func (s *agySource) Read(ctx context.Context, c Cursor) ([]model.Message, Cursor
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	f, err := os.Open(s.path)
+	f, err := homefs.Open(s.path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, c, fmt.Errorf("%w: agy transcript %s does not exist", ErrNoTranscript, s.path)
@@ -770,7 +769,7 @@ func AgyLogUsage(ctx context.Context, path string, since, until time.Time, price
 // conversation's usage. A transcript that shrank is counted again from the
 // start.
 func (t *agyUsageTally) update(ctx context.Context, path string) (Usage, error) {
-	f, err := os.Open(path)
+	f, err := homefs.Open(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return Usage{}, fmt.Errorf("%w: agy transcript %s does not exist", ErrNoTranscript, path)

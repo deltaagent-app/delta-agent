@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/pricing"
 )
@@ -104,7 +105,7 @@ func (s *codexSource) Read(ctx context.Context, c Cursor) ([]model.Message, Curs
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	f, err := os.Open(s.path)
+	f, err := homefs.Open(s.path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, c, fmt.Errorf("%w: codex rollout %s does not exist", ErrNoTranscript, s.path)
@@ -266,7 +267,7 @@ func DetectCodexLog(homeDir, repoPath, sessionID string) (string, error) {
 		return direct, nil
 	}
 
-	if _, err := os.Stat(base); err != nil {
+	if _, err := homefs.Stat(base); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return "", fmt.Errorf("%w: no codex sessions directory for session %q", ErrNoTranscript, sessionID)
 		}
@@ -298,7 +299,7 @@ func FindCodexSessionByPrompt(homeDir, repoPath, prompt string, from, until time
 		return "", "", fmt.Errorf("%w: resolve home directory: %v", ErrNoTranscript, err)
 	}
 	base := filepath.Join(dir, "sessions")
-	if _, err := os.Stat(base); err != nil {
+	if _, err := homefs.Stat(base); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return "", "", fmt.Errorf("%w: no codex sessions directory", ErrNoTranscript)
 		}
@@ -313,7 +314,7 @@ func FindCodexSessionByPrompt(homeDir, repoPath, prompt string, from, until time
 		walk func(string) error
 	)
 	walk = func(dir string) error {
-		entries, err := os.ReadDir(dir)
+		entries, err := homefs.ReadDir(dir)
 		if err != nil {
 			return nil
 		}
@@ -369,7 +370,7 @@ func FindCodexSessionByPrompt(homeDir, repoPath, prompt string, from, until time
 // start of a rollout. It stops at the first read error: a file still being
 // written is retried on the next discovery poll.
 func codexRolloutHead(path string) (sessionID, cwd string, started time.Time, userText string, ok bool) {
-	f, err := os.Open(path)
+	f, err := homefs.Open(path)
 	if err != nil {
 		return "", "", time.Time{}, "", false
 	}
@@ -438,7 +439,7 @@ func codexRolloutHead(path string) (sessionID, cwd string, started time.Time, us
 // chronologically (YYYY, MM, DD) and rollout names start with their timestamp,
 // so reverse lexical order visits the newest session first.
 func findCodexRollout(dir, sessionID string) (string, bool) {
-	entries, err := os.ReadDir(dir)
+	entries, err := homefs.ReadDir(dir)
 	if err != nil {
 		return "", false
 	}
@@ -474,7 +475,7 @@ func codexFilenameMatches(name, sessionID string) bool {
 }
 
 func codexSessionMetaMatches(path, sessionID string) bool {
-	f, err := os.Open(path)
+	f, err := homefs.Open(path)
 	if err != nil {
 		return false
 	}

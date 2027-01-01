@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/pricing"
 )
@@ -90,7 +90,7 @@ func (s *claudeSource) Read(ctx context.Context, c Cursor) ([]model.Message, Cur
 		return nil, c, fmt.Errorf("%w: claude log path is empty", ErrNoTranscript)
 	}
 
-	f, err := os.Open(s.path)
+	f, err := homefs.Open(s.path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, c, fmt.Errorf("%w: claude log %s does not exist", ErrNoTranscript, s.path)
@@ -229,7 +229,7 @@ func DetectClaudeLogIn(configDir, repoPath, sessionID string) (string, error) {
 	// Glob for <projects>/*/<session-id>.jsonl without interpreting glob
 	// metacharacters in the session id. IDs are normally UUIDs, but treat them
 	// as opaque strings.
-	entries, err := os.ReadDir(projects)
+	entries, err := homefs.ReadDir(projects)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return "", fmt.Errorf("%w: no claude project directory for session %q", ErrNoTranscript, sessionID)
@@ -545,7 +545,7 @@ func FindClaudeSessionByPrompt(configDir, repoPath, prompt string, from, until t
 		return "", "", fmt.Errorf("%w: not enough to find a claude session", ErrNoTranscript)
 	}
 	dir := filepath.Join(configDir, "projects", slug)
-	entries, err := os.ReadDir(dir)
+	entries, err := homefs.ReadDir(dir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return "", "", fmt.Errorf("%w: no claude project directory %s", ErrNoTranscript, dir)
@@ -586,7 +586,7 @@ func FindClaudeSessionByPrompt(configDir, repoPath, prompt string, from, until t
 // firstClaudeUserText returns the first typed user message in a Claude log and
 // when it was sent.
 func firstClaudeUserText(path string) (string, time.Time, bool) {
-	f, err := os.Open(path)
+	f, err := homefs.Open(path)
 	if err != nil {
 		return "", time.Time{}, false
 	}

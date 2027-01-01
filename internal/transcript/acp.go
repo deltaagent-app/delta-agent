@@ -16,6 +16,7 @@ import (
 
 	"deltaagent.app/delta-agent/internal/acp"
 	"deltaagent.app/delta-agent/internal/agentadapter"
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/pricing"
 )
@@ -115,7 +116,7 @@ func (s *acpSource) Read(ctx context.Context, c Cursor) ([]model.Message, Cursor
 	if c.Path != "" && c.Path != s.path {
 		c = Cursor{Path: s.path, Offset: 0}
 	}
-	f, err := os.Open(s.path)
+	f, err := homefs.Open(s.path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, c, nil

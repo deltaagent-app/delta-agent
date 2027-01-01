@@ -8,12 +8,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
+
+	"deltaagent.app/delta-agent/internal/homefs"
 )
 
 // Claude Code's MCP approval ("Tool use") names the server and a title made
@@ -95,7 +96,7 @@ func ClaudePendingTools(ctx context.Context, path, sessionID, dir string) (Claud
 	if strings.TrimSpace(dir) == "" {
 		return out, fmt.Errorf("%w: no record folder", ErrNoToolRecords)
 	}
-	entries, err := os.ReadDir(dir)
+	entries, err := homefs.ReadDir(dir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return out, fmt.Errorf("%w: %s does not exist", ErrNoToolRecords, dir)
@@ -232,7 +233,7 @@ func ClaudeToolName(server, tool string) string {
 // not a JSON object.
 func readClaudeRecord(path string) (claudeToolRecord, bool) {
 	var rec claudeToolRecord
-	f, err := os.Open(path)
+	f, err := homefs.Open(path)
 	if err != nil {
 		return rec, false
 	}

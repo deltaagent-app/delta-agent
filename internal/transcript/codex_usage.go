@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"strings"
 	"time"
 
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/pricing"
 )
 
@@ -135,7 +135,7 @@ func CodexLogUsageWithProvider(ctx context.Context, path, provider string, since
 // update scans what was appended since the last update and returns the
 // session's usage. A rollout that shrank is counted again from the start.
 func (t *codexUsageTally) update(ctx context.Context, path string) (Usage, error) {
-	f, err := os.Open(path)
+	f, err := homefs.Open(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return Usage{}, fmt.Errorf("%w: codex rollout %s does not exist", ErrNoTranscript, path)

@@ -34,6 +34,8 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+
+	"deltaagent.app/delta-agent/internal/homefs"
 )
 
 // Agent kinds, matching model.Task.AgentKind.
@@ -266,7 +268,7 @@ func (s *scanner) skills(root, source, scope string, agents ...string) {
 		if depth > maxSkillDepth || s.full() {
 			return
 		}
-		children, err := os.ReadDir(dir)
+		children, err := homefs.ReadDir(dir)
 		if err != nil {
 			return
 		}
@@ -306,7 +308,7 @@ func (s *scanner) commands(root, source, scope string, agents ...string) {
 		if depth > maxCommandDepth || s.full() {
 			return
 		}
-		children, err := os.ReadDir(dir)
+		children, err := homefs.ReadDir(dir)
 		if err != nil {
 			return
 		}
@@ -330,7 +332,7 @@ func (s *scanner) commands(root, source, scope string, agents ...string) {
 }
 
 func (s *scanner) add(file, fallback, kind, source, scope, location string, agents []string) {
-	real, err := filepath.EvalSymlinks(file)
+	real, err := homefs.EvalSymlinks(file)
 	if err != nil {
 		return
 	}
@@ -413,7 +415,7 @@ type plugin struct {
 // user-scope install, or a project/local install for this checkout, enabled
 // in the user, project or local settings.
 func claudePlugins(configDir, cwd string) []plugin {
-	raw, err := os.ReadFile(filepath.Join(configDir, "plugins", "installed_plugins.json"))
+	raw, err := homefs.ReadFile(filepath.Join(configDir, "plugins", "installed_plugins.json"))
 	if err != nil {
 		return nil
 	}
@@ -472,7 +474,7 @@ func claudePlugins(configDir, cwd string) []plugin {
 // mergeEnabled reads one settings file's enabledPlugins. Keys an earlier,
 // nearer file already set are kept.
 func mergeEnabled(into map[string]bool, path string) {
-	raw, err := os.ReadFile(path)
+	raw, err := homefs.ReadFile(path)
 	if err != nil {
 		return
 	}
@@ -526,7 +528,7 @@ func IsNameChar(r rune) bool {
 
 // readHead reads the start of a file, enough for its frontmatter.
 func readHead(path string) string {
-	f, err := os.Open(path)
+	f, err := homefs.Open(path)
 	if err != nil {
 		return ""
 	}
@@ -683,23 +685,23 @@ func samePath(a, b string) bool {
 	if filepath.Clean(a) == filepath.Clean(b) {
 		return true
 	}
-	ra, errA := filepath.EvalSymlinks(a)
-	rb, errB := filepath.EvalSymlinks(b)
+	ra, errA := homefs.EvalSymlinks(a)
+	rb, errB := homefs.EvalSymlinks(b)
 	return errA == nil && errB == nil && ra == rb
 }
 
 func exists(path string) bool {
-	_, err := os.Stat(path)
+	_, err := homefs.Stat(path)
 	return err == nil || !errors.Is(err, fs.ErrNotExist)
 }
 
 func isDir(path string) bool {
-	info, err := os.Stat(path)
+	info, err := homefs.Stat(path)
 	return err == nil && info.IsDir()
 }
 
 func isFile(path string) bool {
-	info, err := os.Stat(path)
+	info, err := homefs.Stat(path)
 	return err == nil && info.Mode().IsRegular()
 }
 

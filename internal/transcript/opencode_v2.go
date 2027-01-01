@@ -440,7 +440,7 @@ func FindOpenCodeSessionByPrompt(homeDir, dir, prompt string, from, until time.T
 	if err != nil {
 		return "", fmt.Errorf("%w: resolve opencode database path: %v", ErrNoTranscript, err)
 	}
-	db, err := sql.Open("sqlite", opencodeDSN(abs))
+	db, err := openLogDB(abs)
 	if err != nil {
 		return "", fmt.Errorf("%w: open opencode database: %v", ErrNoTranscript, err)
 	}
