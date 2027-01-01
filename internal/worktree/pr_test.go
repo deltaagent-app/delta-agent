@@ -766,7 +766,7 @@ func TestRequestPinnedAtGitInvocation(t *testing.T) {
 	t.Setenv("REDIRECT", other)
 	script := `#!/bin/sh
 set -e
-if [ "$4" = push ]; then
+if case " $* " in *" push "*) true ;; *) false ;; esac; then
   "$REAL_GIT" -C "$2" remote set-url --add --push origin "$REDIRECT"
   "$REAL_GIT" -C "$2" config "url.$REDIRECT.insteadOf" "$ORIGINAL"
   "$REAL_GIT" -C "$2" config "url.$REDIRECT.pushInsteadOf" "$ORIGINAL"

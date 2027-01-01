@@ -16,6 +16,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"deltaagent.app/delta-agent/internal/gitguard"
 )
 
 // A devcontainer's Dockerfile build is named by what goes into it, so a
@@ -190,14 +192,16 @@ func hashEntries(entries map[string]string) string {
 // runGit runs git in dir, never prompting, paging or taking the index
 // lock. ok is false when dir is not a git checkout or git is missing.
 func runGit(ctx context.Context, dir string, args ...string) ([]byte, bool, error) {
-	git, err := exec.LookPath("git")
-	if err != nil {
+	if _, err := exec.LookPath("git"); err != nil {
 		return nil, false, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, gitListTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, git, append([]string{"-C", dir}, args...)...)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_PAGER=cat", "GIT_OPTIONAL_LOCKS=0")
+	cmd, err := gitguard.Command(ctx, dir, args...)
+	if err != nil {
+		return nil, true, err
+	}
+	cmd.Env = append(cmd.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_PAGER=cat", "GIT_OPTIONAL_LOCKS=0")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {

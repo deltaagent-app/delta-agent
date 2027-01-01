@@ -6,12 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 
 	"deltaagent.app/delta-agent/internal/childproc"
+	"deltaagent.app/delta-agent/internal/gitguard"
 )
 
 // Reading committed files without a checkout: the names and the contents
@@ -79,8 +78,11 @@ func gitRead(ctx context.Context, dir string, limit int64, args ...string) (data
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	full := append([]string{"-C", dir}, args...)
-	cmd := exec.CommandContext(ctx, "git", full...)
-	cmd.Env = append(os.Environ(), "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
+	cmd, err := gitguard.Command(ctx, dir, args...)
+	if err != nil {
+		return nil, false, err
+	}
+	cmd.Env = append(cmd.Environ(), "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
 	childproc.Bound(cmd)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

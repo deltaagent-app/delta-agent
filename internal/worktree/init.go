@@ -25,7 +25,7 @@ func InitRepository(ctx context.Context, dir, message string, author Author) err
 	if _, err := git(ctx, dir, "symbolic-ref", "HEAD", "refs/heads/main"); err != nil {
 		return err
 	}
-	if _, err := git(ctx, dir, "add", "--all"); err != nil {
+	if err := addAll(ctx, dir, nil, nil); err != nil {
 		return err
 	}
 	env := []string{

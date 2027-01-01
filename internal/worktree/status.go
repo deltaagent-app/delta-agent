@@ -2,6 +2,7 @@ package worktree
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -36,6 +37,9 @@ func Status(ctx context.Context, dir string) (*model.GitStatus, error) {
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("worktree: status: %w", ctx.Err())
+		}
+		if errors.Is(err, ErrRepositoryChanged) {
+			return nil, err
 		}
 		return none, nil
 	}

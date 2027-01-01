@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"deltaagent.app/delta-agent/internal/childproc"
+	"deltaagent.app/delta-agent/internal/gitguard"
 )
 
 const (
@@ -242,8 +243,14 @@ func (p *patchIndex) rangePatchID(ctx context.Context, from, to string) (string,
 func gitPipe(ctx context.Context, dir, input string, first, second []string) (string, error) {
 	fullA := append([]string{"-C", dir}, first...)
 	fullB := append([]string{"-C", dir}, second...)
-	a := exec.CommandContext(ctx, "git", fullA...)
-	b := exec.CommandContext(ctx, "git", fullB...)
+	a, err := gitguard.Command(ctx, dir, first...)
+	if err != nil {
+		return "", err
+	}
+	b, err := gitguard.Command(ctx, dir, second...)
+	if err != nil {
+		return "", err
+	}
 	childproc.Bound(a)
 	childproc.Bound(b)
 	r, w, err := os.Pipe()

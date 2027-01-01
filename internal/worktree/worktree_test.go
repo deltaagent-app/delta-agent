@@ -900,7 +900,7 @@ func installFailingWorktreeAddGit(t *testing.T, opts failingWorktreeAddOptions) 
 	proceed = filepath.Join(bin, "proceed")
 	script := `#!/bin/sh
 set -eu
-if [ "$1" = "-C" ] && [ "$3" = "worktree" ] && [ "$4" = "add" ]; then
+if case " $* " in *" worktree add "*) true ;; *) false ;; esac; then
     if [ "$PLATFORM_TEST_ADD_PARTIAL" = "1" ]; then
         printf 'partial\n' > "$PLATFORM_TEST_ADD_TARGET/partial.txt"
         echo "worktree add left an unregistered partial" >&2
@@ -920,7 +920,7 @@ if [ "$1" = "-C" ] && [ "$3" = "worktree" ] && [ "$4" = "add" ]; then
     echo "worktree add failed on purpose" >&2
     exit 1
 fi
-if [ "$1" = "-C" ] && [ "$3" = "worktree" ] && [ "$4" = "remove" ] && [ "$PLATFORM_TEST_FAIL_REMOVE" = "1" ]; then
+if case " $* " in *" worktree remove "*) true ;; *) false ;; esac && [ "$PLATFORM_TEST_FAIL_REMOVE" = "1" ]; then
     echo "worktree remove failed on purpose" >&2
     exit 1
 fi
