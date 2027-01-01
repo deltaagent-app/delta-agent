@@ -34,6 +34,10 @@ type Gateway struct {
 	Port int
 	// OnBlock, when set, is told about every refused proxy destination.
 	OnBlock func(host string, port int, reason string)
+	// Reserved are Delta Agent's own ports on this machine. A sandbox policy
+	// never opens them, listed or not: the API there may take a caller
+	// without a token for the person.
+	Reserved []int
 	// MaxTunnels bounds the connections proxied at once; 0 takes 256.
 	MaxTunnels int
 
@@ -153,6 +157,13 @@ func (g *Gateway) check(ctx context.Context, host string, port int) ([]netip.Add
 	addrs, err := g.resolve(ctx, host)
 	if err != nil {
 		return nil, http.StatusBadGateway, "cannot resolve: " + err.Error()
+	}
+	if g.Policy.sandbox {
+		allowed, reason := g.reach(host, port, addrs)
+		if reason != "" {
+			return nil, http.StatusForbidden, reason
+		}
+		return allowed, 0, ""
 	}
 	allowed := g.publicAddrs(addrs)
 	if len(allowed) == 0 {

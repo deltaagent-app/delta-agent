@@ -36,6 +36,13 @@ type sandboxLaunch struct {
 
 func launchInProject(t *testing.T, on bool, kind, mode string, mutate func(*config.Config)) sandboxLaunch {
 	t.Helper()
+	return launchWithSandbox(t, on, SandboxProjectInput{}, kind, mode, mutate)
+}
+
+// launchWithSandbox is launchInProject with hosts, limits or a network of the
+// project's own.
+func launchWithSandbox(t *testing.T, on bool, own SandboxProjectInput, kind, mode string, mutate func(*config.Config)) sandboxLaunch {
+	t.Helper()
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	eng := newFakeEngine(t)
 	stubContainerRuntime(t, container.Runtime{Name: container.Docker, Binary: eng.bin}, nil)
@@ -63,6 +70,11 @@ func launchInProject(t *testing.T, on bool, kind, mode string, mutate func(*conf
 	if on {
 		if p, err := l.o.SetProjectSandbox(ctx, project.ID, true); err != nil || !p.Sandbox {
 			t.Fatalf("SetProjectSandbox = %+v, %v", p, err)
+		}
+	}
+	if own != (SandboxProjectInput{}) {
+		if _, err := l.o.UpdateProjectSandbox(ctx, project.ID, own); err != nil {
+			t.Fatal(err)
 		}
 	}
 	const id = "tsk_box"
@@ -239,7 +251,7 @@ func TestSandboxWithoutContainersFailsTheStart(t *testing.T) {
 // A repository can hold a link where the artifact folder goes; following it
 // would make what it points at writable.
 func TestSandboxRefusesALinkedArtifactFolder(t *testing.T) {
-	r, err := sandboxRecipe(model.PermissionReadOnly, sandboxProject{}, sandboxTask{AgentKind: "claude"})
+	r, err := sandboxRecipe(model.PermissionReadOnly, sandboxValues{}, sandboxTask{AgentKind: "claude"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,11 +274,11 @@ func TestSandboxRefusesALinkedArtifactFolder(t *testing.T) {
 // not know recipes is refused.
 func TestRunnerGetsTheSandboxRecipe(t *testing.T) {
 	o, _, _ := newPhase3Test(t, func(c *config.Config) { c.Container.Enabled = true })
-	recipe, err := sandboxRecipe(model.PermissionReadOnly, sandboxProject{}, sandboxTask{AgentKind: "claude"})
+	recipe, err := sandboxRecipe(model.PermissionReadOnly, sandboxValues{}, sandboxTask{AgentKind: "claude"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	fm := connectMachineRunner(t, o, "rnr_box", nil, runnerapi.FeatureContainer, runnerapi.FeatureSandbox)
+	fm := connectMachineRunner(t, o, "rnr_box", nil, runnerapi.FeatureContainer, runnerapi.FeatureSandboxHosts)
 	var prepared runnerapi.ContainerPrepareRequest
 	var gateway runnerapi.ContainerGatewayRequest
 	fm.mux.HandleFunc("POST "+runnerapi.PathContainerPrepare, func(w http.ResponseWriter, r *http.Request) {
@@ -300,20 +312,76 @@ func TestRunnerGetsTheSandboxRecipe(t *testing.T) {
 		t.Fatalf("gateway request = %+v", gateway)
 	}
 
-	old := connectMachineRunner(t, o, "rnr_old", nil, runnerapi.FeatureContainer)
+	old := connectMachineRunner(t, o, "rnr_old", nil, runnerapi.FeatureContainer, runnerapi.FeatureSandbox)
 	task.RunnerID, run.RunnerID = old.id, old.id
 	if _, err := o.prepareRunScope(ctx, old.host, task, run); err == nil || !strings.Contains(err.Error(), "update the runner") {
-		t.Fatalf("a runner without recipes: %v", err)
+		t.Fatalf("a runner that leaves the addresses out: %v", err)
 	}
 }
 
-// The context of a task in a switched project describes what its modes reach.
+// The context of a task in a switched project describes what its modes reach,
+// with the hosts of the project and the task.
 func TestSandboxNetworkContext(t *testing.T) {
 	o, _, _ := newPhase3Test(t, func(c *config.Config) { c.Container.Allow = []string{"github.com"} })
-	got := o.sandboxNetworkSection()
-	for _, want := range []string{"## Network\n", "Read only: nothing more", "github.com", "Full auto: any host", artifacts.WorkDir} {
-		if !strings.Contains(got, want) {
-			t.Errorf("section lacks %q:\n%s", want, got)
+	ctx := context.Background()
+	p := createTestProject(t, o, "Atlas", t.TempDir())
+	set := SandboxProjectInput{Enabled: boolp(true), Hosts: &[]string{"db.internal:5432"}}
+	if _, err := o.UpdateProjectSandbox(ctx, p.ID, set); err != nil {
+		t.Fatal(err)
+	}
+	says := func(want ...string) {
+		t.Helper()
+		view, err := o.CreateTask(ctx, CreateTaskInput{Prompt: "x", ProjectID: p.ID, Autostart: boolp(false),
+			Sandbox: &SandboxInput{Hosts: &[]string{"docs.example.com"}}})
+		if err != nil {
+			t.Fatal(err)
 		}
+		task, err := o.st.GetTask(ctx, view.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range want {
+			if !strings.Contains(task.Context, w) {
+				t.Errorf("context lacks %q:\n%s", w, task.Context)
+			}
+		}
+	}
+	says("## Network\n", "Read only: nothing more", "github.com, db.internal:5432, docs.example.com", "any public host", artifacts.WorkDir)
+	direct := model.SandboxDirect
+	if _, err := o.UpdateProjectSandbox(ctx, p.ID, SandboxProjectInput{Network: &direct}); err != nil {
+		t.Fatal(err)
+	}
+	says("direct network: no host is held back", "Read only: nothing more")
+}
+
+// A project on a direct network starts its container on the engine's own
+// network, with the gateway for the API alone, and the recipe says so. Read
+// only keeps the gateway. An open listener the container would then reach
+// refuses the start, whatever [container] network says.
+func TestLaunchOnADirectNetwork(t *testing.T) {
+	direct := model.SandboxDirect
+	own := SandboxProjectInput{Network: &direct}
+	l := launchWithSandbox(t, true, own, "claude", model.PermissionSandbox, nil)
+	if l.task.Status == model.TaskFailed || l.run.Sandbox == nil || l.run.Sandbox.Network != model.SandboxDirect || l.run.Sandbox.Hosts.Other.Now != model.SandboxAnyHost {
+		t.Fatalf("task %s (%s), recipe %+v", l.task.Status, l.task.Error, l.run.Sandbox)
+	}
+	if strings.Contains(l.wrapper, "'--network' 'none'") || strings.Contains(l.wrapper, "HTTPS_PROXY") {
+		t.Errorf("wrapper:\n%s", l.wrapper)
+	}
+
+	l = launchWithSandbox(t, true, own, "claude", model.PermissionReadOnly, nil)
+	if l.task.Status == model.TaskFailed || l.run.Sandbox == nil || l.run.Sandbox.Network != "" || !strings.Contains(l.wrapper, "'--network' 'none'") {
+		t.Errorf("Read only: task %s, recipe %+v\n%s", l.task.Status, l.run.Sandbox, l.wrapper)
+	}
+
+	open := func(c *config.Config) {
+		c.Container.Network = config.ContainerNetworkAllowlist
+		c.Server.Addr, c.Server.Token, c.Server.TokenSHA256 = "0.0.0.0:8789", "", ""
+	}
+	if l = launchWithSandbox(t, true, own, "claude", model.PermissionSandbox, open); l.task.Status != model.TaskFailed || len(l.fake.startArgs()) != 0 {
+		t.Errorf("a direct network beside an open listener: task %s, starts %v", l.task.Status, l.fake.startArgs())
+	}
+	if l = launchInProject(t, true, "claude", model.PermissionSandbox, open); l.task.Status == model.TaskFailed {
+		t.Errorf("the gateway's network beside an open listener: %s", l.task.Error)
 	}
 }

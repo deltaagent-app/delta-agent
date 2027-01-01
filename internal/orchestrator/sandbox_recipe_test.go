@@ -45,14 +45,14 @@ func TestSandboxRecipeTable(t *testing.T) {
 		{
 			mode: model.PermissionFull, workspace: "write", list: []string{"github.com"},
 			commits: model.SandboxRule{Want: "own_branch", Now: "any_branch"},
-			hosts:   model.SandboxRule{Want: "public", Now: "any"}, secrets: held("ask"),
+			hosts:   held("public"), secrets: held("ask"),
 			tools: model.SandboxRule{Want: "all_but_ask", Now: "agent"},
 			push:  model.SandboxRule{Want: "own_branch", Now: "agent"}, api: held("task"),
 		},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			limits := model.SandboxLimits{CPUs: "2", MemoryMax: "8G"}
-			r, err := sandboxRecipe(tc.mode, sandboxProject{Hosts: []string{"github.com"}, Limits: limits}, sandboxTask{AgentKind: "claude"})
+			r, err := sandboxRecipe(tc.mode, sandboxValues{Hosts: []string{"github.com"}, Limits: limits}, sandboxTask{AgentKind: "claude"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -88,7 +88,7 @@ func TestSandboxRecipeTable(t *testing.T) {
 // Auto-edit and the agent's own settings follow Ask first, and the recipe
 // says which mode the task has.
 func TestSandboxRecipeModesThatFollowAskFirst(t *testing.T) {
-	project := sandboxProject{Hosts: []string{"github.com"}}
+	project := sandboxValues{Hosts: []string{"github.com"}}
 	ask, err := sandboxRecipe(model.PermissionAsk, project, sandboxTask{AgentKind: "codex"})
 	if err != nil {
 		t.Fatal(err)

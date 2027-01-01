@@ -177,13 +177,37 @@ func (o *Orchestrator) openRunGateway(taskID, runID, kind, mode, transport strin
 }
 
 // openRecipeGateway opens the gateway of a run that started from a sandbox
-// recipe: its only way out, to the recipe's hosts.
+// recipe: its only way out, to the recipe's hosts, or on a direct network the
+// API alone.
 func (o *Orchestrator) openRecipeGateway(taskID, runID string, recipe *model.SandboxRecipe, transport string) (*runGateway, error) {
 	policy, err := sandbox.Policy(recipe)
 	if err != nil {
 		return nil, err
 	}
-	return o.openGateway(runID, taskID, runID, gatewayAllowlist, transport, true, policy)
+	mode, _ := recipeNetwork(recipe)
+	return o.openGateway(runID, taskID, runID, mode, transport, true, policy)
+}
+
+// recipeNetwork is the gateway and the engine network of a recipe's run,
+// whatever [container] network says.
+func recipeNetwork(recipe *model.SandboxRecipe) (mode, network string) {
+	if sandbox.Direct(recipe) {
+		return gatewayFull, ""
+	}
+	return gatewayAllowlist, container.NetworkNone
+}
+
+// reservedPorts is Delta Agent's own port on this machine.
+func (o *Orchestrator) reservedPorts() []int {
+	_, port, err := net.SplitHostPort(o.conf().Server.Addr)
+	if err != nil {
+		return nil
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil {
+		return nil
+	}
+	return []int{n}
 }
 
 // sharedGateway is the proxy-only gateway of one-shot containers on the
@@ -227,9 +251,10 @@ func (o *Orchestrator) openGateway(key, taskID, runID, mode, transport string, w
 	}
 	gw := &runGateway{key: key, taskID: taskID, runID: runID, dir: dir, mode: mode, transport: transport}
 	handler := &egress.Gateway{
-		Policy:  policy,
-		Port:    container.GatewayPort,
-		OnBlock: func(host string, port int, reason string) { o.noteEgressBlocked(gw, host, port, reason) },
+		Policy:   policy,
+		Port:     container.GatewayPort,
+		Reserved: o.reservedPorts(),
+		OnBlock:  func(host string, port int, reason string) { o.noteEgressBlocked(gw, host, port, reason) },
 	}
 	if withAPI {
 		handler.API = o.gatewayAPI(taskID)
@@ -699,7 +724,7 @@ func (o *Orchestrator) probeGateway(ctx context.Context, l *containerLaunch) err
 		return err
 	}
 	if l.Recipe != nil {
-		spec.Network = container.NetworkNone
+		_, spec.Network = recipeNetwork(l.Recipe)
 	}
 	spec.Mounts = append(spec.Mounts, o.gatewayMount(l.Gateway))
 	spec.Labels = map[string]string{containerLabelInstance + ".api": containerInstance(o.conf().Storage.DataDir)}

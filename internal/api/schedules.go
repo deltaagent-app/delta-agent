@@ -77,7 +77,7 @@ func (s *Server) handleDeleteSchedule(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRunSchedule(w http.ResponseWriter, r *http.Request) {
-	schedule, task, err := s.orch.RunScheduleNow(r.Context(), r.PathValue("id"))
+	schedule, task, err := s.orch.RunScheduleNowAs(r.Context(), requestCaller(r), r.PathValue("id"))
 	if err != nil {
 		s.writeError(w, err)
 		return

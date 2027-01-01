@@ -35,9 +35,14 @@ import (
 const FeatureContainer = "container-1"
 
 // FeatureSandbox is announced by a runner that starts a container from a
-// sandbox recipe. The server refuses a start that has one on any other
-// runner, which would leave the recipe out.
+// sandbox recipe. The server asks for FeatureSandboxHosts as well.
 const FeatureSandbox = "sandbox-1"
+
+// FeatureSandboxHosts is announced by a runner that also carries out a
+// recipe's hosts by the address they lead to, and its direct network. One
+// without it would let a name on the list, or any name in Full auto, lead to a
+// private address, so the server refuses every recipe's start there.
+const FeatureSandboxHosts = "sandbox-hosts-1"
 
 // Container operations.
 const (
@@ -138,7 +143,7 @@ type ContainerPrepareRequest struct {
 	Env []string `json:"env,omitempty"`
 	// Sandboxed asks for the seccomp profile a CLI's own sandbox needs.
 	Sandboxed bool `json:"sandboxed,omitempty"`
-	// Recipe is the run's sandbox recipe (FeatureSandbox): the mounts get the
+	// Recipe is the run's sandbox recipe (FeatureSandboxHosts): the mounts get the
 	// access it allows and the gateway its hosts. Policy then already holds
 	// its network, hosts and limits.
 	Recipe *model.SandboxRecipe `json:"recipe,omitempty"`

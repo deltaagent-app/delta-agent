@@ -160,6 +160,10 @@ type Policy struct {
 	rules []Rule
 	// any allows every host on every port (NewOpenPolicy).
 	any bool
+	// sandbox sorts the addresses a name leads to (NewSandboxPolicy), and
+	// listed are the rules a person wrote, which open more of them.
+	sandbox bool
+	listed  []Rule
 	// Refusal is the reason a refused destination is answered with; empty
 	// names the server's allowlist.
 	Refusal string
@@ -202,25 +206,7 @@ func (p *Policy) Allows(host string, port int) bool {
 	if p.any {
 		return port > 0 && port <= 65535
 	}
-	for _, r := range p.rules {
-		if r.Port == 0 {
-			if port != 80 && port != 443 {
-				continue
-			}
-		} else if r.Port != port {
-			continue
-		}
-		if r.Wildcard {
-			if strings.HasSuffix(host, "."+r.Host) {
-				return true
-			}
-			continue
-		}
-		if host == r.Host {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(p.rules, func(r Rule) bool { return r.matches(host, port) })
 }
 
 // normalizeHost lower-cases host, drops brackets and a trailing dot, and

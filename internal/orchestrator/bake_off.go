@@ -79,8 +79,10 @@ type CreateBakeOffInput struct {
 	Autostart   *bool    `json:"autostart"`
 	// PermissionMode is every contender's permission mode; absent inherits
 	// as at task creation, so contenders compare under the same rules.
-	PermissionMode *string                 `json:"permission_mode"`
-	Contenders     []BakeOffContenderInput `json:"contenders"`
+	PermissionMode *string `json:"permission_mode"`
+	// Sandbox holds for every contender, as at task creation.
+	Sandbox    *SandboxInput           `json:"sandbox"`
+	Contenders []BakeOffContenderInput `json:"contenders"`
 	// id is the bake-off's, for a create_bake_off action, whose own id says
 	// which one it made. Never decoded.
 	id string
@@ -143,6 +145,7 @@ func (o *Orchestrator) CreateBakeOffAs(ctx context.Context, c Caller, in CreateB
 			PlatformCore:      c.PlatformCore,
 			AutocompactTokens: c.AutocompactTokens,
 			PermissionMode:    in.PermissionMode,
+			Sandbox:           in.Sandbox,
 			Autostart:         in.Autostart,
 			Worktree:          &yes,
 			ProfileID:         in.ProfileID,

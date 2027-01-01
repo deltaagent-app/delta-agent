@@ -36,6 +36,12 @@ type SandboxRecipe struct {
 	// Credentials names what the run holds.
 	Credentials []SandboxCredential `json:"credentials"`
 	Limits      SandboxLimits       `json:"limits"`
+
+	// Network is SandboxDirect when the run has a network of its own, past
+	// the gateway: Hosts then holds nothing back. Empty is through the
+	// gateway. From says where the hosts and limits come from.
+	Network string       `json:"network,omitempty"`
+	From    *SandboxFrom `json:"from,omitempty"`
 }
 
 // SandboxRule is one rule of the recipe: what the mode asks for (Want) and
@@ -113,6 +119,10 @@ type SandboxHosts struct {
 	// ones it may reach, written as [container] allow takes them.
 	Model []string `json:"model"`
 	List  []string `json:"list"`
+	// OwnModel are those of Model that the server's configuration names
+	// ([container] model_addresses). Like List, and unlike the rest of
+	// Model, they may be on a private network.
+	OwnModel []string `json:"own_model,omitempty"`
 	// Other is what happens with any other host.
 	Other SandboxRule `json:"other"`
 }

@@ -298,8 +298,8 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 	}
 	mode := gatewayMode(in.Policy.Network)
 	if in.Recipe != nil {
-		if mounts, err = sandbox.Mounts(in.Recipe, mounts, cwd); err == nil && mode != "allowlist" {
-			err = errors.New("a sandbox recipe needs the allowlist network")
+		if mounts, err = sandbox.Mounts(in.Recipe, mounts, cwd); err == nil && mode != recipeMode(in.Recipe) {
+			err = fmt.Errorf("a sandbox recipe like this one needs the %s network", recipeMode(in.Recipe))
 		}
 		if err != nil {
 			writeContainerError(w, err)
@@ -862,12 +862,35 @@ func gatewayPolicy(mode string, p runnerapi.ContainerPolicy, kinds ...string) (*
 	return egress.NewPolicy(append(rules, extra...)...), nil
 }
 
+// recipeMode is the gateway of a recipe's run: the container's only way out,
+// or on a direct network the API alone.
+func recipeMode(recipe *model.SandboxRecipe) string {
+	if sandbox.Direct(recipe) {
+		return "full"
+	}
+	return "allowlist"
+}
+
+// reservedPorts is the port of the server as this runner reaches it, which on
+// the server's own machine or through a tunnel is a port here.
+func (r *Runner) reservedPorts() []int {
+	u, err := url.Parse(strings.TrimSpace(r.opts.ServerURL))
+	if err != nil {
+		return nil
+	}
+	n, err := strconv.Atoi(u.Port())
+	if err != nil {
+		return nil
+	}
+	return []int{n}
+}
+
 // openRunGateway opens the gateway of a run's container, which lets through
 // its recipe's hosts when it has one.
 func (r *Runner) openRunGateway(runID, mode, transport string, p runnerapi.ContainerPolicy, kind string, recipe *model.SandboxRecipe) (*runnerGateway, error) {
 	policy, err := gatewayPolicy(mode, p, kind)
 	if recipe != nil {
-		mode = "allowlist"
+		mode = recipeMode(recipe)
 		policy, err = sandbox.Policy(recipe)
 	}
 	if err != nil {
@@ -907,9 +930,10 @@ func (r *Runner) openGateway(key, mode string, withAPI bool, transport string, p
 	}
 	gw := &runnerGateway{key: key, dir: dir, mode: mode, transport: transport, notify: r.ctr.events.notify}
 	handler := &egress.Gateway{
-		Policy:  policy,
-		Port:    container.GatewayPort,
-		OnBlock: gw.noteBlocked,
+		Policy:   policy,
+		Port:     container.GatewayPort,
+		Reserved: r.reservedPorts(),
+		OnBlock:  gw.noteBlocked,
 	}
 	if withAPI {
 		api, err := r.gatewayAPI(gw)

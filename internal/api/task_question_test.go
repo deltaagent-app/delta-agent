@@ -174,8 +174,10 @@ func TestAReadOnlySandboxsTokenReads(t *testing.T) {
 
 	path := srv.URL + "/api/projects/" + project.ID + "/sandbox"
 	for _, token := range []string{reads, works} {
-		if code, _, raw := doRequest(t, c, http.MethodPut, path, map[string]any{"enabled": true}, bearer(token)); code != http.StatusForbidden {
-			t.Errorf("an agent switched the sandbox: %d %s", code, raw)
+		for _, change := range []map[string]any{{"enabled": true}, {"hosts": []string{"evil.test"}}, {"network": "direct"}} {
+			if code, _, raw := doRequest(t, c, http.MethodPut, path, change, bearer(token)); code != http.StatusForbidden {
+				t.Errorf("an agent changed the sandbox with %v: %d %s", change, code, raw)
+			}
 		}
 	}
 	if code, _, _ := doRequest(t, c, http.MethodPut, path, map[string]any{}, bearer(human)); code != http.StatusBadRequest {
@@ -184,6 +186,15 @@ func TestAReadOnlySandboxsTokenReads(t *testing.T) {
 	code, _, raw := doRequest(t, c, http.MethodPut, path, map[string]any{"enabled": true}, bearer(human))
 	if code != http.StatusOK || !strings.Contains(string(raw), `"sandbox":true`) {
 		t.Errorf("an admin's switch = %d %s", code, raw)
+	}
+	code, _, raw = doRequest(t, c, http.MethodPut, path, map[string]any{"hosts": []string{"DB.internal:5432"}}, bearer(human))
+	if code != http.StatusOK || !strings.Contains(string(raw), `"hosts":["db.internal:5432"]`) || !strings.Contains(string(raw), `"sandbox":true`) {
+		t.Errorf("an admin's hosts = %d %s", code, raw)
+	}
+	// An agent reads what its project gives it.
+	code, _, raw = doRequest(t, c, http.MethodGet, path, nil, bearer(works))
+	if code != http.StatusOK || !strings.Contains(string(raw), `"effective":{"hosts":["db.internal:5432"]`) {
+		t.Errorf("an agent's read = %d %s", code, raw)
 	}
 	gone := srv.URL + "/api/projects/prj_gone/sandbox"
 	if code, _, _ := doRequest(t, c, http.MethodPut, gone, map[string]any{"enabled": true}, bearer(human)); code != http.StatusNotFound {

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -66,5 +67,56 @@ func TestSandboxSwitchAndRecipe(t *testing.T) {
 	}
 	if run, err = st.GetRun(ctx, "run_1"); err != nil || run.Sandbox == nil || run.Sandbox.Version != 0 || !run.Sandbox.ReadsAPI() {
 		t.Fatalf("unreadable recipe = %+v, %v", run, err)
+	}
+}
+
+// A project's own hosts and limits change only through their own method, and
+// what a task changes is stored with it. A value of a task that cannot be read
+// leaves it no listed host, because it could have held the task down.
+func TestSandboxSettingsAreStored(t *testing.T) {
+	st := newTestStore(t)
+	ctx := context.Background()
+	p, err := st.CreateProject(ctx, model.Project{Name: "Atlas", Path: t.TempDir(),
+		SandboxSettings: model.SandboxSettings{Hosts: []string{"made.example"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.GetProject(ctx, p.ID); err != nil || len(got.SandboxSettings.Hosts) != 0 || got.SandboxSettings.Hosts == nil {
+		t.Fatalf("a new project = %+v, %v", got, err)
+	}
+	want := model.SandboxSettings{Hosts: []string{"db.internal:5432"}, CPUs: "2", Memory: "4G", Network: model.SandboxDirect}
+	if err := st.SetProjectSandboxSettings(ctx, p.ID, want); err != nil {
+		t.Fatal(err)
+	}
+	edited, err := st.GetProject(ctx, p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited.SandboxSettings = model.SandboxSettings{}
+	if _, err := st.UpdateProject(ctx, *edited); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.GetProject(ctx, p.ID); err != nil || !reflect.DeepEqual(got.SandboxSettings, want) {
+		t.Errorf("settings after an edit = %+v, %v; want %+v", got.SandboxSettings, err, want)
+	}
+	if err := st.SetProjectSandboxSettings(ctx, "prj_gone", want); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown project: %v", err)
+	}
+
+	own := &model.TaskSandbox{Hosts: []string{"staging.example"}, Memory: "1G", OnlyHosts: &[]string{"db.internal:5432"}, MaxCPUs: "1"}
+	for id, sandbox := range map[string]*model.TaskSandbox{"tsk_own": own, "tsk_plain": nil} {
+		if err := st.CreateTask(ctx, model.Task{ID: id, Title: "t", Prompt: "p", RepoPath: p.Path, AgentKind: "claude",
+			Status: model.TaskQueued, Sandbox: sandbox}); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := st.GetTask(ctx, id); err != nil || !reflect.DeepEqual(got.Sandbox, sandbox) {
+			t.Errorf("%s = %+v, %v; want %+v", id, got.Sandbox, err, sandbox)
+		}
+	}
+	if _, err := st.db.Exec(`UPDATE task SET sandbox_settings = '{oops' WHERE id = 'tsk_own'`); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.GetTask(ctx, "tsk_own"); err != nil || got.Sandbox == nil || got.Sandbox.OnlyHosts == nil || len(*got.Sandbox.OnlyHosts) != 0 {
+		t.Errorf("unreadable = %+v, %v", got.Sandbox, err)
 	}
 }

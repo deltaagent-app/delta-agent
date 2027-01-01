@@ -38,7 +38,9 @@ var carriedOut = []struct {
 	{"tools", func(r *model.SandboxRecipe) model.SandboxRule { return r.Tools },
 		[]string{model.SandboxAgent}},
 	{"hosts", func(r *model.SandboxRecipe) model.SandboxRule { return r.Hosts.Other },
-		[]string{model.SandboxRefuse, model.SandboxAnyHost}},
+		// Any host is a direct network, or a run from before the gateway told
+		// public addresses apart.
+		[]string{model.SandboxRefuse, model.SandboxPublic, model.SandboxAnyHost}},
 }
 
 // Check refuses a recipe that a container of this build cannot carry out: an
@@ -97,33 +99,56 @@ func Check(r *model.SandboxRecipe) error {
 	if (r.Commits.Now == model.SandboxNone) != (workspace == model.SandboxRead) {
 		return errors.New("the sandbox recipe's commits and git folder contradict each other")
 	}
-	_, err := hostRules(r)
+	switch r.Network {
+	case "":
+	case model.SandboxDirect:
+		if r.Mode == model.PermissionReadOnly {
+			return errors.New("read only reaches its model and nothing else, so it has no direct network")
+		}
+		if r.Hosts.Other.Now != model.SandboxAnyHost {
+			return errors.New("a direct network refuses no host, which this recipe asks for")
+		}
+	default:
+		return fmt.Errorf("the sandbox has no network %q", r.Network)
+	}
+	_, _, err := hostRules(r)
 	return err
 }
 
-// hostRules are the recipe's hosts as the gateway's rules.
-func hostRules(r *model.SandboxRecipe) ([]egress.Rule, error) {
-	rules, err := egress.ParseRules(slices.Concat(r.Hosts.Model, r.Hosts.List))
-	if err != nil {
-		return nil, fmt.Errorf("the sandbox recipe's hosts: %w", err)
+// hostRules are the recipe's hosts as the gateway's rules: those this build
+// knows for the agent's model, and those a person listed or configured.
+func hostRules(r *model.SandboxRecipe) (builtin, listed []egress.Rule, err error) {
+	if builtin, err = egress.ParseRules(r.Hosts.Model); err == nil {
+		listed, err = egress.ParseRules(slices.Concat(r.Hosts.OwnModel, r.Hosts.List))
 	}
-	return rules, nil
+	if err != nil {
+		return nil, nil, fmt.Errorf("the sandbox recipe's hosts: %w", err)
+	}
+	return builtin, listed, nil
 }
 
-// Policy is what the run's gateway lets through: the recipe's hosts, or every
-// host where the recipe refuses none.
+// Direct reports whether the run has a network of its own. Its gateway then
+// serves Delta Agent's API and is no proxy.
+func Direct(r *model.SandboxRecipe) bool { return r != nil && r.Network == model.SandboxDirect }
+
+// Policy is what the run's gateway lets through: the recipe's hosts, and in
+// Full auto every public one. It is nil on a direct network, where the gateway
+// is not the way out.
 func Policy(r *model.SandboxRecipe) (*egress.Policy, error) {
 	if err := Check(r); err != nil {
 		return nil, err
 	}
+	if Direct(r) {
+		return nil, nil
+	}
 	if r.Hosts.Other.Now == model.SandboxAnyHost {
 		return egress.NewOpenPolicy(), nil
 	}
-	rules, err := hostRules(r)
+	builtin, listed, err := hostRules(r)
 	if err != nil {
 		return nil, err
 	}
-	p := egress.NewPolicy(rules...)
+	p := egress.NewSandboxPolicy(r.Hosts.Other.Now == model.SandboxPublic, builtin, listed)
 	p.Refusal = refusal
 	return p, nil
 }

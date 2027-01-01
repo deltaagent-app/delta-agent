@@ -5,7 +5,9 @@ package orchestrator
 import (
 	"context"
 	"io"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -41,8 +43,24 @@ can move 'mv .git moved'
 echo "net $(ls /sys/class/net | tr '\n' ' ')"
 echo "api $(curl -s ` + "$DELTA_AGENT_URL" + `/api/health)"
 echo "unlisted $(curl -s -o /dev/null -w '%{http_connect}' https://not-listed.invalid/)"
+echo "private $(curl -s -o /dev/null -w '%{http_connect}' https://10.255.255.1/)"
+echo "own $(curl -s --noproxy '' "http://127.0.0.1:OPEN/")"
+echo "ownname $(curl -s --noproxy '' "http://localhost:OPEN/")"
+echo "ownother $(curl -s --noproxy '' -o /dev/null -w '%{http_code}' "http://127.0.0.1:CLOSED/")"
+echo "metadata $(curl -s -o /dev/null -w '%{http_connect}' https://169.254.169.254/)"
 echo "listed $(curl -s -o /dev/null -w '%{http_connect}' https://listed.invalid/)"
 `
+	// Two services of this machine stand in for the private network: nothing
+	// beyond it is contacted. One is listed, with its port. The container's
+	// own loopback is not proxied, so curl is told to ask the gateway.
+	service := func(text string) string {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, text) }))
+		t.Cleanup(srv.Close)
+		return srv.Listener.Addr().String()
+	}
+	listed, unlisted := service("reached"), service("leaked")
+	port := func(addr string) string { _, p, _ := net.SplitHostPort(addr); return p }
+	ports := strings.NewReplacer("OPEN", port(listed), "CLOSED", port(unlisted))
 	for _, tc := range []struct {
 		mode                       string
 		writes, commits            string
@@ -65,7 +83,7 @@ echo "listed $(curl -s -o /dev/null -w '%{http_connect}' https://listed.invalid/
 			o.SetContainerAPI(func(string) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "served") })
 			})
-			recipe, err := sandboxRecipe(tc.mode, sandboxProject{Hosts: o.conf().Container.Allow, Limits: sandboxLimits(o.conf())},
+			recipe, err := sandboxRecipe(tc.mode, combineSandbox(o.conf(), model.SandboxSettings{Hosts: []string{listed}}, nil),
 				sandboxTask{AgentKind: "claude"})
 			if err != nil {
 				t.Fatal(err)
@@ -87,7 +105,7 @@ echo "listed $(curl -s -o /dev/null -w '%{http_connect}' https://listed.invalid/
 				t.Fatalf("no agent to replace in the wrapper:\n%s", body)
 			}
 			cmd := exec.Command("/bin/sh", "-c", script)
-			cmd.Env = append(os.Environ(), "LIVE_PROBE="+probe, envPlatformURL+"="+scope.Container.APIURL,
+			cmd.Env = append(os.Environ(), "LIVE_PROBE="+ports.Replace(probe), envPlatformURL+"="+scope.Container.APIURL,
 				envPlatformAgentEnv+"="+envPlatformURL, "GIT_AUTHOR_NAME=x")
 			out, err := cmd.CombinedOutput()
 			if err != nil {
@@ -106,6 +124,23 @@ echo "listed $(curl -s -o /dev/null -w '%{http_connect}' https://listed.invalid/
 			} {
 				if got[k] != want {
 					t.Errorf("%s = %q, want %q", k, got[k], want)
+				}
+			}
+			// The listed address answers, in Read only not even that; the name
+			// that leads to it, the other port and a metadata address do not.
+			reached := "reached"
+			if tc.mode == model.PermissionReadOnly {
+				reached = ""
+			}
+			if !strings.Contains(got["own"], reached) || reached == "" && strings.Contains(got["own"], "reached") {
+				t.Errorf("listed address = %q, want %q", got["own"], reached)
+			}
+			if strings.Contains(got["ownname"], "reached") {
+				t.Errorf("localhost = %q without being listed", got["ownname"])
+			}
+			for _, k := range []string{"private", "ownother", "metadata"} {
+				if got[k] != "403" {
+					t.Errorf("%s = %q, want a refusal", k, got[k])
 				}
 			}
 			for k, stops := range map[string]bool{"unlisted": tc.unlistedStops, "listed": tc.listedStops} {

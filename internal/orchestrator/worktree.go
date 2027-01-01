@@ -363,6 +363,9 @@ type FollowupInput struct {
 	DependsOn   string   `json:"depends_on"`
 	ArtifactIDs []string `json:"artifact_ids"`
 	ImageIDs    []string `json:"image_ids"`
+	// Sandbox changes what the follow-up takes over of the parent's hosts and
+	// limits, as at task creation.
+	Sandbox *SandboxInput `json:"sandbox"`
 	// id is the new task's, set by an Agent action (taskIDFor).
 	id string
 }
@@ -431,6 +434,7 @@ func (o *Orchestrator) FollowUpAs(ctx context.Context, c Caller, parentID string
 		DependsOn:         dependsOn,
 		ArtifactIDs:       in.ArtifactIDs,
 		ImageIDs:          in.ImageIDs,
+		Sandbox:           in.Sandbox,
 		kept:              kept,
 	})
 }

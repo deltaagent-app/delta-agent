@@ -124,6 +124,11 @@ func (o *Orchestrator) authorizeTaskAction(ctx context.Context, c Caller, taskID
 	if task == nil {
 		return fmt.Errorf("%w: task %s", ErrNotFound, taskID)
 	}
+	if action == taskActionRetry {
+		if err := o.authorizeSandboxReach(ctx, c, *task, nil); err != nil {
+			return err
+		}
+	}
 	if c.thread {
 		if mode := permissionModeOf(*task); action == taskActionRetry && !modeWithin(c.sandboxed, mode, c.permission) {
 			return beyondProjectDefault(*task, mode, c.permission)

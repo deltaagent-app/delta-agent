@@ -208,6 +208,9 @@ type Task struct {
 	// Question marks a task that only answers a question about the code
 	// (IsQuestion), nil for any other.
 	Question *TaskQuestion `json:"question,omitempty"`
+	// Sandbox is what the task changes about its project's sandbox, nil for
+	// nothing.
+	Sandbox *TaskSandbox `json:"sandbox,omitempty"`
 	// MergeFollow is what Delta Agent knows about the task's merged request
 	// and why the task is still open after it, nil for neither.
 	MergeFollow *MergeFollow `json:"merge_follow,omitempty"`
@@ -2234,6 +2237,9 @@ type Project struct {
 	// (SandboxRecipe). Off unless an admin switches it on, by a route of its
 	// own: neither the project's other settings nor an agent change it.
 	Sandbox bool `json:"sandbox"`
+	// SandboxSettings are the project's own hosts and limits in those
+	// recipes, set by the same route.
+	SandboxSettings SandboxSettings `json:"sandbox_settings"`
 	// Git reports that the folder is a git checkout with a commit, so a new
 	// task there runs in its own worktree by default. API responses fill it
 	// from the folder each time (absent means no); it is never stored.

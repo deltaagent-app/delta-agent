@@ -158,9 +158,11 @@ func (o *Orchestrator) containerEnabled() bool { return o.conf().Container.Enabl
 // beyond the loopback is reached through the engine's gateway address. The
 // allowlist network has no network to reach it with, and the host network
 // shares this machine's by the operator's choice.
-func (o *Orchestrator) refuseOpenListener(rt container.Runtime) error {
+//
+// network is the one the container gets, as [container] network names it.
+func (o *Orchestrator) refuseOpenListener(rt container.Runtime, network string) error {
 	cfg := o.conf()
-	if cfg.Container.Network != config.ContainerNetworkFull || cfg.Server.Token != "" || cfg.Server.TokenSHA256 != "" {
+	if network != config.ContainerNetworkFull || cfg.Server.Token != "" || cfg.Server.TokenSHA256 != "" {
 		return nil
 	}
 	how, reached := container.ListenerReach(rt, cfg.Server.Addr)
@@ -384,7 +386,15 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, task model.Tas
 	if err != nil {
 		return nil, err
 	}
-	if err := o.refuseOpenListener(rt); err != nil {
+	// A recipe's run has no network but its gateway, or the direct one its
+	// project chose, whatever [container] network says.
+	recipe := run.Sandbox
+	gwMode, network, named := o.containerGatewayMode(), o.containerSpecNetwork(), cfg.Container.Network
+	if recipe != nil {
+		gwMode, network = recipeNetwork(recipe)
+		named = gwMode
+	}
+	if err := o.refuseOpenListener(rt, named); err != nil {
 		return nil, err
 	}
 	home := cfg.Container.Home
@@ -396,15 +406,10 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, task model.Tas
 	if err != nil {
 		return nil, err
 	}
-	// A recipe's run has no network but its gateway, whatever [container]
-	// network says: that is what holds it to its hosts.
-	recipe := run.Sandbox
-	gwMode, network := o.containerGatewayMode(), o.containerSpecNetwork()
 	if recipe != nil {
 		if mounts, err = sandbox.Mounts(recipe, mounts, cwd); err != nil {
 			return nil, err
 		}
-		gwMode, network = gatewayAllowlist, container.NetworkNone
 	}
 	mounts = append(mounts, container.Mount{Source: home})
 	plan, err := o.containerPlan(ctx, task.ProjectID, rt)
@@ -1070,7 +1075,7 @@ func (o *Orchestrator) oneShotSpec(ctx context.Context, rt container.Runtime, di
 // baseOneShotSpec is oneShotSpec without a gateway: the caller mounts its
 // own, or none.
 func (o *Orchestrator) baseOneShotSpec(ctx context.Context, rt container.Runtime, dir string) (container.Spec, error) {
-	if err := o.refuseOpenListener(rt); err != nil {
+	if err := o.refuseOpenListener(rt, o.conf().Container.Network); err != nil {
 		return container.Spec{}, err
 	}
 	cfg := o.conf()

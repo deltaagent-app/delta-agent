@@ -22,18 +22,13 @@ import (
 // Only a project with the switch on has one (model.Project.Sandbox); every
 // other start goes as if this file were not there.
 
-// sandboxProject is what a project puts into its runs' recipes. Hosts and
-// limits are the server's for now; a project's own belong here.
-type sandboxProject struct {
-	// Hosts are the hosts it may reach besides the model's.
-	Hosts  []string
-	Limits model.SandboxLimits
-}
-
-// sandboxTask is what a task puts into its runs' recipes. Hosts and limits
-// of its own belong here.
+// sandboxTask is what a task puts into its runs' recipes, besides the hosts
+// and limits it is combined with (sandboxValues).
 type sandboxTask struct {
 	AgentKind string
+	// OwnModel are the addresses the server's configuration gives the
+	// agent's model (config.ContainerConfig.ModelHosts).
+	OwnModel []string
 	// Question is a question about the code: nothing is written where it
 	// reads, so it has no artifact folder.
 	Question bool
@@ -53,12 +48,13 @@ func sandboxMode(mode model.PermissionMode) (model.PermissionMode, error) {
 	return "", fmt.Errorf("the sandbox has no permission mode %q", mode)
 }
 
-// sandboxRecipe combines a permission mode with the project's and the task's
-// settings. It reads nothing else: the same three give the same recipe.
+// sandboxRecipe combines a permission mode with the hosts and limits of the
+// server, the project and the task (combineSandbox). It reads nothing else:
+// the same three give the same recipe.
 //
 // Each rule says what the mode asks for and what holds today. A change that
 // enforces a rule sets Now to Want here and teaches internal/sandbox the word.
-func sandboxRecipe(mode model.PermissionMode, project sandboxProject, task sandboxTask) (*model.SandboxRecipe, error) {
+func sandboxRecipe(mode model.PermissionMode, values sandboxValues, task sandboxTask) (*model.SandboxRecipe, error) {
 	column, err := sandboxMode(mode)
 	if err != nil {
 		return nil, err
@@ -71,9 +67,10 @@ func sandboxRecipe(mode model.PermissionMode, project sandboxProject, task sandb
 		Version: model.SandboxRecipeVersion,
 		Mode:    column,
 		Hosts: model.SandboxHosts{
-			Model: append([]string{}, egress.AgentHosts(task.AgentKind)...),
-			List:  append([]string{}, project.Hosts...),
-			Other: held(model.SandboxRefuse),
+			Model:    append(egress.AgentHosts(task.AgentKind), task.OwnModel...),
+			List:     append([]string{}, values.Hosts...),
+			OwnModel: task.OwnModel,
+			Other:    held(model.SandboxRefuse),
 		},
 		API: held(model.SandboxTask),
 		// A person answers for a secret set to "always ask" in every mode.
@@ -82,7 +79,12 @@ func sandboxRecipe(mode model.PermissionMode, project sandboxProject, task sandb
 			{Kind: model.SandboxSignIn, Name: task.AgentKind},
 			{Kind: model.SandboxRunToken},
 		},
-		Limits: project.Limits,
+		Limits:  values.Limits,
+		Network: values.Network,
+		From:    values.From,
+	}
+	if r.Hosts.Model == nil {
+		r.Hosts.Model = []string{}
 	}
 	if mode != column {
 		r.TaskMode = mode
@@ -92,6 +94,12 @@ func sandboxRecipe(mode model.PermissionMode, project sandboxProject, task sandb
 	case model.PermissionReadOnly:
 		tree = model.SandboxRead
 		r.Hosts.List = []string{}
+		// The model and nothing else, whatever the project chose.
+		r.Network = ""
+		if r.From != nil {
+			from := *r.From
+			from.Hosts, r.From = nil, &from
+		}
 		r.Commits = held(model.SandboxNone)
 		// The model's hosts take no push, and there is nothing to push.
 		r.Push = held(model.SandboxNone)
@@ -109,10 +117,14 @@ func sandboxRecipe(mode model.PermissionMode, project sandboxProject, task sandb
 		r.AskSecrets = model.SandboxRule{Want: model.SandboxRefuse, Now: model.SandboxAsk}
 		r.Tools = model.SandboxRule{Want: model.SandboxAllowed, Now: model.SandboxAgent}
 	case model.PermissionFull:
-		r.Hosts.Other = model.SandboxRule{Want: model.SandboxPublic, Now: model.SandboxAnyHost}
+		r.Hosts.Other = held(model.SandboxPublic)
 		r.Commits = model.SandboxRule{Want: model.SandboxOwnBranch, Now: model.SandboxAnyBranch}
 		r.Push = model.SandboxRule{Want: model.SandboxOwnBranch, Now: model.SandboxAgent}
 		r.Tools = model.SandboxRule{Want: model.SandboxAllButAsk, Now: model.SandboxAgent}
+	}
+	if r.Network == model.SandboxDirect {
+		// Nothing stands between the container and the network.
+		r.Hosts.Other.Now = model.SandboxAnyHost
 	}
 	r.Mounts = []model.SandboxMount{
 		{Part: model.SandboxWorkspace, Access: tree},
@@ -245,9 +257,13 @@ func (o *Orchestrator) runSandbox(ctx context.Context, task model.Task, run mode
 	if !cfg.Container.Enabled {
 		return nil, errSandboxNoEngine
 	}
+	project, err := o.st.GetProject(ctx, task.ProjectID)
+	if err != nil {
+		return nil, fmt.Errorf("sandbox: read the project: %w", err)
+	}
 	r, err := sandboxRecipe(run.PermissionMode,
-		sandboxProject{Hosts: cfg.Container.Allow, Limits: sandboxLimits(cfg)},
-		sandboxTask{AgentKind: run.AgentKind, Question: task.IsQuestion()})
+		combineSandbox(cfg, project.SandboxSettings, task.Sandbox),
+		sandboxTask{AgentKind: run.AgentKind, OwnModel: cfg.Container.ModelHosts(run.AgentKind), Question: task.IsQuestion()})
 	if err != nil {
 		return nil, err
 	}
@@ -270,21 +286,36 @@ func withConnections(r *model.SandboxRecipe, names []string) *model.SandboxRecip
 // sandboxNetworkSection is the "## Network" block of a task in a project with
 // the sandbox on. The context is written once and a queued task's mode can
 // still change, so it says what every mode reaches.
-func (o *Orchestrator) sandboxNetworkSection() string {
-	list := "nothing more (the server lists no hosts)"
-	if allow := o.conf().Container.Allow; len(allow) > 0 {
-		list = strings.Join(allow, ", ")
+func (o *Orchestrator) sandboxNetworkSection(ctx context.Context, projectID string, task *model.TaskSandbox) (string, error) {
+	p, err := o.st.GetProject(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	values := combineSandbox(o.conf(), p.SandboxSettings, task)
+	readOnly := "- Read only: nothing more. The workspace is read-only too, apart from\n" +
+		"  " + artifacts.WorkDir + "; write other files to the temporary folder.\n"
+	refused := "Any other host is refused with HTTP 403, and there is no DNS or direct\n" +
+		"connection, so git over SSH does not work (use https remotes) and a tool that\n" +
+		"ignores the proxy variables cannot connect. When the work needs another host,\n" +
+		"say which one, with its port, and ask the human to add it to the project's\n" +
+		"sandbox settings or to a new task. An agent cannot add one."
+	if values.Network == model.SandboxDirect {
+		return "## Network\n" +
+			"This task's agent runs in a sandbox. In Ask first, Sandboxed and Full auto it\n" +
+			"has a direct network: no host is held back. In Read only Delta Agent's proxy\n" +
+			"(HTTP_PROXY and HTTPS_PROXY are then set) is the only way out:\n" +
+			readOnly + refused, nil
+	}
+	list := "nothing more (no hosts are listed)"
+	if len(values.Hosts) > 0 {
+		list = strings.Join(values.Hosts, ", ")
 	}
 	return "## Network\n" +
 		"This task's agent runs in a sandbox with no network of its own. Delta Agent's\n" +
 		"proxy (HTTP_PROXY and HTTPS_PROXY are set) lets it reach its model and, by\n" +
 		"permission mode:\n" +
-		"- Read only: nothing more. The workspace is read-only too, apart from\n" +
-		"  " + artifacts.WorkDir + "; write other files to the temporary folder.\n" +
+		readOnly +
 		"- Ask first and Sandboxed: " + list + ".\n" +
-		"- Full auto: any host.\n" +
-		"Any other host is refused with HTTP 403, and there is no DNS or direct\n" +
-		"connection, so git over SSH does not work (use https remotes) and a tool that\n" +
-		"ignores the proxy variables cannot connect. When the work needs another host,\n" +
-		"say which one and ask the human to add it to [container] allow."
+		"- Full auto: any public host, and of private addresses only those above.\n" +
+		refused, nil
 }

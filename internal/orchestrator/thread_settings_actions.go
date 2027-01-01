@@ -276,7 +276,7 @@ func readSettings(ctx context.Context, o *Orchestrator, p *actionPerson, input j
 		"permission_mode": project.PermissionMode, "unattended_permission_mode": project.UnattendedPermissionMode,
 		"protected_branches": project.ProtectedBranches, "close_merged_tasks": project.CloseMergedTasks,
 		"cleanup_claude_scratchpads": project.CleanupClaudeScratchpads,
-		"sandbox":                    project.Sandbox,
+		"sandbox":                    map[string]any{"on": project.Sandbox, "settings": project.SandboxSettings},
 		"allowed_agent_kinds":        cost.AllowedAgentKinds, "allowed_claude_accounts": cost.AllowedClaudeAccounts,
 		"extra_usage": cost.ExtraUsage,
 	}

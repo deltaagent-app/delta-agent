@@ -7166,6 +7166,10 @@
           "rubric_id": {
             "type": "string"
           },
+          "sandbox": {
+            "$ref": "#/components/schemas/SandboxInput",
+            "description": "Sandbox holds for every contender, as at task creation."
+          },
           "skill_ids": {
             "items": {
               "type": "string"
@@ -7275,6 +7279,10 @@
           "runner_pool": {
             "description": "RunnerPool places the task on any connected runner that carries\nevery label in RunnerLabels (any runner when there is none) and has a\nfree slot, when the queue starts it; absent follows the parent, then\nthe project. It and a non-empty RunnerID are exclusive.",
             "type": "boolean"
+          },
+          "sandbox": {
+            "$ref": "#/components/schemas/SandboxInput",
+            "description": "Sandbox changes the hosts and limits the task gets in a project that\nruns its tasks in the sandbox. A follow-up or subtask takes over its\nparent's. An agent can only make them tighter than its own task's."
           },
           "schedule_id": {
             "description": "ScheduleID is set by the scheduler when a schedule creates a task. It is\naccepted here so the link is written atomically with the task row.",
@@ -8334,6 +8342,10 @@
           },
           "rubric_id": {
             "type": "string"
+          },
+          "sandbox": {
+            "$ref": "#/components/schemas/SandboxInput",
+            "description": "Sandbox changes the task's own hosts and limits, as at creation."
           },
           "skill_ids": {
             "description": "SkillIDs and MemoryIDs replace the explicit picks; RubricID \"\" means\nthe kept settings' rubric, if any.",
@@ -9451,6 +9463,10 @@
           },
           "prompt": {
             "type": "string"
+          },
+          "sandbox": {
+            "$ref": "#/components/schemas/SandboxInput",
+            "description": "Sandbox changes what the follow-up takes over of the parent's hosts and\nlimits, as at task creation."
           },
           "title": {
             "type": "string"
@@ -13320,6 +13336,10 @@
             "description": "Sandbox starts every new run of the project from a sandbox recipe\n(SandboxRecipe). Off unless an admin switches it on, by a route of its\nown: neither the project's other settings nor an agent change it.",
             "type": "boolean"
           },
+          "sandbox_settings": {
+            "$ref": "#/components/schemas/SandboxSettings",
+            "description": "SandboxSettings are the project's own hosts and limits in those recipes,\nset by the same route."
+          },
           "stats": {
             "$ref": "#/components/schemas/ProjectStats",
             "description": "Stats is populated on list/detail responses."
@@ -13347,6 +13367,7 @@
           "permission_mode",
           "protected_branches",
           "sandbox",
+          "sandbox_settings",
           "unattended_permission_mode",
           "updated_at"
         ],
@@ -15286,6 +15307,13 @@
           "other": {
             "$ref": "#/components/schemas/SandboxRule",
             "description": "Other is what happens with any other host."
+          },
+          "own_model": {
+            "description": "OwnModel are those of Model that the server's configuration names\n([container] model_addresses). Like List, and unlike the rest of Model,\nthey may be on a private network.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -15356,6 +15384,9 @@
             },
             "type": "array"
           },
+          "from": {
+            "$ref": "#/components/schemas/SandboxFrom"
+          },
           "hosts": {
             "$ref": "#/components/schemas/SandboxHosts"
           },
@@ -15371,6 +15402,10 @@
               "$ref": "#/components/schemas/SandboxMount"
             },
             "type": "array"
+          },
+          "network": {
+            "description": "Network is \"direct\" when the run has a network of its own, past the\ngateway: Hosts then holds nothing back. Empty is through the gateway.",
+            "type": "string"
           },
           "push": {
             "$ref": "#/components/schemas/SandboxRule"
@@ -15397,6 +15432,179 @@
           "push",
           "tools",
           "version"
+        ],
+        "type": "object"
+      },
+      "SandboxProjectInput": {
+        "description": "SandboxProjectInput is the PUT /api/projects/{id}/sandbox payload. Absent\nfields keep their value; at least one is needed.",
+        "properties": {
+          "cpus": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "memory": {
+            "type": "string"
+          },
+          "network": {
+            "description": "\"direct\" or empty.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SandboxInput": {
+        "description": "SandboxInput is what a request changes about a task's sandbox. Absent\nfields keep what the task has or takes over from the task it follows.",
+        "properties": {
+          "cpus": {
+            "description": "CPUs and Memory take the place of the project's limits, \"\" goes back to\nthem. An agent can only lower them.",
+            "type": "string"
+          },
+          "hosts": {
+            "description": "Hosts are added to the project's. An agent can only name hosts its own\ntask reaches.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "memory": {
+            "type": "string"
+          },
+          "only_hosts": {
+            "description": "OnlyHosts leaves no more than these of all the hosts.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "TaskSandbox": {
+        "description": "TaskSandbox is what one task changes for its own runs. hosts, cpus and\nmemory are a person's; the others only ever take away, and are all an agent\ncan set for the work it starts.",
+        "properties": {
+          "cpus": {
+            "type": "string"
+          },
+          "hosts": {
+            "description": "Hosts are added to the server's and the project's; CPUs and Memory\ntake the place of their limits.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "max_cpus": {
+            "description": "MaxCPUs and MaxMemory hold the limits down to what the agent that\nstarted the task has or asked for.",
+            "type": "string"
+          },
+          "max_memory": {
+            "type": "string"
+          },
+          "memory": {
+            "type": "string"
+          },
+          "only_hosts": {
+            "description": "OnlyHosts leaves the task no more of the combined hosts than these;\nempty but present is none of them, absent all.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SandboxFrom": {
+        "description": "SandboxFrom says where the recipe's hosts and limits come from: server,\nproject or task; maximum where the server's maximum cut a limit down, agent\nwhere the agent that started the task did.",
+        "properties": {
+          "cpus": {
+            "type": "string"
+          },
+          "hosts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Hosts maps each entry of SandboxHosts.list to its level.",
+            "type": "object"
+          },
+          "memory": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SandboxView": {
+        "description": "SandboxView is a project's sandbox as its settings and the form for a new\ntask show it.",
+        "properties": {
+          "effective": {
+            "$ref": "#/components/schemas/SandboxSettings",
+            "description": "Effective is what a new task gets when nobody changes anything."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "maximum": {
+            "$ref": "#/components/schemas/SandboxMaximum"
+          },
+          "server": {
+            "$ref": "#/components/schemas/SandboxSettings",
+            "description": "Server is what the server gives every project, Maximum the highest\nlimits a project or a task can set; empty is none."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/SandboxSettings"
+          }
+        },
+        "required": [
+          "effective",
+          "enabled",
+          "maximum",
+          "server",
+          "settings"
+        ],
+        "type": "object"
+      },
+      "SandboxMaximum": {
+        "description": "SandboxMaximum are the highest limits the server lets anyone set.",
+        "properties": {
+          "cpus": {
+            "type": "string"
+          },
+          "memory": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SandboxSettings": {
+        "description": "SandboxSettings are a project's own hosts and limits. Empty values follow\nthe server's.",
+        "properties": {
+          "cpus": {
+            "description": "CPUs and Memory (\"2\", \"8G\") take the place of the server's limits.",
+            "type": "string"
+          },
+          "hosts": {
+            "description": "Hosts are added to the server's, written as [container] allow takes\nthem.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "memory": {
+            "type": "string"
+          },
+          "network": {
+            "description": "Network is \"direct\" for a network of the engine's own, without control\nper host; empty goes through the gateway.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hosts"
         ],
         "type": "object"
       },
@@ -18355,6 +18563,10 @@
           "runner_pool": {
             "description": "RunnerPool asks for any connected runner that carries every label in\nRunnerLabels (any runner when there is none) and has a free queue\nslot. RunnerID stays empty until the queue places the task, then names\nthe runner it was placed on for good, and RepoPath becomes its folder\nthere.",
             "type": "boolean"
+          },
+          "sandbox": {
+            "$ref": "#/components/schemas/TaskSandbox",
+            "description": "Sandbox is what the task changes about its project's sandbox, absent for\nnothing."
           },
           "schedule_id": {
             "description": "ScheduleID records the schedule that created the task. It is empty for a\nmanually created task.",
@@ -39137,8 +39349,89 @@
       }
     },
     "/api/projects/{id}/sandbox": {
+      "get": {
+        "description": "**Documented contract:** Returns: `SandboxView`",
+        "operationId": "getProjectsByIDSandbox",
+        "parameters": [
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Read a project's sandbox",
+        "tags": [
+          "Projects"
+        ],
+        "x-human-gate": false,
+        "x-required-role": "viewer"
+      },
       "put": {
-        "description": "**Documented contract:** Body: `{\"enabled\": true}` · Returns: `Project` (human gate)",
+        "description": "**Documented contract:** Body: `{\"enabled\": true, \"hosts\": [], \"cpus\": \"\", \"memory\": \"\", \"network\": \"\"}`, each optional · Returns: `Project` (human gate)",
         "operationId": "putProjectsByIDSandbox",
         "parameters": [
           {
@@ -39173,15 +39466,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "properties": {
-                  "enabled": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "enabled"
-                ],
-                "type": "object"
+                "$ref": "#/components/schemas/SandboxProjectInput"
               }
             }
           },
