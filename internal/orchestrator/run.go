@@ -3142,7 +3142,8 @@ func (o *Orchestrator) settleTurn(ctx context.Context, taskID string, turn int64
 		// A stray event settled us early; leave the run as working. Not when
 		// the task was paused at its spend limit since the status was read:
 		// it waits for a person, and the interrupted agent's idle settles it.
-		if !o.spendPaused(taskID, runID) {
+		// Nor while it is parked on a subagent's request.
+		if !o.spendPaused(taskID, runID) && !o.subagentHolds(ctx, taskID, runID, target) {
 			settled = settle(model.TaskRunning, model.RunRunning)
 		}
 	default:

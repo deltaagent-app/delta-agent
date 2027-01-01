@@ -275,6 +275,19 @@ func (p *parser) agyCard() (first, last int, key string, ok bool) {
 	return first, last, m[1], true
 }
 
+// agyInputBelow reports whether the input box is drawn below line i. A dialog
+// of the main agent takes the box's place, so options above one are a list in a
+// reply. The footer of a working agent, "esc to cancel", would pass for their
+// key hint.
+func (p *parser) agyInputBelow(i int) bool {
+	for i++; i+1 < len(p.lines); i++ {
+		if isRule(p.text(i)) && strings.HasPrefix(p.text(i+1), ">") {
+			return true
+		}
+	}
+	return false
+}
+
 // agyView tells a subagent's view by the keys at its bottom: its heading
 // scrolls away.
 func (p *parser) agyView() SubagentScreen {

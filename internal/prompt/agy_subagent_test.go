@@ -136,3 +136,16 @@ func TestSameWrapped(t *testing.T) {
 		}
 	}
 }
+
+// A working agent's footer names Esc, as the hint under a dialog does. A list
+// in its reply, above the input box, is still no question.
+func TestAgyListAboveInputBoxIsNoQuestion(t *testing.T) {
+	rule := strings.Repeat("─", 40)
+	for _, mark := range []string{"  ", "> "} {
+		screen := "● Spawned 2 subagents\n\n  Steps:\n" + mark + "1. Writer makes a file\n  2. Runner runs it\n\n" +
+			rule + "\n>\n" + rule + "\nesc to cancel\n"
+		if got := Asking("agy", screen); got != nil {
+			t.Errorf("mark %q: Asking returned %+v", mark, got)
+		}
+	}
+}

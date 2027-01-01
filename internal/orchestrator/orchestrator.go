@@ -629,8 +629,9 @@ type activeRun struct {
 	// pending, clears it, so each such episode is recorded once.
 	unreadNoted bool
 	// unreported marks dialog as one the agent shows while herdr reports it
-	// idle (see unreported.go). It lets the dialog be answered without herdr's
-	// blocked, and keeps follow-up messages from being typed into it.
+	// idle, or working for a subagent's request (see unreported.go). It lets
+	// the dialog be answered without herdr's blocked, and keeps follow-up
+	// messages from being typed into it.
 	unreported bool
 	// answeredDialog is the id of the dialog last answered through
 	// AnswerDialog. Still drawn after it closed, it is not a new question.
@@ -2172,6 +2173,11 @@ func (o *Orchestrator) applyAgentStatus(ctx context.Context, d herdr.AgentStatus
 		if o.codexPromptWaiting(ctx, taskID, runID, target) {
 			return
 		}
+	}
+
+	// A subagent's request stays up while the main agent works.
+	if d.AgentStatus == "working" && o.subagentHolds(ctx, taskID, runID, target) {
+		return
 	}
 
 	if (d.AgentStatus == "idle" || d.AgentStatus == "done" || d.AgentStatus == "working") && prev == model.TaskNeedsInput {

@@ -262,3 +262,68 @@ func TestValidName(t *testing.T) {
 		}
 	}
 }
+
+// link makes path a symbolic link to target.
+func link(t *testing.T, target, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// An agent that is kept away from the rest of the machine plants links and a
+// plugin list that lead to the operator's files. Without Checkout the same
+// links are followed.
+func TestDiscoverStaysInTheCheckoutAndTheHome(t *testing.T) {
+	operator, home := t.TempDir(), t.TempDir()
+	checkout := filepath.Join(operator, "work", "tree")
+	secret := filepath.Join(operator, "auth.json")
+	write(t, secret, `{"token":"stand-in"}`)
+	write(t, filepath.Join(operator, ".git", "HEAD"), "x")
+	write(t, filepath.Join(operator, ".claude", "skills", "above", "SKILL.md"), skill("above", "The operator's"))
+	write(t, filepath.Join(operator, "plug", "commands", "theirs.md"), "The operator's.")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("CODEX_HOME", filepath.Join(operator, "codex"))
+	write(t, filepath.Join(operator, "codex", "skills", "env", "SKILL.md"), skill("env", "The server's own"))
+
+	// Links that stay inside keep working, relative and absolute.
+	write(t, filepath.Join(checkout, ".agents", "skills", "lint", "SKILL.md"), skill("lint", "Run the linters"))
+	link(t, filepath.Join("..", "..", ".agents", "skills", "lint"), filepath.Join(checkout, ".claude", "skills", "lint"))
+	write(t, filepath.Join(checkout, "prompts", "fix.md"), "Fix it.")
+	link(t, filepath.Join(checkout, "prompts", "fix.md"), filepath.Join(checkout, ".claude", "commands", "fix.md"))
+	write(t, filepath.Join(home, "plug", "commands", "ours.md"), "Ours.")
+
+	link(t, secret, filepath.Join(checkout, ".claude", "commands", "leak.md"))
+	link(t, filepath.Join(operator, ".claude", "skills"), filepath.Join(checkout, ".opencode", "skills"))
+	write(t, filepath.Join(operator, "other.json"), `{"token":"stand-in"}`)
+	link(t, filepath.Join(operator, "other.json"), filepath.Join(home, ".claude", "commands", "homeleak.md"))
+	write(t, filepath.Join(operator, "plug2", "commands", "theirs.md"), "The operator's.")
+	link(t, filepath.Join(operator, "plug2"), filepath.Join(home, "linked"))
+	write(t, filepath.Join(home, ".claude", "settings.json"), `{"enabledPlugins":{"a@m":true,"b@m":true,"c@m":true}}`)
+	write(t, filepath.Join(home, ".claude", "plugins", "installed_plugins.json"), `{"plugins":{
+		"a@m":[{"installPath":"`+filepath.Join(operator, "plug")+`"}],
+		"b@m":[{"installPath":"`+filepath.Join(home, "linked")+`"}],
+		"c@m":[{"installPath":"`+filepath.Join(home, "plug")+`"}]}}`)
+
+	check := func(what string, got map[string]Entry, want ...string) {
+		t.Helper()
+		for _, name := range want {
+			if _, ok := got[name]; !ok {
+				t.Errorf("%s: %s is missing", what, name)
+			}
+			delete(got, name)
+		}
+		if len(got) != 0 {
+			t.Errorf("%s: also found %+v", what, got)
+		}
+	}
+	// The checkout has no .git: the agent removed it.
+	check("kept away", byName(Discover(Roots{Cwd: checkout, Checkout: checkout, Home: home})), "lint", "fix", "c:ours")
+	check("kept away, no home", byName(Discover(Roots{Cwd: checkout, Checkout: checkout})), "lint", "fix")
+	check("not kept away", byName(Discover(Roots{Cwd: checkout, Home: home})),
+		"lint", "fix", "c:ours", "leak", "above", "homeleak", "a:theirs", "b:theirs", "env")
+}

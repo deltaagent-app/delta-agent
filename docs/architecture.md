@@ -137,7 +137,7 @@ Go server ◄──── runner dials out: upgrade + HTTP/2 ──── delta-
 | `internal/agentproposal` | Forgiving parser of the agents a model proposes for a project in Agent mode; turns Autopilot into Manage |
 | `internal/subtasks` | `delta-agent:subtask` delegation block parser |
 | `internal/issues` | `delta-agent:issue` proposal block parser (backlog) |
-| `internal/agentskills` | Read-only scan of the built-in agent CLIs' skill and command folders behind the slash menu (Claude, Codex, OpenCode, Antigravity CLI; its `.agents/skills` and `~/.gemini` folders) |
+| `internal/agentskills` | Read-only scan of the built-in agent CLIs' skill and command folders behind the slash menu (Claude, Codex, OpenCode, Antigravity CLI; its `.agents/skills` and `~/.gemini` folders). For an agent in a container or under the agent user it reads below the checkout and that agent's home only (`Roots.Checkout`, `folder.go`) |
 | `internal/skillrepo` | Parses GitHub addresses, shallow-clones a repository and scans it for `SKILL.md` folders (Library → Load skills from GitHub) |
 | `internal/projectfs` | Read-only listing and reading of a project's files for the file pane, confined to the project root with `os.Root` |
 | `internal/scratchpad` | Conservative Claude session-scratchpad cleanup: `/proc` liveness, bounded project-reference scan, symlink-safe removal and byte accounting; the agent-user side (`CleanAsAgent`, `RunAsAgent`) shared by the server and a runner |
@@ -1738,7 +1738,10 @@ screen it just read as that view: on the main screen Esc interrupts the agent. A
 request that does not fit on the screen is not read; the task then waits in
 `needs_input` with the terminal's text. While subagents run, `watchSubagents`
 reads the screen every 2 seconds, since herdr has no rule for the card and the
-next request in the queue comes without a status event.
+next request in the queue comes without a status event. herdr keeps reporting
+the main agent as working or idle under the card, so a task parked on it stays
+in `needs_input` through a working status while the request is on screen
+(`subagentHolds`).
 
 ### Auto-answer rules
 
