@@ -1668,9 +1668,10 @@
     padding: 0 12px;
   }
 
-  /* An open task fills a phone's screen, as an open thread does: its own
-     action bar is the top bar, and a notice waits on the other pages. */
-  .app-shell:has(.page--task) :is(.topbar, .agents-notice) {
+  /* An open task fills a phone's screen, as an open thread does: a notice
+     waits on the other pages, and the task's own bar is the tab bar. */
+  .app-shell:has(.page--task) :is(.topbar, .agents-notice),
+  .app-shell:has(.task-tabbar) > .tabbar {
     display: none;
   }
 

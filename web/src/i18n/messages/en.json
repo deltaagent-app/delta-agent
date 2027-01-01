@@ -9304,6 +9304,10 @@
     "defaultMessage": "What it may finish by itself",
     "description": "Heading under the agent level Autopilot, where a person switches it on."
   },
+  "backgroundJobs.button": {
+    "defaultMessage": "Jobs",
+    "description": "Short label under the lamp and count of background jobs in the phone's task bar."
+  },
   "backgroundJobs.command.label": {
     "defaultMessage": "Command",
     "description": "Accessible name of the box that shows a shell command."
@@ -32058,6 +32062,21 @@
   "taskDetail.meta.warningLabel": {
     "defaultMessage": "Warning: {warning}",
     "description": "Accessible name of the task's warning badge. {warning} is the warning, already worded."
+  },
+  "taskDetail.phoneBar.app": {
+    "defaultMessage": "Go to",
+    "description": "Row of the phone's task menu that opens the app's own menu: its pages, search, New task, theme and Help."
+  },
+  "taskDetail.phoneBar.appHint": {
+    "defaultMessage": "Other pages, search and a new task"
+  },
+  "taskDetail.phoneBar.chat": {
+    "defaultMessage": "Chat",
+    "description": "Short name of the Conversation tab in the phone's task bar. A noun."
+  },
+  "taskDetail.phoneBar.label": {
+    "defaultMessage": "Task controls",
+    "description": "Accessible name of the phone's bottom bar on a task page."
   },
   "taskDetail.pr.description": {
     "defaultMessage": "Pushes the task's branch to its remote, then runs {command}. Nothing is forced.",

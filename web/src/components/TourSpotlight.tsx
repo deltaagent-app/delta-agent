@@ -15,6 +15,9 @@ interface Scene {
   y: number;
 }
 
+/** The bars around the page: nothing of the page lies under an area in one of them. */
+const SHELL = ".topbar, .rail, .tabbar";
+
 const visible = (element: Element) => {
   const { width, height } = element.getBoundingClientRect();
   return width > 0 && height > 0;
@@ -81,18 +84,18 @@ export function TourSpotlight({
       const area = findArea(names);
       const view = { width: window.innerWidth, height: window.innerHeight };
       // The phone's tab bar lies over the page's own areas.
-      const bar = area?.closest(".topbar, .rail") ? null : document.querySelector(".tabbar");
+      const bar = area?.closest(SHELL) ? null : document.querySelector(".tabbar");
       const floor = bar && visible(bar) ? bar.getBoundingClientRect().top : view.height;
       // The page is still loading: the card waits where it is, unlit.
       const waiting = !area && names.length > 0 && performance.now() - started < GIVE_UP_MS;
       if (area && area !== brought) {
         brought = area;
         const { top, bottom, height } = area.getBoundingClientRect();
-        if (!area.closest(".topbar, .rail") && (top < 80 || bottom > floor - GAP)) {
+        if (!area.closest(SHELL) && (top < 80 || bottom > floor - GAP)) {
           area.scrollIntoView({ block: height > view.height / 2 ? "start" : "center" });
         }
       }
-      const inShell = area?.closest(".topbar, .rail");
+      const inShell = area?.closest(SHELL);
       const link = area && !inShell ? document.querySelector('.rail__link[aria-current="page"]') : null;
       const lit = link && visible(link) ? link.getBoundingClientRect() : null;
       const size = { width: card.offsetWidth, height: card.offsetHeight };

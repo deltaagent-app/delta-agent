@@ -52,7 +52,7 @@ import { AuthGate, AuthSplash, OperatorTokenKeep, type SignInCredential } from "
 import { takeSignInToken } from "./lib/signInLink";
 import { confirmWithPasskey, signInWithPasskey } from "./lib/passkeys";
 import { clearSignInResult, pendingSignInResult, signInErrorText } from "./lib/signInResult";
-import { Rail, TabBar } from "./components/Rail";
+import { PhoneShellContext, Rail, TabBar, type PhoneShell } from "./components/Rail";
 import { EntryBar, EntryRail, TopBar, ViewerBadge } from "./components/TopBar";
 import { UsageLimits } from "./components/UsageLimits";
 import { NewTaskDialog, type NewTaskBranch } from "./components/NewTaskDialog";
@@ -900,8 +900,23 @@ const ShellBody = memo(function ShellBody({
     );
   }
 
+  const phoneShell: PhoneShell = {
+    pathname: location.pathname,
+    dashboard,
+    triage,
+    waitingOnMe,
+    streamStatus,
+    isMock,
+    filesOpen,
+    onToggleFiles: toggleFiles,
+    onShowHelp: showPageHelp,
+    onOpenSearch: openSearch,
+    onNewTask: openBlankTask,
+  };
+
   return (
     <HelpProvider value={showHelp}>
+      <PhoneShellContext.Provider value={phoneShell}>
       <ReportProblemProvider value={reportProblem}>
       <div className="app-shell" data-files={filesOpen ? "open" : "closed"}>
         <a href="#main" className="skip-link">
@@ -1025,17 +1040,7 @@ const ShellBody = memo(function ShellBody({
           </main>
         </div>
 
-        <TabBar
-          pathname={location.pathname}
-          dashboard={dashboard}
-          triage={triage}
-          waitingOnMe={waitingOnMe}
-          streamStatus={streamStatus}
-          isMock={isMock}
-          filesOpen={filesOpen}
-          onToggleFiles={toggleFiles}
-          onShowHelp={showPageHelp}
-        />
+        <TabBar shell={phoneShell} />
 
         {project ? (
           <FilesPane
@@ -1087,6 +1092,7 @@ const ShellBody = memo(function ShellBody({
         <ToastViewport />
       </div>
       </ReportProblemProvider>
+      </PhoneShellContext.Provider>
     </HelpProvider>
   );
 });

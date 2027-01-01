@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { TaskSpend } from "../../lib/api";
 import { useClock } from "../../hooks/useClock";
+import { usePhone } from "../../hooks/usePhone";
 import { formatCost } from "../../lib/format";
 import { t } from "../../i18n";
 import { Link } from "../../lib/router";
@@ -90,32 +91,41 @@ export function SpendPausedNotice({ spend }: { spend: TaskSpend }): ReactNode {
 }
 
 export function TaskSkeleton(): ReactNode {
+  const phone = usePhone();
   return (
     <section className="page page--task" aria-busy="true">
       <div className="detail-body">
         <div className="detail-main">
-          <div className="task-action-bar">
-            <div className="task-action-bar__inner">
-              <div className="task-bar__lead">
-                <Skeleton width={36} height={36} />
-              </div>
-              <div className="task-header__actions">
-                <Skeleton width={96} height={32} />
-                <Skeleton width={88} height={32} />
-              </div>
+          {phone ? (
+            <div className="task-phone-title">
+              <Skeleton width="62%" height={18} />
             </div>
-          </div>
-          <div className="detail-scroll conversation__scroll">
-            <header className="task-header">
-              <div className="task-header__inner">
-                <Skeleton width="48%" height={26} />
-                <div className="detail-meta">
-                  <Skeleton width={84} height={14} />
-                  <Skeleton width={120} height={14} />
-                  <Skeleton width={180} height={14} />
+          ) : (
+            <div className="task-action-bar">
+              <div className="task-action-bar__inner">
+                <div className="task-bar__lead">
+                  <Skeleton width={36} height={36} />
+                </div>
+                <div className="task-header__actions">
+                  <Skeleton width={96} height={32} />
+                  <Skeleton width={88} height={32} />
                 </div>
               </div>
-            </header>
+            </div>
+          )}
+          <div className="detail-scroll conversation__scroll">
+            {phone ? null : (
+              <header className="task-header">
+                <div className="task-header__inner">
+                  <Skeleton width="48%" height={26} />
+                  <div className="detail-meta">
+                    <Skeleton width={84} height={14} />
+                    <Skeleton width={120} height={14} />
+                    <Skeleton width={180} height={14} />
+                  </div>
+                </div>
+              </header>
+            )}
             <div className="conversation__inner">
               <Skeleton width="100%" height={72} />
               <Skeleton width={110} height={12} />

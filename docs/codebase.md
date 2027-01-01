@@ -1253,7 +1253,8 @@ web/src/
                            PullRequests (statuses read 3 at a time, Open / Merged or closed)
   pages/taskDetail/        the task page's parts: TaskDetail.tsx keeps state, effects
                            and layout; TaskHeader (meta line, tabs, primary action,
-                           usage-limit notice), Timeline, RailPanels, ChoiceRow (Why
+                           usage-limit notice), PhoneBar (a phone's title row and
+                           its one bar with every control), Timeline, RailPanels, ChoiceRow (Why
                            this model), SubtaskPanels, WorktreePanels,
                            parts (MetaRow, ClockMetaRow, SpendPausedNotice, skeleton), the dialogs
                            (ConfirmDialogs, WorktreeConfirmDialog, PullRequestDialog,
@@ -1294,7 +1295,8 @@ Component groups:
   usage-held queued task; labels from `queueHoldLabel` in `lib/format.ts`),
   `SwitchTaskDialog` (subscription and model picker for a task that hit a usage
   limit, opened from the task notice or More menu), `BriefBox`, `Composer`, `SkillMenu`, `Conversation`, `MessageBlock`,
-  `StepRun` (a phone's folded row of tool calls, output and thinking), `OpenQuestions`,
+  `StepRun` (a phone's folded row of tool calls, output and thinking),
+  `BackgroundJobs` (above the composer; on a phone a lamp in the bar and a dialog), `OpenQuestions`,
   `Markdown` (+ `MermaidDiagram`, lazy-loaded, and `MermaidViewer`, its enlarged view), `ApprovalBar`, `Dialog`, `TerminalDrawer`, `DiffBlock`,
   `TaskChanges` (Changes tab, review bar) with `ReviewDiff` (per-file diff, line and file
   comments), `LineDiagram`, `SubtaskLamps` (a parent's small family lamps on

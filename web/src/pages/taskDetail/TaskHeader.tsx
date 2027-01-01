@@ -24,7 +24,7 @@ import { PlainButton } from "../../lib/astryx";
 import { actionCopy, type DetailTab, type HeaderActionKey } from "./actions";
 
 /** Status, queue and spend notes, agent, issue, who started it, bake-off and where it runs. */
-function TaskMetaLine({ task }: { task: Task }): ReactNode {
+export function TaskMetaLine({ task }: { task: Task }): ReactNode {
   return (
     <div className="detail-meta">
       <span className="detail-meta__group">
@@ -146,14 +146,12 @@ function TaskMetaLine({ task }: { task: Task }): ReactNode {
 /**
  * The pinned action bar above the scroller: back, terminal, stop, watch, more
  * and the primary action stay in view while scrolling. Once the header scrolls
- * away it also carries the task title and status. A phone has one row for all
- * of it: the terminal is in the More menu and Watch in the header below.
+ * away it also carries the task title and status. A phone has PhoneBar.tsx.
  */
 export function TaskActionBar({
   task,
   messages,
   collapsed,
-  phone,
   onTitleClick,
   terminalOpen,
   onToggleTerminal,
@@ -168,7 +166,6 @@ export function TaskActionBar({
   task: Task;
   messages: Message[];
   collapsed: boolean;
-  phone: boolean;
   onTitleClick: () => void;
   terminalOpen: boolean;
   onToggleTerminal: () => void;
@@ -207,7 +204,7 @@ export function TaskActionBar({
           ) : null}
         </div>
         <div className="task-header__actions">
-          {phone ? null : <Button
+          <Button
             ref={terminalButtonRef}
             label={t("taskDetail.terminal.label")}
             variant="ghost"
@@ -227,7 +224,7 @@ export function TaskActionBar({
             }
           >
             <span className="detail-action__label">{t("taskDetail.terminal.label")}</span>
-          </Button>}
+          </Button>
           {stopVisible ? (
             <Button
               label={stopBusy ? stop.busy : stop.label}
@@ -244,7 +241,7 @@ export function TaskActionBar({
               </span>
             </Button>
           ) : null}
-          {phone ? null : <TaskWatch taskId={task.id} />}
+          <TaskWatch taskId={task.id} />
           <SaveAsMenu task={task} messages={messages} actions={menuActions} />
           {primary}
         </div>
@@ -253,7 +250,10 @@ export function TaskActionBar({
   );
 }
 
-/** The header that scrolls away: title, meta and notices. */
+/**
+ * The header that scrolls away: title, meta and notices. On a phone only the
+ * notices: the title stays above the scroller and the meta line is in Details.
+ */
 export function TaskHeader({
   task,
   error,
@@ -276,12 +276,14 @@ export function TaskHeader({
   return (
     <header className="task-header">
       <div className="task-header__inner">
-        <h1 className="task-header__title" tabIndex={-1}>
-          {task.title}
-        </h1>
-
-        <TaskMetaLine task={task} />
-        {phone ? <TaskWatch taskId={task.id} /> : null}
+        {phone ? null : (
+          <>
+            <h1 className="task-header__title" tabIndex={-1}>
+              {task.title}
+            </h1>
+            <TaskMetaLine task={task} />
+          </>
+        )}
 
         <CodeQuestionNotice task={task} />
 
@@ -390,6 +392,7 @@ export function PrimaryAction({
   rubricSigned,
   rubricTotal,
   checksPending,
+  bar = false,
   onRun,
 }: {
   actionKey: HeaderActionKey;
@@ -402,6 +405,8 @@ export function PrimaryAction({
   rubricTotal: number;
   /** A project check fails or has not finished. */
   checksPending: boolean;
+  /** As an item of the phone's bar: the icon over its short name. */
+  bar?: boolean;
   onRun: () => void;
 }): ReactNode {
   const copy = actionCopy(actionKey);
@@ -425,6 +430,29 @@ export function PrimaryAction({
       : heldStart
         ? t("taskDetail.startAnyway.confirm")
         : copy.label;
+  const tooltip = doneWithOpen
+    ? t("taskDetail.rubric.signedOff", { signed: rubricSigned, total: rubricTotal })
+    : heldStart && task.queue_hold
+      ? queueHoldDetail(task.queue_hold, holdRunner ? runnerLabel(runners, holdRunner) : undefined)
+      : copy.hint;
+  if (bar) {
+    return (
+      <Button
+        label={label}
+        variant="ghost"
+        className="plain-button tabbar__item task-tabbar__primary"
+        data-lit={lit ? "true" : undefined}
+        onClick={onRun}
+        isDisabled={disabled}
+        tooltip={tooltip}
+      >
+        <span className="tabbar__icon">
+          <Icon name={copy.icon} size={20} />
+        </span>
+        <span className="tabbar__label">{busy ? copy.busy : copy.label}</span>
+      </Button>
+    );
+  }
   return (
     <Button
       label={label}
@@ -434,13 +462,7 @@ export function PrimaryAction({
       icon={<Icon name={copy.icon} size={13} />}
       onClick={onRun}
       isDisabled={disabled}
-      tooltip={
-        doneWithOpen
-          ? t("taskDetail.rubric.signedOff", { signed: rubricSigned, total: rubricTotal })
-          : heldStart && task.queue_hold
-            ? queueHoldDetail(task.queue_hold, holdRunner ? runnerLabel(runners, holdRunner) : undefined)
-            : copy.hint
-      }
+      tooltip={tooltip}
     >
       <span className="detail-primary__label">{label}</span>
     </Button>

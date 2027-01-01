@@ -201,6 +201,163 @@
   margin-top: -6px;
 }
 
+/* A phone's title row, above the scroller (PhoneBar.tsx). */
+
+.task-phone-title {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 0 var(--gutter-x);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.task-phone-title > .skeleton {
+  margin: 13px 0;
+}
+
+.task-phone-title__heading {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-14);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.task-phone-title__text.astryx-button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  overflow: hidden;
+  /* The first letter may stand out to the left of its box. */
+  margin-left: -4px;
+  padding: 12px 0 12px 4px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-phone-title__text.astryx-button[data-whole] {
+  max-height: 40dvh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.task-phone-title .task-bar__status {
+  height: 44px;
+}
+
+.task-phone-title .status-pill__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A phone's task bar, in the tab bar's place and with its look (shell.css):
+   back, the panels, the background jobs, the action and More. */
+
+.task-tabbar .tabbar__list {
+  display: flex;
+}
+
+.task-tabbar .tabbar__item {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  padding-inline: 0;
+}
+
+.task-tabbar .tabbar__icon {
+  max-width: 100%;
+}
+
+.task-tabbar__tabs {
+  flex: 3 1 0;
+  height: 100%;
+  min-width: 0;
+}
+
+.task-tabbar__tabs .astryx-tab-strip {
+  height: 100%;
+}
+
+/* The pill around the icon says which panel is open. */
+.task-tabbar__tabs .astryx-tab-indicator {
+  display: none;
+}
+
+.task-tabbar__tabs .astryx-tab {
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  height: 100%;
+  padding: 4px 0 3px;
+  color: var(--muted);
+  font-size: var(--fs-10);
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+/* The tab's icon box has the face of .tabbar__icon. */
+.task-tabbar__tabs .astryx-tab > span:has(> svg) {
+  width: 46px;
+  max-width: 100%;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+}
+
+.task-tabbar__tabs .astryx-tab[aria-selected="true"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.task-tabbar__tabs .astryx-tab[aria-selected="true"] > span:has(> svg) {
+  border-color: color-mix(in srgb, var(--action-edge) 75%, var(--border));
+  background: color-mix(in srgb, var(--action) 34%, var(--panel-raised));
+  color: var(--action-text);
+}
+
+.task-tabbar__tabs .detail-tab__dot {
+  position: absolute;
+  top: 8px;
+  left: calc(50% + 12px);
+}
+
+/* The lamp is the state; the count beside it is how many. */
+.task-tabbar__jobs {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+/* "Mark done" and "Follow-up" are the bar's longest names. */
+.task-tabbar .task-tabbar__primary {
+  flex-grow: 1.4;
+}
+
+/* The one lit key of the bar. */
+.task-tabbar__primary[data-lit] {
+  color: var(--text);
+}
+
+.task-tabbar__primary[data-lit] .tabbar__icon {
+  border-color: var(--action-edge);
+  background: var(--action);
+  color: var(--action-ink);
+}
+
 /* Sticky tab bar under the header. */
 
 .task-bar {
@@ -2162,10 +2319,6 @@ details.md-alert[open] > .md-alert__body {
   min-width: 0;
   color: var(--muted);
   font-size: var(--fs-11);
-}
-
-.background-jobs__chevron {
-  display: none;
 }
 
 .background-jobs__list {
@@ -4659,51 +4812,14 @@ button.review-line__gutter:focus-visible {
 @media (max-width: 720px) {
   .page.page--task {
     --gutter-x: 16px;
-    /* The app's top bar steps aside (shell.css); the fixed bottom tab bar is
+    /* The tabs are in the bar at the bottom, not stuck to the scroller. */
+    --task-bar: 0px;
+    /* The app's top bar steps aside (shell.css); the fixed bar at the bottom is
        kept clear of the docks. */
     --task-page-offset: var(--task-top, 0px);
     height: calc(100vh - var(--task-page-offset) - var(--bottom-nav-height, 0px));
     height: calc(100dvh - var(--task-page-offset) - var(--bottom-nav-height, 0px));
     min-height: 320px;
-  }
-
-  /* One row for the action bar, whatever the task's state: back, title and
-     lamp, Stop, More and the primary action. */
-  .task-action-bar__inner,
-  .task-action-bar .task-header__actions {
-    flex-wrap: nowrap;
-  }
-
-  /* Beside the title the primary action is its icon; its name stays for
-     screen readers. */
-  .detail-main[data-collapsed] .detail-primary {
-    width: 44px;
-    padding: 0;
-    gap: 0;
-  }
-
-  .detail-main[data-collapsed] .detail-primary__label,
-  .task-bar__status .status-pill__label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .task-header .detail-action {
-    width: auto;
-    margin: 4px 0 -8px -10px;
-    padding: 0 10px;
-    gap: 6px;
-  }
-
-  .task-header .detail-action__label {
-    position: static;
-    width: auto;
-    height: auto;
-    clip-path: none;
   }
 
   /* Touch targets: every button and tab at least 44px tall, and a small
@@ -4717,17 +4833,14 @@ button.review-line__gutter:focus-visible {
     height: 44px;
   }
 
+  /* Notices only, and often none: the title is above the scroller. */
   .task-header__inner {
-    padding-top: 6px;
-    padding-bottom: 12px;
+    padding-top: 10px;
+    padding-bottom: 4px;
   }
 
-  .task-action-bar .detail-action {
-    width: 44px;
-  }
-
-  .task-header__actions {
-    gap: 6px;
+  .task-header__inner:empty {
+    display: none;
   }
 
   .detail-back {
@@ -4735,20 +4848,10 @@ button.review-line__gutter:focus-visible {
     height: 44px;
   }
 
-  .task-header__title {
-    display: -webkit-box;
-    overflow: hidden;
-    font-size: var(--fs-16);
-    line-height: 1.3;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-  }
-
-  /* The groups share their lines: one chip per line left the title alone on
-     the first screen. */
+  /* The groups share their lines. */
   .detail-meta {
     gap: 6px 10px;
-    margin-top: 6px;
+    margin: 0 0 16px;
   }
 
   .detail-meta__group {
@@ -4761,14 +4864,6 @@ button.review-line__gutter:focus-visible {
 
   .meta-repo {
     max-width: 200px;
-  }
-
-  .task-bar__title {
-    min-height: 44px;
-  }
-
-  .task-bar__inner {
-    gap: 10px;
   }
 
   .conversation__inner {
@@ -4807,42 +4902,21 @@ button.review-line__gutter:focus-visible {
   }
 
   /* What waits above the composer is one line until it is opened. */
-  .background-jobs,
   .open-questions {
     padding-top: 0;
     padding-bottom: 0;
   }
 
-  .background-jobs[open],
   .open-questions[open] {
     padding-bottom: 10px;
   }
 
-  .background-jobs__head,
   .open-questions__head {
     min-height: 44px;
   }
 
-  .background-jobs:not([open]) .background-jobs__hint,
   .open-questions__hint {
     display: none;
-  }
-
-  .background-jobs__chevron {
-    display: block;
-    flex: none;
-    margin-left: auto;
-    color: var(--faint);
-    transform: rotate(180deg);
-  }
-
-  .background-jobs[open] .background-jobs__chevron {
-    transform: none;
-  }
-
-  .background-jobs[open] .background-jobs__hint {
-    flex-basis: 100%;
-    order: 1;
   }
 
   .secret-consent {
