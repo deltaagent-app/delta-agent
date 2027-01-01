@@ -184,6 +184,9 @@ type toolWaitingTask struct {
 	WaitsFor  string `json:"waits_for,omitempty"`
 	Limit     string `json:"usage_limit,omitempty"`
 	SecretAsk int    `json:"secret_requests,omitempty"`
+	// SandboxAsk counts questions of its sandbox (a new host, a push), which
+	// only the person answers, on the task's page.
+	SandboxAsk int `json:"sandbox_questions,omitempty"`
 }
 
 type toolWaitingBakeOff struct {
@@ -224,7 +227,7 @@ func readWaiting(ctx context.Context, o *Orchestrator, p *actionPerson, input js
 				continue
 			}
 			item := toolWaitingTask{ID: w.TaskID, Title: pr.title(w.Title), Project: pr.name, Why: w.Why,
-				Since: p.when(w.LastActivityAt), SecretAsk: w.PendingSecretRequests}
+				Since: p.when(w.LastActivityAt), SecretAsk: w.PendingSecretRequests, SandboxAsk: w.PendingSandboxQuestions}
 			if w.Status == model.TaskNeedsInput {
 				item.WaitsFor = o.taskWaitsFor(w.TaskID).kind
 			}

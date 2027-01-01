@@ -77,6 +77,8 @@ type runGateway struct {
 	dir    string
 	mode   string
 	srv    *egress.Server
+	// gate takes the answers to what the gateway asked.
+	gate *egress.Gateway
 	// transport is container.TransportSocket or TransportRelay; port is
 	// the relay transport's TCP port on this machine's loopback.
 	transport string
@@ -173,7 +175,7 @@ func (o *Orchestrator) gatewayPolicy(mode string, kinds ...string) *egress.Polic
 
 // openRunGateway opens the gateway of run's container on transport.
 func (o *Orchestrator) openRunGateway(taskID, runID, kind, mode, transport string) (*runGateway, error) {
-	return o.openGateway(runID, taskID, runID, mode, transport, true, o.gatewayPolicy(mode, kind))
+	return o.openGateway(runID, taskID, runID, mode, transport, true, o.gatewayPolicy(mode, kind), nil)
 }
 
 // openRecipeGateway opens the gateway of a run that started from a sandbox
@@ -185,7 +187,23 @@ func (o *Orchestrator) openRecipeGateway(taskID, runID string, recipe *model.San
 		return nil, err
 	}
 	mode, _ := recipeNetwork(recipe)
-	return o.openGateway(runID, taskID, runID, mode, transport, true, policy)
+	if policy == nil || recipe.Hosts.Other.Now != model.SandboxAsk {
+		return o.openGateway(runID, taskID, runID, mode, transport, true, policy, nil)
+	}
+	// Opened again after a restart, with what people allowed since the start.
+	opened, err := o.openedHosts(context.Background(), runID)
+	if err != nil {
+		return nil, fmt.Errorf("read the hosts opened for the run: %w", err)
+	}
+	for _, h := range opened {
+		policy.Open(h.Host, h.Port, h.Private)
+	}
+	return o.openGateway(runID, taskID, runID, mode, transport, true, policy, &egress.Asks{
+		Raise: func(ctx context.Context, q egress.Question) (*egress.Answer, error) {
+			return o.raiseHost(ctx, runID, q)
+		},
+		Hold: o.asks.hold,
+	})
 }
 
 // recipeNetwork is the gateway and the engine network of a recipe's run,
@@ -216,12 +234,13 @@ func (o *Orchestrator) reservedPorts() []int {
 // and [container] allow.
 func (o *Orchestrator) sharedGateway(transport string) (*runGateway, error) {
 	return o.openGateway(sharedGatewayKey, "", "", gatewayAllowlist, transport, false,
-		o.gatewayPolicy(gatewayAllowlist, o.conf().AgentKinds()...))
+		o.gatewayPolicy(gatewayAllowlist, o.conf().AgentKinds()...), nil)
 }
 
 // openGateway opens (or returns the open) gateway key on transport.
-// withAPI serves the task's API on it; policy is what it lets through.
-func (o *Orchestrator) openGateway(key, taskID, runID, mode, transport string, withAPI bool, policy *egress.Policy) (*runGateway, error) {
+// withAPI serves the task's API on it; policy is what it lets through, and asks,
+// for a sandboxed run alone, asks a person about the rest.
+func (o *Orchestrator) openGateway(key, taskID, runID, mode, transport string, withAPI bool, policy *egress.Policy, asks *egress.Asks) (*runGateway, error) {
 	o.ctr.mu.Lock()
 	defer o.ctr.mu.Unlock()
 	if gw := o.ctr.gateways[key]; gw != nil {
@@ -254,6 +273,7 @@ func (o *Orchestrator) openGateway(key, taskID, runID, mode, transport string, w
 		Policy:   policy,
 		Port:     container.GatewayPort,
 		Reserved: o.reservedPorts(),
+		Asks:     asks,
 		OnBlock:  func(host string, port int, reason string) { o.noteEgressBlocked(gw, host, port, reason) },
 	}
 	if withAPI {
@@ -268,7 +288,7 @@ func (o *Orchestrator) openGateway(key, taskID, runID, mode, transport string, w
 	if err != nil {
 		return nil, fmt.Errorf("listen for the gateway: %w", err)
 	}
-	gw.srv, gw.port = srv, srv.Port()
+	gw.srv, gw.port, gw.gate = srv, srv.Port(), handler
 	if o.ctr.gateways == nil {
 		o.ctr.gateways = map[string]*runGateway{}
 	}

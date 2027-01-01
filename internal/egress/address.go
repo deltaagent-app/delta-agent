@@ -178,8 +178,13 @@ func (p *Policy) listedExactly(host string, port int) bool {
 // IPv4 first, or says why none is left.
 func (g *Gateway) reach(host string, port int, addrs []netip.Addr) ([]netip.Addr, string) {
 	host = normalizeHost(host)
+	_, private := g.Policy.openedLater(host, port)
+	return g.reachable(host, port, addrs, private || g.Policy.listedExactly(host, port))
+}
+
+// reachable is reach for host in normal form, listed by a person or not.
+func (g *Gateway) reachable(host string, port int, addrs []netip.Addr, listed bool) ([]netip.Addr, string) {
 	own := g.localAddrs()
-	listed := g.Policy.listedExactly(host, port)
 	_, err := netip.ParseAddr(host)
 	literal := err == nil || host == "localhost"
 	var v4, v6 []netip.Addr

@@ -31,23 +31,23 @@ func TestSandboxRecipeTable(t *testing.T) {
 		{
 			mode: model.PermissionAsk, workspace: "write", list: []string{"github.com"},
 			commits: held("own_branch"),
-			hosts:   model.SandboxRule{Want: "ask", Now: "refuse"}, secrets: held("ask"),
+			hosts:   held("ask"), secrets: held("ask"),
 			tools: model.SandboxRule{Want: "allowed_ask", Now: "agent"},
-			push:  model.SandboxRule{Want: "ask", Now: "agent"}, api: held("task"),
+			push:  held("ask"), api: held("task"),
 		},
 		{
 			mode: model.PermissionSandbox, workspace: "write", list: []string{"github.com"},
 			commits: held("own_branch"),
-			hosts:   held("refuse"), secrets: model.SandboxRule{Want: "refuse", Now: "ask"},
+			hosts:   held("refuse"), secrets: held("refuse"),
 			tools: model.SandboxRule{Want: "allowed", Now: "agent"},
-			push:  model.SandboxRule{Want: "none", Now: "agent"}, api: held("task"),
+			push:  held("none"), api: held("task"),
 		},
 		{
 			mode: model.PermissionFull, workspace: "write", list: []string{"github.com"},
 			commits: held("own_branch"),
 			hosts:   held("public"), secrets: held("ask"),
 			tools: model.SandboxRule{Want: "all_but_ask", Now: "agent"},
-			push:  model.SandboxRule{Want: "own_branch", Now: "agent"}, api: held("task"),
+			push:  held("own_branch"), api: held("task"),
 		},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {

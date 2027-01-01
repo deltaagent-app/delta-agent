@@ -134,8 +134,10 @@ func liveCommand(o *Orchestrator, engine string, task model.Task, run model.Run,
 }
 
 // liveSandbox makes a liveRun, with worktree in a worktree instead of the
-// repository's own folder, in a project that lists hosts.
-func liveSandbox(t *testing.T, engine, mode, probe string, worktree bool, hosts []string, mutate func(*config.Config)) liveRun {
+// repository's own folder, in a project that lists hosts. before runs ahead of
+// the gateway.
+func liveSandbox(t *testing.T, engine, mode, probe string, worktree bool, hosts []string, mutate func(*config.Config),
+	before ...func(*Orchestrator, model.Task, model.Run)) liveRun {
 	t.Helper()
 	o, dataDir := liveServer(t, engine, mutate)
 	repo := newGitRepo(t)
@@ -156,6 +158,9 @@ func liveSandbox(t *testing.T, engine, mode, probe string, worktree bool, hosts 
 	run := model.Run{ID: "run_" + task.ID, TaskID: task.ID, AgentKind: "claude", PermissionMode: mode, Sandbox: recipe}
 	if worktree {
 		task.Worktree, run.WorktreePath, run.Branch, run.BaseBranch = true, tree, "box", "main"
+	}
+	for _, prepare := range before {
+		prepare(o, task, run)
 	}
 	scope, cmd, err := liveCommand(o, engine, task, run, probe)
 	if err != nil {
@@ -231,8 +236,10 @@ echo "listed $(curl -s -o /dev/null -w '%{http_connect}' https://listed.invalid/
 		}{
 			{model.PermissionReadOnly, false, "no", "no", true, true},
 			{model.PermissionReadOnly, true, "no", "no", true, true},
-			{model.PermissionAsk, false, "yes", "yes", true, false},
-			{model.PermissionAsk, true, "yes", "yes", true, false},
+			// A name that does not resolve is not asked about; TestLiveSandboxAsks
+			// has those that are.
+			{model.PermissionAsk, false, "yes", "yes", false, false},
+			{model.PermissionAsk, true, "yes", "yes", false, false},
 			{model.PermissionSandbox, false, "yes", "yes", true, false},
 			{model.PermissionSandbox, true, "yes", "yes", true, false},
 			{model.PermissionFull, false, "yes", "yes", false, false},

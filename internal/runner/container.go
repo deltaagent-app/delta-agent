@@ -123,6 +123,10 @@ type runnerGateway struct {
 	token   string
 	blocked map[string]bool
 	pending []runnerapi.EgressBlock
+	// gate takes the answers to asks, the questions without one
+	// (sandbox_ask.go).
+	gate *egress.Gateway
+	asks []*gatewayAsk
 
 	// relayMu serialises starting the relay container.
 	relayMu sync.Mutex
@@ -136,6 +140,7 @@ func (r *Runner) containerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+runnerapi.PathContainerGateway, r.containerGateway)
 	mux.HandleFunc("POST "+runnerapi.PathContainerList, r.containerList)
 	mux.HandleFunc("POST "+runnerapi.PathContainerRemove, r.containerRemove)
+	mux.HandleFunc("POST "+runnerapi.PathContainerAnswer, r.containerAnswer)
 }
 
 // engine is the engine the policy prefers, found again after
@@ -624,7 +629,7 @@ func (r *Runner) oneShotSpec(ctx context.Context, rt container.Runtime, p runner
 		if err != nil {
 			return container.Spec{}, false, fmt.Errorf("container gateway: %w", err)
 		}
-		gw, err := r.openGateway(sharedGatewayKey, "allowlist", false, container.Transport(rt), policy)
+		gw, err := r.openGateway(sharedGatewayKey, "allowlist", false, container.Transport(rt), policy, false)
 		if err == nil {
 			err = r.ensureRelay(ctx, rt, gw, p, logins)
 		}
@@ -756,7 +761,7 @@ func (r *Runner) containerGateway(w http.ResponseWriter, req *http.Request) {
 			transport = container.Transport(rt)
 		}
 	}
-	gw, err := r.openRunGateway(in.RunID, mode, transport, in.Policy, in.AgentKind, in.Recipe)
+	gw, err := r.openRunGateway(in.RunID, mode, transport, in.Policy, in.AgentKind, in.Recipe, in.Opened...)
 	if err != nil {
 		writeContainerError(w, err)
 		return
@@ -920,22 +925,41 @@ func (r *Runner) reservedPorts() []int {
 
 // openRunGateway opens the gateway of a run's container, which lets through
 // its recipe's hosts when it has one.
-func (r *Runner) openRunGateway(runID, mode, transport string, p runnerapi.ContainerPolicy, kind string, recipe *model.SandboxRecipe) (*runnerGateway, error) {
+func (r *Runner) openRunGateway(runID, mode, transport string, p runnerapi.ContainerPolicy, kind string, recipe *model.SandboxRecipe, opened ...egress.Opened) (*runnerGateway, error) {
 	policy, err := gatewayPolicy(mode, p, kind)
+	asks := false
 	if recipe != nil {
 		mode = recipeMode(recipe)
 		policy, err = sandbox.Policy(recipe)
+		asks = policy != nil && recipe.Hosts.Other.Now == model.SandboxAsk
 	}
 	if err != nil {
 		return nil, err
 	}
-	return r.openGateway(runID, mode, true, transport, policy)
+	if !asks {
+		return r.openGateway(runID, mode, true, transport, policy, false)
+	}
+	for _, h := range opened {
+		policy.Open(h.Host, h.Port, h.Private)
+	}
+	gw, err := r.openGateway(runID, mode, true, transport, policy, true)
+	if err != nil {
+		return nil, err
+	}
+	// One that was open already may have missed an answer.
+	for _, h := range opened {
+		if _, err := gw.answer(h.Host, h.Port, egress.Answer{Open: true, Private: h.Private}); err != nil {
+			return nil, fmt.Errorf("open %s for the run: %w", h.Host, err)
+		}
+	}
+	return gw, nil
 }
 
 // openGateway opens (or returns the open) gateway key on transport.
 // withAPI serves the server's API to the run token the server names; policy,
-// when set, makes the gateway the container's proxy to what it allows.
-func (r *Runner) openGateway(key, mode string, withAPI bool, transport string, policy *egress.Policy) (*runnerGateway, error) {
+// when set, makes the gateway the container's proxy to what it allows, and asks
+// asks a person about the rest.
+func (r *Runner) openGateway(key, mode string, withAPI bool, transport string, policy *egress.Policy, asks bool) (*runnerGateway, error) {
 	r.ctr.mu.Lock()
 	defer r.ctr.mu.Unlock()
 	if gw := r.ctr.gateways[key]; gw != nil {
@@ -968,6 +992,10 @@ func (r *Runner) openGateway(key, mode string, withAPI bool, transport string, p
 		Reserved: r.reservedPorts(),
 		OnBlock:  gw.noteBlocked,
 	}
+	if asks {
+		handler.Asks = r.asksOf(gw)
+	}
+	gw.gate = handler
 	if withAPI {
 		api, err := r.gatewayAPI(gw)
 		if err != nil {

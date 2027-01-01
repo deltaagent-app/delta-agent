@@ -297,6 +297,11 @@ func (o *Orchestrator) reviewHolds(ctx context.Context, task model.Task) (settle
 	if slices.ContainsFunc(asked, func(r model.SecretRequest) bool { return r.Status == model.SecretRequestPending }) {
 		holds = append(holds, mergeHold{reason: model.MergeHeldSecret})
 	}
+	if waits, err := o.questionWaits(ctx, task.ID); err != nil {
+		unread("sandbox questions", err)
+	} else if waits {
+		holds = append(holds, mergeHold{reason: model.MergeHeldWorking})
+	}
 	// With the secrets key locked the last reply is not read yet.
 	if o.maskBlocked(ctx, task.ProjectID) {
 		holds = append(holds, mergeHold{reason: model.MergeHeldUnreadable, passing: true})

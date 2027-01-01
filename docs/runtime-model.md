@@ -184,9 +184,15 @@ keeps the short invariants; this is the full text they summarise.
     | --- | --- | --- | --- | --- |
     | Workspace and the task's Git folder | read-only, artifact folder writable | writable | writable | writable |
     | Commits | none | own branch | own branch | own branch |
-    | Hosts | the model's | model and listed | model and listed | every public host, and listed |
+    | Hosts | the model's | model and listed, a new one asks | model and listed | every public host, and listed |
+    | Secrets that ask | none | ask | refused | ask |
+    | Push | none | asks | none, a person pushes from review | own branch of a worktree, at once |
     | Delta Agent's API | reading (`403 sandbox_reads_only`) | as a task | as a task | as a task |
-    | Not enforced yet | tools | asking for a new host, push, tools | push, refusing secrets that ask, tools | push, tools |
+    | Not enforced yet | tools | tools | tools | tools |
+
+    `push.now` is `agent` (shown as not enforced) for a run that got a
+    connection or a secret it reads without asking: that may be a Git sign-in of
+    its own (`pushByAgent`). Read only gets neither.
 
   - **Each rule is a pair**, `want` and `now`. They differ while nothing
     enforces the rule, and the task page then says so. Never set `now` to what
@@ -240,6 +246,58 @@ keeps the short invariants; this is the full text they summarise.
     not public) and IPv6 outside `2000::/3` but unique-local. IPv4-mapped
     addresses count as their IPv4. The built-in model hosts never lead to a
     private address.
+  - **Questions at the edge** (`sandbox_questions.go`, `sandbox_push.go`,
+    `internal/egress/ask.go`). In Ask first three things wait for a person: a
+    host nobody listed, a secret set to "always ask" and a push. Only a person
+    answers, who may work on the project; an agent never does, an Agent-mode
+    one neither, not for a task it started either. A question that cannot be
+    stored is a refusal.
+
+    ```mermaid
+    flowchart LR
+      C[connection to a host nobody listed] --> N{may anybody open it?}
+      N -- no --> R[403 with the reason]
+      N -- yes --> Q[question; held for 30 s]
+      Q -- yes --> L[looked up and checked again] --> G[goes on]
+      Q -- no --> R
+      Q -- nobody yet --> T[403; the answer comes as a message]
+      T -- late yes --> A[the next attempt goes through]
+    ```
+
+    - **What is asked.** One question per host and port, whoever waits for it.
+      Never about an address in "Never opened" above or Delta Agent's port. A
+      name is looked up before the question, so that it can say that the host is
+      private or this machine, and again after the yes: a name that turned
+      private in between is refused. A name that does not resolve is not asked
+      about.
+    - **That lookup leaves the sandbox before anybody said yes**: the owner of a
+      name sees it. So an agent can send out a little through names it makes up.
+      A gateway looks up at most 32 different ones (`maxAskNames`).
+    - **Limits.** 32 held connections per gateway, 5 waiting and 20 questions in
+      all per run. Beyond them a host is refused without a question. Text of the
+      agent is cut, its control characters taken out, and shown as its words.
+    - **"For this task"** adds the host to the task's own list
+      (`sandbox_settings.hosts`), on top of an `only_hosts` of the agent that
+      started it; **"Always in this project"** adds it to the project's, which
+      only an admin may. The recipe stays as it was: the allowed questions of the
+      run are what its gateway opens again after a restart (`openedHosts`), and
+      what `authorizeSandboxReach` counts as reached. On a next run the host is a
+      listed one like any other, so a listed name then opens wherever it leads.
+    - **A push** is asked for with `POST /api/tasks/{id}/push-request`, as the
+      agent is mid-turn: its commits are taken there and then, and a rewritten
+      one is refused like everywhere. A yes pushes that one commit to the task's
+      own branch on the Git host, with the server's sign-in: never forced, no
+      tags, no protected or base branch, no request opened. Later commits need a
+      new question. In Full auto it goes at once, but only for a worktree's
+      branch.
+    - **The agent hears** a late answer, and that of a secret or push, as a
+      message once it is idle (`tellAnswers`); what it could not be told waits,
+      also over a restart (`told_at`).
+    - **On a runner** the gateway there asks over the event stream
+      (`sandbox-ask-1`) and holds the connection itself. Without the feature, or
+      while the server is away, the host is refused.
+    - Only the gateway of a run with a recipe asks. The shared one of checks and
+      one-shot containers, the start's own probes and a direct network do not.
   - **A model of your own** is reached through `[container] model_addresses`
     (`"<agent>=<address>"`), in Read only too. Only the configuration is read:
     the container home, where the agent's own setting is, can be written by the

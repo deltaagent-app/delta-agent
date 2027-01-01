@@ -129,6 +129,13 @@ func (o *Orchestrator) WaitingOn(ctx context.Context, p Person, projectID string
 	if err != nil {
 		o.dashboardWarn(ctx, "waiting: secret requests", err)
 	}
+	// A question of the sandbox waits for a person while its task works on.
+	questions := o.pendingQuestions(ctx)
+	asking, err := o.askingTasks(ctx, projectID, questions, nil)
+	if err != nil {
+		return nil, err
+	}
+	tasks = append(tasks, asking...)
 	owners := ownerMemo{o: o, owners: map[string]string{}}
 	usages := o.loadTaskUsages(ctx, taskIDsOf(tasks))
 	for _, t := range tasks {
@@ -145,7 +152,9 @@ func (o *Orchestrator) WaitingOn(ctx context.Context, p Person, projectID string
 			continue
 		}
 		wt := WaitingTask{DashboardRun: o.dashboardRun(ctx, t, *run, pendingSecrets[t.ID], usages[t.ID]), ProjectID: t.ProjectID, Why: why}
-		if t.Status == model.TaskNeedsInput {
+		askedBy(&wt.DashboardRun, questions[t.ID])
+		// An agent can end its turn while its question waits.
+		if t.Status != model.TaskReview || wt.PendingSandboxQuestions > 0 {
 			out.Questions = append(out.Questions, wt)
 		} else {
 			out.Review = append(out.Review, wt)

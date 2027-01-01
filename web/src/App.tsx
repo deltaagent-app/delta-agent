@@ -96,6 +96,7 @@ import { t } from "./i18n";
 import { Dashboard as DashboardPage } from "./pages/Dashboard";
 import { WhatsNewDialog } from "./components/UpdateSettings";
 import { BAKE_OFFS_HREF, bakeOffHref } from "./lib/bakeOffs";
+import { heldTasks } from "./lib/sandboxAsk";
 
 /*
  * Pages render again only when their own props change. The shell renders on
@@ -619,9 +620,9 @@ const ShellBody = memo(function ShellBody({
   }, [whatsNewApi]);
 
   const waiting = dashboard
-    ? (dashboard.counts.needs_input ?? 0) + (dashboard.counts.review ?? 0)
+    ? heldTasks(dashboard) + (dashboard.counts.review ?? 0)
     : 0;
-  const held = (dashboard?.counts.needs_input ?? 0) > 0;
+  const held = heldTasks(dashboard) > 0;
 
   // Proposals waiting in issue triage badge the rail's Issues item. The
   // dashboard does not carry this count, so it is read on its own and

@@ -289,6 +289,11 @@ func (o *Orchestrator) finishFacts(ctx context.Context, task model.Task) (*finis
 			return nil, refuseFinish(model.FinishWorking, string(task.Status))
 		}
 	}
+	if waits, err := o.questionWaits(ctx, task.ID); err != nil {
+		return nil, o.unreadable(task, "sandbox questions", err)
+	} else if waits {
+		return nil, refuseFinish(model.FinishWorking, string(task.Status))
+	}
 	// With the secrets key locked the last reply, and what it asks, is not
 	// read yet.
 	if o.maskBlocked(ctx, task.ProjectID) {

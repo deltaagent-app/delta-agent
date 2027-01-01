@@ -3,6 +3,7 @@ package runnerapi
 import (
 	"time"
 
+	"deltaagent.app/delta-agent/internal/egress"
 	"deltaagent.app/delta-agent/internal/model"
 )
 
@@ -50,6 +51,12 @@ const FeatureSandboxHosts = "sandbox-hosts-1"
 // on any other runner.
 const FeatureTaskHome = "task-home-1"
 
+// FeatureSandboxAsk is announced by a runner whose gateway asks a person about
+// a host nobody listed (EventSandboxAsk, PathContainerAnswer), and that pushes
+// one commit of a task (PathGitPushExact). On one without it such a host is
+// refused and a push is not offered.
+const FeatureSandboxAsk = "sandbox-ask-1"
+
 // Container operations.
 const (
 	PathContainerPrepare = "/v1/container/prepare"
@@ -58,6 +65,7 @@ const (
 	PathContainerGateway = "/v1/container/gateway"
 	PathContainerList    = "/v1/container/list"
 	PathContainerRemove  = "/v1/container/remove"
+	PathContainerAnswer  = "/v1/container/answer"
 )
 
 // CodeContainerVM is an older runner's refusal of an engine whose
@@ -259,6 +267,22 @@ type ContainerGatewayRequest struct {
 	// Recipe is the run's sandbox recipe, whose hosts the gateway lets
 	// through.
 	Recipe *model.SandboxRecipe `json:"recipe,omitempty"`
+	// Opened are the hosts people allowed since the run started.
+	Opened []egress.Opened `json:"opened,omitempty"`
+}
+
+// ContainerAnswerRequest hands a run's gateway what a person decided about a
+// host it asked about.
+type ContainerAnswerRequest struct {
+	RunID  string        `json:"run_id"`
+	Host   string        `json:"host"`
+	Port   int           `json:"port"`
+	Answer egress.Answer `json:"answer"`
+}
+
+// ContainerAnswerResponse says whether a connection was still waiting for it.
+type ContainerAnswerResponse struct {
+	Heard bool `json:"heard,omitempty"`
 }
 
 // ContainerGatewayResponse lists the refused destinations not reported yet

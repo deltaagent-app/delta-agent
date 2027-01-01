@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/model"
@@ -306,6 +307,33 @@ func TestAgentCannotWidenItsSandbox(t *testing.T) {
 	}
 	liveRun := &model.Run{Sandbox: taskRecipe(t, o, wide.ID, model.PermissionSandbox)}
 	gate("a message to a wider run", o.authorizeSandboxReach(ctx, agent, *wideTask, liveRun))
+	// A host that a person opened in a running task counts as well.
+	opened := &model.Run{ID: "run_opened", TaskID: tighter.ID, Attempt: 1, AgentKind: "claude", Status: model.RunRunning, StartedAt: time.Now()}
+	if err := o.st.CreateRun(ctx, *opened); err != nil {
+		t.Fatal(err)
+	}
+	opened.Sandbox = taskRecipe(t, o, tighter.ID, model.PermissionSandbox)
+	tightNow, err := o.st.GetTask(ctx, tighter.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := o.authorizeSandboxReach(ctx, agent, *tightNow, opened); err != nil {
+		t.Errorf("a run as tight as its task: %v", err)
+	}
+	q, err := o.st.CreateSandboxQuestion(ctx, model.SandboxQuestion{ProjectID: p.ID, TaskID: tighter.ID, RunID: opened.ID,
+		Kind: model.SandboxQuestionHost, Host: "prod.internal", Port: 443, Private: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := o.authorizeSandboxReach(ctx, agent, *tightNow, opened); err != nil {
+		t.Errorf("a question without an answer: %v", err)
+	}
+	if _, err := o.st.DecideSandboxQuestion(ctx, q.ID, model.SandboxQuestionAllowed, model.SandboxScopeTask, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	gate("a message to a run that a host was opened for", o.authorizeSandboxReach(ctx, agent, *tightNow, opened))
+	_, err = o.AnswerSandboxQuestion(ctx, agent, q.ID, SandboxAnswerInput{Answer: SandboxAnswerTask})
+	gate("an answer to its own subtask", err)
 	// What a run reaches is what it started with, not what its task says now.
 	tightTask, err := o.st.GetTask(ctx, tighter.ID)
 	if err != nil {
