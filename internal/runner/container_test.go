@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"deltaagent.app/delta-agent/internal/container"
+	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/tunnel"
 )
@@ -293,7 +294,7 @@ func TestRunnerEventStreamPushesRefusals(t *testing.T) {
 	r := containerRunner(t, "http://server.example")
 	policy := runnerapi.ContainerPolicy{Network: "allowlist", Instance: "inst"}
 	const runID = "run_push"
-	gw, err := r.openGateway(runID, "allowlist", true, container.TransportSocket, policy, "claude")
+	gw, err := r.openRunGateway(runID, "allowlist", container.TransportSocket, policy, "claude", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -450,5 +451,63 @@ esac
 	in.Container = "platform-run_gone"
 	if code := post(t, r, runnerapi.PathAgentVersions, in, nil); code == http.StatusOK {
 		t.Error("missing run container answered a version request")
+	}
+}
+
+// A recipe decides the run's container on the runner too: no network but the
+// gateway, which lets through the recipe's hosts, and a read-only workspace.
+// One this build cannot carry out is refused.
+func TestRunnerCarriesOutTheSandboxRecipe(t *testing.T) {
+	newFakeEngine(t, false)
+	short, err := os.MkdirTemp("", "gw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(short) })
+	t.Setenv("XDG_RUNTIME_DIR", short)
+	r := containerRunner(t, "http://server.example")
+	held := func(w string) model.SandboxRule { return model.SandboxRule{Want: w, Now: w} }
+	recipe := &model.SandboxRecipe{
+		Version: model.SandboxRecipeVersion, Mode: model.PermissionReadOnly,
+		Mounts: []model.SandboxMount{
+			{Part: model.SandboxWorkspace, Access: model.SandboxRead}, {Part: model.SandboxGit, Access: model.SandboxRead},
+			{Part: model.SandboxArtifacts, Access: model.SandboxWrite},
+			{Part: model.SandboxTemp, Access: model.SandboxWrite}, {Part: model.SandboxHome, Access: model.SandboxWrite},
+		},
+		Hosts:   model.SandboxHosts{Model: []string{"model.invalid"}, Other: held(model.SandboxRefuse)},
+		Commits: held(model.SandboxNone), Push: held(model.SandboxNone), API: held(model.SandboxReading),
+		AskSecrets: held(model.SandboxNone), Tools: held(model.SandboxAgent),
+	}
+	cwd := t.TempDir()
+	in := runnerapi.ContainerPrepareRequest{
+		Policy: runnerapi.ContainerPolicy{Home: filepath.Join(t.TempDir(), "home"), Network: "allowlist", Instance: "inst", AgentKinds: []string{"claude"}},
+		TaskID: "tsk_box", RunID: "run_box", AgentKind: "claude", Cwd: cwd, Name: "platform-run_box", Recipe: recipe,
+	}
+	var prep runnerapi.ContainerPrepareResponse
+	if status := post(t, r, runnerapi.PathContainerPrepare, in, &prep); status != http.StatusOK {
+		t.Fatalf("prepare: %d", status)
+	}
+	opts := strings.Join(prep.Opts, " ")
+	tree := strings.Index(opts, "type=bind,source="+cwd+",target="+cwd+",readonly")
+	folder := strings.Index(opts, "type=bind,source="+filepath.Join(cwd, ".delta-agent-artifacts"))
+	if !strings.Contains(opts, "--network none") || tree < 0 || folder < tree {
+		t.Fatalf("options = %s", opts)
+	}
+	// The policy names claude's hosts; the recipe's are what counts.
+	// A name that does not resolve is refused otherwise.
+	sock := r.gateway("run_box").srv.Path()
+	for host, want := range map[string]bool{"model.invalid": true, "api.anthropic.com": false} {
+		if got := socketGet(t, sock, "http://"+host+"/") != http.StatusForbidden; got != want {
+			t.Errorf("%s allowed = %v, want %v", host, got, want)
+		}
+	}
+
+	in.RunID, in.Name, in.Policy.Network = "run_open", "platform-run_open", "full"
+	if status := post(t, r, runnerapi.PathContainerPrepare, in, nil); status == http.StatusOK {
+		t.Error("a recipe started on the full network")
+	}
+	in.Policy.Network, recipe.Version = "allowlist", model.SandboxRecipeVersion+1
+	if status := post(t, r, runnerapi.PathContainerPrepare, in, nil); status == http.StatusOK {
+		t.Error("a recipe of another version started")
 	}
 }

@@ -24,7 +24,9 @@ import (
 	"deltaagent.app/delta-agent/internal/checkrun"
 	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/egress"
+	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
+	"deltaagent.app/delta-agent/internal/sandbox"
 )
 
 // Container isolation on this runner (runnerapi.FeatureContainer): the
@@ -306,6 +308,16 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 		writeContainerError(w, err)
 		return
 	}
+	mode := gatewayMode(in.Policy.Network)
+	if in.Recipe != nil {
+		if mounts, err = sandbox.Mounts(in.Recipe, mounts, cwd); err == nil && mode != "allowlist" {
+			err = errors.New("a sandbox recipe needs the allowlist network")
+		}
+		if err != nil {
+			writeContainerError(w, err)
+			return
+		}
+	}
 	mounts = append(mounts, container.Mount{Source: home})
 	plan, err := imagePlan(ctx, rt, in.Policy, in.Image)
 	if err != nil {
@@ -316,8 +328,8 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 	// probe: it runs in the instance's image, which may need a build
 	// first.
 	var gw *runnerGateway
-	if mode := gatewayMode(in.Policy.Network); mode != "" {
-		gw, err = r.openGateway(in.RunID, mode, true, container.Transport(rt), in.Policy, in.AgentKind)
+	if mode != "" {
+		gw, err = r.openRunGateway(in.RunID, mode, container.Transport(rt), in.Policy, in.AgentKind, in.Recipe)
 		if err != nil {
 			writeContainerError(w, fmt.Errorf("container gateway: %w", err))
 			return
@@ -587,7 +599,11 @@ func (r *Runner) oneShotSpec(ctx context.Context, rt container.Runtime, p runner
 		}
 		spec.Mounts = append(spec.Mounts, r.gatewayMount(gw))
 	case gatewayMode(p.Network) == "allowlist":
-		gw, err := r.openGateway(sharedGatewayKey, "allowlist", false, container.Transport(rt), p, p.AgentKinds...)
+		policy, err := gatewayPolicy("allowlist", p, p.AgentKinds...)
+		if err != nil {
+			return container.Spec{}, false, fmt.Errorf("container gateway: %w", err)
+		}
+		gw, err := r.openGateway(sharedGatewayKey, "allowlist", false, container.Transport(rt), policy)
 		if err == nil {
 			err = r.ensureRelay(ctx, rt, gw, p, logins)
 		}
@@ -719,7 +735,7 @@ func (r *Runner) containerGateway(w http.ResponseWriter, req *http.Request) {
 			transport = container.Transport(rt)
 		}
 	}
-	gw, err := r.openGateway(in.RunID, mode, true, transport, in.Policy, in.AgentKind)
+	gw, err := r.openRunGateway(in.RunID, mode, transport, in.Policy, in.AgentKind, in.Recipe)
 	if err != nil {
 		writeContainerError(w, err)
 		return
@@ -841,11 +857,41 @@ func (r *Runner) gateway(key string) *runnerGateway {
 	return r.ctr.gateways[key]
 }
 
+// gatewayPolicy is what a gateway lets through: nil on the full network, and
+// on the allowlist network kinds' model APIs and the policy's allow list.
+func gatewayPolicy(mode string, p runnerapi.ContainerPolicy, kinds ...string) (*egress.Policy, error) {
+	if mode != "allowlist" {
+		return nil, nil
+	}
+	var rules []egress.Rule
+	for _, kind := range kinds {
+		rules = append(rules, egress.AgentRules(kind)...)
+	}
+	extra, err := egress.ParseRules(p.Allow)
+	if err != nil {
+		return nil, fmt.Errorf("[container] allow: %w", err)
+	}
+	return egress.NewPolicy(append(rules, extra...)...), nil
+}
+
+// openRunGateway opens the gateway of a run's container, which lets through
+// its recipe's hosts when it has one.
+func (r *Runner) openRunGateway(runID, mode, transport string, p runnerapi.ContainerPolicy, kind string, recipe *model.SandboxRecipe) (*runnerGateway, error) {
+	policy, err := gatewayPolicy(mode, p, kind)
+	if recipe != nil {
+		mode = "allowlist"
+		policy, err = sandbox.Policy(recipe)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return r.openGateway(runID, mode, true, transport, policy)
+}
+
 // openGateway opens (or returns the open) gateway key on transport.
-// withAPI serves the server's API to the run token the server names; on
-// the allowlist network the gateway is the container's proxy to kinds'
-// model APIs and the policy's allow list.
-func (r *Runner) openGateway(key, mode string, withAPI bool, transport string, p runnerapi.ContainerPolicy, kinds ...string) (*runnerGateway, error) {
+// withAPI serves the server's API to the run token the server names; policy,
+// when set, makes the gateway the container's proxy to what it allows.
+func (r *Runner) openGateway(key, mode string, withAPI bool, transport string, policy *egress.Policy) (*runnerGateway, error) {
 	r.ctr.mu.Lock()
 	defer r.ctr.mu.Unlock()
 	if gw := r.ctr.gateways[key]; gw != nil {
@@ -873,19 +919,9 @@ func (r *Runner) openGateway(key, mode string, withAPI bool, transport string, p
 	}
 	gw := &runnerGateway{key: key, dir: dir, mode: mode, transport: transport, notify: r.ctr.events.notify}
 	handler := &egress.Gateway{
+		Policy:  policy,
 		Port:    container.GatewayPort,
 		OnBlock: gw.noteBlocked,
-	}
-	if mode == "allowlist" {
-		var rules []egress.Rule
-		for _, kind := range kinds {
-			rules = append(rules, egress.AgentRules(kind)...)
-		}
-		extra, err := egress.ParseRules(p.Allow)
-		if err != nil {
-			return nil, fmt.Errorf("[container] allow: %w", err)
-		}
-		handler.Policy = egress.NewPolicy(append(rules, extra...)...)
 	}
 	if withAPI {
 		api, err := r.gatewayAPI(gw)

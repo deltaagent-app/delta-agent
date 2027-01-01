@@ -1,6 +1,10 @@
 package runnerapi
 
-import "time"
+import (
+	"time"
+
+	"deltaagent.app/delta-agent/internal/model"
+)
 
 // Container isolation on a runner. The server keeps the policy:
 // [container] and [task_scope] apply to every machine, and each request
@@ -29,6 +33,11 @@ import "time"
 // FeatureContainer is announced by a runner that serves the container
 // operations.
 const FeatureContainer = "container-1"
+
+// FeatureSandbox is announced by a runner that starts a container from a
+// sandbox recipe. The server refuses a start that has one on any other
+// runner, which would leave the recipe out.
+const FeatureSandbox = "sandbox-1"
 
 // Container operations.
 const (
@@ -129,6 +138,10 @@ type ContainerPrepareRequest struct {
 	Env []string `json:"env,omitempty"`
 	// Sandboxed asks for the seccomp profile a CLI's own sandbox needs.
 	Sandboxed bool `json:"sandboxed,omitempty"`
+	// Recipe is the run's sandbox recipe (FeatureSandbox): the mounts get the
+	// access it allows and the gateway its hosts. Policy then already holds
+	// its network, hosts and limits.
+	Recipe *model.SandboxRecipe `json:"recipe,omitempty"`
 }
 
 // ContainerPrepareResponse is what the server writes the wrapper from.
@@ -225,6 +238,9 @@ type ContainerGatewayRequest struct {
 	RunID       string          `json:"run_id"`
 	AgentKind   string          `json:"agent_kind"`
 	TokenSHA256 string          `json:"token_sha256,omitempty"`
+	// Recipe is the run's sandbox recipe, whose hosts the gateway lets
+	// through.
+	Recipe *model.SandboxRecipe `json:"recipe,omitempty"`
 }
 
 // ContainerGatewayResponse lists the refused destinations not reported yet
