@@ -417,6 +417,7 @@ var projectTables = []string{
 	"issue_tracker",
 	"secret",
 	"secret_request",
+	"sandbox_question",
 	"secret_project",
 	"connection_opt_out",
 	"connection_project",

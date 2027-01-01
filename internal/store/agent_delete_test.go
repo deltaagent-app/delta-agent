@@ -98,7 +98,7 @@ func TestProjectContentsCoverTables(t *testing.T) {
 		"folder_trust", "issue_project", "issue_tracker", "connection_opt_out", "connection_project",
 		"registry_login_project", "skill_source", "pause", "secret_project",
 		// Drafts, and what belongs to a task: there is none left by then.
-		"agent_setup", "thread_agent_setup", "agent_plan", "agent_proposal", "image", "secret_request",
+		"agent_setup", "thread_agent_setup", "agent_plan", "agent_proposal", "image", "secret_request", "sandbox_question",
 	}
 	for _, table := range projectTables {
 		counted := false

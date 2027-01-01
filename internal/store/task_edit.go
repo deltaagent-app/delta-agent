@@ -480,6 +480,7 @@ func deleteTaskRows(ctx context.Context, tx *sql.Tx, ids []string) (int, error) 
 			{"images", `DELETE FROM image WHERE task_id IN ` + in, args},
 			// Consent requests are per task; the timeline keeps no copy.
 			{"secret requests", `DELETE FROM secret_request WHERE task_id IN ` + in, args},
+			{"sandbox questions", `DELETE FROM sandbox_question WHERE task_id IN ` + in, args},
 			// Who watched the task.
 			{"watches", `DELETE FROM task_watch WHERE task_id IN ` + in, args},
 		}

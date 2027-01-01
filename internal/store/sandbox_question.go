@@ -1,0 +1,170 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"time"
+
+	"deltaagent.app/delta-agent/internal/model"
+)
+
+const sandboxQuestionColumns = `id, project_id, task_id, run_id, kind, host, port, private, own_machine,
+	address, branch, commit_id, commits, reason, doing, status, scope, decided_by, outcome,
+	created_at, decided_at, told_at`
+
+func scanSandboxQuestion(row rowScanner) (*model.SandboxQuestion, error) {
+	var (
+		q             model.SandboxQuestion
+		kind, status  string
+		created       int64
+		decided, told sql.NullInt64
+	)
+	if err := row.Scan(&q.ID, &q.ProjectID, &q.TaskID, &q.RunID, &kind, &q.Host, &q.Port, &q.Private, &q.Own,
+		&q.Address, &q.Branch, &q.Commit, &q.Commits, &q.Reason, &q.Doing, &status, &q.Scope, &q.DecidedBy, &q.Outcome,
+		&created, &decided, &told); err != nil {
+		return nil, err
+	}
+	q.Kind, q.Status = model.SandboxQuestionKind(kind), model.SandboxQuestionStatus(status)
+	q.CreatedAt = fromMillis(created)
+	q.DecidedAt, q.ToldAt = timePtrFromNull(decided), timePtrFromNull(told)
+	return &q, nil
+}
+
+func (s *Store) querySandboxQuestions(ctx context.Context, op, where string, args ...any) ([]model.SandboxQuestion, error) {
+	// The row inserted last is the newest: a clock can step backwards.
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+sandboxQuestionColumns+` FROM sandbox_question WHERE `+where+` ORDER BY rowid DESC`, args...)
+	if err != nil {
+		return nil, wrap(op, err)
+	}
+	defer rows.Close()
+	out := []model.SandboxQuestion{}
+	for rows.Next() {
+		q, err := scanSandboxQuestion(rows)
+		if err != nil {
+			return nil, wrap(op, err)
+		}
+		out = append(out, *q)
+	}
+	return out, wrapNonNil(op, rows.Err())
+}
+
+// CreateSandboxQuestion stores a pending question.
+func (s *Store) CreateSandboxQuestion(ctx context.Context, q model.SandboxQuestion) (*model.SandboxQuestion, error) {
+	id, err := newID("sbq")
+	if err != nil {
+		return nil, wrap("create sandbox question", err)
+	}
+	q.ID, q.Status = id, model.SandboxQuestionPending
+	if q.CreatedAt.IsZero() {
+		q.CreatedAt = time.Now().UTC()
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO sandbox_question (`+sandboxQuestionColumns+`)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', ?, NULL, NULL)`,
+		q.ID, q.ProjectID, q.TaskID, q.RunID, string(q.Kind), q.Host, q.Port, q.Private, q.Own,
+		q.Address, q.Branch, q.Commit, q.Commits, q.Reason, q.Doing, string(q.Status), toMillis(q.CreatedAt)); err != nil {
+		return nil, wrapID("create sandbox question", q.ID, err)
+	}
+	return s.GetSandboxQuestion(ctx, q.ID)
+}
+
+// GetSandboxQuestion returns one question.
+func (s *Store) GetSandboxQuestion(ctx context.Context, id string) (*model.SandboxQuestion, error) {
+	q, err := scanSandboxQuestion(s.db.QueryRowContext(ctx,
+		`SELECT `+sandboxQuestionColumns+` FROM sandbox_question WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	if err != nil {
+		return nil, wrapID("get sandbox question", id, err)
+	}
+	return q, nil
+}
+
+// ListTaskSandboxQuestions returns a task's questions, newest first.
+func (s *Store) ListTaskSandboxQuestions(ctx context.Context, taskID string) ([]model.SandboxQuestion, error) {
+	return s.querySandboxQuestions(ctx, "list sandbox questions", `task_id = ?`, taskID)
+}
+
+// ListRunSandboxQuestions returns a run's questions, newest first.
+func (s *Store) ListRunSandboxQuestions(ctx context.Context, runID string) ([]model.SandboxQuestion, error) {
+	return s.querySandboxQuestions(ctx, "list sandbox questions", `run_id = ?`, runID)
+}
+
+// DecideSandboxQuestion answers a pending question. It reports false when it
+// no longer waits, so two answers cannot both win.
+func (s *Store) DecideSandboxQuestion(ctx context.Context, id string, status model.SandboxQuestionStatus, scope, by string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE sandbox_question
+		SET status = ?, scope = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = ?`,
+		string(status), scope, by, toMillis(time.Now().UTC()), id, string(model.SandboxQuestionPending))
+	if err != nil {
+		return false, wrapID("decide sandbox question", id, err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, wrapErr("decide sandbox question", id, err)
+}
+
+// SetSandboxQuestionOutcome stores what went wrong after a yes.
+func (s *Store) SetSandboxQuestionOutcome(ctx context.Context, id, outcome string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE sandbox_question SET outcome = ? WHERE id = ?`, outcome, id)
+	return wrapErr("sandbox question outcome", id, err)
+}
+
+// MarkSandboxQuestionsTold records that the agent heard the answers.
+func (s *Store) MarkSandboxQuestionsTold(ctx context.Context, ids ...string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	args := []any{toMillis(time.Now().UTC())}
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE sandbox_question SET told_at = ? WHERE told_at IS NULL AND id IN (`+
+		strings.TrimSuffix(strings.Repeat("?, ", len(ids)), ", ")+`)`, args...)
+	return wrapNonNil("sandbox questions told", err)
+}
+
+// PendingSandboxQuestionCounts counts the questions that wait for a person,
+// per task. One of a run that ended waits for nobody.
+func (s *Store) PendingSandboxQuestionCounts(ctx context.Context) (map[string]int, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT q.task_id, COUNT(*) FROM sandbox_question q
+		JOIN run r ON r.id = q.run_id AND r.ended_at IS NULL
+		WHERE q.status = ? GROUP BY q.task_id`, string(model.SandboxQuestionPending))
+	if err != nil {
+		return nil, wrap("count sandbox questions", err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, wrap("count sandbox questions", err)
+		}
+		out[id] = n
+	}
+	return out, wrapNonNil("count sandbox questions", rows.Err())
+}
+
+// UntoldSandboxQuestionTasks are the tasks with a live run whose agent has not
+// heard an answer yet.
+func (s *Store) UntoldSandboxQuestionTasks(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT q.task_id FROM sandbox_question q
+		JOIN run r ON r.id = q.run_id AND r.ended_at IS NULL
+		WHERE q.status != ? AND q.told_at IS NULL`, string(model.SandboxQuestionPending))
+	if err != nil {
+		return nil, wrap("untold sandbox questions", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, wrap("untold sandbox questions", err)
+		}
+		out = append(out, id)
+	}
+	return out, wrapNonNil("untold sandbox questions", rows.Err())
+}
