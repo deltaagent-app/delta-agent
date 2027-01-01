@@ -217,8 +217,8 @@ type Orchestrator struct {
 	// from putting back a list that changed after it read the row. It is held
 	// over store calls only.
 	protectedBranches sync.Mutex
-	// branchRefreshWG tracks the settle-time checkout branch reads, so a
-	// test can wait for one before changing the checkout under it.
+	// branchRefreshWG tracks the settle-time checkout branch reads, so Close
+	// can wait for them, and a test before it changes the checkout.
 	branchRefreshWG sync.WaitGroup
 	byPane          map[string]string // paneID -> taskID
 	// serverWatches is the sweep's view of each live run's agent server
@@ -1046,7 +1046,10 @@ func (o *Orchestrator) Close() {
 		o.containerRemoveWG.Wait()
 		// and the sweep of ended runs' scopes, which goes on there too.
 		o.leftovers.wg.Wait()
-		// schedCancel also killed any request lookup's CLI.
+		// schedCancel also killed the git of any checkout branch read, which
+		// may go on to start a request lookup.
+		o.branchRefreshWG.Wait()
+		// It killed any request lookup's CLI too.
 		o.prLookupWG.Wait()
 		// and ended the answers rules were sending.
 		o.ruleAnswerWG.Wait()
@@ -1184,6 +1187,11 @@ func (o *Orchestrator) transitionIf(taskID string, ts model.TaskStatus, rs model
 			o.cancelChecks(taskID, checksLeftCause(ts))
 		}
 	}
+	// Counted under o.mu, so Close either waits for the read or none starts.
+	refreshBranch := err == nil && prev.Active() && !ts.Active() && !o.closed
+	if refreshBranch {
+		o.branchRefreshWG.Add(1)
+	}
 	o.mu.Unlock()
 	if paneID != "" {
 		o.unsubscribePane(paneID)
@@ -1191,10 +1199,9 @@ func (o *Orchestrator) transitionIf(taskID string, ts model.TaskStatus, rs model
 	if checkGen != 0 {
 		go o.startReviewChecks(taskID, checkGen)
 	}
-	if err == nil && prev.Active() && !ts.Active() {
+	if refreshBranch {
 		// The agent's turn ended: the branch its shared checkout has checked
 		// out now is the one its work is on (it may have switched).
-		o.branchRefreshWG.Add(1)
 		go func() {
 			defer o.branchRefreshWG.Done()
 			o.refreshCheckoutBranch(taskID, runID)

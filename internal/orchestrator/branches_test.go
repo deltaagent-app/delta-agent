@@ -511,3 +511,33 @@ func TestSharedCheckoutSubtaskBase(t *testing.T) {
 		}
 	}
 }
+
+// Close waits for the branch read of a turn that just settled, so none runs
+// git in the checkout or writes to the store after it.
+func TestCloseWaitsForBranchRefresh(t *testing.T) {
+	repo := newGitRepo(t)
+	o, st, _ := newPhase3Test(t, nil)
+	createSharedTask(t, st, "tsk_close", repo)
+	if _, err := o.StartTask(context.Background(), "tsk_close"); err != nil {
+		t.Fatalf("StartTask: %v", err)
+	}
+	waitTaskStatus(t, st, "tsk_close", model.TaskReview)
+
+	o.branchRefreshWG.Add(1) // a read still on its way
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+		o.Close()
+	}()
+	select {
+	case <-closed:
+		t.Error("Close returned while a branch read was running")
+	case <-time.After(300 * time.Millisecond):
+	}
+	o.branchRefreshWG.Done()
+	select {
+	case <-closed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Close did not return after the branch read ended")
+	}
+}
