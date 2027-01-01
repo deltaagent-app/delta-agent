@@ -15,7 +15,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"math/rand/v2"
 	"os"
@@ -99,41 +98,28 @@ func in(path string, fn func(r *os.Root, rel string) error) (ok bool, err error)
 
 // Open opens a file or folder for reading. In a task's home anything else (a
 // pipe, a socket, a device) is an error.
-func Open(path string) (*os.File, error) {
-	var f *os.File
-	ok, err := in(path, func(r *os.Root, rel string) error {
-		var err error
-		// Without nonblock a pipe with no writer holds the open for ever.
-		if f, err = r.OpenFile(rel, os.O_RDONLY|nonblock, 0); err != nil {
-			return err
-		}
-		info, err := f.Stat()
-		if err == nil && !info.Mode().IsRegular() && !info.IsDir() {
-			err = &fs.PathError{Op: "open", Path: path, Err: errors.New("not a file or folder")}
-		}
-		if err != nil {
-			_ = f.Close()
-			f = nil
-		}
-		return err
-	})
-	if !ok {
-		return os.Open(path)
+func Open(path string) (*os.File, error) { return Below("").Open(path) }
+
+// openIn opens rel below r.
+func openIn(r *os.Root, rel, path string) (*os.File, error) {
+	// Without nonblock a pipe with no writer holds the open for ever.
+	f, err := r.OpenFile(rel, os.O_RDONLY|nonblock, 0)
+	if err != nil {
+		return nil, err
 	}
-	return f, err
+	info, err := f.Stat()
+	if err == nil && !info.Mode().IsRegular() && !info.IsDir() {
+		err = &fs.PathError{Op: "open", Path: path, Err: errors.New("not a file or folder")}
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return f, nil
 }
 
 // Stat is os.Stat; a link that leads out of a task's home is an error.
-func Stat(path string) (info fs.FileInfo, err error) {
-	ok, err := in(path, func(r *os.Root, rel string) (err error) {
-		info, err = r.Stat(rel)
-		return err
-	})
-	if !ok {
-		return os.Stat(path)
-	}
-	return info, err
-}
+func Stat(path string) (fs.FileInfo, error) { return Below("").Stat(path) }
 
 // Lstat is os.Lstat.
 func Lstat(path string) (info fs.FileInfo, err error) {
@@ -147,33 +133,18 @@ func Lstat(path string) (info fs.FileInfo, err error) {
 	return info, err
 }
 
-// ReadFile is os.ReadFile.
-func ReadFile(path string) ([]byte, error) {
-	if !Confined(path) {
-		return os.ReadFile(path)
-	}
-	f, err := Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return io.ReadAll(f)
-}
+// MaxFile is the most ReadFile reads of a file in a task's home. The agent
+// can make one of any size there, which costs it no disk.
+const MaxFile = 16 << 20
+
+// ErrTooLarge is a file in a task's home above MaxFile.
+var ErrTooLarge = errors.New("the file is too large")
+
+// ReadFile is os.ReadFile, up to MaxFile in a task's home.
+func ReadFile(path string) ([]byte, error) { return Below("").ReadFile(path) }
 
 // ReadDir is os.ReadDir.
-func ReadDir(path string) ([]fs.DirEntry, error) {
-	if !Confined(path) {
-		return os.ReadDir(path)
-	}
-	f, err := Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	entries, err := f.ReadDir(-1)
-	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
-	return entries, err
-}
+func ReadDir(path string) ([]fs.DirEntry, error) { return Below("").ReadDir(path) }
 
 // Glob is filepath.Glob. In a task's home it matches below that home only,
 // and the pattern's path up to the home must hold no special characters.
@@ -212,15 +183,7 @@ func WalkDir(root string, fn fs.WalkDirFunc) error {
 
 // EvalSymlinks is filepath.EvalSymlinks. A path in a task's home that can be
 // reached stays as it is, since its links do not leave the home.
-func EvalSymlinks(path string) (string, error) {
-	if !Confined(path) {
-		return filepath.EvalSymlinks(path)
-	}
-	if _, err := Stat(path); err != nil {
-		return "", err
-	}
-	return filepath.Clean(path), nil
-}
+func EvalSymlinks(path string) (string, error) { return Below("").EvalSymlinks(path) }
 
 // MkdirAll is os.MkdirAll.
 func MkdirAll(path string, perm fs.FileMode) error {
@@ -297,44 +260,15 @@ func Readlink(path string) (target string, err error) {
 
 // Remove is os.Remove.
 func Remove(path string) error {
+	if base, rel, ok := split(path); ok && rel == "." {
+		// The folder itself lies where no agent writes.
+		return os.Remove(base)
+	}
 	ok, err := in(path, func(r *os.Root, rel string) error { return r.Remove(rel) })
 	if !ok {
 		return os.Remove(path)
 	}
 	return err
-}
-
-// RemoveAll removes path with all it holds and follows no link. A folder
-// without write permission, as Go's module cache makes them, goes too.
-func RemoveAll(path string) error {
-	remove := func() error {
-		// The task's folder itself lies where no agent writes.
-		if _, rel, ok := split(path); !ok || rel == "." {
-			return os.RemoveAll(path)
-		}
-		_, err := in(path, func(r *os.Root, rel string) error { return r.RemoveAll(rel) })
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
-		return err
-	}
-	err := remove()
-	if !errors.Is(err, fs.ErrPermission) {
-		return err
-	}
-	// Below path only, whatever links are in it.
-	r, oerr := openRoot(path)
-	if oerr != nil {
-		return err
-	}
-	_ = fs.WalkDir(r.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-		if err == nil && d.IsDir() {
-			_ = r.Chmod(filepath.FromSlash(p), 0o700)
-		}
-		return nil
-	})
-	_ = r.Close()
-	return remove()
 }
 
 // openRoot is os.OpenRoot for a folder that may lie in a task's home.

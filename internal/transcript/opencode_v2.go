@@ -447,7 +447,8 @@ func FindOpenCodeSessionByPrompt(homeDir, dir, prompt string, from, until time.T
 	defer db.Close()
 	db.SetMaxOpenConns(1)
 
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), maxLogQuery)
+	defer cancel()
 	if v2, err := opencodeHasV2(ctx, db, ""); err != nil || !v2 {
 		return "", fmt.Errorf("%w: opencode database has no session_v2 table", ErrNoTranscript)
 	}

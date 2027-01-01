@@ -62,6 +62,10 @@ A custom agent keeps the shared home: where it keeps its sign-in is not known.
   made for it alone. Without a sign-in the start fails and names the command.
 - The server opens every path in a task's home below that home only
   (`internal/homefs`, on `os.Root`): a link an agent plants leads nowhere.
+  The slash menu reads the task's checkout the same way, and takes a Claude
+  plugin only from the task's own home. What an agent can make endless has a
+  limit: a file's size, a log's line, the folders of a skill scan, a query on
+  a CLI's database.
   SQLite opens its files by name, so an OpenCode or Codex database is checked
   before and after it is opened.
 - A fresh home starts without caches, so a task downloads its packages again.

@@ -70,6 +70,7 @@ func maySignIn(name string) bool {
 	case "auth.json", "auth.lock", ".credentials.json", "credentials", "credentials.json", "credentials.toml",
 		"credentials.yaml", "credentials.yml", "secrets.json", "secrets.toml", "secrets.yaml", "secrets.yml",
 		".claude.json", ".netrc", "_netrc", ".npmrc", ".pypirc", ".git-credentials", ".envrc", "hosts.yml",
+		"token", "token.json", "token.txt", "tokens.json", "secret", "secrets", "secret.json",
 		"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", ".git", ".ssh", ".aws", ".gnupg":
 		return true
 	}
@@ -77,7 +78,7 @@ func maySignIn(name string) bool {
 		return true
 	}
 	switch filepath.Ext(name) {
-	case ".pem", ".key", ".p12", ".pfx", ".kdbx", ".keystore", ".jks":
+	case ".pem", ".key", ".p12", ".pfx", ".kdbx", ".keystore", ".jks", ".env":
 		return true
 	}
 	return false

@@ -376,7 +376,7 @@ func codexRolloutHead(path string) (sessionID, cwd string, started time.Time, us
 	}
 	defer f.Close()
 
-	r := bufio.NewReaderSize(f, 64<<10)
+	r := bufio.NewReaderSize(io.LimitReader(f, maxHeadBytes), 64<<10)
 	var texts []string
 	for i := 0; i < maxCodexHeadLines; i++ {
 		line, err := r.ReadBytes('\n')

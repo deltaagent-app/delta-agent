@@ -55,3 +55,43 @@ func TestRemoveAllTakesReadOnlyFolders(t *testing.T) {
 		t.Errorf("the folder behind the link: %v, %v", info, err)
 	}
 }
+
+// The agent decides the shape of its home: a chain of folders deeper than any
+// path, with one nobody may write at its end, goes as fast as a flat one.
+func TestRemoveAllTakesADeepChain(t *testing.T) {
+	_, home := taskHome(t)
+	const depth = 5000
+	dir, err := os.OpenRoot(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range depth {
+		mode := os.FileMode(0o700)
+		if i == depth-1 {
+			mode = 0o500
+		}
+		if err := dir.Mkdir("d", mode); err != nil {
+			t.Fatal(err)
+		}
+		next, err := dir.OpenRoot("d")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = dir.Close()
+		dir = next
+	}
+	_ = dir.Close()
+	done := make(chan error, 1)
+	go func() { done <- RemoveAll(filepath.Dir(home)) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Minute):
+		t.Fatal("removing the chain takes too long")
+	}
+	if _, err := os.Lstat(filepath.Dir(home)); !os.IsNotExist(err) {
+		t.Errorf("the task's folder is still there: %v", err)
+	}
+}

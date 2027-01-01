@@ -532,6 +532,10 @@ func toolResultContent(raw json.RawMessage, isError bool) (string, bool) {
 // looking for its first typed message.
 const maxClaudeHeadLines = 400
 
+// maxHeadBytes bounds what a search for a brief reads of one log: an agent
+// can write a line without an end.
+const maxHeadBytes = 64 << 20
+
 // FindClaudeSessionByPrompt finds the Claude session a run started when its id
 // was never recorded (herdr reports it only through a hook in ~/.claude). It
 // scans configDir/projects/<repo slug>/*.jsonl for logs whose first typed user
@@ -591,7 +595,7 @@ func firstClaudeUserText(path string) (string, time.Time, bool) {
 		return "", time.Time{}, false
 	}
 	defer f.Close()
-	r := bufio.NewReader(f)
+	r := bufio.NewReader(io.LimitReader(f, maxHeadBytes))
 	for i := 0; i < maxClaudeHeadLines; i++ {
 		line, err := r.ReadBytes('\n')
 		if len(line) > 0 {

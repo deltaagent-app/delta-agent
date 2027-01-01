@@ -190,7 +190,7 @@ func agyConversationHead(path string) (string, time.Time, bool) {
 	}
 	defer f.Close()
 
-	r := bufio.NewReaderSize(f, 64<<10)
+	r := bufio.NewReaderSize(io.LimitReader(f, maxHeadBytes), 64<<10)
 	for i := 0; i < maxAgyHeadLines; i++ {
 		line, err := r.ReadBytes('\n')
 		if len(line) > 0 && len(line) <= maxAgyHeadLineBytes {
@@ -289,8 +289,10 @@ func agyDBWorkspace(path, sessionID string) string {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
+	ctx, cancel := context.WithTimeout(context.Background(), maxLogQuery)
+	defer cancel()
 	var raw string
-	if err := db.QueryRow(`SELECT workspace_uris FROM conversation_summaries WHERE conversation_id = ? LIMIT 1`, sessionID).Scan(&raw); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT workspace_uris FROM conversation_summaries WHERE conversation_id = ? LIMIT 1`, sessionID).Scan(&raw); err != nil {
 		return ""
 	}
 	var uris []string

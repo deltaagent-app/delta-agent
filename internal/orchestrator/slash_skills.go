@@ -95,7 +95,7 @@ func (o *Orchestrator) slashCatalog(ctx context.Context, task model.Task, cwd, h
 		return skillCatalog(task.AgentKind, entries, library), nil
 	}
 	entries := agentskills.Discover(agentskills.Roots{
-		Cwd: cwd, ClaudeDir: filepath.Join(home, ".claude"), CodexHome: filepath.Join(home, ".codex"), Home: home,
+		Cwd: cwd, Checkout: cwd, ClaudeDir: filepath.Join(home, ".claude"), CodexHome: filepath.Join(home, ".codex"), Home: home,
 	})
 	// The person's own are links out of the home, which are not followed
 	// there: they are read from the copy the links lead to.
