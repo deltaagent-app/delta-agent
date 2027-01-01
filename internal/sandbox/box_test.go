@@ -187,6 +187,19 @@ func TestFindProgram(t *testing.T) {
 	if _, err := FindProgram(writeTool(t, filepath.Join(root, "odd"), "#!/usr/bin/env no-such-interpreter\n")); err == nil {
 		t.Error("a script without its interpreter was taken")
 	}
+	// A snap is a link to snapd's own program, for a CLI and for its Node.
+	snap, snapd := writeTool(t, filepath.Join(root, "usr", "snap"), "\x7fELF"), writeTool(t, filepath.Join(root, "usr", "snapd"), "\x7fELF")
+	link(snap, "codex")
+	link(snapd, "opencode")
+	if err := os.Remove(node); err != nil {
+		t.Fatal(err)
+	}
+	link(snap, "node")
+	for _, path := range []string{filepath.Join(bin, "codex"), filepath.Join(bin, "opencode"), js} {
+		if _, err := FindProgram(path); err == nil || !strings.Contains(err.Error(), "is a snap") {
+			t.Errorf("%s from a snap: %v", path, err)
+		}
+	}
 }
 
 func TestToolFolders(t *testing.T) {

@@ -149,13 +149,17 @@ func liveSandbox(t *testing.T, engine, mode, probe string, worktree bool, hosts 
 	} else {
 		gitRun(t, repo, "switch", "-q", "-c", "box")
 	}
-	task := model.Task{ID: "tsk_live_" + strings.ToLower(rand.Text()[:8]), RepoPath: repo, AgentKind: "claude"}
+	agent := "claude"
+	if engine == liveBubblewrap && sandbox.AppArmorRestricts() && cliSandboxed(agent, mode) {
+		agent = "agy" // has no sandbox of its own, which could not start here (TestLiveSandboxInSandbox)
+	}
+	task := model.Task{ID: "tsk_live_" + strings.ToLower(rand.Text()[:8]), RepoPath: repo, AgentKind: agent}
 	recipe, err := sandboxRecipe(mode, combineSandbox(o.conf(), model.SandboxSettings{Hosts: hosts}, nil),
-		sandboxTask{AgentKind: "claude"})
+		sandboxTask{AgentKind: agent})
 	if err != nil {
 		t.Fatal(err)
 	}
-	run := model.Run{ID: "run_" + task.ID, TaskID: task.ID, AgentKind: "claude", PermissionMode: mode, Sandbox: recipe}
+	run := model.Run{ID: "run_" + task.ID, TaskID: task.ID, AgentKind: agent, PermissionMode: mode, Sandbox: recipe}
 	if worktree {
 		task.Worktree, run.WorktreePath, run.Branch, run.BaseBranch = true, tree, "box", "main"
 	}

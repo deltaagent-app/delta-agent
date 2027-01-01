@@ -378,10 +378,29 @@ func (o *Orchestrator) ensureBox(ctx context.Context, l *boxLaunch) error {
 		if spec, ok := agentSpecFor(l.Agent); ok {
 			label = spec.Label
 		}
+		if sandbox.AppArmorRestricts() && strings.Contains(err.Error(), "bwrap: ") {
+			// What bwrap says here blames the kernel's settings, and following
+			// it would open the whole machine.
+			return fmt.Errorf("%s runs its commands in its own sandbox in this permission mode, "+
+				"and AppArmor on this machine lets no sandbox start inside the task's; modes that work here: %s",
+				label, strings.Join(modesWithoutCLISandbox(l.Agent), ", "))
+		}
 		return fmt.Errorf("%s runs its commands in its own sandbox in this permission mode, "+
 			"and that one cannot start inside the task's: %w", label, err)
 	}
 	return nil
+}
+
+// modesWithoutCLISandbox names the modes in which the CLI of kind starts no
+// sandbox of its own, whatever its own settings say.
+func modesWithoutCLISandbox(kind string) []string {
+	var names []string
+	for _, mode := range []string{model.PermissionReadOnly, model.PermissionAsk, model.PermissionEdit, model.PermissionFull} {
+		if !cliSandboxed(kind, mode) {
+			names = append(names, permissionLabel(mode))
+		}
+	}
+	return names
 }
 
 // boxArgv writes what starts command in box and returns the command line of

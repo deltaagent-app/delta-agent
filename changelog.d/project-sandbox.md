@@ -6,7 +6,8 @@
   list. A container carries the list out or, on Linux without `[container]`,
   bubblewrap with the agent CLIs and tools already installed; folders with more
   tools go in `[sandbox] tool_folders`. `delta-agent doctor` says whether
-  bubblewrap works, and a sandbox that cannot start fails the task. In Read only,
+  bubblewrap works, and on Ubuntu 24.04 shows the command that allows it. A
+  sandbox that cannot start fails the task. In Read only,
   the workspace cannot be changed, the agent reaches only its model, and its token
   only reads Delta Agent. Full auto reaches public hosts, and a private address
   only when it is listed. In the other modes the agent commits on the task's own

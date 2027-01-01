@@ -114,8 +114,8 @@ their provider does, and the project's checks, which run with the server's
 
 - Two engines carry the list out, with the same limits. With
   [container isolation](/docs/user/guides/container-isolation.md#container-isolation)
-  on, every sandbox is a container. With it off, a Linux server (WSL 2 too)
-  uses [bubblewrap](#the-sandbox-without-containers).
+  on, every sandbox is a container. With it off, a Linux server uses
+  [bubblewrap](#the-sandbox-without-containers). On WSL 2 that is not tested yet.
 - Where neither works, new tasks fail to start with the reason and what to do.
   They never run without the sandbox. A runner needs containers and an
   up-to-date Delta Agent.
@@ -252,8 +252,18 @@ Agent's own data.
 - **Checks** of a task that ran in this sandbox run in it too. They can read the
   repository, not commit to it.
 - **Is it allowed?** `delta-agent doctor` says whether bubblewrap is installed,
-  new enough and allowed to make a sandbox. Recent Ubuntu versions can block
-  it with AppArmor; doctor then shows the command that allows it.
+  new enough and allowed to make a sandbox.
+- **Ubuntu.** AppArmor lets only programs with a profile make a sandbox. Ubuntu
+  26.04 has that profile for bubblewrap in place. On 24.04, load it once with the
+  command doctor shows; it stays after a restart. Do not switch the restriction
+  off for the whole system: the profile is enough.
+- **Ubuntu, and an agent with a sandbox of its own.** With that profile no
+  sandbox starts inside another. So Claude Code does not start in Sandboxed, and
+  Codex only in Full auto. The start fails and names the modes that work.
+- **Snaps.** An agent CLI or Node.js that was installed as a snap cannot run in
+  this sandbox, and the start says so. Install it with its maker's installer or
+  npm. For another tool from a snap, such as Go, list its folder
+  (`/snap/go/current`) in `tool_folders`.
 - It does not go together with `[agent_user]`.
 
 #### Commits of a task in the sandbox

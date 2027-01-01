@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 
 	"deltaagent.app/delta-agent/internal/config"
@@ -56,11 +57,21 @@ var (
 		"Settings › Health: a fix. [agent_user] name and [container] are settings: keep them.")
 )
 
-// apparmorProfileCommand loads Ubuntu's profile for bwrap, which the package
-// apparmor-profiles holds without loading it.
-const apparmorProfileCommand = "sudo apt-get install apparmor-profiles && " +
-	"sudo install -m 644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/ && " +
-	"sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict"
+// apparmorProfile is Ubuntu's profile for bwrap where AppArmor loads it from.
+// A test has its own.
+var apparmorProfile = "/etc/apparmor.d/bwrap-userns-restrict"
+
+// apparmorProfileCommand loads that profile. Ubuntu 24.04 holds it in the
+// package apparmor-profiles, out of use. Later versions have it in place, and
+// no copy of it in that package.
+func apparmorProfileCommand() string {
+	load := "sudo apparmor_parser -r " + apparmorProfile
+	if _, err := os.Stat(apparmorProfile); err == nil {
+		return load
+	}
+	return "sudo apt-get install apparmor-profiles && " +
+		"sudo install -m 644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/ && " + load
+}
 
 // sandboxBubblewrap is sandbox.Bubblewrap; a test stubs it.
 var sandboxBubblewrap = sandbox.Bubblewrap
@@ -110,7 +121,7 @@ func projectSandboxCheck(ctx context.Context, cfg config.Config, used int) healt
 			c.Summary, c.SummaryMsg = msgProjectSandboxAppArmor.Say(nil)
 			c.Fix = health.NewFix(msgProjectSandboxAppArmorFix, nil)
 			if _, err := exec.LookPath("apt-get"); err == nil {
-				c.Fix = c.Fix.WithCommand(apparmorProfileCommand)
+				c.Fix = c.Fix.WithCommand(apparmorProfileCommand())
 			}
 		case sandbox.BwrapKernel:
 			c.Summary, c.SummaryMsg = msgProjectSandboxKernel.Say(nil)

@@ -278,6 +278,23 @@ This is about a task in [the sandbox of a project](/docs/user/concepts/permissio
 - **The start says that a repository is not supported.** The message says what
   to change, such as a merge that is not finished.
 
+## A task does not start in the sandbox
+
+This is about a project with [the sandbox](/docs/user/concepts/permissions.md#the-sandbox-of-a-project)
+on, on a server without containers. Run `delta-agent doctor` first: the line about
+the project's sandbox says what is wrong, with a command where there is one.
+
+- **"AppArmor does not let bubblewrap make user namespaces"** (Ubuntu). Run the
+  command doctor shows, then `delta-agent doctor` again. Delta Agent needs no
+  restart. Advice elsewhere to set `kernel.apparmor_restrict_unprivileged_userns`
+  to 0 works too, but takes the protection away from every program.
+- **"AppArmor on this machine lets no sandbox start inside the task's"** (Ubuntu).
+  The agent has a sandbox of its own in this permission mode. Choose one of the
+  modes the message names.
+- **"is a snap, which cannot run in the sandbox"**. Install the agent's CLI, or
+  the Node.js it runs on, without snap, and remove the snap or put the new one
+  earlier on the server's `PATH`. Then restart Delta Agent.
+
 ## Known limits
 
 - **Submodules.** Delta Agent's Git does not look inside them: a submodule on

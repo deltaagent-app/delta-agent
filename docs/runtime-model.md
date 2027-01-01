@@ -316,6 +316,9 @@ keeps the short invariants; this is the full text they summarise.
     agents' home; a mount that would show Delta Agent's state is refused.
     `ensureBox` starts such a box before the agent is typed and fails the start
     with the reason.
+    Where AppArmor restricts user namespaces (Ubuntu), its profile for `bwrap`
+    takes every capability from what runs inside, so a CLI's own sandbox never
+    starts there and `ensureBox` says so (`sandbox.AppArmorRestricts`).
     Closing the pane ends `bwrap` and, with its pid namespace, everything in it;
     the sweep of marked scopes stays as the net below. Only limits the machine
     holds are kept in the recipe (`heldLimits`). Such a run has the agents' home
