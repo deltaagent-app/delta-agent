@@ -66,7 +66,8 @@ scope) runs `<engine> run --rm --init -it` with:
 
 - the workspace and the repository's git folder mounted read/write at their
   own paths, so paths in the agent's transcripts are host paths. The git
-  folder's `hooks` and `config` are mounted read-only: a hook or
+  folder's `hooks` and `config` are mounted read-only, and `.git` itself
+  cannot be moved or replaced: a hook or
   `core.fsmonitor` written there would otherwise run on your machine the next
   time Delta Agent or you run git.
 - the container home mounted at its own path as `$HOME`. The agents' sign-ins,
