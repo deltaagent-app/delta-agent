@@ -724,6 +724,14 @@ var workFeatures = []workFeature{
 		reason: "Approving, rejecting or undoing a card or plan is the person's own check over the agent; an agent never approves or discards cards.",
 	},
 	{
+		feature: "Switch a project's sandbox on or off",
+		group:   groupNoTool,
+		routes: []string{
+			"PUT /api/projects/{id}/sandbox",
+		},
+		reason: "The sandbox is what holds the agents of a project; an agent neither loosens nor proposes to loosen it.",
+	},
+	{
 		feature: "Sign in to user accounts, manage sessions, passwords, passkeys, OIDC identities, personal API tokens and unlock the secrets key",
 		group:   groupNoTool,
 		routes: []string{

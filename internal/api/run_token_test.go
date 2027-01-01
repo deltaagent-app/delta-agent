@@ -245,6 +245,7 @@ func TestHumanGateMatcher(t *testing.T) {
 		{"GET", "/api/projects/prj_1", false},
 		{"GET", "/api/projects/prj_1/cost-policy", false},
 		{"PUT", "/api/projects/prj_1/cost-policy", true},
+		{"PUT", "/api/projects/prj_1/sandbox", true},
 		{"GET", "/api/spend-policy", false},
 		{"PUT", "/api/spend-policy", true},
 		{"GET", "/api/agent-accounts", false},

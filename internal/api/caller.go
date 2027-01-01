@@ -250,8 +250,10 @@ func taskCallerAllowed(c caller, method, p string) (code, message string, ok boo
 }
 
 // questionMayCall keeps the agent of a question about the code to reading
-// (orchestrator/task_question.go): its credential changes nothing in Work and
-// opens no secret. It has written the refusal when it returns false.
+// (orchestrator/task_question.go), and so the agent of a run whose sandbox
+// recipe only reads (orchestrator/sandbox_recipe.go): its credential changes
+// nothing in Work and opens no secret. It has written the refusal when it
+// returns false.
 func (s *Server) questionMayCall(w http.ResponseWriter, r *http.Request, c caller, p string) bool {
 	_, secret := taskSecretRoute(p)
 	reads := r.Method == http.MethodGet || r.Method == http.MethodHead
@@ -259,12 +261,18 @@ func (s *Server) questionMayCall(w http.ResponseWriter, r *http.Request, c calle
 		return true
 	}
 	question, err := s.orch.IsQuestion(r.Context(), c.taskID)
+	sandbox := false
+	if err == nil && !question {
+		sandbox, err = s.orch.SandboxReadsOnly(r.Context(), c.taskID)
+	}
 	switch {
 	case err != nil:
 		s.log.Warn("look up the task of a credential", "err", err)
 		s.writeErrorCode(w, http.StatusServiceUnavailable, "unavailable", "could not check the credential")
 	case question:
 		s.writeErrorCode(w, http.StatusForbidden, "question_reads_only", "this task only answers a question about the code: its token reads, and opens no secrets")
+	case sandbox:
+		s.writeErrorCode(w, http.StatusForbidden, "sandbox_reads_only", "this task runs in Read only: its token reads, and opens no secrets")
 	default:
 		return true
 	}
@@ -420,6 +428,8 @@ var humanGateRoutes = []struct{ method, pattern string }{
 	{http.MethodPost, "/api/projects/sample"},
 	{http.MethodPatch, "/api/projects/*"},
 	{http.MethodPut, "/api/projects/*/cost-policy"},
+	// What holds the project's agents is not theirs to loosen.
+	{http.MethodPut, "/api/projects/*/sandbox"},
 	{http.MethodPut, "/api/spend-policy"},
 	{http.MethodDelete, "/api/projects/*"},
 	// Deleting a sample removes its folder, its worktrees and its tasks.
