@@ -50,6 +50,11 @@ const FeatureSandboxHosts = "sandbox-hosts-1"
 // on any other runner.
 const FeatureTaskHome = "task-home-1"
 
+// FeatureAgentHome is announced by a runner that also gives the tasks of one
+// agent a home of theirs (taskhome.AgentDir), where the recipe asks for it.
+// One without it would mount the home every container shares instead.
+const FeatureAgentHome = "agent-home-1"
+
 // Container operations.
 const (
 	PathContainerPrepare = "/v1/container/prepare"

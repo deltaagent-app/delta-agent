@@ -607,11 +607,11 @@ func (o *Orchestrator) runAgentLogin(ctx context.Context, task model.Task, run m
 	t := task
 	t.AgentKind = run.AgentKind
 	if run.AgentKind == transcript.AgentOpenCode {
-		login, err := o.runOpenCodeLogins(ctx, t, run.Sandbox.OwnHome())
+		login, err := o.runOpenCodeLogins(ctx, t, run.Sandbox != nil)
 		if err != nil || !opencodeOnClaudeAgent(t.AgentKind, t.AgentModel) {
 			return login, err
 		}
-		return o.runClaudeAgentLogin(ctx, t, login)
+		return o.runClaudeAgentLogin(ctx, t, run, login)
 	}
 	if run.AgentKind != transcript.AgentClaude {
 		return nil, nil
@@ -679,16 +679,27 @@ func (o *Orchestrator) heldClaudeLogin(ctx context.Context, task model.Task) (*r
 // (checked on this machine, and on runners supporting
 // opencode-credential-1) fails, as does a held API key, which Claude Agent
 // passes no apiKeyHelper to: falling back would run the task on another
-// sign-in.
-func (o *Orchestrator) runClaudeAgentLogin(ctx context.Context, task model.Task, login *runLogin) (*runLogin, error) {
-	if where, ok := o.claudeAgentConnected(ctx, task.RunnerID); !ok {
-		return nil, fmt.Errorf("OpenCode in %s has no Claude Agent connection, so it offers no %s/<model> model: "+
-			"run `opencode auth login` there and choose Claude Agent (in a container, `delta-agent container login opencode`)",
-			where, opencodeClaudeAgent.ID)
+// sign-in. In the sandbox the sign-in must be held: Claude Code's own would
+// otherwise be in the home that every OpenCode task reads.
+func (o *Orchestrator) runClaudeAgentLogin(ctx context.Context, task model.Task, run model.Run, login *runLogin) (*runLogin, error) {
+	if where, ok := o.claudeAgentConnected(ctx, run); !ok {
+		how := "`opencode auth login` there and choose Claude Agent (in a container, `delta-agent container login opencode`)"
+		if run.Sandbox != nil {
+			how = "`delta-agent container login opencode --sandbox` on that machine and choose Claude Agent"
+		}
+		return nil, fmt.Errorf("OpenCode in %s has no Claude Agent connection, so it offers no %s/<model> model: run %s",
+			where, opencodeClaudeAgent.ID, how)
 	}
 	held, err := o.heldClaudeLogin(ctx, task)
-	if err != nil || held == nil {
-		return login, err
+	if err != nil {
+		return nil, err
+	}
+	if held == nil && run.Sandbox != nil {
+		return nil, fmt.Errorf("OpenCode's Claude Agent needs a sign-in Delta Agent holds for Claude account %s in this project's sandbox, "+
+			"where OpenCode's tasks see no sign-in of Claude Code: store a token from `claude setup-token` under Settings › Subscriptions › Advanced", claudeAccountID(task))
+	}
+	if held == nil {
+		return login, nil
 	}
 	if held.method != model.LoginOAuthToken {
 		return nil, fmt.Errorf("Delta Agent holds an Anthropic API key for Claude account %s, which OpenCode's Claude Agent cannot pass to Claude Code: "+

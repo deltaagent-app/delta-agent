@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/health"
 	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/sandbox"
 	"deltaagent.app/delta-agent/internal/store"
 	"deltaagent.app/delta-agent/internal/taskhome"
 )
@@ -58,7 +60,11 @@ func TestSandboxSignInCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := run()
-	if len(got) != 2 || got["container.codex.sandbox_signed_in"].Status != health.OK {
+	claude := got["container.claude.sandbox_signed_in"]
+	if claude.Status != health.Info || claude.Fix == nil || claude.Fix.Command != "delta-agent container login claude --sandbox" {
+		t.Fatalf("claude = %+v", claude)
+	}
+	if len(got) != 3 || got["container.codex.sandbox_signed_in"].Status != health.OK {
 		t.Fatalf("checks = %+v", got)
 	}
 	agy := got["container.agy.sandbox_signed_in"]
@@ -68,11 +74,61 @@ func TestSandboxSignInCheck(t *testing.T) {
 }
 
 func TestSandboxLoginRefusal(t *testing.T) {
-	for kind, want := range map[string]string{"codex": "", "agy": "", "claude": "Settings", "opencode": "container login opencode", "aider": "container login aider"} {
-		got := sandboxLoginRefusal(t.TempDir(), kind)
+	for kind, want := range map[string]string{"codex": "", "agy": "", "claude": "", "opencode": "", "aider": "", "../claude": "cannot name"} {
+		got := sandboxLoginRefusal(t.TempDir(), kind, true)
 		if (got == "") != (want == "") || !strings.Contains(got, want) {
 			t.Errorf("%s: %q", kind, got)
 		}
+	}
+	if got := sandboxLoginRefusal(t.TempDir(), "cluade", false); !strings.Contains(got, "not an agent") {
+		t.Errorf("an unknown kind: %q", got)
+	}
+}
+
+// An agent whose sign-in stays in its home signs in there, in bubblewrap:
+// what tasks left in that home gets nothing of this machine but its network.
+func TestBoxAgentHomeLogin(t *testing.T) {
+	if _, err := sandbox.Bubblewrap(t.Context(), ""); err != nil {
+		t.Skip(err)
+	}
+	self := filepath.Join(t.TempDir(), "delta-agent")
+	if out, err := exec.Command("go", "build", "-o", self, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	old := loginBoxSelf
+	loginBoxSelf = func() (string, error) { return self, nil }
+	t.Cleanup(func() { loginBoxSelf = old })
+	cfg := config.Defaults()
+	cfg.Storage.DataDir = t.TempDir()
+	t.Setenv("DELTA_AGENT_TOKEN", "not-for-it")
+	outside := filepath.Join(cfg.Storage.DataDir, "secrets.key")
+	if err := os.WriteFile(outside, []byte("key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cli := func(script string) []string {
+		path := filepath.Join(t.TempDir(), "claude")
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return []string{path, outside}
+	}
+	if code := boxAgentHomeLogin(t.Context(), cfg, "claude", cli("exit 7\n")); code != 7 {
+		t.Errorf("code = %d, want the CLI's own", code)
+	}
+	if code := boxAgentHomeLogin(t.Context(), cfg, "claude", cli("exit 0\n")); code != 1 {
+		t.Errorf("code = %d for a Claude Code that left no sign-in", code)
+	}
+	if code := boxAgentHomeLogin(t.Context(), cfg, "claude", cli(`[ ! -e "$1" ] && [ -z "$DELTA_AGENT_TOKEN" ] && [ "$PWD" = "$HOME" ] || exit 3
+grep -q "hosts: files dns" /etc/nsswitch.conf || exit 4
+mkdir -p "$HOME/.claude" && echo '{}' > "$HOME/.claude/.credentials.json"
+`)); code != 0 {
+		t.Fatalf("code = %d", code)
+	}
+	if in, _ := taskhome.AgentSignedIn(cfg.Storage.DataDir, "claude"); !in {
+		t.Error("claude is not signed in")
+	}
+	if left, _ := filepath.Glob(filepath.Join(cfg.Storage.DataDir, taskhome.AgentHomesName, "claude", "*")); len(left) != 1 {
+		t.Errorf("left beside the home: %v", left)
 	}
 }
 

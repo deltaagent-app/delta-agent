@@ -289,7 +289,7 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 	home := filepath.Clean(in.Policy.Home)
 	homeMounts := []container.Mount{{Source: home}}
 	var skipped []model.SandboxSkipped
-	if in.Recipe.OwnHome() {
+	if in.Recipe.ApartHome() {
 		var own taskhome.Home
 		own, err = taskhome.Prepare(taskhome.Request{
 			DataDir: r.opts.DataDir, UserHome: r.home, TaskID: in.TaskID, Agent: in.AgentKind, Recipe: in.Recipe,
@@ -333,9 +333,9 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 		writeContainerError(w, fmt.Errorf("image: %w", err))
 		return
 	}
-	if in.Recipe.OwnHome() && plan.AgentGroups() {
-		// The image's passwd names the home all tasks share, which is the
-		// task's own here.
+	if in.Recipe.ApartHome() && plan.AgentGroups() {
+		// The image's passwd names the home every container shares, which is
+		// the run's here.
 		mounts = append(mounts, container.Mount{Source: home, Target: filepath.Clean(in.Policy.Home)})
 	}
 	// The relay container, on that transport, is started by the gateway
@@ -369,7 +369,7 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 		EngineEnv: container.EngineEnv(),
 		Gateway:   gw != nil, PersonalSkipped: skipped,
 	}
-	if in.Recipe.OwnHome() {
+	if in.Recipe.ApartHome() {
 		out.Home = home
 	}
 	if gw != nil {

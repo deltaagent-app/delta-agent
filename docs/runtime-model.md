@@ -260,22 +260,26 @@ keeps the short invariants; this is the full text they summarise.
     with the reason.
     Closing the pane ends `bwrap` and, with its pid namespace, everything in it;
     the sweep of marked scopes stays as the net below. Only limits the machine
-    holds are kept in the recipe (`heldLimits`). Such a run has the agents' home
-    of the sandbox, so whatever reads its logs or sign-in asks for the run's
+    holds are kept in the recipe (`heldLimits`). Such a run has a home of the sandbox, so whatever reads its logs or sign-in asks for the run's
     home (`runReadHome`, `host.forRun`), not the server's. Its checks run in the
     box too, with the repository read-only, also after the project's switch went
     off.
   - **The switch is a person's**: an admin's, through a route of its own behind
     the human gate. No agent tool proposes it.
-  - **The home.** A task has a home of its own
+  - **The home.** No sandboxed task has the container home, which holds the
+    sign-ins of all agents (`sandbox.Mounts` refuses it). A task has a home of its own
     (`<data dir>/task-homes/<task>/home`), as long as the task, so a retry
     resumes; deleting the task, retention and the sweep at boot remove it. It
     holds no other agent's sign-in. Codex and Antigravity CLI sign in from a
     folder per agent (`agent-signins/<agent>/default`) that is mounted only for
     that agent's tasks. Claude Code needs a sign-in Delta Agent holds, OpenCode a
-    provider key it holds. A task without one, and a custom agent, keep the
-    container home, and the recipe then says `shared: tasks`. Why, per CLI:
+    provider key it holds. A task without one, and a custom agent, have the home
+    of their agent (`sandbox-homes/<agent>/home`), which only that agent's tasks
+    see, and the recipe then says `shared: agent`. It stays when a task goes.
+    Claude Code without a sign-in there does not start. Why, per CLI:
     `docs/notes/agent-homes.md`.
+  - **An agent's own login command runs in that home only in a container or
+    bubblewrap** (`agentHomeLogin`): tasks can leave hooks there.
   - **Everything that reads a run's home asks for that run's**
     (`host.forRun`, `o.runHome`, `transcript.Registry.At`), never
     `config.AgentReadHome` alone. The agent writes there, so paths go through

@@ -92,7 +92,8 @@ type SandboxMount struct {
 	Access string `json:"access"`
 	// Shared says whose it is besides this task's: SandboxSharedRepository
 	// (the repository's other tasks), SandboxSharedAgent (the tasks of the
-	// same agent) or SandboxSharedTasks (all tasks), empty for the task's own.
+	// same agent) or SandboxSharedTasks (all tasks, only in the recipe of a run
+	// from before agents had homes of their own), empty for the task's own.
 	Shared string `json:"shared,omitempty"`
 }
 
@@ -178,21 +179,40 @@ func (r *SandboxRecipe) Access(part string) string {
 // branches and index, instead of the repository's.
 func (r *SandboxRecipe) OwnGit() bool { return r.own(SandboxGit) }
 
-// OwnHome reports whether the run's home belongs to its task alone. A run
-// without a recipe has the home all tasks share.
+// OwnHome reports whether the run's home belongs to its task alone.
 func (r *SandboxRecipe) OwnHome() bool { return r.own(SandboxHome) }
+
+// HomeShared says who has the run's home besides its task: "" for nobody,
+// SandboxSharedAgent for the tasks of the same agent, and SandboxSharedTasks
+// for the home every container shares, which a run without a recipe has too.
+func (r *SandboxRecipe) HomeShared() string {
+	if shared, ok := r.shared(SandboxHome); ok {
+		return shared
+	}
+	return SandboxSharedTasks
+}
+
+// ApartHome reports whether the run has another home than the one every
+// container shares: its task's own, or its agent's.
+func (r *SandboxRecipe) ApartHome() bool { return r.HomeShared() != SandboxSharedTasks }
 
 // own reports whether part is there and the task shares it with nothing.
 func (r *SandboxRecipe) own(part string) bool {
+	shared, ok := r.shared(part)
+	return ok && shared == ""
+}
+
+// shared says who shares part; ok is false for a part the run does not see.
+func (r *SandboxRecipe) shared(part string) (who string, ok bool) {
 	if r == nil {
-		return false
+		return "", false
 	}
 	for _, m := range r.Mounts {
 		if m.Part == part {
-			return m.Shared == ""
+			return m.Shared, true
 		}
 	}
-	return false
+	return "", false
 }
 
 // SandboxSkipped is a file of the person's own instructions and skills that

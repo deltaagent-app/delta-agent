@@ -4208,8 +4208,8 @@ agent: `PATCH /api/projects/{id}` ignores the fields. Running tasks finish the
 way they started; queued tasks follow the project when they start. With it on,
 a start runs in a container, or with `[container]` off in bubblewrap on a Linux
 server. It fails where neither works, and on a runner without containers or
-without `sandbox-1`, `sandbox-hosts-1` and `git-task-1`, or `task-home-1` for a
-task with a home of its own. In bubblewrap a direct network fails the start too.
+without `sandbox-1`, `sandbox-hosts-1` and `git-task-1`, `task-home-1` for a
+task with a home of its own, or `agent-home-1` for one with its agent's home. In bubblewrap a direct network fails the start too.
 
 ```ts
 type SandboxSettings = {

@@ -141,7 +141,7 @@ type boxLaunch struct {
 
 // newBox is a sandbox with the workspace cwd as its working folder, or the
 // agents' home with cwd "". A nil recipe gives the workspace read and write.
-// home is the task's own home, or "" for the one all tasks share. own is the
+// home is the run's home, or "" for the one every container shares. own is the
 // task whose agent starts in it, with a Git folder of its own; anything else
 // that runs beside such a task gets the repository read-only. The caller adds
 // the gateway, the program and what goes with the home.
@@ -170,7 +170,7 @@ func (o *Orchestrator) newBox(ctx context.Context, home, cwd string, recipe *mod
 			return sandbox.Box{}, err
 		}
 	}
-	if err := sandbox.WriteEtc(b.Etc, home); err != nil {
+	if err := sandbox.WriteEtc(b.Etc, home, false); err != nil {
 		return sandbox.Box{}, err
 	}
 	if b.Tools, b.Dirs, err = sandbox.ToolFolders(cfg.Sandbox.ToolFolders); err != nil {
@@ -497,15 +497,16 @@ func (o *Orchestrator) checkRunOf(ctx context.Context, row model.CheckRun) (*mod
 	return o.st.LatestRun(ctx, row.TaskID)
 }
 
-// localHomes are this machine as its runs see it, once per home that agents
-// share here.
-func (o *Orchestrator) localHomes() []*host {
-	h := o.localHost()
+// sharedHomes are the machine h as its Claude runs see it, once per home that
+// several tasks can have there.
+func (o *Orchestrator) sharedHomes(h *host) []*host {
 	homes := []*host{h}
+	// Runs from before agents had homes of their own.
 	if boxed := h.forRun(model.Run{Sandbox: &model.SandboxRecipe{}}); boxed.box != nil {
 		homes = append(homes, boxed)
 	}
-	return homes
+	return append(homes, h.forRun(model.Run{AgentKind: transcript.AgentClaude,
+		Sandbox: &model.SandboxRecipe{Mounts: sandboxHome{}.mounts()}}))
 }
 
 // transcriptsOf reads the logs of run from the home its agent had.

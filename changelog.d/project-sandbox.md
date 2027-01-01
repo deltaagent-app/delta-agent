@@ -16,10 +16,11 @@
   off by default; on a runner it needs `[container]` and an up-to-date runner. See
   [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).
 - **A home folder per sandboxed task.** It holds no other agent's sign-in and
-  nothing another task left behind. Codex and Antigravity CLI need one sign-in
-  for it: `delta-agent container login codex --sandbox`. Claude Code needs a
-  sign-in Delta Agent holds, and OpenCode a provider key it holds; without one
-  they keep the home that tasks share. An admin can also let a project bring your
+  nothing another task left behind. Claude Code without a sign-in Delta Agent
+  holds, OpenCode without a provider key it holds and agents you added share one
+  home per agent instead, which no other agent's tasks see. Sign an agent in for
+  the sandbox once per machine: `delta-agent container login codex --sandbox`, or
+  another agent. An admin can also let a project bring your
   own agent instructions and skills, read-only, and accept Claude Code's warning
   about skipping permission checks once for the server. See
   [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).

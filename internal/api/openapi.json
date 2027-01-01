@@ -15386,7 +15386,7 @@
             "type": "string"
           },
           "shared": {
-            "description": "Shared says whose it is besides this task's: SandboxSharedRepository\n(the repository's other tasks), SandboxSharedAgent (the tasks of the\nsame agent) or SandboxSharedTasks (all tasks), empty for the task's own.",
+            "description": "Shared says whose it is besides this task's: SandboxSharedRepository\n(the repository's other tasks), SandboxSharedAgent (the tasks of the\nsame agent) or SandboxSharedTasks (all tasks, only in the recipe of a run\nfrom before agents had homes of their own), empty for the task's own.",
             "type": "string"
           }
         },

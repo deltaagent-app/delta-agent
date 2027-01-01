@@ -54,7 +54,7 @@ func liveBox(t *testing.T) (Box, string) {
 	if b.Self, err = os.Executable(); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteEtc(b.Etc, b.Home); err != nil {
+	if err := WriteEtc(b.Etc, b.Home, b.Network); err != nil {
 		t.Fatal(err)
 	}
 	link := filepath.Join(t.TempDir(), "claude")

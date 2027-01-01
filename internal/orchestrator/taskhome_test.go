@@ -26,6 +26,30 @@ func signInFile(t *testing.T, dataDir, agent, name string) string {
 	return dir
 }
 
+// claudeSignIn writes a stand-in for Claude Code's own sign-in in the home its
+// sandboxed tasks share in dataDir, and returns that home.
+func claudeSignIn(t *testing.T, dataDir string) string {
+	t.Helper()
+	home := taskhome.AgentDir(dataDir, "claude")
+	writeTestFile(t, filepath.Join(home, ".claude", ".credentials.json"), "{}")
+	return home
+}
+
+// noClaudeSignIn takes the one away that launchInProject wrote.
+func noClaudeSignIn(t *testing.T) func(*sandboxLaunch) {
+	return func(l *sandboxLaunch) {
+		t.Helper()
+		if err := os.RemoveAll(taskhome.AgentDir(l.dataDir, "claude")); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// customAider adds an agent of the person's own.
+func customAider(c *config.Config) {
+	c.Agents.Custom = append(c.Agents.Custom, config.CustomAgent{Kind: "aider", Label: "Aider", Binary: "aider", Transcripts: "terminal"})
+}
+
 // holdClaude has Delta Agent hold a stand-in sign-in for Claude's default
 // account.
 func holdClaude(t *testing.T) func(*sandboxLaunch) {
@@ -39,9 +63,9 @@ func holdClaude(t *testing.T) func(*sandboxLaunch) {
 	}
 }
 
-// A task whose agent can sign in without the shared home gets a home of its
-// own and at most its own agent's sign-in; any other keeps the shared home,
-// and the recipe says which.
+// A task whose agent can sign in there gets a home of its own and at most its
+// own agent's sign-in; any other has the home of its agent. None has the home
+// every container shares or another agent's, and the recipe says which it is.
 func TestSandboxHomePerAgent(t *testing.T) {
 	for _, tc := range []struct {
 		name, kind, model string
@@ -54,6 +78,7 @@ func TestSandboxHomePerAgent(t *testing.T) {
 		{name: "claude with a held sign-in", kind: "claude", held: true, own: true},
 		{name: "claude with its own", kind: "claude"},
 		{name: "opencode", kind: "opencode"},
+		{name: "an agent a person added", kind: "aider"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var before []func(*sandboxLaunch)
@@ -64,20 +89,25 @@ func TestSandboxHomePerAgent(t *testing.T) {
 				signInFile(t, l.dataDir, "codex", "auth.json")
 				signInFile(t, l.dataDir, "agy", "antigravity-oauth-token")
 			})
-			l := launchInProject(t, true, tc.kind, model.PermissionAsk, nil, before...)
+			l := launchInProject(t, true, tc.kind, model.PermissionAsk, customAider, before...)
 			if l.task.Status == model.TaskFailed {
 				t.Fatalf("start failed: %s", l.task.Error)
 			}
-			shared, own := filepath.Join(l.dataDir, "container-home"), taskhome.Dir(l.dataDir, l.task.ID)
-			if l.run.Sandbox.OwnHome() != tc.own || l.run.Sandbox.Access(model.SandboxSignInFolder) != tc.signIn {
+			if l.run.Sandbox.OwnHome() != tc.own || !l.run.Sandbox.ApartHome() || l.run.Sandbox.Access(model.SandboxSignInFolder) != tc.signIn {
 				t.Fatalf("recipe mounts = %+v", l.run.Sandbox.Mounts)
 			}
-			home, other := shared, own
-			if tc.own {
-				home, other = own, shared
+			homes := map[string]string{"shared": filepath.Join(l.dataDir, "container-home"), "own": taskhome.Dir(l.dataDir, l.task.ID)}
+			for _, agent := range []string{"claude", "codex", "opencode", "agy", "aider"} {
+				homes[agent] = taskhome.AgentDir(l.dataDir, agent)
 			}
-			if !strings.Contains(l.wrapper, bindMount(home, false)) || strings.Contains(l.wrapper, "source="+other) {
-				t.Errorf("want %s mounted and not %s:\n%s", home, other, l.wrapper)
+			home := homes[tc.kind]
+			if tc.own {
+				home = homes["own"]
+			}
+			for name, dir := range homes {
+				if got := strings.Contains(l.wrapper, "source="+dir+","); got != (dir == home) {
+					t.Errorf("home %s mounted = %v:\n%s", name, got, l.wrapper)
+				}
 			}
 			if !strings.Contains(l.wrapper, "'HOME="+home+"'") {
 				t.Errorf("HOME is not %s:\n%s", home, l.wrapper)
@@ -97,14 +127,58 @@ func TestSandboxHomePerAgent(t *testing.T) {
 }
 
 // Without a sign-in for the sandbox the start fails with what to do about it;
-// it never falls back to the home all tasks share.
+// it never falls back to the home every container shares, signed in or not.
 func TestSandboxWithoutASignInFailsTheStart(t *testing.T) {
-	l := launchInProject(t, true, "codex", model.PermissionAsk, nil)
-	if l.task.Status != model.TaskFailed || !strings.Contains(l.task.Error, "container login codex --sandbox") {
-		t.Fatalf("task = %s %q", l.task.Status, l.task.Error)
+	for _, kind := range []string{"codex", "claude"} {
+		t.Run(kind, func(t *testing.T) {
+			l := launchInProject(t, true, kind, model.PermissionAsk, nil, noClaudeSignIn(t), func(l *sandboxLaunch) {
+				home := l.o.conf().Container.Home
+				writeTestFile(t, filepath.Join(home, ".claude", ".credentials.json"), "{}")
+				writeTestFile(t, filepath.Join(home, ".codex", "auth.json"), "{}")
+			})
+			if l.task.Status != model.TaskFailed || !strings.Contains(l.task.Error, "container login "+kind+" --sandbox") {
+				t.Fatalf("task = %s %q", l.task.Status, l.task.Error)
+			}
+			if n := len(l.fake.startArgs()); n != 0 {
+				t.Fatalf("%d agents started", n)
+			}
+		})
 	}
-	if n := len(l.fake.startArgs()); n != 0 {
-		t.Fatalf("%d agents started", n)
+}
+
+// A check runs the agent's code, so it never gets the home every container
+// shares either: not without a run named, and not after a run that had it.
+func TestChecksOfASandboxedTaskKeepApart(t *testing.T) {
+	l := launchInProject(t, true, "claude", model.PermissionAsk, nil)
+	if l.task.Status == model.TaskFailed {
+		t.Fatalf("start failed: %s", l.task.Error)
+	}
+	ctx, want := context.Background(), taskhome.AgentDir(l.dataDir, "claude")
+	home := func(o *Orchestrator, row model.CheckRun) string {
+		t.Helper()
+		got, err := o.checkHome(ctx, o.localHost(), row)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := home(l.o, model.CheckRun{TaskID: l.task.ID}); got != want {
+		t.Errorf("without a run: %s, want %s", got, want)
+	}
+	now := time.Now().UTC()
+	for id, recipe := range map[string]*model.SandboxRecipe{
+		"run_before": {Mounts: []model.SandboxMount{{Part: model.SandboxHome, Access: model.SandboxWrite, Shared: model.SandboxSharedTasks}}},
+		"run_plain":  nil,
+	} {
+		createTestTask(t, l.st, "tsk_"+id, model.TaskDone)
+		createEndedRun(t, l.st, model.Run{ID: id, TaskID: "tsk_" + id, Attempt: 1, AgentKind: "claude", StartedAt: now, EndedAt: &now, Sandbox: recipe})
+		want := want
+		if recipe == nil {
+			want = ""
+		}
+		if got := home(l.o, model.CheckRun{TaskID: "tsk_" + id, RunID: id}); got != want {
+			t.Errorf("%s: %q, want %q", id, got, want)
+		}
 	}
 }
 
@@ -149,7 +223,7 @@ func TestRetryKeepsTheTasksHome(t *testing.T) {
 	}
 	requireKept(t, left)
 
-	// The sign-in Delta Agent held is gone: the task needs the shared home.
+	// The sign-in Delta Agent held is gone: the task needs its agent's home.
 	if err := l.o.DeleteAgentLogin(ctx, "claude", DefaultClaudeAccountID); err != nil {
 		t.Fatal(err)
 	}
@@ -158,6 +232,11 @@ func TestRetryKeepsTheTasksHome(t *testing.T) {
 		t.Fatalf("after the change: resumed %v, own home %v, event %v", run.Resumed, run.Sandbox.OwnHome(), event)
 	}
 	requireKept(t, left)
+
+	// The next one finds the agent's home again.
+	if run, _ = retry(); !run.Resumed || l.o.runHome(run) != taskhome.AgentDir(l.dataDir, "claude") {
+		t.Fatalf("in the agent's home: resumed %v, home %s", run.Resumed, l.o.runHome(run))
+	}
 }
 
 // writeTaskHome makes the home a run of the task named name leaves, with a
@@ -280,6 +359,81 @@ func TestToolCallSweepOfATaskHome(t *testing.T) {
 	requireGone(t, dirs["run_live_a"])
 }
 
+// Claude's tasks with its own sign-in share a home, with the folders of each
+// run in it: the sweep removes those of ended runs and no other run's.
+func TestToolCallSweepOfAnAgentHome(t *testing.T) {
+	o, data := newScopeCleanupTest(t)
+	taskhome.Confine(data)
+	recipe := func(h sandboxHome) *model.SandboxRecipe { return &model.SandboxRecipe{Mounts: h.mounts()} }
+	now := time.Now().UTC()
+	h := o.localHost().forRun(model.Run{AgentKind: "claude", Sandbox: recipe(sandboxHome{})})
+	if want := taskhome.AgentDir(data, "claude"); h.home != want {
+		t.Fatalf("home = %s, want %s", h.home, want)
+	}
+	live := map[string]model.Run{}
+	dirs := map[string]string{}
+	for id, r := range map[string]*model.SandboxRecipe{"live": recipe(sandboxHome{}), "ended": recipe(sandboxHome{}), "other": recipe(sandboxHome{Own: true})} {
+		createTestTask(t, o.st, "tsk_"+id, model.TaskRunning)
+		run := model.Run{ID: "run_" + id, TaskID: "tsk_" + id, Attempt: 1, AgentKind: "claude", StartedAt: now, Sandbox: r}
+		if id == "live" {
+			live[run.ID] = run
+		} else {
+			run.EndedAt = &now
+			createEndedRun(t, o.st, run)
+		}
+		dir, err := o.toolCallsDirOn(h, run.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeTestFile(t, filepath.Join(dir, "settings.json"), "{}")
+		dirs[id] = dir
+	}
+	o.sweepToolCallsOn(context.Background(), o.localHost(), live)
+	requireKept(t, dirs["live"])
+	requireGone(t, dirs["ended"])
+	requireKept(t, dirs["other"])
+}
+
+// A runner gives Claude's tasks the home they share there, and one of an
+// older build, which would mount the home every container shares, is refused.
+func TestRunnerAgentHome(t *testing.T) {
+	o, _, _ := newPhase3Test(t, func(c *config.Config) { c.Container.Enabled = true })
+	recipe, err := sandboxRecipe(model.PermissionAsk, sandboxValues{}, sandboxTask{AgentKind: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		id  string
+		new []string
+	}{{"rnr_agent_home", []string{runnerapi.FeatureAgentHome}}, {"rnr_agent_home_old", nil}} {
+		fm := connectMachineRunner(t, o, tc.id, nil, append(tc.new, runnerapi.FeatureContainer, runnerapi.FeatureSandbox,
+			runnerapi.FeatureGitTask, runnerapi.FeatureSandboxHosts, runnerapi.FeatureTaskHome)...)
+		want := taskhome.AgentDir(fm.m.DataDir, "claude")
+		asked := false
+		fm.mux.HandleFunc("POST "+runnerapi.PathContainerPrepare, func(w http.ResponseWriter, _ *http.Request) {
+			asked = true
+			runnerapi.WriteJSON(w, http.StatusOK, runnerapi.ContainerPrepareResponse{
+				Engine: runnerapi.ContainerEngine{Name: "podman", Binary: "/usr/bin/podman"},
+				Plan:   runnerapi.ContainerPlan{Image: "platform-agent:1", Kind: "builtin"},
+				Opts:   []string{"run", "--rm", "--network", "none"}, Gateway: true, Home: want,
+			})
+		})
+		task := model.Task{ID: "tsk_box", RunnerID: fm.id, RepoPath: "/runner/repo", AgentKind: "claude"}
+		run := model.Run{ID: "run_box", TaskID: task.ID, RunnerID: fm.id, AgentKind: "claude", Sandbox: recipe}
+		h := fm.host.forRun(run)
+		if got := h.readHome(); got != want {
+			t.Errorf("the server reads %s on the runner, want %s", got, want)
+		}
+		_, err := o.prepareRunScope(context.Background(), h, task, run)
+		if tc.new != nil && err != nil {
+			t.Error(err)
+		}
+		if tc.new == nil && (asked || err == nil || !strings.Contains(err.Error(), "update the runner")) {
+			t.Errorf("a runner without agent homes: asked %v, %v", asked, err)
+		}
+	}
+}
+
 // A runner makes the task's home in its own data directory and the server
 // reads there; an older runner, or one that answers with another home, is
 // refused.
@@ -342,8 +496,8 @@ func TestDeleteRemovesTheHomeOnTheRunner(t *testing.T) {
 }
 
 // Claude's warning about skipping permission checks is answered in a home of
-// its own once an admin accepted it, with who and when; a shared home is the
-// person's own to answer in.
+// the sandbox, the task's own or Claude's, once an admin accepted it, with who
+// and when.
 func TestClaudeWarningAcceptedForTheServer(t *testing.T) {
 	accept := func(l *sandboxLaunch) {
 		ctx := model.WithActor(context.Background(), model.Actor{ID: "usr_ada", Name: "Ada"})
@@ -363,7 +517,8 @@ func TestClaudeWarningAcceptedForTheServer(t *testing.T) {
 	}{
 		{"accepted", []func(*sandboxLaunch){holdClaude(t), accept}, true},
 		{"not accepted", []func(*sandboxLaunch){holdClaude(t)}, false},
-		{"shared home", []func(*sandboxLaunch){accept}, false},
+		{"accepted in the home of Claude", []func(*sandboxLaunch){accept}, true},
+		{"not accepted in the home of Claude", nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			l := launchInProject(t, true, "claude", model.PermissionFull, nil, tc.before...)

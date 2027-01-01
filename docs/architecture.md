@@ -2699,7 +2699,7 @@ Single-page React app, no SSR, served from `internal/api/dist`:
   Every path inside the container is the host path, so `config.AgentReadHome`
   (the transcript registry, `claudeReadConfigDir`, connections, slash skills,
   recovery) reads the container home as it reads the agent user's view. A
-  sandboxed task can have a home of its own instead
+  sandboxed task never has that home: it has one of its own, or its agent's
   (`docs/runtime-model.md`, Sandbox recipe). The
   wrapper turns `DELTA_AGENT_AGENT_ENV` into `--env NAME` options at run time;
   values never reach argv. A rootful Docker runs `--user uid:gid` with a

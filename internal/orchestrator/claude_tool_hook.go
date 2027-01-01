@@ -270,17 +270,13 @@ func (o *Orchestrator) sweepToolCalls(ctx context.Context) {
 }
 
 // sweepToolCallsOn is sweepToolCalls for the record folders on machine h: in
-// the home all tasks share, and in the homes of their own that live runs have.
+// the homes tasks share, and in the homes of their own that live runs have.
 func (o *Orchestrator) sweepToolCallsOn(ctx context.Context, h *host, live map[string]model.Run) {
-	shared := []*host{h}
-	if !h.remote() {
-		shared = o.localHomes()
+	for _, h := range o.sharedHomes(h) {
+		o.sweepToolCallsIn(ctx, h, live)
 	}
-	for _, h := range shared {
-		o.sweepToolCallsIn(ctx, h, "", live)
-	}
-	for task, own := range o.toolCallHomes(h, live) {
-		o.sweepToolCallsIn(ctx, own, task, live)
+	for _, own := range o.toolCallHomes(h, live) {
+		o.sweepToolCallsIn(ctx, own, live)
 	}
 }
 
@@ -316,10 +312,10 @@ func (o *Orchestrator) toolCallHomes(h *host, live map[string]model.Run) map[str
 	return out
 }
 
-// sweepToolCallsIn sweeps the record folders in the home of h, which is that
-// of task alone unless task is "". An agent writes in its own home, so a
-// folder there counts only for a run of that task.
-func (o *Orchestrator) sweepToolCallsIn(ctx context.Context, h *host, task string, live map[string]model.Run) {
+// sweepToolCallsIn sweeps the record folders in the home of h. An agent writes
+// in its home, so a folder in a home of the sandbox counts only for a run that
+// has that home.
+func (o *Orchestrator) sweepToolCallsIn(ctx context.Context, h *host, live map[string]model.Run) {
 	root, err := o.toolCallsRootOn(h)
 	if err != nil {
 		return
@@ -334,7 +330,7 @@ func (o *Orchestrator) sweepToolCallsIn(ctx context.Context, h *host, task strin
 			continue
 		}
 		if run, ok := live[id]; ok {
-			if task != "" && run.TaskID != task {
+			if !h.hasHomeOf(run) {
 				continue
 			}
 			src := o.runLogOf(run)
@@ -355,7 +351,7 @@ func (o *Orchestrator) sweepToolCallsIn(ctx context.Context, h *host, task strin
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			continue
 		}
-		if run != nil && task != "" && run.TaskID != task {
+		if run != nil && !h.hasHomeOf(*run) {
 			continue
 		}
 		if run == nil || run.EndedAt != nil {

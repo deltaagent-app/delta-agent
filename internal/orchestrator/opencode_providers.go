@@ -178,14 +178,15 @@ func opencodeOnClaudeAgent(kind, mdl string) bool {
 // stores a credential row.
 const opencodeCredentialTimeout = 5 * time.Second
 
-// claudeAgentConnected reports whether the OpenCode new runs start on this
-// machine (or on runnerID when non-empty) has a Claude Agent connection, and
+// claudeAgentConnected reports whether the OpenCode that run starts, in the
+// home it has on its machine, has a Claude Agent connection, and
 // where it looked (as opencodeOwnCredential). One it cannot read — or a
 // runner without FeatureOpenCodeCredential — counts as connected: OpenCode
 // then says so itself.
-func (o *Orchestrator) claudeAgentConnected(ctx context.Context, runnerID string) (string, bool) {
+func (o *Orchestrator) claudeAgentConnected(ctx context.Context, run model.Run) (string, bool) {
+	runnerID := run.RunnerID
 	if runnerID == "" {
-		home := o.agentReadHome()
+		home := o.runHome(run)
 		where := home
 		if where == "" {
 			where = "this machine's home"
@@ -199,6 +200,9 @@ func (o *Orchestrator) claudeAgentConnected(ctx context.Context, runnerID string
 		return "", true
 	}
 	home := (&host{o: o, rc: rc}).rebase(readHome)
+	if run.Sandbox.ApartHome() && rc.facts != nil {
+		home = (&host{o: o, rc: rc}).forRun(run).home
+	}
 	name := o.runnerName(ctx, runnerID)
 	where := "runner " + name + "'s home"
 	if home != "" {
@@ -247,9 +251,10 @@ func (o *Orchestrator) heldOpenCodeProviders(ctx context.Context) []opencodeProv
 // A task that chose a provider's model must run on the held key: when the
 // runtime's OpenCode stores its own credential for that provider, which
 // OpenCode would use instead, the start fails and says how to remove it. A
-// runner's OpenCode is not read here, and a task's own home (ownHome) has no
+// runner's OpenCode is not read here. Nor is a sandboxed task's (sandboxed):
+// with a key held for its provider it has a home of its own, without any
 // credential.
-func (o *Orchestrator) runOpenCodeLogins(ctx context.Context, task model.Task, ownHome bool) (*runLogin, error) {
+func (o *Orchestrator) runOpenCodeLogins(ctx context.Context, task model.Task, sandboxed bool) (*runLogin, error) {
 	stored, err := o.st.ListAgentLogins(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read the sign-ins Delta Agent holds: %w", err)
@@ -283,7 +288,7 @@ func (o *Orchestrator) runOpenCodeLogins(ctx context.Context, task model.Task, o
 			return nil, fmt.Errorf("the %s API key Delta Agent holds for OpenCode cannot be opened with this secrets key: "+
 				"enter it again under Settings › Subscriptions › Advanced", p.Label)
 		}
-		if chosen == p.ID && task.RunnerID == "" && !ownHome {
+		if chosen == p.ID && task.RunnerID == "" && !sandboxed {
 			if where, own := o.opencodeOwnCredential(ctx, p.ID); own {
 				return nil, fmt.Errorf("OpenCode in %s has a %s sign-in of its own, which it uses before the key Delta Agent holds: "+
 					"remove it there with `opencode auth logout %s`, or remove Delta Agent's under Settings › Subscriptions › Advanced",

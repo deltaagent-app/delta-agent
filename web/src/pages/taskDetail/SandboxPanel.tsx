@@ -135,6 +135,8 @@ export function SandboxPanel({ recipe }: { recipe: SandboxRecipe }): ReactNode {
   }
   const access = (part: string) => recipe.mounts.find((mount) => mount.part === part)?.access;
   const shared = recipe.mounts.filter((mount) => mount.shared).map((mount) => mount.part);
+  // A run from before agents had homes of their own shared it with all tasks.
+  const agentHome = recipe.mounts.some((mount) => mount.part === "home" && mount.shared === "agent");
   const direct = recipe.network === "direct";
   const waiting = [
     ...(direct ? [] : [recipe.hosts.other]), recipe.commits, recipe.push, recipe.ask_secrets, recipe.tools, recipe.api,
@@ -224,7 +226,7 @@ export function SandboxPanel({ recipe }: { recipe: SandboxRecipe }): ReactNode {
           {shared.length ? (
             <Row label={t("sandbox.shared.label")}>
               {shared.includes("git") ? <p>{t("sandbox.shared.git")}</p> : null}
-              {shared.includes("home") ? <p>{t("sandbox.shared.home")}</p> : null}
+              {shared.includes("home") ? <p>{t(agentHome ? "sandbox.shared.agentHome" : "sandbox.shared.home")}</p> : null}
               {shared.includes("sign_in") ? <p>{t("sandbox.shared.signIn")}</p> : null}
             </Row>
           ) : null}

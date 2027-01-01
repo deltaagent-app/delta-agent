@@ -24451,13 +24451,17 @@
     "defaultMessage": "Refused without asking",
     "description": "Task page, sandbox: what happens when the agent wants such a secret."
   },
+  "sandbox.shared.agentHome": {
+    "defaultMessage": "The agent’s home folder with its sign-in, with tasks of the same agent",
+    "description": "Task page, sandbox: a folder that is shared."
+  },
   "sandbox.shared.git": {
     "defaultMessage": "The Git folder, with the repository’s other tasks",
     "description": "Task page, sandbox: a folder that is shared."
   },
   "sandbox.shared.home": {
     "defaultMessage": "The agent’s home folder, with all tasks",
-    "description": "Task page, sandbox: a folder that is shared."
+    "description": "Task page, sandbox: a folder that is shared, for a run of an earlier version."
   },
   "sandbox.shared.label": {
     "defaultMessage": "Shared",
@@ -26697,7 +26701,7 @@
     "description": "Settings › Health: {kind} is the agent's kind, such as codex."
   },
   "server.health.container.sandboxSignIn.missing.explain": {
-    "defaultMessage": "In a project with the sandbox on, {agent} signs in from a folder of its own, not from the container home. Its tasks there do not start without a sign-in. Nothing is wrong if you use {agent} only in other projects.",
+    "defaultMessage": "In a project with the sandbox on, {agent} signs in apart from the container home. Its tasks there do not start without a sign-in. Nothing is wrong if you use {agent} only in other projects.",
     "description": "Settings › Health: what the missing sign-in means. {agent} is an agent CLI's name."
   },
   "server.health.container.sandboxSignIn.ok": {
