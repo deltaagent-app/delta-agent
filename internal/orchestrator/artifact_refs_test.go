@@ -144,7 +144,7 @@ func TestEveryProjectTaskPointsAtThePlatformAPI(t *testing.T) {
 
 	// Archiving the automation skill (with the artifacts and work-tracking
 	// skills) opts out: the pointer goes, the guide file is pruned and
-	// nothing else is composed.
+	// nothing else is composed but the secrets, which are no skill's.
 	for _, key := range []string{automationSkillKey, artifactsSkillKey, workTrackingSkillKey} {
 		skill, err := o.st.GetSkillByBuiltinKey(ctx, project.ID, key)
 		if err != nil {
@@ -160,9 +160,13 @@ func TestEveryProjectTaskPointsAtThePlatformAPI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateTask after archive: %v", err)
 	}
-	_, rest, _ := strings.Cut(plain.Context, "\n\n"+renderRepliesGuide())
-	if !strings.HasPrefix(plain.Context, "## Subtasks\n") || !strings.HasSuffix(plain.Context, renderRepliesGuide()) || rest != "" ||
-		strings.Count(plain.Context, "\n## ") != 1 {
+	secrets, err := o.secretsSection(ctx, project.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(plain.Context, "## Subtasks\n") ||
+		!strings.HasSuffix(plain.Context, "\n\n"+renderRepliesGuide()+"\n\n"+secrets) ||
+		strings.Count(plain.Context, "\n## ") != 2 {
 		t.Fatalf("archived skills still composed:\n%s", plain.Context)
 	}
 	if err := o.writeArtifactGuides(ctx, project.ID, repo); err != nil {

@@ -1118,6 +1118,7 @@ A named value, such as an API token, that an agent reads only inside the
 command that uses it. A project has its own secrets; a shared secret, kept
 under Settings → Secrets, reaches every project or the ones you pick. Values
 are write-only: Delta Agent never shows them again.
+Agents read one without asking you, when the work needs it.
 A secret set to **Always ask** is read only after you approve the agent's
 request, on the page of each task that asks.
 

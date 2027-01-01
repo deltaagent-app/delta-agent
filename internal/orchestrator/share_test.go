@@ -174,7 +174,7 @@ func TestSharedSecrets(t *testing.T) {
 	if sec, err := o.secretsSection(ctx, atlas.ID, ""); err != nil || !strings.Contains(sec, "- DEPLOY_TOKEN: Deploys") {
 		t.Fatalf("atlas section = %q, %v", sec, err)
 	}
-	if sec, err := o.secretsSection(ctx, borg.ID, ""); err != nil || sec != "" {
+	if sec, err := o.secretsSection(ctx, borg.ID, ""); err != nil || strings.Contains(sec, "DEPLOY_TOKEN") {
 		t.Fatalf("borg section = %q, %v", sec, err)
 	}
 
@@ -184,8 +184,8 @@ func TestSharedSecrets(t *testing.T) {
 	if v, err := o.ReadTaskSecret(ctx, Human, atlasTask, "deploy_token"); err != nil || v != "shared-value" {
 		t.Fatalf("atlas read = %q, %v", v, err)
 	}
-	if _, err := o.ReadTaskSecret(ctx, Human, borgTask, "DEPLOY_TOKEN"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("borg read err = %v, want ErrNotFound", err)
+	if _, err := o.ReadTaskSecret(ctx, Human, borgTask, "DEPLOY_TOKEN"); !errors.Is(err, ErrNotFound) || !strings.Contains(err.Error(), "ask the human to store it in Delta Agent") {
+		t.Fatalf("borg read err = %v, want ErrNotFound that says where to add it", err)
 	}
 	if got := o.maskerFor(ctx, atlas.ID).Mask("token shared-value"); got != "token [secret DEPLOY_TOKEN]" {
 		t.Fatalf("masked = %q", got)
@@ -220,7 +220,8 @@ func TestSharedSecrets(t *testing.T) {
 	if v, err := o.ReadTaskSecret(ctx, Human, borgTask, "DEPLOY_TOKEN"); err != nil || v != "shared-value" {
 		t.Fatalf("borg read after widening = %q, %v", v, err)
 	}
-	if sec, err := o.secretsSection(ctx, "", ""); err != nil || !strings.Contains(sec, "DEPLOY_TOKEN") {
+	if sec, err := o.secretsSection(ctx, "", ""); err != nil || !strings.Contains(sec, "DEPLOY_TOKEN") ||
+		strings.Contains(sec, "Connections page") || !strings.Contains(sec, "Settings → Secrets") {
 		t.Fatalf("unfiled section = %q, %v", sec, err)
 	}
 }

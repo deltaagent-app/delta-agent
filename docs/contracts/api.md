@@ -9354,10 +9354,13 @@ interface SecretDecision {
   secret's name, description and "ask first" flag (its owner's personal
   secrets that reach the project, then its project's own, then the shared
   ones that reach it, each only where an earlier one does not use the name),
-  and the commands below. Like the rest of the context it is a snapshot taken at
-  creation. `GET /api/tasks/{id}/secrets` and the read and request routes
-  resolve a name the same way. A task filed under no project gets the shared
-  secrets with scope `"all"`.
+  and the commands below. It says that only an "ask first" secret needs the
+  human's consent, and that a new credential belongs here, not in a project
+  file; a project's task without any secret gets that part too. Like the rest
+  of the context it is a snapshot taken at creation.
+  `GET /api/tasks/{id}/secrets` and the read and request routes resolve a name
+  the same way. A task filed under no project gets the shared secrets with scope
+  `"all"`.
 - `scope` and `projects` follow the connection rules under **Sharing**.
   Narrowing a shared secret so it no longer reaches a project revokes that
   project's pending and approved requests for it (`secret.revoked` on each
