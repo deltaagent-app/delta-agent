@@ -26,6 +26,7 @@ import (
 	"deltaagent.app/delta-agent/internal/instancelock"
 	"deltaagent.app/delta-agent/internal/orchestrator"
 	"deltaagent.app/delta-agent/internal/pricing"
+	"deltaagent.app/delta-agent/internal/sandbox"
 	"deltaagent.app/delta-agent/internal/servetls"
 	"deltaagent.app/delta-agent/internal/store"
 	"deltaagent.app/delta-agent/internal/transcript"
@@ -33,6 +34,10 @@ import (
 
 func main() {
 	args := os.Args[1:]
+	// A box is started from its run's environment, before anything clears it.
+	if sandbox.RunCommand(args) {
+		return
+	}
 	// Consumers need the caller's credentials only until they have read them.
 	switch {
 	case len(args) == 0:
