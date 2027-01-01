@@ -848,7 +848,7 @@ func (o *Orchestrator) ListTasks(ctx context.Context, f store.TaskFilter) ([]mod
 		v.Background = o.backgroundJobs(t.ID)
 		v.Issue = issues[t.IssueID]
 		v.PendingSecretRequests = pendingSecrets[t.ID]
-		v.PendingSandboxQuestions = questions[t.ID]
+		v.PendingSandboxQuestions = len(questions[t.ID])
 		v.Warning, v.WarningMsgs = o.taskWarnings(ctx, t)
 		if run, err := o.st.LatestRun(ctx, t.ID); err == nil {
 			v.Run = model.RunSummaryOf(run)
@@ -981,7 +981,7 @@ func (o *Orchestrator) Dashboard(ctx context.Context, projectID string) (*model.
 	for _, t := range needs {
 		if run, _ := o.st.LatestRun(ctx, t.ID); run != nil {
 			dr := o.dashboardRun(ctx, t, *run, pendingSecrets[t.ID], needsUsages[t.ID])
-			dr.PendingSandboxQuestions = questions[t.ID]
+			askedBy(&dr, questions[t.ID])
 			d.NeedsInput = append(d.NeedsInput, dr)
 		}
 	}
@@ -1011,7 +1011,7 @@ func (o *Orchestrator) Dashboard(ctx context.Context, projectID string) (*model.
 		seen[t.ID] = true
 		if run, _ := o.st.LatestRun(ctx, t.ID); run != nil {
 			dr := o.dashboardRun(ctx, t, *run, pendingSecrets[t.ID], activeUsages[t.ID])
-			if dr.PendingSandboxQuestions = questions[t.ID]; dr.PendingSandboxQuestions > 0 {
+			if askedBy(&dr, questions[t.ID]); dr.PendingSandboxQuestions > 0 {
 				d.NeedsInput = append(d.NeedsInput, dr)
 			} else {
 				d.Active = append(d.Active, dr)

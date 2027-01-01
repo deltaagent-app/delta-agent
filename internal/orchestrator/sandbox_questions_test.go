@@ -28,6 +28,7 @@ func askingTask(t *testing.T, hold time.Duration, change func(*sandboxLaunch, *m
 	t.Helper()
 	l := launchPrepared(t, true, SandboxProjectInput{}, "claude", model.PermissionAsk, nil, func(l *sandboxLaunch, task *model.Task) {
 		l.o.asks.hold = hold
+		l.fake.setStatus("working") // mid-turn, as an agent whose command waits
 		if change != nil {
 			change(l, task)
 		}
@@ -118,7 +119,7 @@ func TestSandboxAsksForANewHost(t *testing.T) {
 	}
 
 	dash, err := l.o.Dashboard(ctx, l.task.ProjectID)
-	if err != nil || len(dash.NeedsInput) != 1 || dash.NeedsInput[0].PendingSandboxQuestions != 1 || len(dash.Active) != 0 || dash.SandboxQuestions != 1 {
+	if err != nil || len(dash.NeedsInput) != 1 || dash.NeedsInput[0].PendingSandboxQuestions != 1 || len(dash.NeedsInput[0].SandboxQuestions) != 1 || len(dash.Active) != 0 || dash.SandboxQuestions != 1 {
 		t.Errorf("dashboard = %+v, %v", dash, err)
 	}
 	waiting, err := l.o.WaitingOn(ctx, Person{}, "")

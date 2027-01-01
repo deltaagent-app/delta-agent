@@ -2018,6 +2018,8 @@ type DashboardRun struct {
 	// PendingSandboxQuestions mirrors TaskView.PendingSandboxQuestions. A task
 	// with one is under what needs a person, whatever its status.
 	PendingSandboxQuestions int `json:"pending_sandbox_questions,omitempty"`
+	// SandboxQuestions are those questions, oldest first.
+	SandboxQuestions []SandboxQuestion `json:"sandbox_questions,omitempty"`
 	// ParentID, SubtaskKey and ParentTitle mark a subtask: the task whose
 	// agent delegated it, so the board can draw it under that task. All are
 	// empty on a task nobody delegated (a follow-up is not a subtask).

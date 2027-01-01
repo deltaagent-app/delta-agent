@@ -40,7 +40,7 @@ func TestSandboxQuestions(t *testing.T) {
 	}
 	pending := func(want int) {
 		t.Helper()
-		if n, err := st.PendingSandboxQuestionCounts(ctx); err != nil || n["tsk_1"] != want {
+		if n, err := st.PendingSandboxQuestions(ctx); err != nil || len(n["tsk_1"]) != want {
 			t.Errorf("%v pending, %v, want %d", n, err, want)
 		}
 	}

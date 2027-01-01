@@ -632,19 +632,19 @@ func (o *Orchestrator) markPushing(id string, on bool) {
 
 // pendingQuestions counts the questions that wait for a person, per task, for
 // the lists that show them. One that cannot be read is logged.
-func (o *Orchestrator) pendingQuestions(ctx context.Context) map[string]int {
-	counts, err := o.st.PendingSandboxQuestionCounts(ctx)
+func (o *Orchestrator) pendingQuestions(ctx context.Context) map[string][]model.SandboxQuestion {
+	asked, err := o.st.PendingSandboxQuestions(ctx)
 	if err != nil {
 		o.dashboardWarn(ctx, "sandbox questions", err)
 	}
-	return counts
+	return asked
 }
 
 // questionWaits reports whether a question of a task's live run waits for a
 // person. Nothing finishes, merges or publishes such a task by itself.
 func (o *Orchestrator) questionWaits(ctx context.Context, taskID string) (bool, error) {
-	counts, err := o.st.PendingSandboxQuestionCounts(ctx)
-	return counts[taskID] > 0, err
+	asked, err := o.st.PendingSandboxQuestions(ctx)
+	return len(asked[taskID]) > 0, err
 }
 
 // viewQuestions puts the questions of a task's latest run in its view.
@@ -669,9 +669,17 @@ func (o *Orchestrator) viewQuestions(ctx context.Context, view *model.TaskView) 
 	}
 }
 
+// askedBy puts the questions that wait in a task's dashboard entry, oldest
+// first: that one holds a connection the longest.
+func askedBy(run *model.DashboardRun, asked []model.SandboxQuestion) {
+	run.PendingSandboxQuestions = len(asked)
+	run.SandboxQuestions = slices.Clone(asked)
+	slices.Reverse(run.SandboxQuestions)
+}
+
 // askingTasks are the tasks of a project, or of all, with a question that waits
 // while the task itself is at work. known are tasks that were read already.
-func (o *Orchestrator) askingTasks(ctx context.Context, projectID string, questions map[string]int, known []model.Task) ([]model.Task, error) {
+func (o *Orchestrator) askingTasks(ctx context.Context, projectID string, questions map[string][]model.SandboxQuestion, known []model.Task) ([]model.Task, error) {
 	var out []model.Task
 	for id := range questions {
 		i := slices.IndexFunc(known, func(t model.Task) bool { return t.ID == id })

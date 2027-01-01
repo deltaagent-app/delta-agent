@@ -136,26 +136,16 @@ func (s *Store) markTold(ctx context.Context, table string, ids []string) error 
 	return wrapNonNil("mark answers told", err)
 }
 
-// PendingSandboxQuestionCounts counts the questions that wait for a person,
-// per task. One of a run that ended waits for nobody.
-func (s *Store) PendingSandboxQuestionCounts(ctx context.Context) (map[string]int, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT q.task_id, COUNT(*) FROM sandbox_question q
-		JOIN run r ON r.id = q.run_id AND r.ended_at IS NULL
-		WHERE q.status = ? GROUP BY q.task_id`, string(model.SandboxQuestionPending))
-	if err != nil {
-		return nil, wrap("count sandbox questions", err)
+// PendingSandboxQuestions are the questions that wait for a person, per task and
+// newest first. One of a run that ended waits for nobody.
+func (s *Store) PendingSandboxQuestions(ctx context.Context) (map[string][]model.SandboxQuestion, error) {
+	asked, err := s.querySandboxQuestions(ctx, "pending sandbox questions",
+		`status = ? AND EXISTS (SELECT 1 FROM run r WHERE r.id = run_id AND r.ended_at IS NULL)`, string(model.SandboxQuestionPending))
+	out := map[string][]model.SandboxQuestion{}
+	for _, q := range asked {
+		out[q.TaskID] = append(out[q.TaskID], q)
 	}
-	defer rows.Close()
-	out := map[string]int{}
-	for rows.Next() {
-		var id string
-		var n int
-		if err := rows.Scan(&id, &n); err != nil {
-			return nil, wrap("count sandbox questions", err)
-		}
-		out[id] = n
-	}
-	return out, wrapNonNil("count sandbox questions", rows.Err())
+	return out, err
 }
 
 // UntoldSecretRequests are the decided requests of a run that its agent has

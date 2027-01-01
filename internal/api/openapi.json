@@ -7736,6 +7736,13 @@
           "run_id": {
             "type": "string"
           },
+          "sandbox_questions": {
+            "description": "SandboxQuestions are those questions, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/SandboxQuestion"
+            },
+            "type": "array"
+          },
           "started_at": {
             "format": "date-time",
             "type": "string"
@@ -19961,6 +19968,13 @@
           },
           "run_id": {
             "type": "string"
+          },
+          "sandbox_questions": {
+            "description": "SandboxQuestions are those questions, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/SandboxQuestion"
+            },
+            "type": "array"
           },
           "started_at": {
             "format": "date-time",

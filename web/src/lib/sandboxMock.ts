@@ -23,12 +23,12 @@ export function mockSandboxRecipe(mode: PermissionMode, agent: string, connectio
     hosts: {
       model: agent === "codex" ? ["api.openai.com", "auth.openai.com", "chatgpt.com"] : ["api.anthropic.com", "platform.claude.com", "claude.ai"],
       list: reads ? [] : ["github.com", "registry.npmjs.org", "db.internal:5432"],
-      other: pick(held("refuse"), { want: "ask", now: "refuse" }, held("refuse"), held("public")),
+      other: pick(held("refuse"), held("ask"), held("refuse"), held("public")),
     },
     commits: reads ? held("none") : held("own_branch"),
-    push: reads ? held("none") : { want: pick("none", "ask", "none", "own_branch"), now: "agent" },
+    push: held(pick("none", "ask", "none", "own_branch")),
     api: held(reads ? "read" : "task"),
-    ask_secrets: pick(held("none"), held("ask"), { want: "refuse", now: "ask" }, held("ask")),
+    ask_secrets: pick(held("none"), held("ask"), held("refuse"), held("ask")),
     tools: { want: pick("read", "allowed_ask", "allowed", "all_but_ask"), now: "agent" },
     credentials: [
       { kind: "sign_in", name: agent },

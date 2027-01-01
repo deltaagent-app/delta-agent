@@ -15,6 +15,7 @@ import { isWaitingEvent } from "../lib/eventRouting";
 import { t, type MessageKey } from "../i18n";
 import { formatDateTime, formatNumber, formatRelative, shortPath, truncate } from "../lib/format";
 import { issueHref, priorityLabel } from "../lib/issues";
+import { askedHost } from "../lib/sandboxAsk";
 import { useProject } from "../lib/project";
 import { Link } from "../lib/router";
 import { AgentBadge } from "../components/AgentBadge";
@@ -55,6 +56,12 @@ const taskHref = (id: string) => `/tasks/${encodeURIComponent(id)}`;
 
 /** What a held task asks, or what a settled turn said last, on one line. */
 function taskLine(task: WaitingTask): string {
+  const question = task.sandbox_questions?.[0];
+  if (question) {
+    return question.kind === "push"
+      ? t("waitingOnMe.sandbox.push", { branch: question.branch ?? "" })
+      : t("waitingOnMe.sandbox.host", { host: askedHost(question) });
+  }
   const raw =
     task.status === "needs_input"
       ? (task.dialog?.question ?? task.dialog?.title ?? task.pending_prompt ?? task.last_message)
@@ -89,9 +96,11 @@ function TaskRow({
   projectName?: string;
 }): ReactNode {
   const line = taskLine(task);
+  const asks = Boolean(task.pending_sandbox_questions);
+  const status = asks ? "needs_input" : task.status;
   return (
-    <Link to={taskHref(task.task_id)} className="run" data-status={task.status}>
-      <span className="lamp run__lamp" data-status={task.status} data-lit="true" aria-hidden="true" />
+    <Link to={`${taskHref(task.task_id)}${asks ? "#approval" : ""}`} className="run" data-status={status}>
+      <span className="lamp run__lamp" data-status={status} data-lit="true" aria-hidden="true" />
       <span className="run__body">
         <span className="run__title">{task.title}</span>
         <span className="run__latest">

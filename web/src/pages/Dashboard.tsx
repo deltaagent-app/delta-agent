@@ -73,6 +73,7 @@ import { Icon } from "../components/Icon";
 import { ErrorDetails, ErrorText } from "../components/ErrorText";
 import { KeyHint } from "../components/KeyHint";
 import { QueueHoldChip } from "../components/QueueHoldChip";
+import { SandboxAskChip, SandboxQuestionCards } from "../components/SandboxQuestions";
 import { SecretChip } from "../components/SecretChip";
 import { HerdrInstallLink, herdrProblem, herdrProblemTitle, UseHostButton } from "../components/HerdrProblem";
 import { LineDiagram } from "../components/LineDiagram";
@@ -80,6 +81,7 @@ import { Skeleton, SkeletonRows } from "../components/Skeleton";
 import { StatusPill } from "../components/StatusPill";
 import { SubtaskLamps } from "../components/SubtaskLamps";
 import { TreeLines } from "../components/TreeLines";
+import { heldTasks, pendingQuestions } from "../lib/sandboxAsk";
 import { terminalExcerpt } from "../lib/terminalText";
 import { Button } from "@astryxdesign/core/Button";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -228,6 +230,7 @@ const RunRow = memo(function RunRow({
           <PermissionModeChip mode={run.permission_mode} cautionOnly />
           {run.question ? <CodeQuestionMark /> : null}
           <SecretChip count={run.pending_secret_requests} />
+          <SandboxAskChip count={run.pending_sandbox_questions} />
           {run.current_tool ? (
             <span className="tool-chip" title={t("dashboard.run.latestTool", { tool: run.current_tool })}>
               {run.current_tool}
@@ -349,23 +352,29 @@ function CallSubtasks({
   );
 }
 
+/** An answer holds this one up: of a dialog, or of its sandbox. */
+const isHeld = (run: DashboardRun): boolean => run.status === "needs_input" || Boolean(run.pending_sandbox_questions);
+
 const CallCard = memo(function CallCard({
   run,
   busy,
   onAnswer,
   onDone,
+  onChanged,
 }: {
   run: DashboardRun;
   busy: "answer" | "done" | null;
+  onChanged: () => void;
   onAnswer: (run: DashboardRun, choice: DialogChoice) => Promise<void>;
   onDone: (run: DashboardRun) => void;
 }): ReactNode {
   const operates = canOperate(useViewer().role);
   const isReview = run.status === "review";
   const pending = busy !== null;
+  const asked = pendingQuestions(run, operates);
 
   return (
-    <article className="call" data-status={run.status}>
+    <article className="call" data-status={asked.length ? "needs_input" : run.status}>
       <header className="call__head">
         <StatusPill status={run.status} />
         <AgentBadge kind={run.agent_kind} />
@@ -398,6 +407,8 @@ const CallCard = memo(function CallCard({
         {run.title}
       </Link>
 
+      {asked.length ? <SandboxQuestionCards questions={asked} onChanged={onChanged} /> : null}
+
       {isReview ? (
         <div className="call__report">
           <p className="call__report-label">{t("dashboard.call.report")}</p>
@@ -418,7 +429,7 @@ const CallCard = memo(function CallCard({
             />
           ) : null}
         </div>
-      ) : (
+      ) : run.status !== "needs_input" ? null : (
         <pre className="call__prompt">
           {run.pending_prompt?.trim() ||
             t("dashboard.call.blocked")}
@@ -430,6 +441,7 @@ const CallCard = memo(function CallCard({
       <footer className="call__foot">
         <span className="call__context">
           <SecretChip count={run.pending_secret_requests} />
+          <SandboxAskChip count={run.pending_sandbox_questions} />
           {run.current_tool ? (
             <span className="tool-chip" title={t("dashboard.run.latestTool", { tool: run.current_tool })}>
               {run.current_tool}
@@ -473,7 +485,7 @@ const CallCard = memo(function CallCard({
           ) : (
             <Button
               href={taskHref(run.task_id)}
-              label={run.dialog ? t("common.open") : t("dashboard.call.openToAnswer")}
+              label={run.dialog || run.status !== "needs_input" ? t("common.open") : t("dashboard.call.openToAnswer")}
               variant="ghost"
               size="sm"
             />
@@ -546,6 +558,7 @@ const QueueRow = memo(function QueueRow({
             </span>
           ) : null}
           <SecretChip count={task.pending_secret_requests} />
+          <SandboxAskChip count={task.pending_sandbox_questions} />
           {task.warning ? (
             <span className="waiting-chip" title={warningText(task)}>
               {t("dashboard.queue.waiting")}
@@ -990,13 +1003,15 @@ export function Dashboard({
     );
     // Blocked agents first: a held agent burns its slot until someone answers.
     return [
-      ...visibleNeeds.filter((run) => run.status === "needs_input"),
-      ...visibleNeeds.filter((run) => run.status !== "needs_input"),
+      // A command waits for these, for seconds.
+      ...visibleNeeds.filter((run) => run.pending_sandbox_questions),
+      ...visibleNeeds.filter((run) => isHeld(run) && !run.pending_sandbox_questions),
+      ...visibleNeeds.filter((run) => !isHeld(run)),
     ];
   }, [data?.needs_input, resolved]);
   // The counts, not the visible cards, so the headline, the section count and
   // the rail's attention badge always agree.
-  const held = counts?.needs_input ?? 0;
+  const held = heldTasks(data);
   const toReview = counts?.review ?? 0;
   const waiting = held + toReview;
   const bakeOffs = bakeOffsOn ? (data?.bake_offs ?? []) : [];
@@ -1244,6 +1259,7 @@ export function Dashboard({
                         busy={pending[run.task_id] ?? null}
                         onAnswer={answer}
                         onDone={handleMarkDone}
+                        onChanged={refresh}
                       />
                     ))}
                   </div>

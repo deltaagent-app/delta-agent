@@ -173,6 +173,8 @@ import { createPullRequestsMock, type PullRequestsMock } from "./mockPullRequest
 import { mockCrossProjectInsights, mockProjectInsights } from "./mockInsights";
 import { createCredentialActionsMock } from "./mockCredentialActions";
 import { createConnectionsMock, type ConnectionsMock } from "./mockConnections";
+import { createSandboxQuestionsMock } from "./mockSandboxQuestions";
+import { waitingQuestions } from "./sandboxAsk";
 import { createSkillSourcesMock, type SkillSourcesMock } from "./mockSkillSources";
 import { routePacksMock } from "./mockPacks";
 import { bulkCleanupBlock } from "./branches";
@@ -3476,7 +3478,8 @@ const runLogs: Run = {
   pane_id: "w43:p1",
   agent_name: "task-json-logs",
   agent_kind: "opencode",
-  permission_mode: "sandbox",
+  permission_mode: "ask",
+  sandbox: mockSandboxRecipe("ask", "opencode"),
   agent_session_id: uuidLogs,
   checkout_branch: "main",
   transcript_path: "/home/dev/.local/share/opencode/opencode.db",
@@ -7471,6 +7474,7 @@ function taskSummary(record: MockRecord): TaskSummary {
     run: runSummary(record),
     usage: mockTaskUsageSummary(record),
     ...connectionsMock().taskFields(record.task.id, false),
+    pending_sandbox_questions: sandboxAsks().taskFields(record.task.id).pending_sandbox_questions,
   });
 }
 
@@ -7562,6 +7566,7 @@ function taskDetail(record: MockRecord): Task {
     limit_stop: mockTaskLimit(record),
     spend: mockTaskSpend(record),
     ...connectionsMock().taskFields(record.task.id, true),
+    ...sandboxAsks().taskFields(record.task.id),
   });
 }
 
@@ -7704,6 +7709,7 @@ function dashboardRun(record: MockRecord): DashboardRun {
     background: record.task.background,
     pending_secret_requests: connectionsMock().taskFields(record.task.id, false)
       .pending_secret_requests,
+    ...dashboardAsks(record.task.id),
     ...(record.task.subtask_key && record.task.parent_id
       ? {
           parent_id: record.task.parent_id,
@@ -7768,12 +7774,15 @@ function buildDashboard(): Dashboard {
     }
   }
 
+  // A working task whose sandbox asks something waits for a person too.
+  const asks = ({ task }: MockRecord) => ["starting", "running", "waiting"].includes(task.status)
+    && Boolean(dashboardAsks(task.id).pending_sandbox_questions);
   const active = all
-    .filter((record) => ["starting", "running", "waiting"].includes(record.task.status))
+    .filter((record) => ["starting", "running", "waiting"].includes(record.task.status) && !asks(record))
     .sort((a, b) => Date.parse(b.task.updated_at) - Date.parse(a.task.updated_at));
 
   const needs = all
-    .filter((record) => ["needs_input", "review"].includes(record.task.status) && !isQuestionInReview(record))
+    .filter((record) => asks(record) || (["needs_input", "review"].includes(record.task.status) && !isQuestionInReview(record)))
     .sort((a, b) => Date.parse(a.task.updated_at) - Date.parse(b.task.updated_at));
 
   const recentlyDone = all
@@ -7810,6 +7819,7 @@ function buildDashboard(): Dashboard {
   const queued = queueOrder();
 
   return {
+    sandbox_questions: all.filter(asks).length || undefined,
     counts,
     needs_input: needs.map(dashboardRun),
     active: active.map(dashboardRun),
@@ -7931,6 +7941,30 @@ function pullRequestsMock(): PullRequestsMock {
 let connectionsMockInstance: ConnectionsMock | null = null;
 
 /** Connections, secrets and consent requests, created on first use. */
+let sandboxAsksInstance: ReturnType<typeof createSandboxQuestionsMock> | undefined;
+function sandboxAsks() {
+  sandboxAsksInstance ??= createSandboxQuestionsMock({
+    taskId: TASK_IDS.logs,
+    projectId: MOCK_ATLAS_ID,
+    runId: runLogs.id,
+    minutesAgo,
+    nowIso,
+    emit: (type, taskId) => emit(type, taskId),
+    live: (taskId) => ["starting", "running", "waiting", "review"].includes(records.get(taskId)?.task.status ?? ""),
+    addHost: (projectId, host) => {
+      const project = mockProjectById(projectId);
+      if (project) project.sandbox_settings = { ...project.sandbox_settings, hosts: [...(project.sandbox_settings?.hosts ?? []), host] };
+    },
+  });
+  return sandboxAsksInstance;
+}
+
+/** The questions that wait, oldest first, as a dashboard entry has them. */
+function dashboardAsks(taskId: string): Pick<DashboardRun, "pending_sandbox_questions" | "sandbox_questions"> {
+  const { pending_sandbox_questions, sandbox_questions } = sandboxAsks().taskFields(taskId);
+  return pending_sandbox_questions ? { pending_sandbox_questions, sandbox_questions: waitingQuestions(sandbox_questions) } : {};
+}
+
 function connectionsMock(): ConnectionsMock {
   if (connectionsMockInstance) return connectionsMockInstance;
   connectionsMockInstance = createConnectionsMock({
@@ -13105,6 +13139,8 @@ export async function mockRequest(
 
   // Connections and shared secrets are instance-wide; project secrets follow
   // the selected project, so another project lists none of its own.
+  const sandboxResponse = sandboxAsks().route(method, pathname, body);
+  if (sandboxResponse) return sandboxResponse;
   const connectionResponse = connectionsMock().route(method, pathname, body, scope, url.searchParams);
   if (connectionResponse) return connectionResponse;
 

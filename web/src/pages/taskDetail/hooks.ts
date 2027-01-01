@@ -279,13 +279,15 @@ export function useApprovalFocus({
       return;
     }
     const frame = window.requestAnimationFrame(() => {
-      const bar = document.querySelector<HTMLElement>(".task-dock .approval");
+      const bar = document.querySelector<HTMLElement>(".task-dock :is(.approval, .sandbox-ask)");
       if (!bar) return;
       approvalFocusedRef.current = true;
       bar.scrollIntoView({ block: "nearest" });
       const target =
         bar.querySelector<HTMLElement>('.dialog-option__button:not([aria-disabled="true"])') ??
-        bar.querySelector<HTMLElement>(".approval__question");
+        bar.querySelector<HTMLElement>(".approval__question") ??
+        // A question of the sandbox itself: no answer is a stray Enter away.
+        (bar.matches(".sandbox-ask") ? bar : null);
       target?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);

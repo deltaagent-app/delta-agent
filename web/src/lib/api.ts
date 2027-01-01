@@ -194,6 +194,10 @@ export interface Task {
   pending_secret_requests?: number;
   /** This task's consent requests, newest first; task detail only. */
   secret_requests?: SecretRequest[];
+  /** Questions of the live run's sandbox that wait for a person. */
+  pending_sandbox_questions?: number;
+  /** What the latest run's sandbox asked, newest first; task detail only. */
+  sandbox_questions?: SandboxQuestion[];
   /** Spend since a person last replied, against the task limit; task detail
    * only, and only when a task limit applies. */
   spend?: TaskSpend;
@@ -290,6 +294,7 @@ export interface TaskSummary
     | "checks_defined"
     | "dialog"
     | "secret_requests"
+    | "sandbox_questions"
     | "spend"
     | "agent_finish"
   > {
@@ -767,6 +772,9 @@ export interface DashboardRun {
   background?: BackgroundJob[];
   /** Agent consent requests for secrets still waiting for the human. */
   pending_secret_requests?: number;
+  /** Questions of the run's sandbox that wait for a person, oldest first. */
+  pending_sandbox_questions?: number;
+  sandbox_questions?: SandboxQuestion[];
   /** On a subtask: the task whose agent delegated it, and its key and title. */
   parent_id?: string;
   subtask_key?: string;
@@ -824,6 +832,8 @@ export interface WhatsNew {
 
 export interface Dashboard {
   counts: DashboardCounts;
+  /** Tasks in needs_input that are at work and whose sandbox asks something. */
+  sandbox_questions?: number;
   needs_input: DashboardRun[];
   active: DashboardRun[];
   recently_done: DashboardRun[];
@@ -3365,6 +3375,44 @@ export interface SecretRequest {
   created_at: string;
   decided_at?: string;
 }
+
+/**
+ * What the run of a sandboxed task asks a person: a host nobody listed, or a
+ * push of its branch. The host, reason and doing are untrusted text.
+ */
+export interface SandboxQuestion {
+  id: string;
+  project_id: string;
+  task_id: string;
+  run_id: string;
+  kind: "host" | "push";
+  host?: string;
+  port?: number;
+  /** It leads to a private network, or with own_machine to the task's machine, at address. */
+  private?: boolean;
+  own_machine?: boolean;
+  address?: string;
+  branch?: string;
+  /** A yes pushes this commit and no later one. */
+  commit?: string;
+  /** How many commits it adds; absent when unknown. */
+  commits?: number;
+  /** The agent's own words, for a push. */
+  reason?: string;
+  /** What the agent was busy with. */
+  doing?: string;
+  status: "pending" | "allowed" | "denied";
+  scope?: "task" | "project";
+  decided_by?: string;
+  /** What went wrong with an allowed push. */
+  outcome?: string;
+  created_at: string;
+  decided_at?: string;
+  told_at?: string;
+}
+
+/** For this task, always in its project (a host, by an admin), or no. */
+export type SandboxAnswer = "task" | "project" | "no";
 
 export type SecretAccessState = "available" | "ask" | "pending" | "approved" | "denied";
 
@@ -8492,6 +8540,14 @@ export function denySecretRequest(id: string): Promise<SecretDecision> {
 /** Human gate: take back an approval. */
 export function revokeSecretRequest(id: string): Promise<SecretDecision> {
   return decideSecretRequest(id, "revoke");
+}
+
+/** Human gate: answer what a sandboxed task asks. notified: its agent heard the answer. */
+export function answerSandboxQuestion(
+  id: string,
+  answer: SandboxAnswer,
+): Promise<{ question: SandboxQuestion; notified: boolean }> {
+  return request("POST", `/api/sandbox-questions/${encodeURIComponent(id)}/answer`, { answer });
 }
 
 /** Run the project's enabled checks on a task, or one check by id. */

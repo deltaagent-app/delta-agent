@@ -1176,6 +1176,9 @@ func printTaskDetail(w io.Writer, t model.TaskView) {
 	if t.PendingSecretRequests > 0 {
 		fmt.Fprintf(w, "  secrets:    %d pending consent request%s\n", t.PendingSecretRequests, plural(t.PendingSecretRequests))
 	}
+	if n := t.PendingSandboxQuestions; n > 0 {
+		fmt.Fprintf(w, "  sandbox:    %d question%s waiting for a person\n", n, plural(n))
+	}
 	if t.Dialog != nil {
 		fmt.Fprintf(w, "\nDialog (%s):\n", t.Dialog.ID)
 		if t.Dialog.Title != "" {

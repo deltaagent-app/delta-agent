@@ -152,8 +152,9 @@ func (o *Orchestrator) WaitingOn(ctx context.Context, p Person, projectID string
 			continue
 		}
 		wt := WaitingTask{DashboardRun: o.dashboardRun(ctx, t, *run, pendingSecrets[t.ID], usages[t.ID]), ProjectID: t.ProjectID, Why: why}
-		wt.PendingSandboxQuestions = questions[t.ID]
-		if t.Status != model.TaskReview {
+		askedBy(&wt.DashboardRun, questions[t.ID])
+		// An agent can end its turn while its question waits.
+		if t.Status != model.TaskReview || wt.PendingSandboxQuestions > 0 {
 			out.Questions = append(out.Questions, wt)
 		} else {
 			out.Review = append(out.Review, wt)
