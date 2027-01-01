@@ -439,6 +439,40 @@ export interface RunContext {
   cache_rewrite_tokens: number;
 }
 
+/**
+ * One rule of a sandbox recipe: what the permission mode asks for and what
+ * holds for this run. They differ while the sandbox does not enforce it yet.
+ */
+export interface SandboxRule {
+  want: string;
+  now: string;
+}
+
+/** How much of the machine a run gets; absent is no limit. */
+export interface SandboxLimits {
+  cpus?: string;
+  memory_max?: string;
+  memory_high?: string;
+  swap_max?: string;
+}
+
+/** What one run may reach. Names only, never a value. */
+export interface SandboxRecipe {
+  version: number;
+  /** read_only, ask, sandbox or full; task_mode is the task's where it differs. */
+  mode: PermissionMode;
+  task_mode?: PermissionMode;
+  mounts: { part: string; access: string; shared?: string }[];
+  hosts: { model: string[]; list: string[]; other: SandboxRule };
+  commits: SandboxRule;
+  push: SandboxRule;
+  api: SandboxRule;
+  ask_secrets: SandboxRule;
+  tools: SandboxRule;
+  credentials: { kind: string; name?: string }[];
+  limits: SandboxLimits;
+}
+
 export interface Run {
   id: string;
   task_id: string;
@@ -475,6 +509,8 @@ export interface Run {
   resumed?: boolean;
   /** The permission mode this attempt launched with; absent on older runs. */
   permission_mode?: PermissionMode;
+  /** What this attempt may reach, in a project with the sandbox on. */
+  sandbox?: SandboxRecipe;
   /** Isolated git worktree (present when the task ran with [git] worktrees on). */
   worktree_path?: string;
   branch?: string;
@@ -1048,6 +1084,11 @@ export interface Project {
    */
   container_image_source: ContainerImageSource;
   container_image: string;
+  /**
+   * New runs start from a sandbox recipe (Run.sandbox). Only an admin changes
+   * it (setProjectSandbox). Older servers omit it.
+   */
+  sandbox?: boolean;
   /**
    * The branches no agent of Agent mode merges into by itself; * stands for
    * any text. Older servers omit it.
@@ -5798,6 +5839,11 @@ export function getProjectCostStatus(id: string, signal?: AbortSignal): Promise<
 
 export function setProjectCostPolicy(id: string, policy: ProjectCostUpdate): Promise<void> {
   return request("PUT", `/api/projects/${encodeURIComponent(id)}/cost-policy`, policy);
+}
+
+/** Switches the sandbox of a project's new runs on or off (admin). */
+export function setProjectSandbox(id: string, enabled: boolean): Promise<Project> {
+  return request("PUT", `/api/projects/${encodeURIComponent(id)}/sandbox`, { enabled });
 }
 
 /** The limits that apply to all projects together. Null is no limit. */

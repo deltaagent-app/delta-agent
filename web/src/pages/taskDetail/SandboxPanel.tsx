@@ -1,0 +1,189 @@
+import type { ReactNode } from "react";
+import { Icon } from "../../components/Icon";
+import { PermissionModeName } from "../../components/PermissionModeField";
+import { t } from "../../i18n";
+import type { SandboxLimits, SandboxRecipe, SandboxRule } from "../../lib/api";
+import { agentLabel, formatList, formatNumber } from "../../lib/format";
+
+/*
+ * What a run's sandbox recipe says, in words. A rule shows what holds for this
+ * run; one the sandbox does not enforce yet also says what the mode asks for,
+ * marked as not enforced, so nothing reads as a limit that is not there. A
+ * word of a newer server is shown as it is.
+ */
+
+function commitsText(rule: string): string {
+  switch (rule) {
+    case "none": return t("sandbox.commits.none");
+    case "own_branch": return t("sandbox.commits.ownBranch");
+    case "any_branch": return t("sandbox.commits.anyBranch");
+  }
+  return rule;
+}
+
+function pushText(rule: string): string {
+  switch (rule) {
+    case "none": return t("sandbox.push.none");
+    case "ask": return t("sandbox.push.ask");
+    case "own_branch": return t("sandbox.push.ownBranch");
+    case "agent": return t("sandbox.push.agent");
+  }
+  return rule;
+}
+
+function otherHostsText(rule: string): string {
+  switch (rule) {
+    case "refuse": return t("sandbox.otherHosts.refuse");
+    case "ask": return t("sandbox.otherHosts.ask");
+    case "public": return t("sandbox.otherHosts.public");
+    case "any": return t("sandbox.otherHosts.any");
+  }
+  return rule;
+}
+
+function secretsText(rule: string): string {
+  switch (rule) {
+    case "none": return t("sandbox.secrets.none");
+    case "ask": return t("sandbox.secrets.ask");
+    case "refuse": return t("sandbox.secrets.refuse");
+  }
+  return rule;
+}
+
+function toolsText(rule: string): string {
+  switch (rule) {
+    case "read": return t("sandbox.tools.read");
+    case "allowed_ask": return t("sandbox.tools.allowedAsk");
+    case "allowed": return t("sandbox.tools.allowed");
+    case "all_but_ask": return t("sandbox.tools.allButAsk");
+    case "agent": return t("sandbox.tools.agent");
+  }
+  return rule;
+}
+
+function apiText(rule: string): string {
+  switch (rule) {
+    case "read": return t("sandbox.api.read");
+    case "task": return t("sandbox.api.task");
+  }
+  return rule;
+}
+
+function limitsText(limits: SandboxLimits): string {
+  const parts = [
+    ...(limits.cpus ? [t("sandbox.limits.cpus", { cpus: limits.cpus })] : []),
+    ...(limits.memory_max ? [t("sandbox.limits.memory", { memory: limits.memory_max })] : []),
+  ];
+  return parts.length ? formatList(parts) : t("sandbox.limits.none");
+}
+
+function credentialsText(recipe: SandboxRecipe): string {
+  return formatList(
+    recipe.credentials.map(({ kind, name }) => {
+      switch (kind) {
+        case "sign_in": return t("sandbox.credentials.signIn", { agent: agentLabel(name ?? "") });
+        case "run_token": return t("sandbox.credentials.runToken");
+        case "connection": return t("sandbox.credentials.connection", { name: name ?? "" });
+      }
+      return name || kind;
+    }),
+  );
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }): ReactNode {
+  return (
+    <div className="meta-row meta-row--text">
+      <dt className="meta-row__label">{label}</dt>
+      <dd className="meta-row__lines">{children}</dd>
+    </div>
+  );
+}
+
+function RuleRow({ label, rule, text }: {
+  label: string;
+  rule: SandboxRule;
+  text: (rule: string) => string;
+}): ReactNode {
+  return (
+    <Row label={label}>
+      <p>{text(rule.now)}</p>
+      {rule.want !== rule.now ? (
+        <p className="meta-row__note">{t("sandbox.notEnforced", { rule: text(rule.want) })}</p>
+      ) : null}
+    </Row>
+  );
+}
+
+/** The sandbox recipe the task's run started from. */
+export function SandboxPanel({ recipe }: { recipe: SandboxRecipe }): ReactNode {
+  // A recipe the server could not read back.
+  if (!recipe.version) {
+    return (
+      <section className="rail-panel">
+        <h2 className="rail-panel__title">{t("sandbox.title")}</h2>
+        <p className="rail-panel__empty">{t("sandbox.unreadable")}</p>
+      </section>
+    );
+  }
+  const access = (part: string) => recipe.mounts.find((mount) => mount.part === part)?.access;
+  const shared = recipe.mounts.filter((mount) => mount.shared).map((mount) => mount.part);
+  const waiting = [
+    recipe.hosts.other, recipe.commits, recipe.push, recipe.ask_secrets, recipe.tools, recipe.api,
+  ].filter((rule) => rule.want !== rule.now).length;
+  return (
+    <section className="rail-panel">
+      <h2 className="rail-panel__title">{t("sandbox.title")}</h2>
+      <p className="rail-panel__empty">
+        {t("sandbox.intro")} {waiting ? t("sandbox.waiting", { count: waiting }) : null}
+      </p>
+      <dl className="meta-list sandbox-rules">
+        <Row label={t("sandbox.mode.label")}>
+          <p><PermissionModeName mode={recipe.mode} /></p>
+          {recipe.task_mode ? <p className="meta-row__note">{t("sandbox.mode.follows")}</p> : null}
+        </Row>
+        <Row label={t("sandbox.workspace.label")}>
+          <p>
+            {access("workspace") === "write"
+              ? t("sandbox.workspace.write")
+              : access("artifacts") === "write"
+                ? t("sandbox.workspace.readArtifacts")
+                : t("sandbox.workspace.read")}
+          </p>
+        </Row>
+        <RuleRow label={t("sandbox.otherHosts.label")} rule={recipe.hosts.other} text={otherHostsText} />
+        <RuleRow label={t("sandbox.commits.label")} rule={recipe.commits} text={commitsText} />
+        <RuleRow label={t("sandbox.push.label")} rule={recipe.push} text={pushText} />
+        <RuleRow label={t("sandbox.secrets.label")} rule={recipe.ask_secrets} text={secretsText} />
+        <RuleRow label={t("sandbox.tools.label")} rule={recipe.tools} text={toolsText} />
+        <RuleRow label={t("sandbox.api.label")} rule={recipe.api} text={apiText} />
+        <Row label={t("sandbox.limits.label")}><p>{limitsText(recipe.limits)}</p></Row>
+      </dl>
+      <details className="rail-ids">
+        <summary className="rail-ids__summary">
+          <Icon name="chevron-right" size={12} className="rail-ids__chevron" />
+          {t("sandbox.more.title")}
+          <span className="rail-ids__hint">
+            {t("sandbox.more.hint", { hosts: formatNumber(recipe.hosts.model.length + recipe.hosts.list.length) })}
+          </span>
+        </summary>
+        <dl className="meta-list sandbox-rules">
+          <Row label={t("sandbox.hosts.model")}>
+            <p className="mono">{recipe.hosts.model.join(", ") || t("sandbox.hosts.none")}</p>
+          </Row>
+          <Row label={t("sandbox.hosts.list")}>
+            <p className={recipe.hosts.list.length ? "mono" : undefined}>
+              {recipe.hosts.list.join(", ") || t("sandbox.hosts.none")}
+            </p>
+          </Row>
+          <Row label={t("sandbox.credentials.label")}><p>{credentialsText(recipe)}</p></Row>
+          {shared.length ? (
+            <Row label={t("sandbox.shared.label")}>
+              {shared.includes("git") ? <p>{t("sandbox.shared.git")}</p> : null}
+              {shared.includes("home") ? <p>{t("sandbox.shared.home")}</p> : null}
+            </Row>
+          ) : null}
+        </dl>
+      </details>
+    </section>
+  );
+}

@@ -47,6 +47,7 @@ import {
   type DetailTab,
   type HeaderActionKey,
 } from "./taskDetail/actions";
+import { SandboxPanel } from "./taskDetail/SandboxPanel";
 import { handbackHandlers, taskActionHandlers } from "./taskDetail/handlers";
 import {
   prefersReducedMotion,
@@ -556,6 +557,7 @@ export function TaskDetail({
         />
       ) : null}
       <RunPanel task={task} />
+      {task.run?.sandbox ? <SandboxPanel recipe={task.run.sandbox} /> : null}
       <TimelinePanel timeline={timeline} />
       {proposedLearnings.length ? (
         <LearningsPanel learnings={proposedLearnings} onChanged={refreshLearnings} />

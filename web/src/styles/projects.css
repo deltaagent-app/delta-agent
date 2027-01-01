@@ -1030,3 +1030,10 @@
     font-size: var(--fs-20);
   }
 }
+
+.sandbox-field__warning {
+  margin: 6px 0 0 28px;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
