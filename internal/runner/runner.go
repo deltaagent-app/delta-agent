@@ -28,6 +28,7 @@ import (
 
 	"deltaagent.app/delta-agent/internal/agentcheck"
 	"deltaagent.app/delta-agent/internal/config"
+	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/herdr"
 	"deltaagent.app/delta-agent/internal/instancelock"
 	"deltaagent.app/delta-agent/internal/pricing"
@@ -74,6 +75,7 @@ type Runner struct {
 	socket string
 	locks  *instancelock.Locks
 	wt     *worktree.Manager
+	guard  *gitguard.Store
 	tr     *transcript.Registry
 	home   string
 	hello  tunnel.Hello
@@ -169,6 +171,7 @@ func New(opts Options) (*Runner, error) {
 		home:   home,
 		logs:   logTable{open: make(map[string]*openLog)},
 	}
+	r.openGuard()
 	r.hello = r.makeHello()
 	return r, nil
 }
@@ -220,7 +223,7 @@ func (r *Runner) makeHello() tunnel.Hello {
 		runnerapi.FeatureScopeMemory, runnerapi.FeatureScopeEnd, runnerapi.FeaturePressure,
 		runnerapi.FeatureAgentVersions, runnerapi.FeatureAgentContainerVersion, runnerapi.FeatureOpenCodeCredential,
 		runnerapi.FeatureRequestStatuses, runnerapi.FeatureExactMerge, runnerapi.FeatureBranchPush, runnerapi.FeatureProjectGitRead,
-		runnerapi.FeatureCheckoutMove)
+		runnerapi.FeatureCheckoutMove, runnerapi.FeatureGitGuard)
 	return h
 }
 

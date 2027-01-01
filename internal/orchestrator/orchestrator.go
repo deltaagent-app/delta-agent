@@ -19,6 +19,7 @@ import (
 	"deltaagent.app/delta-agent/internal/buildid"
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/events"
+	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/health"
 	"deltaagent.app/delta-agent/internal/herdr"
 	"deltaagent.app/delta-agent/internal/i18n"
@@ -138,6 +139,8 @@ type Orchestrator struct {
 	operators  operatorSessions
 	st         *store.Store
 	h          atomic.Pointer[herdr.Client]
+	// guard records the repositories tasks started with (gitguard.go).
+	guard *gitguard.Store
 	// router routes terminal calls to this machine's runtime or a remote
 	// runner's by the id they name (runtime_router.go); client() returns it.
 	router runtimeRouter
@@ -788,6 +791,7 @@ func New(d Deps) *Orchestrator {
 	if d.Config.Git.WorktreeRoot != "" {
 		o.wt = worktree.New(d.Config.Git.WorktreeRoot)
 	}
+	o.openGuard(schedCtx)
 	if o.bus == nil {
 		o.bus = events.New()
 	}

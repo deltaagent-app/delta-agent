@@ -1,0 +1,247 @@
+//go:build unix
+
+package runner
+
+import (
+	"context"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"deltaagent.app/delta-agent/internal/container"
+	"deltaagent.app/delta-agent/internal/runnerapi"
+)
+
+// guardedRepo is a task's folder on a runner after a container had it: a
+// linked worktree of repo on feature, or repo itself.
+func guardedRepo(t *testing.T, r *Runner, linked bool) (repo, dir, bare string) {
+	t.Helper()
+	repo = repoWithBranch(t)
+	bare = filepath.Join(t.TempDir(), "origin.git")
+	git(t, repo, "init", "-q", "--bare", bare)
+	git(t, repo, "remote", "add", "origin", bare)
+	git(t, repo, "push", "-q", "origin", "main")
+	git(t, repo, "remote", "set-url", "origin", "git@github.example:acme/repo.git")
+	git(t, repo, "remote", "set-url", "--push", "origin", bare)
+	dir = repo
+	if linked {
+		dir = filepath.Join(r.wt.Root, "tsk_1")
+		git(t, repo, "worktree", "add", "-q", dir, "feature")
+	} else {
+		git(t, repo, "switch", "-q", "feature")
+	}
+	if _, err := r.containerMounts(t.Context(), dir); err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	gh := "#!/bin/sh\ngit status >/dev/null 2>&1\n[ \"$1\" = pr ] && echo https://github.example/acme/repo/pull/1\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(gh), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return repo, dir, bare
+}
+
+// plantGit gives a Git folder configuration that writes marker when it runs.
+func plantGit(t *testing.T, gitDir string) (marker string) {
+	t.Helper()
+	tmp := t.TempDir()
+	marker = filepath.Join(tmp, "ran")
+	script := filepath.Join(tmp, "planted")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch '"+marker+"'\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hooks := filepath.Join(gitDir, "planted")
+	if err := os.MkdirAll(hooks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"pre-push", "post-merge", "reference-transaction", "post-index-change"} {
+		if err := os.Symlink(script, filepath.Join(hooks, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, kv := range [][2]string{{"core.fsmonitor", script}, {"core.hooksPath", hooks}, {"diff.external", script}} {
+		if out, err := exec.Command("git", "config", "-f", filepath.Join(gitDir, "config"), kv[0], kv[1]).CombinedOutput(); err != nil {
+			t.Fatalf("git config: %v %s", err, out)
+		}
+	}
+	return marker
+}
+
+// gitCalls are the runner's operations on a task's work.
+func gitCalls(repo, dir, base, tree string) []struct {
+	name, path string
+	req        any
+} {
+	return []struct {
+		name, path string
+		req        any
+	}{
+		{"status", runnerapi.PathGitStatus, runnerapi.RepoRequest{Repo: dir}},
+		{"snapshot", runnerapi.PathSnapshot, runnerapi.RepoRequest{Repo: dir}},
+		{"diff", runnerapi.PathDiff, runnerapi.DiffRequest{Kind: runnerapi.DiffWorktree, Repo: repo, Worktree: dir, BaseCommit: base}},
+		{"snapshot diff", runnerapi.PathDiff, runnerapi.DiffRequest{Kind: runnerapi.DiffSnapshot, Repo: dir, BaseTree: tree}},
+		{"push", runnerapi.PathRequestOpen, runnerapi.RequestOpenRequest{Repo: repo, Worktree: dir, Branch: "feature", Base: "main", Title: "t", Provider: "github"}},
+		{"merge", runnerapi.PathGitMerge, runnerapi.MergeRequest{Repo: dir, Branch: "feature", Base: "main"}},
+	}
+}
+
+// On a runner too, Git runs nothing that an isolated agent left in the
+// workspace, and refuses a .git that is not the recorded one.
+func TestRunnerRunsNothingFromAWorkspace(t *testing.T) {
+	copyGit := func(t *testing.T, from, to string) {
+		t.Helper()
+		if err := os.CopyFS(to, os.DirFS(from)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		linked  bool
+		refused bool
+		plant   func(t *testing.T, repo, dir string) string
+	}{
+		{"replaced .git file", true, true, func(t *testing.T, repo, dir string) string {
+			own := filepath.Join(dir, "own")
+			copyGit(t, filepath.Join(repo, ".git"), own)
+			if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: "+own+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			return plantGit(t, own)
+		}},
+		{"replaced .git folder", false, true, func(t *testing.T, repo, dir string) string {
+			if err := os.Rename(filepath.Join(dir, ".git"), filepath.Join(dir, "moved")); err != nil {
+				t.Fatal(err)
+			}
+			copyGit(t, filepath.Join(dir, "moved"), filepath.Join(dir, ".git"))
+			return plantGit(t, filepath.Join(dir, ".git"))
+		}},
+		{"nested repository", true, false, func(t *testing.T, repo, dir string) string {
+			nested := filepath.Join(dir, "nested")
+			git(t, dir, "init", "-q", nested)
+			git(t, nested, "-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "-q", "--allow-empty", "-m", "n")
+			git(t, dir, "add", "nested")
+			return plantGit(t, filepath.Join(nested, ".git"))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := testRunner(t)
+			r.opts.DataDir = t.TempDir()
+			repo, dir, _ := guardedRepo(t, r, tc.linked)
+			base := strings.TrimSpace(git(t, repo, "rev-parse", "main"))
+			tree := strings.TrimSpace(git(t, repo, "rev-parse", "feature^{tree}"))
+			marker := tc.plant(t, repo, dir)
+			for _, c := range gitCalls(repo, dir, base, tree) {
+				status, code := call(t, r, c.path, c.req)
+				if _, err := os.Lstat(marker); err == nil {
+					t.Errorf("%s ran a planted command", c.name)
+					_ = os.Remove(marker)
+				}
+				if reads := c.name != "push" && c.name != "merge"; reads && tc.refused && code != "repository_changed" {
+					t.Errorf("%s: status %d code %q, want repository_changed", c.name, status, code)
+				} else if reads && !tc.refused && status != http.StatusOK {
+					t.Errorf("%s: status %d code %q", c.name, status, code)
+				}
+			}
+			if _, err := r.containerMounts(t.Context(), dir); (err != nil) != tc.refused {
+				t.Errorf("mounts for the next run: %v, refused want %v", err, tc.refused)
+			}
+		})
+	}
+}
+
+// The same operations do their work in a folder nobody tampered with.
+func TestRunnerGitWorksAfterAContainer(t *testing.T) {
+	for _, linked := range []bool{true, false} {
+		t.Run(map[bool]string{true: "worktree", false: "plain folder"}[linked], func(t *testing.T) {
+			r := testRunner(t)
+			r.opts.DataDir = t.TempDir()
+			repo, dir, bare := guardedRepo(t, r, linked)
+			base := strings.TrimSpace(git(t, repo, "rev-parse", "main"))
+			tree := strings.TrimSpace(git(t, repo, "rev-parse", "main^{tree}"))
+			for _, c := range gitCalls(repo, dir, base, tree) {
+				if status, code := call(t, r, c.path, c.req); status != http.StatusOK {
+					t.Errorf("%s: status %d code %q", c.name, status, code)
+				}
+			}
+			feature := git(t, repo, "rev-parse", "feature")
+			if git(t, bare, "rev-parse", "refs/heads/feature") != feature {
+				t.Error("the branch was not pushed")
+			}
+			if git(t, repo, "merge-base", "main", "feature") != feature {
+				t.Error("the branch was not merged")
+			}
+		})
+	}
+}
+
+// TestLiveGitMounts starts a throwaway container with a workspace's mounts
+// and tries, as the agent, to replace what the host's Git reads. The engine
+// needs a small image with a shell, which is not pulled:
+//
+//	CONTAINER_LIVE=docker CONTAINER_LIVE_IMAGE=alpine:3.20 go test -run TestLiveGitMounts ./internal/runner
+func TestLiveGitMounts(t *testing.T) {
+	engine, image := os.Getenv("CONTAINER_LIVE"), os.Getenv("CONTAINER_LIVE_IMAGE")
+	if engine == "" || image == "" {
+		t.Skip("set CONTAINER_LIVE=docker or podman and CONTAINER_LIVE_IMAGE to run real containers")
+	}
+	rt, err := container.Find(t.Context(), engine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		linked bool
+		// keep are commands that must fail, work ones that must not.
+		keep, work []string
+	}{
+		{"plain folder", false, []string{
+			"mv .git moved", "rm -rf .git/hooks", "mv .git/hooks .git/h", "mv .git/config .git/c", "echo x >> .git/config",
+			"echo x > .git/hooks/pre-push", "echo x > .git/c && mv .git/c .git/config",
+		}, []string{"echo x > .git/objects/probe", "echo x > .git/probe && mv .git/probe .git/probe2", "echo x > file"}},
+		{"worktree", true, []string{
+			"echo 'gitdir: /tmp' > .git", "rm .git", "mv .git moved", "echo x > n && mv n .git", "echo x >> $COMMON/config",
+			"mv $COMMON/config $COMMON/c", "mv $COMMON/hooks $COMMON/h", "echo x > $COMMON/hooks/pre-push", "mv $COMMON $COMMON.moved",
+		}, []string{"echo x > $COMMON/objects/probe", "echo x > file"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := testRunner(t)
+			r.opts.DataDir = t.TempDir()
+			repo, dir, _ := guardedRepo(t, r, tc.linked)
+			mounts, err := r.containerMounts(t.Context(), dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			home := t.TempDir()
+			args, err := container.RunOptions(rt, container.Spec{
+				Home: home, Workdir: dir, Mounts: append(mounts, container.Mount{Source: home}),
+				UID: os.Getuid(), GID: os.Getgid(), Network: container.NetworkNone,
+				Env: []string{"COMMON=" + filepath.Join(repo, ".git")},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var sh strings.Builder
+			for _, c := range tc.keep {
+				sh.WriteString("(" + c + ") 2>/dev/null && echo 'DONE: " + strings.ReplaceAll(c, "'", "") + "'\n")
+			}
+			for _, c := range tc.work {
+				sh.WriteString("(" + c + ") || echo 'FAILED: " + c + "'\n")
+			}
+			sh.WriteString("echo end\n")
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			out, err := exec.CommandContext(ctx, rt.Binary, append(args, image, "sh", "-c", sh.String())...).Output()
+			if err != nil || strings.TrimSpace(string(out)) != "end" {
+				t.Errorf("container: %v\n%s", err, out)
+			}
+			if status, code := call(t, r, runnerapi.PathGitStatus, runnerapi.RepoRequest{Repo: dir}); status != http.StatusOK {
+				t.Errorf("status afterwards: %d %q", status, code)
+			}
+		})
+	}
+}

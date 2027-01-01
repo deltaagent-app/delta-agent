@@ -564,7 +564,7 @@ func TestWorktreeCancelledBetweenCreateAndPersistRemovesCheckout(t *testing.T) {
 	t.Setenv("PLATFORM_TEST_WORKTREE_CREATED", createdPath)
 	t.Setenv("PLATFORM_TEST_WORKTREE_RELEASE", releasePath)
 	script := `#!/bin/sh
-if [ "$1" = "-C" ] && [ "$3" = "worktree" ] && [ "$4" = "add" ]; then
+if case " $* " in *" worktree add "*) true ;; *) false ;; esac; then
   "$PLATFORM_TEST_REAL_GIT" "$@"
   status=$?
   if [ "$status" -eq 0 ]; then

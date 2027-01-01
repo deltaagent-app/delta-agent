@@ -16,6 +16,7 @@ import (
 
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/container"
+	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/i18n"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
@@ -604,38 +605,33 @@ func containerLimits(spec *container.Spec, ts config.TaskScopeConfig) {
 }
 
 // containerMounts are the workspace and the repository's git directory at
-// their own paths, with the git directory's hooks and config read-only. It
-// refuses a workspace that would show the container Delta Agent's own state.
+// their own paths, with what only the host may change in it on top: .git
+// itself, the hooks and the config (gitguard.Repo). It refuses a workspace
+// whose repository is not the one recorded for it, and one that would show the
+// container Delta Agent's own state.
 func (o *Orchestrator) containerMounts(ctx context.Context, cwd string) ([]container.Mount, error) {
 	if !filepath.IsAbs(cwd) || !isDir(cwd) {
 		return nil, fmt.Errorf("workspace %s is not a folder", cwd)
 	}
-	trees := []string{cwd}
 	gctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	common := gitCommonDir(gctx, cwd)
-	cancel()
-	if common != "" && !within(common, cwd) {
-		trees = append(trees, common)
+	defer cancel()
+	repo, err := o.guard.Isolate(gctx, cwd, gitguard.Options{})
+	if err != nil {
+		return nil, err
+	}
+	trees := []string{cwd}
+	if repo.Outside {
+		trees = append(trees, repo.CommonDir)
 	}
 	if err := o.refuseStateExposure("a container", trees); err != nil {
 		return nil, err
 	}
-	mounts := make([]container.Mount, 0, len(trees)+2)
+	mounts := make([]container.Mount, 0, len(trees)+len(repo.Mounts))
 	for _, t := range trees {
 		mounts = append(mounts, container.Mount{Source: t})
 	}
-	if common != "" {
-		// Git runs hooks from <common>/hooks and commands named in its
-		// config (core.fsmonitor, core.hooksPath, filters) on the host too.
-		// The hooks folder is created so the agent cannot create it.
-		hooks := filepath.Join(common, "hooks")
-		if err := os.MkdirAll(hooks, 0o755); err != nil {
-			return nil, fmt.Errorf("protect git hooks: %w", err)
-		}
-		mounts = append(mounts, container.Mount{Source: hooks, ReadOnly: true})
-		if info, err := os.Stat(filepath.Join(common, "config")); err == nil && info.Mode().IsRegular() {
-			mounts = append(mounts, container.Mount{Source: filepath.Join(common, "config"), ReadOnly: true})
-		}
+	for _, m := range repo.Mounts {
+		mounts = append(mounts, container.Mount{Source: m.Source, Target: m.Target, ReadOnly: m.ReadOnly})
 	}
 	return mounts, nil
 }

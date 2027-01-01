@@ -27,6 +27,7 @@ func TestMoveTaskErrorCodes(t *testing.T) {
 		{fmt.Errorf("check out: %w", worktree.ErrDiverged), http.StatusConflict, "branch_diverged"},
 		{fmt.Errorf("bundle: %w", worktree.ErrWrongBranch), http.StatusConflict, "wrong_branch"},
 		{fmt.Errorf("apply: %w", worktree.ErrBundle), http.StatusConflict, "bundle_unusable"},
+		{fmt.Errorf("status: %w", worktree.ErrRepositoryChanged), http.StatusConflict, "repository_changed"},
 		{&orchestrator.MoveStartError{To: "box", Err: fmt.Errorf("%w: paused", orchestrator.ErrConflict)}, http.StatusConflict, "illegal_transition"},
 	}
 	for _, tc := range cases {

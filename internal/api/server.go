@@ -806,6 +806,8 @@ func errorStatus(err error) (string, int) {
 		code, status = "branch_diverged", http.StatusConflict
 	case errors.Is(err, worktree.ErrWrongBranch):
 		code, status = "wrong_branch", http.StatusConflict
+	case errors.Is(err, worktree.ErrRepositoryChanged):
+		code, status = "repository_changed", http.StatusConflict
 	case errors.Is(err, worktree.ErrBundle):
 		code, status = "bundle_unusable", http.StatusConflict
 	case errors.Is(err, orchestrator.ErrNoBranch):

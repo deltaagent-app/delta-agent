@@ -78,6 +78,7 @@ var sentinels = []struct {
 	{"branch_moved", worktree.ErrMoved},
 	{"base_ahead", worktree.ErrBaseAhead},
 	{"bundle_unusable", worktree.ErrBundle},
+	{"repository_changed", worktree.ErrRepositoryChanged},
 	{"no_upstream", worktree.ErrNoUpstream},
 	{"pull_failed", worktree.ErrPullFailed},
 	{"request_url", worktree.ErrRequestURL},

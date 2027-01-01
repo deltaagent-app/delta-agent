@@ -56,8 +56,9 @@ func TestLiveRunnerContainer(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(data) })
 	r := &Runner{
-		opts: Options{ServerURL: server.URL, DataDir: data},
-		log:  slog.New(slog.NewTextHandler(io.Discard, nil)),
+		opts:  Options{ServerURL: server.URL, DataDir: data},
+		log:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+		guard: testGuard(t),
 	}
 	t.Cleanup(r.closeGateways)
 	// The event stream needs a real HTTP answer, which streams.
