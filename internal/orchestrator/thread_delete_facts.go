@@ -228,6 +228,9 @@ func (f *deleteFacts) branch(ctx context.Context, task model.Task, ref *taskBran
 	}
 	ctx, cancel := context.WithDeadline(ctx, f.until)
 	defer cancel()
+	if err := f.o.settledCommits(ctx, task); err != nil {
+		return unknown, true
+	}
 	if !ref.Isolated {
 		if ref.Base, err = f.o.subtaskBase(ctx, task); err != nil {
 			return unknown, true

@@ -297,7 +297,7 @@ func (o *Orchestrator) finishFacts(ctx context.Context, task model.Task) (*finis
 	if o.subtasksUnfinished(ctx, task.ID) {
 		return nil, refuseFinish(model.FinishSubtasks, "")
 	}
-	_, ref, err := o.taskBranch(ctx, task.ID)
+	_, ref, err := o.settledBranch(ctx, task.ID)
 	switch {
 	case errors.Is(err, ErrNoBranch):
 		return nil, refuseFinish(model.FinishNoWorktree, "")

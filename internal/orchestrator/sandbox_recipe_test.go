@@ -30,21 +30,21 @@ func TestSandboxRecipeTable(t *testing.T) {
 		},
 		{
 			mode: model.PermissionAsk, workspace: "write", list: []string{"github.com"},
-			commits: model.SandboxRule{Want: "own_branch", Now: "any_branch"},
+			commits: held("own_branch"),
 			hosts:   model.SandboxRule{Want: "ask", Now: "refuse"}, secrets: held("ask"),
 			tools: model.SandboxRule{Want: "allowed_ask", Now: "agent"},
 			push:  model.SandboxRule{Want: "ask", Now: "agent"}, api: held("task"),
 		},
 		{
 			mode: model.PermissionSandbox, workspace: "write", list: []string{"github.com"},
-			commits: model.SandboxRule{Want: "own_branch", Now: "any_branch"},
+			commits: held("own_branch"),
 			hosts:   held("refuse"), secrets: model.SandboxRule{Want: "refuse", Now: "ask"},
 			tools: model.SandboxRule{Want: "allowed", Now: "agent"},
 			push:  model.SandboxRule{Want: "none", Now: "agent"}, api: held("task"),
 		},
 		{
 			mode: model.PermissionFull, workspace: "write", list: []string{"github.com"},
-			commits: model.SandboxRule{Want: "own_branch", Now: "any_branch"},
+			commits: held("own_branch"),
 			hosts:   model.SandboxRule{Want: "public", Now: "any"}, secrets: held("ask"),
 			tools: model.SandboxRule{Want: "all_but_ask", Now: "agent"},
 			push:  model.SandboxRule{Want: "own_branch", Now: "agent"}, api: held("task"),
@@ -69,6 +69,9 @@ func TestSandboxRecipeTable(t *testing.T) {
 				if got := r.Access(part); got != want {
 					t.Errorf("%s is %q, want %q", part, got, want)
 				}
+			}
+			if !r.OwnGit() {
+				t.Error("the Git folder is shared with the repository")
 			}
 			if !slices.Equal(r.Hosts.Model, egress.AgentHosts("claude")) || !slices.Equal(r.Hosts.List, tc.list) {
 				t.Errorf("hosts = %+v", r.Hosts)

@@ -266,7 +266,7 @@ func TestRunnerGetsTheSandboxRecipe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fm := connectMachineRunner(t, o, "rnr_box", nil, runnerapi.FeatureContainer, runnerapi.FeatureSandbox)
+	fm := connectMachineRunner(t, o, "rnr_box", nil, runnerapi.FeatureContainer, runnerapi.FeatureSandbox, runnerapi.FeatureGitTask)
 	var prepared runnerapi.ContainerPrepareRequest
 	var gateway runnerapi.ContainerGatewayRequest
 	fm.mux.HandleFunc("POST "+runnerapi.PathContainerPrepare, func(w http.ResponseWriter, r *http.Request) {
@@ -300,10 +300,15 @@ func TestRunnerGetsTheSandboxRecipe(t *testing.T) {
 		t.Fatalf("gateway request = %+v", gateway)
 	}
 
-	old := connectMachineRunner(t, o, "rnr_old", nil, runnerapi.FeatureContainer)
-	task.RunnerID, run.RunnerID = old.id, old.id
-	if _, err := o.prepareRunScope(ctx, old.host, task, run); err == nil || !strings.Contains(err.Error(), "update the runner") {
-		t.Fatalf("a runner without recipes: %v", err)
+	for id, features := range map[string][]string{
+		"rnr_old":   {runnerapi.FeatureContainer},
+		"rnr_older": {runnerapi.FeatureContainer, runnerapi.FeatureSandbox},
+	} {
+		old := connectMachineRunner(t, o, id, nil, features...)
+		task.RunnerID, run.RunnerID = old.id, old.id
+		if _, err := o.prepareRunScope(ctx, old.host, task, run); err == nil || !strings.Contains(err.Error(), "update the runner") {
+			t.Fatalf("a runner with only %v: %v", features, err)
+		}
 	}
 }
 

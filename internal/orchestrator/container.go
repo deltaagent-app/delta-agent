@@ -392,7 +392,12 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, task model.Tas
 		return nil, err
 	}
 	cwd := filepath.Clean(workspaceCwd(task, run))
-	mounts, err := o.containerMounts(ctx, cwd)
+	own, err := o.taskGitSpec(ctx, o.localHost(), task, run)
+	if err != nil {
+		return nil, err
+	}
+	defer o.lockTaskGit(task.ID)()
+	mounts, err := o.containerMounts(ctx, cwd, own)
 	if err != nil {
 		return nil, err
 	}
@@ -640,13 +645,14 @@ func containerLimits(spec *container.Spec, ts config.TaskScopeConfig) {
 // itself, the hooks and the config (gitguard.Repo). It refuses a workspace
 // whose repository is not the one recorded for it, and one that would show the
 // container Delta Agent's own state.
-func (o *Orchestrator) containerMounts(ctx context.Context, cwd string) ([]container.Mount, error) {
+//
+// A task with a key gets a Git folder of its own instead (gitguard.TaskRepo).
+// It lies in the data directory; its agent sees that one folder of it.
+func (o *Orchestrator) containerMounts(ctx context.Context, cwd string, own gitguard.TaskSpec) ([]container.Mount, error) {
 	if !filepath.IsAbs(cwd) || !isDir(cwd) {
 		return nil, fmt.Errorf("workspace %s is not a folder", cwd)
 	}
-	gctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	repo, err := o.guard.Isolate(gctx, cwd, gitguard.Options{})
+	repo, err := o.guard.Mounts(ctx, cwd, own)
 	if err != nil {
 		return nil, err
 	}
@@ -1087,11 +1093,15 @@ func (o *Orchestrator) baseOneShotSpec(ctx context.Context, rt container.Runtime
 		GID:     os.Getgid(),
 	}
 	if dir != "" {
-		mounts, err := o.containerMounts(ctx, filepath.Clean(dir))
+		dir = filepath.Clean(dir)
+		mounts, err := o.containerMounts(ctx, dir, gitguard.TaskSpec{})
 		if err != nil {
 			return container.Spec{}, err
 		}
-		spec.Workdir = filepath.Clean(dir)
+		if o.guard.TaskIn(dir) {
+			mounts = sandbox.ReadOnlyGit(mounts, dir)
+		}
+		spec.Workdir = dir
 		spec.Mounts = append(mounts, spec.Mounts...)
 	}
 	if rt.NeedsPasswd() {

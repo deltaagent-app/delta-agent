@@ -28,7 +28,7 @@ var carriedOut = []struct {
 	now  []string
 }{
 	{"commits", func(r *model.SandboxRecipe) model.SandboxRule { return r.Commits },
-		[]string{model.SandboxNone, model.SandboxAnyBranch}},
+		[]string{model.SandboxNone, model.SandboxOwnBranch, model.SandboxAnyBranch}},
 	{"push", func(r *model.SandboxRecipe) model.SandboxRule { return r.Push },
 		[]string{model.SandboxNone, model.SandboxAgent}},
 	{"api", func(r *model.SandboxRecipe) model.SandboxRule { return r.API },
@@ -97,6 +97,11 @@ func Check(r *model.SandboxRecipe) error {
 	if (r.Commits.Now == model.SandboxNone) != (workspace == model.SandboxRead) {
 		return errors.New("the sandbox recipe's commits and git folder contradict each other")
 	}
+	// Its own branch is all it can change only in a Git folder of its own. A
+	// recipe from before tasks had one says any branch, and shares.
+	if r.Commits.Now == model.SandboxOwnBranch && !r.OwnGit() || r.Commits.Now == model.SandboxAnyBranch && r.OwnGit() {
+		return errors.New("the sandbox recipe's commits and the Git folder it shares contradict each other")
+	}
 	_, err := hostRules(r)
 	return err
 }
@@ -126,6 +131,23 @@ func Policy(r *model.SandboxRecipe) (*egress.Policy, error) {
 	p := egress.NewPolicy(rules...)
 	p.Refusal = refusal
 	return p, nil
+}
+
+// ReadOnlyGit is tree, the mounts of a workspace and its git folder, with all
+// but the workspace read-only: for what runs next to a task that has a Git
+// folder of its own, on files its agent wrote.
+func ReadOnlyGit(tree []container.Mount, cwd string) []container.Mount {
+	out := slices.Clone(tree)
+	git := filepath.Join(cwd, ".git")
+	for i := range out {
+		out[i].ReadOnly = out[i].ReadOnly || out[i].Source != cwd
+	}
+	if info, err := os.Lstat(git); err == nil && info.IsDir() {
+		// Right behind the workspace: what is mounted inside it stays on top.
+		at := slices.IndexFunc(out, func(m container.Mount) bool { return m.Source == cwd })
+		out = slices.Insert(out, at+1, container.Mount{Source: git, ReadOnly: true})
+	}
+	return out
 }
 
 // Mounts gives tree, the mounts of the workspace cwd and its git folder, the

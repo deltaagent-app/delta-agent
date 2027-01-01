@@ -145,6 +145,7 @@ func (o *Orchestrator) runRetention(ctx context.Context) {
 			}
 			o.removeTaskScopeDir(deleted[i].Task.ID)
 			o.removeRunnerTaskScopeDirs(ctx, deleted[i].Task.ID, scopeRunners(deleted[i].Task, deleted[i].Runs), failedRunners)
+			o.releaseTaskGits(ctx, deleted[i].Task, deleted[i].Runs)
 			o.cleanupRetentionScratchpads(ctx, deleted[i])
 		}
 		if len(deleted) < retentionBatchSize {

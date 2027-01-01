@@ -141,6 +141,8 @@ type Orchestrator struct {
 	h          atomic.Pointer[herdr.Client]
 	// guard records the repositories tasks started with (gitguard.go).
 	guard *gitguard.Store
+	// taskGits are the tasks' own Git folders (task_commits.go).
+	taskGits taskGits
 	// router routes terminal calls to this machine's runtime or a remote
 	// runner's by the id they name (runtime_router.go); client() returns it.
 	router runtimeRouter
@@ -1185,15 +1187,28 @@ func (o *Orchestrator) transitionIf(taskID string, ts model.TaskStatus, rs model
 	if paneID != "" {
 		o.unsubscribePane(paneID)
 	}
+	// The agent's commits come first: the checks, the branch and the lookup of
+	// its request read the repository.
+	taken := make(chan struct{})
 	if checkGen != 0 {
-		go o.startReviewChecks(taskID, checkGen)
+		go func() {
+			<-taken
+			o.startReviewChecks(taskID, checkGen)
+		}()
 	}
-	if err == nil && prev.Active() && !ts.Active() {
-		// The agent's turn ended: the branch its shared checkout has checked
-		// out now is the one its work is on (it may have switched).
+	if err != nil || ts.Active() || ts == prev {
+		close(taken)
+	} else {
 		o.branchRefreshWG.Add(1)
 		go func() {
 			defer o.branchRefreshWG.Done()
+			o.takeEndedTurn(taskID)
+			close(taken)
+			if !prev.Active() {
+				return // background work ended, or the agent did after its turn
+			}
+			// The agent's turn ended: the branch its shared checkout has checked
+			// out now is the one its work is on (it may have switched).
 			o.refreshCheckoutBranch(taskID, runID)
 			if question {
 				return

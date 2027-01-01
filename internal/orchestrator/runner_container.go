@@ -107,7 +107,7 @@ func (o *Orchestrator) prepareRunnerContainerScope(ctx context.Context, h *host,
 	if !runnerContainers(h) {
 		return nil, runnerUnsupported("container isolation on a runner of an older build: update the runner")
 	}
-	if run.Sandbox != nil && !h.rc.hello.Has(runnerapi.FeatureSandbox) {
+	if run.Sandbox != nil && !runnerSandbox(h.rc.hello) {
 		return nil, errSandboxOldRunner
 	}
 	binary := filepath.Base(o.agentBinary(run.AgentKind))
@@ -118,6 +118,11 @@ func (o *Orchestrator) prepareRunnerContainerScope(ctx context.Context, h *host,
 	if err != nil {
 		return nil, err
 	}
+	own, err := o.taskGitSpec(ctx, h, task, run)
+	if err != nil {
+		return nil, err
+	}
+	defer o.lockTaskGit(task.ID)()
 	policy := o.runnerRecipePolicy(h, run.Sandbox)
 	name := containerName(run.ID)
 	req := runnerapi.ContainerPrepareRequest{
@@ -132,7 +137,7 @@ func (o *Orchestrator) prepareRunnerContainerScope(ctx context.Context, h *host,
 		},
 		Env:       append(append([]string(nil), agentKeepEnv...), "CLAUDE_CODE_TMPDIR=/var/tmp"),
 		Sandboxed: o.runCLISandboxed(run),
-		Recipe:    run.Sandbox,
+		Recipe:    run.Sandbox, TargetBranch: own.Target,
 	}
 	if task.ProjectID != "" {
 		req.Labels["dev.platform.project"] = task.ProjectID

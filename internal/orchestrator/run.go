@@ -1611,6 +1611,9 @@ func (o *Orchestrator) prepareWorktree(ctx context.Context, task *model.Task, ru
 	if o.startCheck(task.ID, att) != startIntentNone || ctx.Err() != nil {
 		return errStartCancelled
 	}
+	if err := o.takeParentCommits(createCtx, *task); err != nil {
+		return err
+	}
 	base, err := o.subtaskBase(createCtx, *task)
 	if err != nil {
 		return err
@@ -2274,6 +2277,12 @@ func (o *Orchestrator) markTaskDone(ctx context.Context, taskID string, opts Mar
 			return nil, err
 		}
 	}
+	if opts.expect != "" {
+		// Delta Agent closes no task whose commits wait for a person.
+		if err := o.settledCommits(ctx, *task); err != nil {
+			return nil, err
+		}
+	}
 	doneEvent := map[string]any{}
 	if opts.Force && len(task.Rubric) > 0 {
 		doneEvent["rubric_forced"] = true
@@ -2327,6 +2336,7 @@ func (o *Orchestrator) markTaskDone(ctx context.Context, taskID string, opts Mar
 		}
 		o.clearUsageLimited(ctx, taskID, "done")
 		o.timeline(ctx, taskID, runID, "task.done", doneEvent)
+		o.releaseTaskGit(ctx, taskID, task.RunnerID, false)
 		o.cleanupDoneScratchpads(ctx, taskID)
 		return o.GetTask(ctx, taskID)
 	}
@@ -2378,6 +2388,7 @@ func (o *Orchestrator) markTaskDone(ctx context.Context, taskID string, opts Mar
 	o.publish(events.TaskUpdated, taskID, runID, 0)
 	o.notifyWebhook(taskID, runID, task.Title, model.TaskDone, "done")
 	o.reportSubtaskStatus(taskID, runID, model.TaskDone, "done")
+	o.releaseTaskGit(ctx, taskID, task.RunnerID, false)
 	o.cleanupDoneScratchpads(ctx, taskID)
 	return o.GetTask(ctx, taskID)
 }
@@ -2543,6 +2554,9 @@ func (o *Orchestrator) deliverPromptAs(ctx context.Context, taskID, text string,
 			}
 			o.unreportedGone(ctx, taskID, runID)
 		}
+	}
+	if !initial {
+		o.offerCommits(ctx, taskID)
 	}
 
 	// The run may have been replaced or ended while the status check ran.

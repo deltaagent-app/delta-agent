@@ -15,7 +15,7 @@ export function mockSandboxRecipe(mode: PermissionMode, agent: string, connectio
     ...(mode === column ? {} : { task_mode: mode }),
     mounts: [
       { part: "workspace", access },
-      { part: "git", access, shared: "repository" },
+      { part: "git", access },
       { part: "artifacts", access: "write" },
       { part: "temp", access: "write" },
       { part: "home", access: "write", shared: "tasks" },
@@ -25,7 +25,7 @@ export function mockSandboxRecipe(mode: PermissionMode, agent: string, connectio
       list: reads ? [] : ["github.com", "registry.npmjs.org"],
       other: pick(held("refuse"), { want: "ask", now: "refuse" }, held("refuse"), { want: "public", now: "any" }),
     },
-    commits: reads ? held("none") : { want: "own_branch", now: "any_branch" },
+    commits: reads ? held("none") : held("own_branch"),
     push: reads ? held("none") : { want: pick("none", "ask", "none", "own_branch"), now: "agent" },
     api: held(reads ? "read" : "task"),
     ask_secrets: pick(held("none"), held("ask"), { want: "refuse", now: "ask" }, held("ask")),

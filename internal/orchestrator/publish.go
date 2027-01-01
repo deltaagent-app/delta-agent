@@ -98,7 +98,7 @@ func (o *Orchestrator) publishFacts(ctx context.Context, task model.Task, full b
 	ctx, cancel := context.WithTimeout(ctx, publishReadTimeout)
 	defer cancel()
 	c := &publishCase{task: task}
-	_, ref, err := o.taskBranch(ctx, task.ID)
+	_, ref, err := o.settledBranch(ctx, task.ID)
 	if err != nil {
 		if errors.Is(err, ErrNoBranch) {
 			c.hold("it has no branch of its own")

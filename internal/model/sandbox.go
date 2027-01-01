@@ -154,6 +154,20 @@ func (r *SandboxRecipe) Access(part string) string {
 	return ""
 }
 
+// OwnGit reports whether the run has a Git folder of its own, with its own
+// branches and index, instead of the repository's.
+func (r *SandboxRecipe) OwnGit() bool {
+	if r == nil {
+		return false
+	}
+	for _, m := range r.Mounts {
+		if m.Part == SandboxGit {
+			return m.Shared == ""
+		}
+	}
+	return false
+}
+
 // ReadsAPI reports whether the run's token only reads Delta Agent's API. A
 // recipe that cannot be read gives no more than that.
 func (r *SandboxRecipe) ReadsAPI() bool {

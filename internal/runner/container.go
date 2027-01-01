@@ -226,13 +226,13 @@ func gatewayMode(network string) string {
 // paths, with what only the host may change in it on top (gitguard.Repo). A
 // workspace whose repository is not the one recorded for it is refused, and
 // one that would show the container the runner's data directory.
-func (r *Runner) containerMounts(ctx context.Context, cwd string) ([]container.Mount, error) {
+//
+// A task with a key gets a Git folder of its own instead (gitguard.TaskRepo).
+func (r *Runner) containerMounts(ctx context.Context, cwd string, own gitguard.TaskSpec) ([]container.Mount, error) {
 	if info, err := os.Stat(cwd); err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("workspace %s is not a folder", cwd)
 	}
-	gctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	repo, err := r.guard.Isolate(gctx, cwd, gitguard.Options{})
+	repo, err := r.guard.Mounts(ctx, cwd, own)
 	if err != nil {
 		return nil, err
 	}
@@ -291,7 +291,11 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	cwd := filepath.Clean(in.Cwd)
-	mounts, err := r.containerMounts(ctx, cwd)
+	var own gitguard.TaskSpec
+	if in.Recipe.OwnGit() {
+		own = gitguard.TaskSpec{Key: in.TaskID, Target: in.TargetBranch}
+	}
+	mounts, err := r.containerMounts(ctx, cwd, own)
 	if err != nil {
 		writeContainerError(w, err)
 		return
@@ -562,11 +566,15 @@ func (r *Runner) oneShotSpec(ctx context.Context, rt container.Runtime, p runner
 		Network: specNetwork(p.Network), UID: os.Getuid(), GID: os.Getgid(),
 	}
 	if dir != "" {
-		mounts, err := r.containerMounts(ctx, filepath.Clean(dir))
+		dir = filepath.Clean(dir)
+		mounts, err := r.containerMounts(ctx, dir, gitguard.TaskSpec{})
 		if err != nil {
 			return container.Spec{}, false, err
 		}
-		spec.Workdir = filepath.Clean(dir)
+		if r.guard.TaskIn(dir) {
+			mounts = sandbox.ReadOnlyGit(mounts, dir)
+		}
+		spec.Workdir = dir
 		spec.Mounts = append(mounts, spec.Mounts...)
 	}
 	if rt.NeedsPasswd() {

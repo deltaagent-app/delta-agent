@@ -100,23 +100,23 @@ func sandboxRecipe(mode model.PermissionMode, project sandboxProject, task sandb
 		r.Tools = model.SandboxRule{Want: model.SandboxReading, Now: model.SandboxAgent}
 	case model.PermissionAsk:
 		r.Hosts.Other = model.SandboxRule{Want: model.SandboxAsk, Now: model.SandboxRefuse}
-		r.Commits = model.SandboxRule{Want: model.SandboxOwnBranch, Now: model.SandboxAnyBranch}
+		r.Commits = held(model.SandboxOwnBranch)
 		r.Push = model.SandboxRule{Want: model.SandboxAsk, Now: model.SandboxAgent}
 		r.Tools = model.SandboxRule{Want: model.SandboxAllowedAsk, Now: model.SandboxAgent}
 	case model.PermissionSandbox:
-		r.Commits = model.SandboxRule{Want: model.SandboxOwnBranch, Now: model.SandboxAnyBranch}
+		r.Commits = held(model.SandboxOwnBranch)
 		r.Push = model.SandboxRule{Want: model.SandboxNone, Now: model.SandboxAgent}
 		r.AskSecrets = model.SandboxRule{Want: model.SandboxRefuse, Now: model.SandboxAsk}
 		r.Tools = model.SandboxRule{Want: model.SandboxAllowed, Now: model.SandboxAgent}
 	case model.PermissionFull:
 		r.Hosts.Other = model.SandboxRule{Want: model.SandboxPublic, Now: model.SandboxAnyHost}
-		r.Commits = model.SandboxRule{Want: model.SandboxOwnBranch, Now: model.SandboxAnyBranch}
+		r.Commits = held(model.SandboxOwnBranch)
 		r.Push = model.SandboxRule{Want: model.SandboxOwnBranch, Now: model.SandboxAgent}
 		r.Tools = model.SandboxRule{Want: model.SandboxAllButAsk, Now: model.SandboxAgent}
 	}
 	r.Mounts = []model.SandboxMount{
 		{Part: model.SandboxWorkspace, Access: tree},
-		{Part: model.SandboxGit, Access: tree, Shared: model.SandboxSharedRepository},
+		{Part: model.SandboxGit, Access: tree},
 	}
 	if !task.Question {
 		r.Mounts = append(r.Mounts, model.SandboxMount{Part: model.SandboxArtifacts, Access: model.SandboxWrite})
