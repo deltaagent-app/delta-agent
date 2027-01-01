@@ -1274,6 +1274,9 @@ func checkSecurity(ctx context.Context, env checkEnv, rep health.Reporter) {
 	}
 	if !cfg.Container.Enabled {
 		checkAgentIsolation(ctx, cfg, rep)
+		if hostOS == "linux" {
+			checkProjectSandbox(ctx, env, rep)
+		}
 	}
 }
 
