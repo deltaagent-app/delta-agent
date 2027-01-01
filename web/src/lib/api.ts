@@ -213,6 +213,8 @@ export interface Task {
   limit_stop?: LimitStop;
   /** The merge of its request on the Git host, and why the task is still open after it. */
   merge_follow?: MergeFollow;
+  /** What the task changes about its project's sandbox. */
+  sandbox?: TaskSandbox;
 }
 
 /**
@@ -463,7 +465,8 @@ export interface SandboxRecipe {
   mode: PermissionMode;
   task_mode?: PermissionMode;
   mounts: { part: string; access: string; shared?: string }[];
-  hosts: { model: string[]; list: string[]; other: SandboxRule };
+  /** own_model are those of model that the server's configuration names. */
+  hosts: { model: string[]; list: string[]; own_model?: string[]; other: SandboxRule };
   commits: SandboxRule;
   push: SandboxRule;
   api: SandboxRule;
@@ -471,6 +474,47 @@ export interface SandboxRecipe {
   tools: SandboxRule;
   credentials: { kind: string; name?: string }[];
   limits: SandboxLimits;
+  /** "direct" goes past the gateway: no host is then held back. */
+  network?: string;
+  /** Where the hosts and limits come from (SandboxLevel). */
+  from?: { hosts?: Record<string, string>; cpus?: string; memory?: string };
+}
+
+/**
+ * A project's own hosts and limits. hosts are added to the server's; an
+ * absent or empty limit follows the server.
+ */
+export interface SandboxSettings {
+  hosts: string[];
+  cpus?: string;
+  memory?: string;
+  /** "direct" or absent. */
+  network?: string;
+}
+
+/** A project's sandbox with what the server gives it. */
+export interface SandboxView {
+  enabled: boolean;
+  settings: SandboxSettings;
+  server: SandboxSettings;
+  /** The highest limits anyone can set; absent is none. */
+  maximum: { cpus?: string; memory?: string };
+  /** What a new task gets when nobody changes anything. */
+  effective: SandboxSettings;
+}
+
+/** What a request changes about one task's sandbox; absent keeps it. */
+export interface SandboxInput {
+  hosts?: string[];
+  only_hosts?: string[];
+  cpus?: string;
+  memory?: string;
+}
+
+/** What a task changes; only_hosts and the maxima are an agent's. */
+export interface TaskSandbox extends SandboxInput {
+  max_cpus?: string;
+  max_memory?: string;
 }
 
 export interface Run {
@@ -1089,6 +1133,8 @@ export interface Project {
    * it (setProjectSandbox). Older servers omit it.
    */
   sandbox?: boolean;
+  /** The project's own hosts and limits there, changed the same way. */
+  sandbox_settings?: SandboxSettings;
   /**
    * The branches no agent of Agent mode merges into by itself; * stands for
    * any text. Older servers omit it.
@@ -4323,6 +4369,8 @@ export interface CreateTaskInput {
   start_branch?: string;
   /** Continue the worktree at this path, on a detached HEAD. */
   start_worktree?: string;
+  /** Only in a project that runs its tasks in the sandbox. */
+  sandbox?: SandboxInput;
 }
 
 /** The explicit picks a task's context snapshot was rendered from. */
@@ -4365,6 +4413,8 @@ export interface UpdateTaskInput {
   memory_ids?: string[];
   /** "" is the kept settings' rubric, else none. */
   rubric_id?: string;
+  /** Only in a project that runs its tasks in the sandbox. */
+  sandbox?: SandboxInput;
 }
 
 /**
@@ -4750,6 +4800,8 @@ export interface StartIssueInput {
   memory_ids?: string[];
   artifact_ids?: string[];
   image_ids?: string[];
+  /** Only in a project that runs its tasks in the sandbox. */
+  sandbox?: SandboxInput;
 }
 
 export interface ListIssuesParams {
@@ -5841,9 +5893,16 @@ export function setProjectCostPolicy(id: string, policy: ProjectCostUpdate): Pro
   return request("PUT", `/api/projects/${encodeURIComponent(id)}/cost-policy`, policy);
 }
 
-/** Switches the sandbox of a project's new runs on or off (admin). */
-export function setProjectSandbox(id: string, enabled: boolean): Promise<Project> {
-  return request("PUT", `/api/projects/${encodeURIComponent(id)}/sandbox`, { enabled });
+export function getProjectSandbox(id: string, signal?: AbortSignal): Promise<SandboxView> {
+  return request("GET", `/api/projects/${encodeURIComponent(id)}/sandbox`, undefined, signal);
+}
+
+/** Changes the sandbox of a project's new runs (admin); absent fields stay. */
+export function setProjectSandbox(
+  id: string,
+  change: Partial<SandboxSettings> & { enabled?: boolean },
+): Promise<Project> {
+  return request("PUT", `/api/projects/${encodeURIComponent(id)}/sandbox`, change);
 }
 
 /** The limits that apply to all projects together. Null is no limit. */
@@ -7642,6 +7701,8 @@ export interface CreateBakeOffInput {
   permission_mode?: string;
   /** Two or three distinct configurations. */
   contenders: BakeOffContenderInput[];
+  /** Only in a project that runs its tasks in the sandbox. */
+  sandbox?: SandboxInput;
 }
 
 /** What keeping or closing a bake-off did. */

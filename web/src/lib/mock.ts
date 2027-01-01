@@ -137,7 +137,7 @@ import type {
   WebhookDeliveryState,
   WebhookDestination,
 } from "./api";
-import { mockSandboxRecipe } from "./sandboxMock";
+import { mockDirectRecipe, mockSandboxRecipe, mockSandboxView } from "./sandboxMock";
 import { textHash } from "./agentProposals";
 import { memoryCategoryLabel } from "./knowledge";
 import { TERMINAL_SIZE_BOUNDS } from "./terminalSize";
@@ -1099,6 +1099,7 @@ const mockProjects: Project[] = [
     container_image_source: "auto",
     container_image: "",
     sandbox: true,
+    sandbox_settings: { hosts: ["db.internal:5432"], memory: "12G" },
     protected_branches: ["production", "release/*"],
     close_merged_tasks: true,
     created_at: daysAgo(21),
@@ -3635,7 +3636,7 @@ const runToolchain: Run = {
   agent_name: "task-go-toolchain",
   agent_kind: "opencode",
   permission_mode: "full",
-  sandbox: mockSandboxRecipe("full", "opencode"),
+  sandbox: mockDirectRecipe("full", "opencode"),
   agent_session_id: uuidToolchain,
   transcript_path: "/home/dev/.local/share/opencode/opencode.db",
   status: "ended",
@@ -13253,10 +13254,14 @@ export async function mockRequest(
         };
       }
     }
+    if (method === "GET" && action === "sandbox") {
+      return { status: 200, body: mockSandboxView(project) };
+    }
     if (method === "PUT" && action === "sandbox") {
-      const enabled = bodyObject(body).enabled;
-      if (typeof enabled !== "boolean") return fail(400, "invalid", "enabled is required");
-      project.sandbox = enabled;
+      const { enabled, ...change } = bodyObject(body);
+      if (enabled === undefined && !Object.keys(change).length) return fail(400, "invalid", "nothing to change");
+      if (typeof enabled === "boolean") project.sandbox = enabled;
+      project.sandbox_settings = { hosts: [], ...project.sandbox_settings, ...change };
       return { status: 200, body: clone(withProjectStats(project)) };
     }
     if (method === "GET" && action === "importable") {

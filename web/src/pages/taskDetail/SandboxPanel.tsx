@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 import { Icon } from "../../components/Icon";
 import { PermissionModeName } from "../../components/PermissionModeField";
 import { t } from "../../i18n";
-import type { SandboxLimits, SandboxRecipe, SandboxRule } from "../../lib/api";
+import type { SandboxRecipe, SandboxRule } from "../../lib/api";
 import { agentLabel, formatList, formatNumber } from "../../lib/format";
+import { sandboxLevelText } from "../../lib/sandbox";
 
 /*
  * What a run's sandbox recipe says, in words. A rule shows what holds for this
@@ -69,12 +70,17 @@ function apiText(rule: string): string {
   return rule;
 }
 
-function limitsText(limits: SandboxLimits): string {
-  const parts = [
-    ...(limits.cpus ? [t("sandbox.limits.cpus", { cpus: limits.cpus })] : []),
-    ...(limits.memory_max ? [t("sandbox.limits.memory", { memory: limits.memory_max })] : []),
+/** A value with where it comes from, which older runs do not say. */
+function withLevel(value: string, level: string | undefined): string {
+  return level ? t("sandbox.from.value", { value, from: sandboxLevelText(level) }) : value;
+}
+
+function limitLines({ limits, from }: SandboxRecipe): string[] {
+  const lines = [
+    ...(limits.cpus ? [withLevel(t("sandbox.limits.cpus", { cpus: limits.cpus }), from?.cpus)] : []),
+    ...(limits.memory_max ? [withLevel(t("sandbox.limits.memory", { memory: limits.memory_max }), from?.memory)] : []),
   ];
-  return parts.length ? formatList(parts) : t("sandbox.limits.none");
+  return lines.length ? lines : [t("sandbox.limits.none")];
 }
 
 function credentialsText(recipe: SandboxRecipe): string {
@@ -129,8 +135,9 @@ export function SandboxPanel({ recipe }: { recipe: SandboxRecipe }): ReactNode {
   }
   const access = (part: string) => recipe.mounts.find((mount) => mount.part === part)?.access;
   const shared = recipe.mounts.filter((mount) => mount.shared).map((mount) => mount.part);
+  const direct = recipe.network === "direct";
   const waiting = [
-    recipe.hosts.other, recipe.commits, recipe.push, recipe.ask_secrets, recipe.tools, recipe.api,
+    ...(direct ? [] : [recipe.hosts.other]), recipe.commits, recipe.push, recipe.ask_secrets, recipe.tools, recipe.api,
   ].filter((rule) => rule.want !== rule.now).length;
   // Claude and Codex search the web at their provider, which the gateway
   // does not see.
@@ -156,18 +163,27 @@ export function SandboxPanel({ recipe }: { recipe: SandboxRecipe }): ReactNode {
                 : t("sandbox.workspace.read")}
           </p>
         </Row>
-        <RuleRow
-          label={t("sandbox.otherHosts.label")}
-          rule={recipe.hosts.other}
-          text={otherHostsText}
-          note={searches ? t("sandbox.otherHosts.webSearch") : undefined}
-        />
+        {direct ? (
+          <Row label={t("sandbox.otherHosts.label")}>
+            <p>{t("sandbox.otherHosts.direct")}</p>
+            <p className="meta-row__note">{t("sandbox.otherHosts.directNote")}</p>
+          </Row>
+        ) : (
+          <RuleRow
+            label={t("sandbox.otherHosts.label")}
+            rule={recipe.hosts.other}
+            text={otherHostsText}
+            note={searches ? t("sandbox.otherHosts.webSearch") : undefined}
+          />
+        )}
         <RuleRow label={t("sandbox.commits.label")} rule={recipe.commits} text={commitsText} />
         <RuleRow label={t("sandbox.push.label")} rule={recipe.push} text={pushText} />
         <RuleRow label={t("sandbox.secrets.label")} rule={recipe.ask_secrets} text={secretsText} />
         <RuleRow label={t("sandbox.tools.label")} rule={recipe.tools} text={toolsText} />
         <RuleRow label={t("sandbox.api.label")} rule={recipe.api} text={apiText} />
-        <Row label={t("sandbox.limits.label")}><p>{limitsText(recipe.limits)}</p></Row>
+        <Row label={t("sandbox.limits.label")}>
+          {limitLines(recipe).map((line) => <p key={line}>{line}</p>)}
+        </Row>
       </dl>
       <details className="rail-ids">
         <summary className="rail-ids__summary">
@@ -180,11 +196,26 @@ export function SandboxPanel({ recipe }: { recipe: SandboxRecipe }): ReactNode {
         <dl className="meta-list sandbox-rules">
           <Row label={t("sandbox.hosts.model")}>
             <p className="mono">{recipe.hosts.model.join(", ") || t("sandbox.hosts.none")}</p>
+            {recipe.hosts.own_model?.length ? (
+              <p className="meta-row__note">
+                {t("sandbox.hosts.ownModel", { hosts: recipe.hosts.own_model.join(", ") })}
+              </p>
+            ) : null}
           </Row>
           <Row label={t("sandbox.hosts.list")}>
-            <p className={recipe.hosts.list.length ? "mono" : undefined}>
-              {recipe.hosts.list.join(", ") || t("sandbox.hosts.none")}
-            </p>
+            {recipe.hosts.list.length ? (
+              recipe.hosts.list.map((host) => (
+                <p key={host}>
+                  <span className="mono">{host}</span>
+                  {recipe.from?.hosts?.[host] ? (
+                    <span className="meta-row__note"> {sandboxLevelText(recipe.from.hosts[host])}</span>
+                  ) : null}
+                </p>
+              ))
+            ) : (
+              <p>{t("sandbox.hosts.none")}</p>
+            )}
+            {direct ? <p className="meta-row__note">{t("sandbox.hosts.directNote")}</p> : null}
           </Row>
           <Row label={t("sandbox.credentials.label")}><p>{credentialsText(recipe)}</p></Row>
           {shared.length ? (
