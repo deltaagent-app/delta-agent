@@ -42,6 +42,14 @@ func launchInProject(t *testing.T, on bool, kind, mode string, mutate func(*conf
 // project's own.
 func launchWithSandbox(t *testing.T, on bool, own SandboxProjectInput, kind, mode string, mutate func(*config.Config)) sandboxLaunch {
 	t.Helper()
+	return launchPrepared(t, on, own, kind, mode, mutate, nil)
+}
+
+// launchPrepared is launchWithSandbox with a last look at the repository and
+// the task before the task is there.
+func launchPrepared(t *testing.T, on bool, own SandboxProjectInput, kind, mode string, mutate func(*config.Config),
+	prepare func(*sandboxLaunch, *model.Task)) sandboxLaunch {
+	t.Helper()
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	eng := newFakeEngine(t)
 	stubContainerRuntime(t, container.Runtime{Name: container.Docker, Binary: eng.bin}, nil)
@@ -77,8 +85,12 @@ func launchWithSandbox(t *testing.T, on bool, own SandboxProjectInput, kind, mod
 		}
 	}
 	const id = "tsk_box"
-	if err := l.st.CreateTask(ctx, model.Task{ID: id, ProjectID: project.ID, Title: "b", Prompt: "do", RepoPath: l.repo,
-		AgentKind: kind, Status: model.TaskQueued, PermissionMode: mode}); err != nil {
+	row := model.Task{ID: id, ProjectID: project.ID, Title: "b", Prompt: "do", RepoPath: l.repo,
+		AgentKind: kind, Status: model.TaskQueued, PermissionMode: mode}
+	if prepare != nil {
+		prepare(&l, &row)
+	}
+	if err := l.st.CreateTask(ctx, row); err != nil {
 		t.Fatal(err)
 	}
 	// The agent here is idle, so its turn soon ends: what that brings in must

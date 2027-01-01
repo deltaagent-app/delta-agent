@@ -408,3 +408,38 @@ func TestAskIsOffByDefault(t *testing.T) {
 		t.Fatalf("asked %+v", q)
 	}
 }
+
+// Answer says whether a connection was still waiting, which then needs no
+// message.
+func TestAnswerIsHeard(t *testing.T) {
+	f, a := askFixture(t, 20*time.Second, map[string]string{"new.test": "93.184.216.34"})
+	got := f.try(t, "new.test:443")
+	seen(t, a)
+	if heard, err := f.gw.Answer("new.test", 443, Answer{Open: true}); err != nil || !heard {
+		t.Fatalf("heard = %v, %v", heard, err)
+	}
+	wantAnswer(t, got, "200")
+	for _, open := range []bool{true, false} {
+		if heard, err := f.gw.Answer("quiet.test", 443, Answer{Open: open}); err != nil || heard {
+			t.Errorf("nobody waits, heard = %v, %v", heard, err)
+		}
+	}
+}
+
+// Again answers the connections that wait and keeps the question open for the
+// next one.
+func TestAnswerAgainDecidesNothing(t *testing.T) {
+	f, a := askFixture(t, 20*time.Second, map[string]string{"new.test": "93.184.216.34"})
+	got := f.try(t, "new.test:443")
+	seen(t, a)
+	if _, err := f.gw.Answer("new.test", 443, Answer{Reason: "could not ask", Again: true}); err != nil {
+		t.Fatal(err)
+	}
+	wantAnswer(t, got, "403", "could not ask")
+	got = f.try(t, "new.test:443")
+	seen(t, a)
+	if _, err := f.gw.Answer("new.test", 443, Answer{Open: true}); err != nil {
+		t.Fatal(err)
+	}
+	wantAnswer(t, got, "200")
+}
