@@ -103,6 +103,9 @@ Auto-edit and Agent's own settings follow Ask first. Delta Agent does not
 enforce everything yet: commits stay possible on any branch, and only the
 agent's own settings hold back a push or a tool of a connection. The task page
 shows the list under **Sandbox** and marks each rule that is not enforced yet.
+Two things are outside it for now: the web search of Claude and Codex, which
+their provider does, and the project's checks, which run with the server's
+`[container]` network.
 
 - It needs [container isolation](/docs/user/guides/container-isolation.md#container-isolation).
   With that off, or on a runner that is too old, new tasks fail to start with

@@ -202,8 +202,9 @@ keeps the short invariants; this is the full text they summarise.
   - **Ranking** (`modeWithin`): Read only is below Ask first and Unattended,
     which rank the same, below Full auto. So an agent in Read only cannot start
     a task that writes. Without the switch `permissionWithin` ranks as before.
-  - One-shot containers (model lists, checks, probes) still follow
-    `[container]`, not the recipe.
+  - Outside the recipe for now: one-shot containers (model lists, checks,
+    probes) follow `[container]`, and Claude's and Codex's web search runs at
+    their provider, past the gateway.
 - **Container isolation.** With `[container] enabled = true` (not with
   `[agent_user]`) the run wrapper starts the agent with `docker|podman run`
   instead of a systemd scope (`container.go`): the workspace and git common

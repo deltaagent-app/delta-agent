@@ -24295,6 +24295,10 @@
     "defaultMessage": "Its model and the listed hosts; others are refused",
     "description": "Task page, sandbox: network rule. The list is under “Hosts and credentials”."
   },
+  "sandbox.otherHosts.webSearch": {
+    "defaultMessage": "The agent’s own web search is not limited yet: its provider does the searching.",
+    "description": "Note under the Network rule of a task's sandbox. Claude and Codex can search the web at their provider, outside the sandbox."
+  },
   "sandbox.push.agent": {
     "defaultMessage": "Only the agent’s own settings hold it back",
     "description": "Task page, sandbox: Delta Agent does not stop a push."
