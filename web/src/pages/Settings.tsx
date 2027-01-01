@@ -43,6 +43,7 @@ import { AgentAppsRow, SubscriptionPlans } from "../components/AgentPlatforms";
 import { AgentBillingSettings } from "../components/AgentBillingSettings";
 import { AgentAccountDefaults } from "../components/AgentAccountDefaults";
 import { AgentLoginSettings } from "../components/AgentLoginSettings";
+import { AgentNoticeSettings } from "../components/AgentNoticeSettings";
 import { OtherModelsSettings } from "../components/OtherModelsSettings";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
@@ -717,6 +718,8 @@ export function Settings({
                           .map((account) => `${account.id}:${account.label}`)
                           .join(",")}`}
                       />
+
+                      <AgentNoticeSettings />
 
                       <AgentBillingSettings
                         refreshKey={`${settings.allowed_agents.join(",")}|${claudeAccounts
@@ -1461,6 +1464,7 @@ const SUBSCRIPTION_PARTS: Record<string, string> = {
   "settings-claude-accounts": ADVANCED_PART,
   "account-defaults": ADVANCED_PART,
   "sign-ins": ADVANCED_PART,
+  "agent-warnings": ADVANCED_PART,
   billing: ADVANCED_PART,
 };
 

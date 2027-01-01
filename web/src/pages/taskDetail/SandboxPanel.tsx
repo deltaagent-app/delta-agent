@@ -187,10 +187,14 @@ export function SandboxPanel({ recipe }: { recipe: SandboxRecipe }): ReactNode {
             </p>
           </Row>
           <Row label={t("sandbox.credentials.label")}><p>{credentialsText(recipe)}</p></Row>
+          {access("personal") ? (
+            <Row label={t("sandbox.personal.label")}><p>{t("sandbox.personal.read")}</p></Row>
+          ) : null}
           {shared.length ? (
             <Row label={t("sandbox.shared.label")}>
               {shared.includes("git") ? <p>{t("sandbox.shared.git")}</p> : null}
               {shared.includes("home") ? <p>{t("sandbox.shared.home")}</p> : null}
+              {shared.includes("sign_in") ? <p>{t("sandbox.shared.signIn")}</p> : null}
             </Row>
           ) : null}
         </dl>

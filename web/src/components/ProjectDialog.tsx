@@ -5,6 +5,7 @@ import {
   errorMessage,
   getCloneOptions,
   setProjectSandbox,
+  setProjectSandboxPersonal,
   updateProject,
   type ProjectInput,
   type ContainerImageSource,
@@ -80,6 +81,7 @@ export function ProjectDialog(): ReactNode {
   const [permissionMode, setPermissionMode] = useState<PermissionMode>("cli");
   const [unattendedMode, setUnattendedMode] = useState<PermissionMode>("sandbox");
   const [sandbox, setSandbox] = useState(false);
+  const [sandboxPersonal, setSandboxPersonal] = useState(false);
   const [containerSource, setContainerSource] = useState<ContainerImageSource>("auto");
   const [containerImage, setContainerImage] = useState("");
   const [branches, setBranches] = useState("");
@@ -118,6 +120,7 @@ export function ProjectDialog(): ReactNode {
     setPermissionMode(editing?.permission_mode ?? "cli");
     setUnattendedMode(editing?.unattended_permission_mode ?? "sandbox");
     setSandbox(editing?.sandbox ?? false);
+    setSandboxPersonal(editing?.sandbox_personal ?? false);
     setContainerSource(editing?.container_image_source ?? "auto");
     setContainerImage(editing?.container_image ?? "");
     setBranches((editing?.protected_branches ?? []).join(", "));
@@ -301,8 +304,11 @@ export function ProjectDialog(): ReactNode {
             : { close_merged_tasks: closeMerged, ...(closeMerged ? { close_merged_existing: closeExisting } : {}) }),
           ...runner,
         });
-        // A route of its own, for an admin only.
+        // Routes of their own, for an admin only.
         if (sandbox !== Boolean(editing.sandbox)) await setProjectSandbox(editing.id, sandbox);
+        if (sandboxPersonal !== Boolean(editing.sandbox_personal)) {
+          await setProjectSandboxPersonal(editing.id, sandboxPersonal);
+        }
         toast.success(t("projectDialog.toast.updated", { name: updated.name }));
         await reload();
       } else {
@@ -576,7 +582,14 @@ export function ProjectDialog(): ReactNode {
 
           {editing ? (
             <div className="setting-anchor" data-setting="sandbox">
-              <SandboxField projectId={editing.id} value={sandbox} onChange={setSandbox} disabled={busy} />
+              <SandboxField
+                projectId={editing.id}
+                value={sandbox}
+                onChange={setSandbox}
+                personal={sandboxPersonal}
+                onPersonalChange={setSandboxPersonal}
+                disabled={busy}
+              />
             </div>
           ) : null}
 
