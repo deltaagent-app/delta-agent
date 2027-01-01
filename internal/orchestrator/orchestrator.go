@@ -560,6 +560,9 @@ type Orchestrator struct {
 	// ctr caches the container runtime and serialises image builds when
 	// [container] is enabled (container.go).
 	ctr containerState
+	// asks are the questions of sandboxed runs to a person
+	// (sandbox_questions.go).
+	asks sandboxAsks
 
 	// scratchpadClean, when set, replaces scratchpadCleaner's choice of
 	// cleaner. The function seam keeps lifecycle tests away from the host's
@@ -1214,6 +1217,8 @@ func (o *Orchestrator) transitionIf(taskID string, ts model.TaskStatus, rs model
 			defer o.branchRefreshWG.Done()
 			o.takeEndedTurn(taskID)
 			close(taken)
+			// An answer that came during the turn.
+			o.tellAnswers(o.schedCtx, taskID)
 			if !prev.Active() {
 				return // background work ended, or the agent did after its turn
 			}

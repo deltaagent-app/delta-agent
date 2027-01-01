@@ -383,9 +383,13 @@ func (o *Orchestrator) admitRunnerGatewayToken(ctx context.Context, task model.T
 	if l == nil || l.Runner == nil || !l.RunnerGateway {
 		return nil
 	}
+	opened, err := o.openedHosts(ctx, run.ID)
+	if err != nil {
+		return err
+	}
 	req := runnerapi.ContainerGatewayRequest{
 		Policy: o.runnerRecipePolicy(l.Runner, run.Sandbox), TaskID: task.ID, RunID: run.ID,
-		AgentKind: run.AgentKind, TokenSHA256: hashRunToken(token), Recipe: run.Sandbox,
+		AgentKind: run.AgentKind, TokenSHA256: hashRunToken(token), Recipe: run.Sandbox, Opened: opened,
 	}
 	return l.Runner.call(ctx, runnerCallTimeout, runnerapi.PathContainerGateway, req, nil)
 }
@@ -496,10 +500,15 @@ func (o *Orchestrator) sweepRunnerContainersOn(ctx context.Context, h *host) {
 			o.log.Warn("container gateway: read the run token's hash to reopen on the runner", "run", run.ID, "runner", h.runnerID(), "err", err)
 			continue
 		}
+		opened, err := o.openedHosts(ctx, run.ID)
+		if err != nil {
+			o.log.Warn("container gateway: read the hosts opened for a run on the runner", "run", run.ID, "runner", h.runnerID(), "err", err)
+			continue
+		}
 		var gw runnerapi.ContainerGatewayResponse
 		err = h.call(ctx, runnerCallTimeout, runnerapi.PathContainerGateway, runnerapi.ContainerGatewayRequest{
 			Policy: o.runnerRecipePolicy(h, run.Sandbox), TaskID: run.TaskID, RunID: run.ID, AgentKind: run.AgentKind,
-			TokenSHA256: hash, Recipe: run.Sandbox,
+			TokenSHA256: hash, Recipe: run.Sandbox, Opened: opened,
 		}, &gw)
 		if err != nil {
 			o.log.Warn("container gateway: reopen on the runner for a live run", "run", run.ID, "err", err)

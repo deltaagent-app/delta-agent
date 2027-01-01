@@ -12,6 +12,7 @@ import (
 	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/egress"
 	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/sandbox"
 	"deltaagent.app/delta-agent/internal/store"
 )
@@ -109,19 +110,19 @@ func sandboxRecipe(mode model.PermissionMode, values sandboxValues, task sandbox
 		r.AskSecrets = held(model.SandboxNone)
 		r.Tools = model.SandboxRule{Want: model.SandboxReading, Now: model.SandboxAgent}
 	case model.PermissionAsk:
-		r.Hosts.Other = model.SandboxRule{Want: model.SandboxAsk, Now: model.SandboxRefuse}
+		r.Hosts.Other = held(model.SandboxAsk)
 		r.Commits = held(model.SandboxOwnBranch)
-		r.Push = model.SandboxRule{Want: model.SandboxAsk, Now: model.SandboxAgent}
+		r.Push = held(model.SandboxAsk)
 		r.Tools = model.SandboxRule{Want: model.SandboxAllowedAsk, Now: model.SandboxAgent}
 	case model.PermissionSandbox:
 		r.Commits = held(model.SandboxOwnBranch)
-		r.Push = model.SandboxRule{Want: model.SandboxNone, Now: model.SandboxAgent}
-		r.AskSecrets = model.SandboxRule{Want: model.SandboxRefuse, Now: model.SandboxAsk}
+		r.Push = held(model.SandboxNone)
+		r.AskSecrets = held(model.SandboxRefuse)
 		r.Tools = model.SandboxRule{Want: model.SandboxAllowed, Now: model.SandboxAgent}
 	case model.PermissionFull:
 		r.Hosts.Other = held(model.SandboxPublic)
 		r.Commits = held(model.SandboxOwnBranch)
-		r.Push = model.SandboxRule{Want: model.SandboxOwnBranch, Now: model.SandboxAgent}
+		r.Push = held(model.SandboxOwnBranch)
 		r.Tools = model.SandboxRule{Want: model.SandboxAllButAsk, Now: model.SandboxAgent}
 	}
 	if r.Network == model.SandboxDirect {
@@ -283,6 +284,9 @@ func (o *Orchestrator) runSandbox(ctx context.Context, task model.Task, run mode
 	if err != nil {
 		return nil, err
 	}
+	if err := o.holdAsking(ctx, task, r); err != nil {
+		return nil, err
+	}
 	if err := sandbox.Check(r); err != nil {
 		return nil, fmt.Errorf("sandbox: %w", err)
 	}
@@ -295,12 +299,43 @@ func (o *Orchestrator) runSandbox(ctx context.Context, task model.Task, run mode
 	return r, nil
 }
 
+// holdAsking leaves in r what can be held for a run of task about questions and
+// pushes: a runner of an older build asks nothing, and an agent that reads a
+// secret without asking may hold a Git sign-in of its own.
+func (o *Orchestrator) holdAsking(ctx context.Context, task model.Task, r *model.SandboxRecipe) error {
+	if r.Hosts.Other.Now == model.SandboxAsk && task.RunnerID != "" {
+		if rc := o.runnerConn(task.RunnerID); rc == nil || !rc.hello.Has(runnerapi.FeatureSandboxAsk) {
+			r.Hosts.Other.Now = model.SandboxRefuse
+		}
+	}
+	secrets, err := o.effectiveSecrets(ctx, task.ProjectID, o.taskOwner(ctx, task))
+	if err != nil {
+		return fmt.Errorf("sandbox: read the secrets: %w", err)
+	}
+	if slices.ContainsFunc(secrets, func(s store.SecretRecord) bool { return !s.AlwaysAsk }) {
+		pushByAgent(r)
+	}
+	return nil
+}
+
+// pushByAgent says that nothing holds the agent to its push rule: it was given
+// a secret or a connection, which may be a Git sign-in. In Read only it has
+// neither, and no host that takes a push.
+func pushByAgent(r *model.SandboxRecipe) {
+	if r.Mode != model.PermissionReadOnly {
+		r.Push.Now = model.SandboxAgent
+	}
+}
+
 // withConnections is r with the connections the run was given, by name.
 func withConnections(r *model.SandboxRecipe, names []string) *model.SandboxRecipe {
 	out := *r
 	out.Credentials = slices.Clone(r.Credentials)
 	for _, name := range names {
 		out.Credentials = append(out.Credentials, model.SandboxCredential{Kind: model.SandboxConnection, Name: name})
+	}
+	if len(names) > 0 {
+		pushByAgent(&out)
 	}
 	return &out
 }
@@ -320,13 +355,17 @@ func (o *Orchestrator) sandboxNetworkSection(ctx context.Context, projectID stri
 		"connection, so git over SSH does not work (use https remotes) and a tool that\n" +
 		"ignores the proxy variables cannot connect. When the work needs another host,\n" +
 		"say which one, with its port, and ask the human to add it to the project's\n" +
-		"sandbox settings or to a new task. An agent cannot add one."
+		"sandbox settings or to a new task. An agent cannot add one.\n"
+	asks := "In Ask first another host is asked about: the connection waits up to 30 seconds\n" +
+		"while the human is asked, and goes on after a yes. Without an answer by then it\n" +
+		"fails with HTTP 403, and you get a message when the human answers: go on with\n" +
+		"other work or end your turn, and do not keep trying. An agent cannot answer.\n"
 	if values.Network == model.SandboxDirect {
 		return "## Network\n" +
 			"This task's agent runs in a sandbox. In Ask first, Sandboxed and Full auto it\n" +
 			"has a direct network: no host is held back. In Read only Delta Agent's proxy\n" +
 			"(HTTP_PROXY and HTTPS_PROXY are then set) is the only way out:\n" +
-			readOnly + refused, nil
+			readOnly + refused + sandboxPushSection, nil
 	}
 	list := "nothing more (no hosts are listed)"
 	if len(values.Hosts) > 0 {
@@ -339,5 +378,18 @@ func (o *Orchestrator) sandboxNetworkSection(ctx context.Context, projectID stri
 		readOnly +
 		"- Ask first and Sandboxed: " + list + ".\n" +
 		"- Full auto: any public host, and of private addresses only those above.\n" +
-		refused, nil
+		refused + asks + sandboxPushSection, nil
 }
+
+// sandboxPushSection is how the agent of a sandboxed task has its branch
+// pushed. It holds for every mode, as sandboxNetworkSection does.
+const sandboxPushSection = "\n## Pushing\n" +
+	"This task has no Git sign-in. Delta Agent pushes for it: this task's own branch,\n" +
+	"never forced, never a protected branch. In Ask first the human is asked about each\n" +
+	"push, in Full auto it goes at once, and in Read only and Sandboxed nothing is\n" +
+	"pushed: a person does that from the review. Ask only when the work needs the branch\n" +
+	"on the Git host now. Commit first, then:\n\n" +
+	`    curl -s -X POST -H "Authorization: Bearer ${DELTA_AGENT_TOKEN:-}" -H "Content-Type: application/json" \` + "\n" +
+	`      "$DELTA_AGENT_URL/api/tasks/$DELTA_AGENT_TASK_ID/push-request" -d '{"reason":"why it has to be pushed now"}'` + "\n\n" +
+	"The answer says whether it is pushed, asked or refused, and why. When it is asked,\n" +
+	"only the commits so far are part of it, and you get a message when the human answers."

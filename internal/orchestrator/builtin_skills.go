@@ -120,7 +120,8 @@ import (
 // Version 61 takes out the named agents, which were archived: a subtask goes
 // to an agent kind, and profile_id starts nothing any more.
 // Version 62 gates keeping a task open after its merge.
-const builtinSkillVersion = 63
+// Version 64 gates answering what a sandboxed task asks.
+const builtinSkillVersion = 64
 
 // Groups the seeded skills are listed under. Migration 0038 backfills them
 // onto existing rows, edited or not.
@@ -700,6 +701,10 @@ func platformBuiltinSkills() []model.Skill {
 				"  log, commit or repeat a secret's value. A 503 secrets_locked answer means",
 				"  the secrets key has not opened since Delta Agent restarted; it opens on the",
 				"  human's next request, so tell the human and try again later.",
+				"- What a sandboxed task asks: POST /api/sandbox-questions/{id}/answer. A new",
+				"  host or a push waits for the human, also when you started the task. Asking",
+				"  for a push of your own sandboxed task's branch (POST",
+				"  /api/tasks/{id}/push-request) is yours to do.",
 				"- Anything on your own task (DELTA_AGENT_TASK_ID): stop, retry, delete, messages,",
 				"  done.",
 				"- Stop, retry or delete a task your task did not create (with POST /api/tasks,",

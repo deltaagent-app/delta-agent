@@ -553,6 +553,7 @@ var workFeatures = []workFeature{
 			"POST /api/secret-requests/{id}/approve",
 			"POST /api/secret-requests/{id}/deny",
 			"POST /api/secret-requests/{id}/revoke",
+			"POST /api/sandbox-questions/{id}/answer",
 			"POST /api/tasks",
 			"POST /api/tasks/{id}/move",
 			"PUT /api/tasks/{id}/keep-open",
@@ -799,6 +800,12 @@ var workFeatures = []workFeature{
 			"POST /api/tasks/{id}/secrets/{name}/request",
 		},
 		reason: "Secret values are read only by a running coding task's own token and must never enter an Agent-mode conversation or prompt.",
+	},
+	{
+		feature: "Ask for a push of a sandboxed task's own branch",
+		group:   groupNoTool,
+		routes:  []string{"POST /api/tasks/{id}/push-request"},
+		reason:  "Only the agent of the task itself asks, with its own token; an agent of Agent mode proposes a push of a task's branch with push_branch.",
 	},
 	{
 		feature: "Browse raw repository files or host directories directly",

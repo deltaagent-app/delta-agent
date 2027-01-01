@@ -7840,6 +7840,10 @@
     "defaultMessage": "Open in Work",
     "description": "Link beside a waiting request in a chat: opens the task's page in Work mode at that request."
   },
+  "agentWaiting.sandbox.line": {
+    "defaultMessage": "Asks for something outside its sandbox",
+    "description": "One line for a closed request in a chat: the task's agent wants to reach a new host or to push its branch."
+  },
   "agentWaiting.secret.line": {
     "defaultMessage": "Asks to read a secret",
     "description": "One line for a closed request in a chat: the task's agent wants to read a stored secret."
@@ -24259,6 +24263,10 @@
     "defaultMessage": "What a task may do",
     "description": "Task page, sandbox: the agent has the usual rights of a task."
   },
+  "sandbox.asked.label": {
+    "defaultMessage": "Asked",
+    "description": "Task page, sandbox: label; the hosts and pushes the agent asked for since it started, each with the answer."
+  },
   "sandbox.commits.anyBranch": {
     "defaultMessage": "On any branch of the repository",
     "description": "Task page, sandbox: where the agent can commit."
@@ -24522,6 +24530,122 @@
   "sandbox.workspace.write": {
     "defaultMessage": "Can be changed",
     "description": "Task page, sandbox: the workspace is writable."
+  },
+  "sandboxAsk.announce": {
+    "defaultMessage": "{count, plural, one {This task asks for something outside its sandbox.} other {This task asks for # things outside its sandbox.}}",
+    "description": "Read out by a screen reader when a question of a sandboxed task appears."
+  },
+  "sandboxAsk.chip.label": {
+    "defaultMessage": "asks to leave its sandbox",
+    "description": "Small chip on a task: it waits for a person to allow a new host or a push. Lowercase fragment after an icon."
+  },
+  "sandboxAsk.chip.title": {
+    "defaultMessage": "{count, plural, one {The agent asks for a host or a push. Open the task to answer.} other {The agent asks # questions about hosts or pushes. Open the task to answer.}}",
+    "description": "Tooltip of a chip on a task whose sandbox asks something."
+  },
+  "sandboxAsk.doing.label": {
+    "defaultMessage": "What the agent was doing",
+    "description": "Label above the agent's last command, in a question of a sandboxed task."
+  },
+  "sandboxAsk.forProject": {
+    "defaultMessage": "Always in this project",
+    "description": "Button: allow the host for every task of the project, by adding it to the project's sandbox hosts."
+  },
+  "sandboxAsk.forTask": {
+    "defaultMessage": "For this task",
+    "description": "Button: allow the host for this task only."
+  },
+  "sandboxAsk.host.note": {
+    "defaultMessage": "The command waits up to 30 seconds. After that it fails, and the agent gets your answer as a message.",
+    "description": "Beside the buttons of a question about a new host."
+  },
+  "sandboxAsk.host.own": {
+    "defaultMessage": "This is on the machine the task runs on ({address}), not on the internet.",
+    "description": "Warning in a question about a new host. {address} is an IP address."
+  },
+  "sandboxAsk.host.private": {
+    "defaultMessage": "This is inside a private network ({address}), not on the internet.",
+    "description": "Warning in a question about a new host. {address} is an IP address."
+  },
+  "sandboxAsk.host.title": {
+    "defaultMessage": "This task wants to reach {host}",
+    "description": "{host} is a host and port, set in a code style."
+  },
+  "sandboxAsk.label": {
+    "defaultMessage": "What the sandbox of this task asks",
+    "description": "Name of the region with the questions of a sandboxed task, for a screen reader."
+  },
+  "sandboxAsk.no": {
+    "defaultMessage": "No",
+    "description": "Button: refuse the host or the push."
+  },
+  "sandboxAsk.push.note": {
+    "defaultMessage": "Delta Agent pushes it, never forced. A later commit asks again.",
+    "description": "Beside the buttons of a question about a push."
+  },
+  "sandboxAsk.push.title": {
+    "defaultMessage": "This task wants to push {branch}",
+    "description": "{branch} is a Git branch, set in a code style."
+  },
+  "sandboxAsk.push.what": {
+    "defaultMessage": "{count, plural, =0 {Up to commit {commit}.} one {One new commit: {commit}.} other {# new commits, up to {commit}.}}",
+    "description": "Line in a question about a push. {commit} is a short commit id."
+  },
+  "sandboxAsk.push.yes": {
+    "defaultMessage": "Push",
+    "description": "Button: push the task's branch."
+  },
+  "sandboxAsk.reason.label": {
+    "defaultMessage": "Reason the agent gave",
+    "description": "Label of the agent's own words in a question about a push."
+  },
+  "sandboxAsk.status.denied": {
+    "defaultMessage": "refused",
+    "description": "Lowercase, after a host or branch in the sandbox panel: a person said no."
+  },
+  "sandboxAsk.status.notPushed": {
+    "defaultMessage": "allowed, but not pushed: {reason}",
+    "description": "Lowercase, after a branch in the sandbox panel. {reason} is what went wrong, in English."
+  },
+  "sandboxAsk.status.pending": {
+    "defaultMessage": "waits for an answer",
+    "description": "Lowercase, after a host or branch in the sandbox panel."
+  },
+  "sandboxAsk.status.project": {
+    "defaultMessage": "open, always in this project",
+    "description": "Lowercase, after a host in the sandbox panel."
+  },
+  "sandboxAsk.status.pushed": {
+    "defaultMessage": "pushed",
+    "description": "Lowercase, after a branch in the sandbox panel."
+  },
+  "sandboxAsk.status.task": {
+    "defaultMessage": "open for this task",
+    "description": "Lowercase, after a host in the sandbox panel."
+  },
+  "sandboxAsk.toast.open": {
+    "defaultMessage": "{host} is open for this task.",
+    "description": "{host} is a host and port."
+  },
+  "sandboxAsk.toast.openLater": {
+    "defaultMessage": "{host} is open. The agent hears it as soon as it can take a message.",
+    "description": "{host} is a host and port."
+  },
+  "sandboxAsk.toast.pushFailed": {
+    "defaultMessage": "{branch} was not pushed: {reason}",
+    "description": "{branch} is a Git branch, {reason} what went wrong, in English."
+  },
+  "sandboxAsk.toast.pushRefused": {
+    "defaultMessage": "{branch} is not pushed.",
+    "description": "Toast after a no. {branch} is a Git branch."
+  },
+  "sandboxAsk.toast.pushed": {
+    "defaultMessage": "Pushed {branch}.",
+    "description": "{branch} is a Git branch."
+  },
+  "sandboxAsk.toast.refused": {
+    "defaultMessage": "{host} stays closed for this task.",
+    "description": "Toast after a no. {host} is a host and port."
   },
   "sandboxField.cpus.label": {
     "defaultMessage": "Processors",
@@ -28736,13 +28860,41 @@
     "defaultMessage": "Resumed the previous agent session.",
     "description": "Status line in a task's conversation."
   },
+  "server.status.sandboxAskedHost": {
+    "defaultMessage": "Waiting for a person: this task wants to reach {destination}.",
+    "description": "Status line in a task's conversation. {destination} is a host and port."
+  },
+  "server.status.sandboxAskedPush": {
+    "defaultMessage": "Waiting for a person: this task wants to push {branch}, commit {commit}.",
+    "description": "Status line in a task's conversation. {branch} is a Git branch, {commit} a short commit id."
+  },
   "server.status.sandboxHomeChanged": {
     "defaultMessage": "This task has another home folder than before, so the agent starts a new session and gets the conversation so far with its brief.",
     "description": "Status line in a task's conversation, after the project's sandbox was switched or Delta Agent got the account's sign-in."
   },
+  "server.status.sandboxNotPushed": {
+    "defaultMessage": "{branch} was not pushed: {reason}.",
+    "description": "Status line in a task's conversation. {branch} is a Git branch, {reason} a clause in lower case."
+  },
+  "server.status.sandboxOpened": {
+    "defaultMessage": "{destination} is open for this task.",
+    "description": "Status line in a task's conversation, after a person allowed it. {destination} is a host and port."
+  },
   "server.status.sandboxPersonalSkipped": {
     "defaultMessage": "{count, plural, one {# of your own instruction or skill files stayed out of the sandbox} other {# of your own instruction and skill files stayed out of the sandbox}}: {files}. A file that can hold a sign-in, a link that leads elsewhere and a file that is too large are never copied.",
     "description": "Status line in a task's conversation. {files} lists the first few file names, separated by commas."
+  },
+  "server.status.sandboxPushRefused": {
+    "defaultMessage": "A person did not allow the push of {branch}.",
+    "description": "Status line in a task's conversation. {branch} is a Git branch."
+  },
+  "server.status.sandboxPushed": {
+    "defaultMessage": "Pushed {branch} at {commit}.",
+    "description": "Status line in a task's conversation. {branch} is a Git branch, {commit} a short commit id."
+  },
+  "server.status.sandboxRefused": {
+    "defaultMessage": "{destination} stays closed for this task.",
+    "description": "Status line in a task's conversation, after a person refused it. {destination} is a host and port."
   },
   "server.status.skillFilesNotWritten": {
     "defaultMessage": "Could not write skill files: {problems}.",
@@ -35649,6 +35801,14 @@
   "waitingOnMe.review.title": {
     "defaultMessage": "To review",
     "description": "Section title on Waiting on me: tasks whose turn settled in review."
+  },
+  "waitingOnMe.sandbox.host": {
+    "defaultMessage": "Wants to reach {host}",
+    "description": "One line for a task that waits for a person. {host} is a host and port."
+  },
+  "waitingOnMe.sandbox.push": {
+    "defaultMessage": "Wants to push {branch}",
+    "description": "One line for a task that waits for a person. {branch} is a Git branch."
   },
   "waitingOnMe.scope.all": {
     "defaultMessage": "Every project",

@@ -201,6 +201,7 @@ const (
 	RowImage       = "image"
 	RowIssueView   = "issue_view"
 	RowSecret      = "secret"
+	RowSandboxAsk  = "sandbox_question"
 	RowDelivery    = "webhook_delivery"
 )
 

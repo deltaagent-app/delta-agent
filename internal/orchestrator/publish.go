@@ -138,6 +138,11 @@ func (o *Orchestrator) publishRecords(ctx context.Context, c *publishCase) {
 	if slices.ContainsFunc(asked, func(r model.SecretRequest) bool { return r.Status == model.SecretRequestPending }) {
 		c.hold("a request for a secret waits for the person")
 	}
+	if waits, err := o.questionWaits(ctx, c.task.ID); err != nil {
+		o.publishUnread(c, "sandbox questions", err)
+	} else if waits {
+		c.hold("a question of its sandbox waits for the person")
+	}
 	runs, err := o.st.ListBranchRuns(ctx, c.task.ProjectID)
 	if err != nil {
 		o.publishUnread(c, "branches", err)

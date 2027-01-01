@@ -248,6 +248,24 @@ func (s *Store) LastToolUse(ctx context.Context, runID string) (string, error) {
 	return tool, nil
 }
 
+// LastToolCall returns the most recent tool_use message of a run, nil when it
+// has none.
+func (s *Store) LastToolCall(ctx context.Context, runID string) (*model.Message, error) {
+	m, err := scanMessage(s.db.QueryRowContext(ctx, `
+		SELECT `+messageColumns+`
+		FROM message
+		WHERE run_id = ? AND kind = ? AND COALESCE(tool_name, '') <> ''
+		ORDER BY seq DESC
+		LIMIT 1`, runID, string(model.KindToolUse)))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, wrapID("last tool call of run", runID, err)
+	}
+	return m, nil
+}
+
 func scanMessage(sc rowScanner) (*model.Message, error) {
 	var (
 		m          model.Message

@@ -7661,6 +7661,10 @@
             },
             "type": "array"
           },
+          "sandbox_questions": {
+            "description": "SandboxQuestions counts the tasks under NeedsInput that are at work, so\nnot in Counts as waiting, and have a question of their sandbox.",
+            "type": "integer"
+          },
           "updates": {
             "$ref": "#/components/schemas/UpdateStatus",
             "description": "Updates is the release-check status: whether a newer version is\navailable. The rail shows a quiet badge from it; absent in an older\nserver that has no update check."
@@ -7734,6 +7738,10 @@
           "pending_prompt": {
             "type": "string"
           },
+          "pending_sandbox_questions": {
+            "description": "PendingSandboxQuestions mirrors TaskView.PendingSandboxQuestions. A task\nwith one is under what needs a person, whatever its status.",
+            "type": "integer"
+          },
           "pending_secret_requests": {
             "description": "PendingSecretRequests mirrors TaskView.PendingSecretRequests: consent\nrequests from the agent still waiting for the human.",
             "type": "integer"
@@ -7755,6 +7763,13 @@
           },
           "run_id": {
             "type": "string"
+          },
+          "sandbox_questions": {
+            "description": "SandboxQuestions are those questions, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/SandboxQuestion"
+            },
+            "type": "array"
           },
           "started_at": {
             "format": "date-time",
@@ -16357,6 +16372,165 @@
         ],
         "type": "string"
       },
+      "SandboxAnswered": {
+        "description": "SandboxAnswered is an answer with whether the agent heard it by now.",
+        "properties": {
+          "notified": {
+            "type": "boolean"
+          },
+          "question": {
+            "$ref": "#/components/schemas/SandboxQuestion"
+          }
+        },
+        "required": [
+          "notified",
+          "question"
+        ],
+        "type": "object"
+      },
+      "SandboxPush": {
+        "description": "SandboxPush answers an agent that asked for a push.",
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "question": {
+            "$ref": "#/components/schemas/SandboxQuestion"
+          },
+          "status": {
+            "description": "asked: a person is asked. pushed: it is done (Full auto).",
+            "enum": [
+              "asked",
+              "pushed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "branch",
+          "commit",
+          "message",
+          "status"
+        ],
+        "type": "object"
+      },
+      "SandboxQuestion": {
+        "description": "SandboxQuestion is a run in the sandbox asking a person for something that\nwould leave it. Host, Address, Reason and Doing come from the agent or from\nwhat it ran: text nobody checked, to be shown as it is and never as markup.",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "branch": {
+            "description": "Branch and Commit are what a push question is about: a yes pushes that\ncommit and no later one.",
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "commits": {
+            "description": "Commits counts what the push adds, 0 when unknown.",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decided_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decided_by": {
+            "description": "DecidedBy is the account that answered, empty for the operator.",
+            "type": "string"
+          },
+          "doing": {
+            "description": "Doing is what the agent was busy with.",
+            "type": "string"
+          },
+          "host": {
+            "description": "Host and Port are what a host question is about.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SandboxQuestionKind"
+          },
+          "outcome": {
+            "description": "Outcome says what went wrong with an allowed push.",
+            "type": "string"
+          },
+          "own_machine": {
+            "type": "boolean"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "private": {
+            "description": "Private says that the name leads to a private network, or with own_machine\nto the machine the task runs on, at address.",
+            "type": "boolean"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "Reason is the agent's own, for a push.",
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "scope": {
+            "description": "Scope is what a yes holds for: task or project.",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SandboxQuestionStatus"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "told_at": {
+            "description": "ToldAt is when the agent heard the answer.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "id",
+          "kind",
+          "project_id",
+          "run_id",
+          "status",
+          "task_id"
+        ],
+        "type": "object"
+      },
+      "SandboxQuestionKind": {
+        "description": "SandboxQuestionKind is what a sandboxed task asks for.",
+        "enum": [
+          "host",
+          "push"
+        ],
+        "type": "string"
+      },
+      "SandboxQuestionStatus": {
+        "description": "SandboxQuestionStatus is the state of one question.",
+        "enum": [
+          "pending",
+          "allowed",
+          "denied"
+        ],
+        "type": "string"
+      },
       "SecretsKeyStatus": {
         "description": "SecretsKeyStatus describes the secrets key without opening anything.",
         "properties": {
@@ -18043,6 +18217,10 @@
           "parent_title": {
             "type": "string"
           },
+          "pending_sandbox_questions": {
+            "description": "PendingSandboxQuestions is TaskView.PendingSandboxQuestions.",
+            "type": "integer"
+          },
           "pending_secret_requests": {
             "type": "integer"
           },
@@ -18513,6 +18691,10 @@
             "description": "ParentTitle names the task that delegated this subtask. It is\npopulated on the task list and the dashboard's queue.",
             "type": "string"
           },
+          "pending_sandbox_questions": {
+            "description": "PendingSandboxQuestions counts what the live run asks a person from its\nsandbox: a new host, a push.",
+            "type": "integer"
+          },
           "pending_secret_requests": {
             "description": "PendingSecretRequests counts the agent's consent requests for\nalways-ask secrets that wait for the human.",
             "type": "integer"
@@ -18600,6 +18782,13 @@
           "sandbox": {
             "$ref": "#/components/schemas/TaskSandbox",
             "description": "Sandbox is what the task changes about its project's sandbox, absent for\nnothing."
+          },
+          "sandbox_questions": {
+            "description": "SandboxQuestions lists those of the latest run, newest first. The hosts\nthat were allowed are what it reaches besides its recipe. Detail\nresponse only.",
+            "items": {
+              "$ref": "#/components/schemas/SandboxQuestion"
+            },
+            "type": "array"
           },
           "schedule_id": {
             "description": "ScheduleID records the schedule that created the task. It is empty for a\nmanually created task.",
@@ -19788,6 +19977,10 @@
           "pending_prompt": {
             "type": "string"
           },
+          "pending_sandbox_questions": {
+            "description": "PendingSandboxQuestions mirrors TaskView.PendingSandboxQuestions. A task\nwith one is under what needs a person, whatever its status.",
+            "type": "integer"
+          },
           "pending_secret_requests": {
             "description": "PendingSecretRequests mirrors TaskView.PendingSecretRequests: consent\nrequests from the agent still waiting for the human.",
             "type": "integer"
@@ -19808,6 +20001,13 @@
           },
           "run_id": {
             "type": "string"
+          },
+          "sandbox_questions": {
+            "description": "SandboxQuestions are those questions, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/SandboxQuestion"
+            },
+            "type": "array"
           },
           "started_at": {
             "format": "date-time",
@@ -43466,6 +43666,104 @@
         "x-required-role": "admin"
       }
     },
+    "/api/sandbox-questions/{id}/answer": {
+      "post": {
+        "description": "**Documented contract:** Body: `{answer: \"task\"|\"project\"|\"no\"}` · Returns: `SandboxAnswered` (human gate; `project` is an admin's and for a host only; 409 when it is answered already or its run has ended)",
+        "operationId": "postSandboxQuestionsByIDAnswer",
+        "parameters": [
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "answer": {
+                    "description": "task allows it for this task, project adds the host to the list of the project, no refuses it.",
+                    "enum": [
+                      "task",
+                      "project",
+                      "no"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "answer"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxAnswered"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Answer a question of a sandboxed task",
+        "tags": [
+          "Tasks"
+        ],
+        "x-human-gate": true,
+        "x-required-role": "operator"
+      }
+    },
     "/api/secrets": {
       "get": {
         "description": "handleListSecrets answers the project's own secrets and the shared ones\nthat reach it, or with ?shared=true every shared secret.\n\n**Documented contract:** Returns: `{secrets: Secret[]}`: every shared secret, by name (no project needed)",
@@ -48738,6 +49036,118 @@
           }
         },
         "summary": "Request a task secret",
+        "tags": [
+          "Tasks"
+        ],
+        "x-human-gate": false,
+        "x-required-role": "operator"
+      }
+    },
+    "/api/tasks/{id}/push-request": {
+      "post": {
+        "description": "**Documented contract:** Body: `{reason}` · Returns: `SandboxPush` (202 when a person is asked; 200 when it is pushed, in Full auto). A run token asks for its own task only.",
+        "operationId": "postTasksByIDPushRequest",
+        "parameters": [
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "reason": {
+                    "description": "Why it has to be pushed now.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxPush"
+                }
+              }
+            },
+            "description": "The branch is pushed."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxPush"
+                }
+              }
+            },
+            "description": "A person is asked."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Ask for a push of a sandboxed task's branch",
         "tags": [
           "Tasks"
         ],

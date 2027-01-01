@@ -135,6 +135,9 @@ export function LineDiagram({ data }: { data: Dashboard }): ReactNode {
     subtasks: run.subtasks,
   });
 
+  // One whose sandbox asks something waits for a person, and is still at work.
+  const working = [...data.active, ...data.needs_input];
+
   const sections: Section[] = [
     {
       key: "queued",
@@ -155,7 +158,7 @@ export function LineDiagram({ data }: { data: Dashboard }): ReactNode {
       status: "starting",
       label: t("lineDiagram.label.starting"),
       count: counts.starting ?? 0,
-      occupants: data.active.filter((run) => run.status === "starting").map(asOccupant),
+      occupants: working.filter((run) => run.status === "starting").map(asOccupant),
       to: "/tasks?status=starting",
       lit: true,
     },
@@ -164,7 +167,7 @@ export function LineDiagram({ data }: { data: Dashboard }): ReactNode {
       status: "running",
       label: t("lineDiagram.label.running"),
       count: counts.running ?? 0,
-      occupants: data.active.filter((run) => run.status === "running").map(asOccupant),
+      occupants: working.filter((run) => run.status === "running").map(asOccupant),
       to: "/tasks?status=running",
       lit: true,
     },
@@ -173,7 +176,7 @@ export function LineDiagram({ data }: { data: Dashboard }): ReactNode {
       status: "waiting",
       label: t("lineDiagram.label.waiting"),
       count: counts.waiting ?? 0,
-      occupants: data.active.filter((run) => run.status === "waiting").map(asOccupant),
+      occupants: working.filter((run) => run.status === "waiting").map(asOccupant),
       to: "/tasks?status=waiting",
       lit: true,
     },

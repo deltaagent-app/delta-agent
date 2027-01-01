@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import { Icon } from "../../components/Icon";
+import { sandboxAnswerText } from "../../components/SandboxQuestions";
 import { PermissionModeName } from "../../components/PermissionModeField";
 import { t } from "../../i18n";
-import type { SandboxRecipe, SandboxRule } from "../../lib/api";
+import type { SandboxQuestion, SandboxRecipe, SandboxRule } from "../../lib/api";
 import { agentLabel, formatList, formatNumber } from "../../lib/format";
+import { askedHost } from "../../lib/sandboxAsk";
 import { sandboxLevelText } from "../../lib/sandbox";
 
 /*
@@ -122,8 +124,8 @@ function RuleRow({ label, rule, text, note }: {
   );
 }
 
-/** The sandbox recipe the task's run started from. */
-export function SandboxPanel({ recipe }: { recipe: SandboxRecipe }): ReactNode {
+/** The sandbox recipe the task's run started from, and what a person was asked since. */
+export function SandboxPanel({ recipe, questions }: { recipe: SandboxRecipe; questions?: SandboxQuestion[] }): ReactNode {
   // A recipe the server could not read back.
   if (!recipe.version) {
     return (
@@ -183,6 +185,18 @@ export function SandboxPanel({ recipe }: { recipe: SandboxRecipe }): ReactNode {
         <RuleRow label={t("sandbox.secrets.label")} rule={recipe.ask_secrets} text={secretsText} />
         <RuleRow label={t("sandbox.tools.label")} rule={recipe.tools} text={toolsText} />
         <RuleRow label={t("sandbox.api.label")} rule={recipe.api} text={apiText} />
+        {questions?.length ? (
+          <Row label={t("sandbox.asked.label")}>
+            {questions.map((question) => (
+              <p key={question.id}>
+                <bdi className="mono">
+                  {question.kind === "push" ? `${question.branch} @ ${(question.commit ?? "").slice(0, 8)}` : askedHost(question)}
+                </bdi>{" "}
+                <span className="meta-row__note">{sandboxAnswerText(question)}</span>
+              </p>
+            ))}
+          </Row>
+        ) : null}
         <Row label={t("sandbox.limits.label")}>
           {limitLines(recipe).map((line) => <p key={line}>{line}</p>)}
         </Row>

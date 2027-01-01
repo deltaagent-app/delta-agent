@@ -28,6 +28,26 @@ func (s *Store) SetProjectSandboxSettings(ctx context.Context, id string, settin
 	return nil
 }
 
+// SetTaskSandbox stores what a task changes about its project's sandbox, in
+// whatever state the task is.
+func (s *Store) SetTaskSandbox(ctx context.Context, id string, sandbox *model.TaskSandbox) error {
+	value, err := encodeTaskSandbox(sandbox)
+	if err != nil {
+		return wrapID("set task sandbox", id, err)
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE task SET sandbox_settings = ?, updated_at = ? WHERE id = ?`,
+		value, toMillis(time.Now().UTC()), id)
+	if err != nil {
+		return wrapID("set task sandbox", id, err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return wrapID("set task sandbox", id, err)
+	} else if n == 0 {
+		return wrapID("set task sandbox", id, ErrNotFound)
+	}
+	return nil
+}
+
 func encodeSandboxSettings(settings model.SandboxSettings) (string, error) {
 	if settings.IsZero() {
 		return "", nil

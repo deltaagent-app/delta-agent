@@ -44,6 +44,14 @@ func launchInProject(t *testing.T, on bool, kind, mode string, mutate func(*conf
 // project's own.
 func launchWithSandbox(t *testing.T, on bool, own SandboxProjectInput, kind, mode string, mutate func(*config.Config), before ...func(*sandboxLaunch)) sandboxLaunch {
 	t.Helper()
+	return launchPrepared(t, on, own, kind, mode, mutate, nil, before...)
+}
+
+// launchPrepared is launchWithSandbox with a last look at the repository and
+// the task before the task is there.
+func launchPrepared(t *testing.T, on bool, own SandboxProjectInput, kind, mode string, mutate func(*config.Config),
+	prepare func(*sandboxLaunch, *model.Task), before ...func(*sandboxLaunch)) sandboxLaunch {
+	t.Helper()
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	eng := newFakeEngine(t)
 	stubContainerRuntime(t, container.Runtime{Name: container.Docker, Binary: eng.bin}, nil)
@@ -80,8 +88,12 @@ func launchWithSandbox(t *testing.T, on bool, own SandboxProjectInput, kind, mod
 		}
 	}
 	const id = "tsk_box"
-	if err := l.st.CreateTask(ctx, model.Task{ID: id, ProjectID: project.ID, Title: "b", Prompt: "do", RepoPath: l.repo,
-		AgentKind: kind, Status: model.TaskQueued, PermissionMode: mode}); err != nil {
+	row := model.Task{ID: id, ProjectID: project.ID, Title: "b", Prompt: "do", RepoPath: l.repo,
+		AgentKind: kind, Status: model.TaskQueued, PermissionMode: mode}
+	if prepare != nil {
+		prepare(&l, &row)
+	}
+	if err := l.st.CreateTask(ctx, row); err != nil {
 		t.Fatal(err)
 	}
 	// The agent here is idle, so its turn soon ends: what that brings in must
@@ -211,9 +223,11 @@ func TestLaunchFromTheSandboxRecipe(t *testing.T) {
 			}
 
 			// A name that does not resolve is refused otherwise than one the
-			// recipe does not allow.
+			// recipe does not allow. Ask first looks it up too, to say where it
+			// leads, and asks nobody about one that leads nowhere.
+			resolves := column == model.PermissionFull || column == model.PermissionAsk
 			dir := filepath.Join(l.dataDir, "container", "gw", l.run.ID)
-			if resp := gatewayRequest(t, dir, connect("not-listed.invalid")); strings.HasPrefix(resp, refused) == (column == model.PermissionFull) {
+			if resp := gatewayRequest(t, dir, connect("not-listed.invalid")); strings.HasPrefix(resp, refused) == resolves {
 				t.Errorf("a host outside the list: %q", resp)
 			}
 			if reads {
@@ -237,7 +251,7 @@ func TestLaunchFromTheSandboxRecipe(t *testing.T) {
 			}
 			_ = gw.srv.Close()
 			l.o.sweepContainerGateways(ctx)
-			if resp := gatewayRequest(t, dir, connect("not-listed.invalid")); strings.HasPrefix(resp, refused) == (column == model.PermissionFull) {
+			if resp := gatewayRequest(t, dir, connect("not-listed.invalid")); strings.HasPrefix(resp, refused) == resolves {
 				t.Errorf("a host outside the list after a restart: %q", resp)
 			}
 		})
@@ -349,12 +363,13 @@ func TestSandboxNetworkContext(t *testing.T) {
 			}
 		}
 	}
-	says("## Network\n", "Read only: nothing more", "github.com, db.internal:5432, docs.example.com", "any public host", artifacts.WorkDir)
+	says("## Network\n", "Read only: nothing more", "github.com, db.internal:5432, docs.example.com", "any public host", artifacts.WorkDir,
+		"waits up to 30 seconds", "## Pushing\n", "/push-request\"")
 	direct := model.SandboxDirect
 	if _, err := o.UpdateProjectSandbox(ctx, p.ID, SandboxProjectInput{Network: &direct}); err != nil {
 		t.Fatal(err)
 	}
-	says("direct network: no host is held back", "Read only: nothing more")
+	says("direct network: no host is held back", "Read only: nothing more", "## Pushing\n")
 }
 
 // A project on a direct network starts its container on the engine's own

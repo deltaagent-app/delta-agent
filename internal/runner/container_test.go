@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"deltaagent.app/delta-agent/internal/container"
+	"deltaagent.app/delta-agent/internal/egress"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/taskhome"
@@ -637,5 +638,111 @@ func TestRunnerDirectSandboxNetwork(t *testing.T) {
 	}
 	if status, _ := prepare("run_reads", model.PermissionReadOnly, "full"); status == http.StatusOK {
 		t.Error("Read only started on a direct network")
+	}
+}
+
+// A question of a run's gateway goes to the server while a stream is open, once
+// per stream, and the connection goes on with the answer. Without a stream the
+// host is refused.
+func TestRunnerAsksTheServer(t *testing.T) {
+	short, err := os.MkdirTemp("", "gw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(short) })
+	t.Setenv("XDG_RUNTIME_DIR", short)
+	service := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	t.Cleanup(service.Close)
+	_, portText, _ := net.SplitHostPort(service.Listener.Addr().String())
+	port, _ := strconv.Atoi(portText)
+	r := containerRunner(t, "http://server.example")
+	rule := func(now string) model.SandboxRule { return model.SandboxRule{Want: now, Now: now} }
+	recipe := &model.SandboxRecipe{
+		Version: model.SandboxRecipeVersion, Mode: model.PermissionAsk,
+		Mounts: []model.SandboxMount{
+			{Part: model.SandboxWorkspace, Access: model.SandboxWrite}, {Part: model.SandboxGit, Access: model.SandboxWrite},
+			{Part: model.SandboxArtifacts, Access: model.SandboxWrite},
+			{Part: model.SandboxTemp, Access: model.SandboxWrite}, {Part: model.SandboxHome, Access: model.SandboxWrite},
+		},
+		Hosts: model.SandboxHosts{Model: []string{}, List: []string{}, Other: rule(model.SandboxAsk)}, Commits: rule(model.SandboxOwnBranch),
+		Push: rule(model.SandboxAsk), API: rule(model.SandboxTask), AskSecrets: rule(model.SandboxAsk), Tools: rule(model.SandboxAgent),
+	}
+	const runID = "run_ask"
+	gw, err := r.openRunGateway(runID, "allowlist", container.TransportSocket, runnerapi.ContainerPolicy{Network: "allowlist", Instance: "inst"}, "claude", recipe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func() <-chan int {
+		out := make(chan int, 1)
+		go func() { out <- socketGet(t, gw.srv.Path(), service.URL+"/") }()
+		return out
+	}
+	status := func(got <-chan int, want int) {
+		t.Helper()
+		select {
+		case s := <-got:
+			if s != want {
+				t.Fatalf("status %d, want %d", s, want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("no answer, want %d", want)
+		}
+	}
+	status(get(), http.StatusForbidden) // no server listens
+
+	client := tunnelClient(t, r)
+	stream := func() (next func() runnerapi.Event, stop func()) {
+		ctx, cancel := context.WithCancel(context.Background())
+		body, err := client.Stream(ctx, runnerapi.PathEvents)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := make(chan runnerapi.Event, 16)
+		go func() {
+			sc := bufio.NewScanner(body)
+			for sc.Scan() {
+				var ev runnerapi.Event
+				if json.Unmarshal(sc.Bytes(), &ev) == nil && ev.Type == runnerapi.EventSandboxAsk {
+					lines <- ev
+				}
+			}
+		}()
+		return func() runnerapi.Event {
+			t.Helper()
+			select {
+			case ev := <-lines:
+				return ev
+			case <-time.After(10 * time.Second):
+				t.Fatal("no question on the stream")
+			}
+			return runnerapi.Event{}
+		}, func() { cancel(); _ = body.Close() }
+	}
+	next, stop := stream()
+	for end := time.Now().Add(5 * time.Second); r.ctr.events.listeners() == 0 && time.Now().Before(end); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	got := get()
+	if ev := next(); ev.RunID != runID || ev.Ask == nil || ev.Ask.Host != "127.0.0.1" || ev.Ask.Port != port || !ev.Ask.Private || !ev.Ask.Own {
+		t.Fatalf("event = %+v, ask %+v", ev, ev.Ask)
+	}
+	// The stream breaks while the connection waits: the next one carries the
+	// question again.
+	stop()
+	next, stop = stream()
+	defer stop()
+	if ev := next(); ev.Ask == nil || ev.Ask.Port != port {
+		t.Fatalf("event = %+v", ev)
+	}
+	var out runnerapi.ContainerAnswerResponse
+	answer := runnerapi.ContainerAnswerRequest{RunID: runID, Host: "127.0.0.1", Port: port, Answer: egress.Answer{Open: true, Private: true}}
+	if err := client.Call(context.Background(), runnerapi.PathContainerAnswer, answer, &out); err != nil || !out.Heard {
+		t.Fatalf("answer = %+v, %v", out, err)
+	}
+	status(got, http.StatusOK)
+	status(get(), http.StatusOK)
+	answer.RunID = "run_none"
+	if err := client.Call(context.Background(), runnerapi.PathContainerAnswer, answer, &out); err == nil {
+		t.Error("a run without a gateway was answered")
 	}
 }

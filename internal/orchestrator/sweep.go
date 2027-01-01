@@ -70,6 +70,7 @@ func (o *Orchestrator) sweepLoop(ctx context.Context) {
 			o.startLeftoverSweep(ctx)
 			o.sweepToolCalls(ctx)
 			o.startTaskGitSweep(ctx)
+			o.tellUntold(ctx)
 		}
 	}
 }

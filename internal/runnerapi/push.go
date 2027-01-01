@@ -15,6 +15,15 @@ const FeatureBranchPush = "branch-push-1"
 // and the answer its PushState.
 const PathGitPushState = "/v1/git/push-state"
 
+// PathGitPushExact is worktree.Manager.PushExact, for a task in the sandbox
+// that a person allowed to push (FeatureSandboxAsk): one commit, no request.
+const PathGitPushExact = "/v1/git/push-exact"
+
+// PushExactRequest pushes one commit.
+type PushExactRequest struct {
+	worktree.ExactPush
+}
+
 // PushStateRequest compares a branch with the Git host.
 type PushStateRequest struct {
 	worktree.PushQuery

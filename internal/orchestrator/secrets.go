@@ -801,7 +801,19 @@ func (o *Orchestrator) ReadTaskSecret(ctx context.Context, c Caller, taskID, nam
 		if err != nil {
 			return "", err
 		}
-		switch accessOf(true, latest) {
+		access := accessOf(true, latest)
+		if access != model.SecretApproved {
+			if err := o.refuseUnattended(ctx, task.ID, r.Name); err != nil {
+				return "", err
+			}
+		}
+		if c.Agent && latest != nil && (access == model.SecretApproved || access == model.SecretDenied) {
+			// The agent reads here what was decided.
+			if err := o.st.MarkSecretRequestsTold(ctx, latest.ID); err != nil {
+				o.log.Warn("secret request: record", "task", task.ID, "err", err)
+			}
+		}
+		switch access {
 		case model.SecretApproved:
 		case model.SecretPending:
 			return "", &ConsentError{Code: ConsentPending, Message: fmt.Sprintf(
@@ -877,6 +889,10 @@ func (o *Orchestrator) RequestTaskSecret(ctx context.Context, taskID, name, reas
 		o.secretMu.Unlock()
 		return &access, false, nil
 	}
+	if err := o.refuseUnattended(ctx, task.ID, r.Name); err != nil {
+		o.secretMu.Unlock()
+		return nil, false, err
+	}
 	runID := o.latestRunID(ctx, task.ID)
 	req, err := o.st.CreateSecretRequest(ctx, model.SecretRequest{
 		ProjectID: task.ProjectID, TaskID: task.ID, RunID: runID,
@@ -950,7 +966,11 @@ func (o *Orchestrator) DecideSecretRequest(ctx context.Context, id, decision str
 		// a spend-limit pause.
 		if _, err := o.sendMessage(ctx, req.TaskID, text, nil, nil, false, false); err == nil {
 			notified = true
+			if err := o.st.MarkSecretRequestsTold(ctx, req.ID); err != nil {
+				o.log.Warn("secret request: record", "task", req.TaskID, "err", err)
+			}
 		} else {
+			// It hears when its turn ends (tellAnswers).
 			o.log.Debug("secret decision: agent not told", "task", req.TaskID, "err", err)
 		}
 	}
@@ -959,6 +979,26 @@ func (o *Orchestrator) DecideSecretRequest(ctx context.Context, id, decision str
 	})
 	o.publish(events.TaskUpdated, req.TaskID, "", 0)
 	return &SecretDecision{Request: *req, Notified: notified}, nil
+}
+
+// refuseUnattended refuses an always-ask secret that no person allowed this
+// task yet, when its sandbox asks nobody: the run is Sandboxed (Unattended) or
+// Read only.
+func (o *Orchestrator) refuseUnattended(ctx context.Context, taskID, name string) error {
+	run, err := o.st.LatestRun(ctx, taskID)
+	if err != nil {
+		return err
+	}
+	if run == nil || run.Sandbox == nil {
+		return nil
+	}
+	switch run.Sandbox.AskSecrets.Now {
+	case model.SandboxRefuse, model.SandboxNone:
+		return &ConsentError{Code: ConsentDenied, Message: fmt.Sprintf(
+			"%s asks a person first, and this task runs without asking anybody, so it is refused; "+
+				"carry on without it and say in your reply what you need it for", name)}
+	}
+	return nil
 }
 
 // secretDecisionMessage is what the agent is told; revoking says nothing,
@@ -1020,7 +1060,8 @@ func (o *Orchestrator) secretsSection(ctx context.Context, projectID, owner stri
 		b.WriteString(`    curl -sf -X POST -H "Authorization: Bearer ${DELTA_AGENT_TOKEN:-}" -H "Content-Type: application/json" \` + "\n")
 		b.WriteString(`      "$DELTA_AGENT_URL/api/tasks/$DELTA_AGENT_TASK_ID/secrets/NAME/request" -d '{"reason":"why this task needs it"}'` + "\n\n")
 		b.WriteString("then end your turn and tell the human which secret you asked for and why. Delta Agent\n")
-		b.WriteString("tells you in this conversation when they decide; read it only once they allow it.")
+		b.WriteString("tells you in this conversation when they decide; read it only once they allow it.\n")
+		b.WriteString("A sandboxed task in Read only or Sandboxed asks nobody: such a secret is refused there.")
 	}
 	return b.String(), nil
 }

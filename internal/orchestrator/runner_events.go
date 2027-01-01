@@ -95,6 +95,16 @@ func (o *Orchestrator) onRunnerEvent(rc *runnerConn, ev runnerapi.Event) {
 	ctx, cancel := context.WithTimeout(rc.ctx, runnerCallTimeout)
 	defer cancel()
 	switch ev.Type {
+	case runnerapi.EventSandboxAsk:
+		if ev.Ask == nil || o.st == nil {
+			return
+		}
+		run, err := o.st.GetRun(ctx, ev.RunID)
+		if err != nil || run.RunnerID != rc.id {
+			o.log.Warn("runner event: a question of no run of it; ignored", "runner", rc.id, "run", ev.RunID, "err", err)
+			return
+		}
+		o.raiseRunnerHost(ctx, rc, run.ID, *ev.Ask)
 	case runnerapi.EventEgressBlocked:
 		if ev.Egress == nil {
 			return
