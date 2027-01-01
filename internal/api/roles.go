@@ -58,6 +58,7 @@ var adminRoutes = []struct{ method, pattern string }{
 	{http.MethodPost, "/api/projects/*/import"},
 	{http.MethodPut, "/api/projects/*/cost-policy"},
 	{http.MethodPut, "/api/projects/*/sandbox"},
+	{http.MethodPut, "/api/projects/*/sandbox/personal"},
 	{http.MethodPut, "/api/spend-policy"},
 	// Commands the server runs, and standing answers given in a person's
 	// name.
@@ -98,6 +99,7 @@ var adminRoutes = []struct{ method, pattern string }{
 	{http.MethodPut, "/api/agent-billing"},
 	{http.MethodPut, "/api/agent-logins"},
 	{http.MethodDelete, "/api/agent-logins"},
+	{http.MethodPut, "/api/agent-notices/*"},
 	{http.MethodPut, "/api/issues/tracker"},
 	{http.MethodDelete, "/api/issues/tracker"},
 	{http.MethodPatch, "/api/issues/settings"},

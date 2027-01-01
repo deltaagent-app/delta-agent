@@ -149,9 +149,9 @@ func (o *Orchestrator) runLogOf(run model.Run) runLog {
 	src := runLog{kind: run.AgentKind, path: run.TranscriptPath, session: run.AgentSessionID, pane: run.PaneID, runner: run.RunnerID}
 	if run.AgentKind == transcript.AgentClaude {
 		if run.RunnerID == "" {
-			src.calls = o.toolCallRecords(run.ID)
+			src.calls = o.toolCallRecordsOn(o.localHost().forRun(run.TaskID, run.Sandbox), run.ID)
 		} else if rc := o.runnerConn(run.RunnerID); rc != nil && rc.facts != nil {
-			src.calls = o.toolCallRecordsOn(&host{o: o, rc: rc}, run.ID)
+			src.calls = o.toolCallRecordsOn((&host{o: o, rc: rc}).forRun(run.TaskID, run.Sandbox), run.ID)
 		}
 	}
 	return src

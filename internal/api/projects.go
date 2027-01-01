@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"os"
@@ -300,6 +301,17 @@ func (s *Server) handleSetProjectCostPolicy(w http.ResponseWriter, r *http.Reque
 // off. It is a route of its own so that neither an edit of the project nor an
 // agent's proposal for one reaches the switch.
 func (s *Server) handleSetProjectSandbox(w http.ResponseWriter, r *http.Request) {
+	s.setProjectSwitch(w, r, s.orch.SetProjectSandbox)
+}
+
+// handleSetProjectSandboxPersonal switches whether the project's sandboxed
+// tasks get the person's own instructions and skills, read-only.
+func (s *Server) handleSetProjectSandboxPersonal(w http.ResponseWriter, r *http.Request) {
+	s.setProjectSwitch(w, r, s.orch.SetProjectSandboxPersonal)
+}
+
+// setProjectSwitch decodes {"enabled": bool} for set.
+func (s *Server) setProjectSwitch(w http.ResponseWriter, r *http.Request, set func(context.Context, string, bool) (*model.Project, error)) {
 	var in struct {
 		Enabled *bool `json:"enabled"`
 	}
@@ -310,7 +322,7 @@ func (s *Server) handleSetProjectSandbox(w http.ResponseWriter, r *http.Request)
 		s.writeErrorCode(w, http.StatusBadRequest, "invalid", "enabled is required")
 		return
 	}
-	project, err := s.orch.SetProjectSandbox(r.Context(), r.PathValue("id"), *in.Enabled)
+	project, err := set(r.Context(), r.PathValue("id"), *in.Enabled)
 	if err != nil {
 		s.writeError(w, err)
 		return

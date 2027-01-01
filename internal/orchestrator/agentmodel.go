@@ -301,11 +301,13 @@ func (o *Orchestrator) builtinLaunchArgs(ctx context.Context, task model.Task, r
 			// The session already carries the model it was created with.
 			return args, nil
 		}
-		// The session is made on the machine the agent runs on.
+		// The session is made on the machine the agent runs on, in the home
+		// it runs with.
 		h, legacy, err := o.launchHost(task)
 		if err != nil {
 			return nil, err
 		}
+		h = h.forRun(task.ID, run.Sandbox)
 		if legacy {
 			// A runner of an older build cannot make it. Without a model
 			// choice (refused there) it is only for the transcript, which
@@ -430,7 +432,7 @@ func (o *Orchestrator) runWithOpenCodeOn(ctx context.Context, h *host, dir strin
 		if h.remote() {
 			out, err = o.runInRunnerContainer(ctx, h, dir, argv...)
 		} else {
-			out, err = o.runInContainer(ctx, dir, argv...)
+			out, err = o.runContainerOnce(ctx, h.home, dir, nil, argv...)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("opencode %s (container): %w", what, err)
@@ -651,6 +653,9 @@ func (o *Orchestrator) opencodeHome() (string, error) {
 
 // agentHomeOn is opencodeHome on the machine h.
 func (o *Orchestrator) agentHomeOn(ctx context.Context, h *host) (string, error) {
+	if h.home != "" {
+		return h.home, nil
+	}
 	if !h.remote() {
 		return o.opencodeHome()
 	}

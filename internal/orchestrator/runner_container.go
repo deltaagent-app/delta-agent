@@ -110,6 +110,9 @@ func (o *Orchestrator) prepareRunnerContainerScope(ctx context.Context, h *host,
 	if run.Sandbox != nil && !h.rc.hello.Has(runnerapi.FeatureSandbox) {
 		return nil, errSandboxOldRunner
 	}
+	if run.Sandbox.OwnHome() && !h.rc.hello.Has(runnerapi.FeatureTaskHome) {
+		return nil, errTaskHomeOldRunner
+	}
 	binary := filepath.Base(o.agentBinary(run.AgentKind))
 	if binary == "" || binary == "." || binary == string(os.PathSeparator) {
 		return nil, fmt.Errorf("agent binary %q has no name", o.agentBinary(run.AgentKind))
@@ -141,6 +144,11 @@ func (o *Orchestrator) prepareRunnerContainerScope(ctx context.Context, h *host,
 	if err := h.call(ctx, runnerContainerPrepareTimeout, runnerapi.PathContainerPrepare, req, &out); err != nil {
 		return nil, err
 	}
+	if run.Sandbox.OwnHome() && filepath.Clean(out.Home) != h.home {
+		// The server would read and write another home than the agent's.
+		return nil, fmt.Errorf("the runner made the task's home at %q, not at %q", out.Home, h.home)
+	}
+	o.notePersonalSkipped(ctx, task.ID, run.ID, out.PersonalSkipped)
 	dir := filepath.Join(h.dataDir(), taskScopeRootName, fsSafe(task.ID), "bin")
 	linkDir := filepath.Join(dir, ".container")
 	if err := h.mkdirAll(ctx, linkDir, 0o700); err != nil {
@@ -277,7 +285,12 @@ func (o *Orchestrator) runInRunnerContainer(ctx context.Context, h *host, dir st
 	if !runnerContainers(h) {
 		return nil, runnerUnsupported("container isolation on a runner of an older build: update the runner")
 	}
-	return o.runnerContainerOnce(ctx, h, runnerapi.ContainerRunRequest{Dir: dir, Argv: argv}, opencodeContainerAPITimeout)
+	req := runnerapi.ContainerRunRequest{Dir: dir, Argv: argv}
+	if h.home != "" {
+		req.Policy = o.runnerContainerPolicy(h)
+		req.Policy.Home = h.home
+	}
+	return o.runnerContainerOnce(ctx, h, req, opencodeContainerAPITimeout)
 }
 
 // runnerContainerOnce runs req on the runner h within limit, with the

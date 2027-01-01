@@ -252,6 +252,13 @@ func (o *Orchestrator) runnerContainerCheck(ctx context.Context, h *host, row mo
 		}
 	}
 	policy := o.runnerContainerPolicy(h)
+	home, err := o.checkHome(ctx, h, row)
+	if err != nil {
+		return err
+	}
+	if home != "" {
+		policy.Home = home
+	}
 	req.Container = &runnerapi.CheckContainer{
 		Policy: policy, Image: img, Logins: logins, Name: checkContainerName(row.ID),
 		Labels: map[string]string{

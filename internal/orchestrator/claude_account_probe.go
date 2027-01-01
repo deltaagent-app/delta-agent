@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"deltaagent.app/delta-agent/internal/config"
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/i18n"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/transcript"
@@ -110,7 +111,7 @@ func loggedClaudeDirElsewhere(ref transcript.RunRef, run model.Run) (string, boo
 	if filepath.Clean(dir) == selectedClaudeDir(ref) {
 		return "", false
 	}
-	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+	if info, err := homefs.Stat(path); err != nil || !info.Mode().IsRegular() {
 		return "", false
 	}
 	return dir, true

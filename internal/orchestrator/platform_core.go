@@ -8,6 +8,7 @@ import (
 
 	artifactspkg "deltaagent.app/delta-agent/internal/artifacts"
 	"deltaagent.app/delta-agent/internal/config"
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/transcript"
 )
@@ -313,7 +314,7 @@ func writeCoreFile(dir, core string) error {
 	if _, err := artifactspkg.EnsureWorkDir(dir); err != nil {
 		return err
 	}
-	return writeFileAtomic(filepath.Join(dir, filepath.FromSlash(platformCoreFile)), []byte(core+"\n"), 0o644)
+	return homefs.WriteFile(filepath.Join(dir, filepath.FromSlash(platformCoreFile)), []byte(core+"\n"), 0o644)
 }
 
 // envClaudeCompactWindow is Claude Code's compaction window variable.

@@ -485,6 +485,11 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 	}
 	now := time.Now().UTC()
 	resumeFrom := o.resumeCandidateFor(*task, runs, opts)
+	homeChanged := false
+	if resumeFrom != nil && o.runHomeChanges(ctx, *task, *resumeFrom) {
+		// The conversation is in a home the new run does not have.
+		resumeFrom, homeChanged = nil, true
+	}
 	// A retry whose latest session never got a turn starts fresh; the
 	// timeline says why it did not resume.
 	resumeSkipped := opts.Resume && resumeFrom == nil && task.Status.Terminal() && len(runs) > 0 &&
@@ -498,6 +503,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		// The first fresh start after a move hands its agent the
 		// conversation so far (task_move.go).
 		run.Handoff = cmp.Or(o.questionHandoff(ctx, *task, runs), moveHandoff(runs))
+	}
+	if homeChanged && run.Handoff == "" {
+		run.Handoff = o.renderHomeHandoff(ctx, *task, runs)
 	}
 	if task.IsQuestion() {
 		// What it has to leave unchanged is the checkout as it is now, not
@@ -548,6 +556,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 	// from the recipe stored with the run. Nil in a project without the
 	// sandbox.
 	recipe, err := o.runSandbox(ctx, *task, run)
+	if err == nil && resumeFrom != nil && recipe.OwnHome() != resumeFrom.Sandbox.OwnHome() {
+		err = errors.New("the task's home changed while it was starting; start it again")
+	}
 	if err == nil && recipe != nil {
 		run.Sandbox = recipe
 		err = o.startSetSandbox(ctx, taskID, att, run.ID, recipe)
@@ -594,6 +605,7 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 	if err != nil {
 		return o.failStart(ctx, task, run, att, err.Error(), err)
 	}
+	mh = mh.forRun(taskID, run.Sandbox)
 
 	var pane *herdr.Pane
 	var ready *herdr.Agent
@@ -685,6 +697,10 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			event["fallback"] = true
 		} else if resumeSkipped {
 			event["resume_skipped"] = "no_conversation"
+			if homeChanged {
+				event["resume_skipped"] = "other_home"
+				o.appendRunStatus(ctx, taskID, run.ID, msgHomeChanged, nil)
+			}
 		}
 		if run.Handoff != "" {
 			// A fresh agent after a move or switch: its brief carries the
@@ -845,6 +861,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		settings := map[string]any{}
 		if login != nil {
 			maps.Copy(settings, login.settings)
+		}
+		if o.skipsClaudeWarning(actx, run) {
+			settings[claudeSkipWarning] = true
 		}
 		if !legacy {
 			// Both write their files on the agent's machine.
@@ -3239,8 +3258,8 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 	session := ar.run.AgentSessionID
 	repoPath := ar.task.RepoPath
 	configDir := ar.task.AgentConfigDir
-	if o.agentReadHome() != "" {
-		configDir = o.claudeReadConfigDir(configDir)
+	if home := o.runHome(runSnap); home != "" {
+		configDir = filepath.Join(home, ".claude")
 	}
 	if ar.run.WorktreePath != "" {
 		// Claude keys its project transcript directory off the cwd, so the
@@ -3493,8 +3512,9 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 // pace.
 func (o *Orchestrator) openTranscript(ctx context.Context, task model.Task, run model.Run, ref transcript.RunRef) (transcript.Source, transcript.Cursor, error) {
 	taskID, runID := task.ID, run.ID
-	if !o.tr.Native(ref.AgentKind) {
-		src, err := o.tr.For(ref)
+	tr := o.tr.At(o.runHome(run))
+	if !tr.Native(ref.AgentKind) {
+		src, err := tr.For(ref)
 		return src, transcript.Cursor{}, err
 	}
 	// After a restart, keep tailing a log already found under another
@@ -3513,9 +3533,9 @@ func (o *Orchestrator) openTranscript(ctx context.Context, task model.Task, run 
 			var session, path string
 			var findErr error
 			if ref.AgentKind == transcript.AgentAgy {
-				session, path, findErr = transcript.FindAgySessionByPrompt(o.tr.Home(), ref.RepoPath, task.Prompt, run.StartedAt, time.Time{})
+				session, path, findErr = transcript.FindAgySessionByPrompt(tr.Home(), ref.RepoPath, task.Prompt, run.StartedAt, time.Time{})
 			} else {
-				session, path, findErr = transcript.FindCodexSessionByPrompt(o.tr.Home(), ref.RepoPath, task.Prompt, run.StartedAt, time.Time{})
+				session, path, findErr = transcript.FindCodexSessionByPrompt(tr.Home(), ref.RepoPath, task.Prompt, run.StartedAt, time.Time{})
 			}
 			if findErr == nil && session != "" {
 				ref.AgentSessionID = session
@@ -3523,9 +3543,9 @@ func (o *Orchestrator) openTranscript(ctx context.Context, task model.Task, run 
 			}
 		}
 		if ref.AgentSessionID != "" {
-			if path, ok := o.detectRunTranscript(ref); ok {
+			if path, ok := detectRunTranscript(tr, ref); ok {
 				o.recordTranscript(ctx, taskID, runID, ref.AgentSessionID, path)
-				src, err := o.tr.For(ref)
+				src, err := tr.For(ref)
 				if err == nil && ref.AgentKind == transcript.AgentClaude && !elsewhere {
 					go o.watchClaudeOwner(ctx, taskID, runID, ref, path)
 				}
@@ -3534,7 +3554,8 @@ func (o *Orchestrator) openTranscript(ctx context.Context, task model.Task, run 
 			// The log may be under another account: a shell function or
 			// alias named claude can drop CLAUDE_CONFIG_DIR. Say so and
 			// tail it from there.
-			if !elsewhere && time.Now().After(deadline) {
+			// A task's own home has no other account to look under.
+			if !elsewhere && !run.Sandbox.OwnHome() && time.Now().After(deadline) {
 				if actual, path, ok := o.findClaudeLogElsewhere(ctx, ref); ok {
 					if !o.taskHasHeldClaudeLogin(ctx, task) {
 						selected := o.claudeAccountForDir(ctx, selectedClaudeDir(ref))
@@ -3544,7 +3565,7 @@ func (o *Orchestrator) openTranscript(ctx context.Context, task model.Task, run 
 					continue
 				}
 			}
-		} else if ref.AgentKind == transcript.AgentClaude || ref.AgentKind == transcript.AgentOpenCode || ref.AgentKind == transcript.AgentAgy || o.tr.Native(ref.AgentKind) {
+		} else if ref.AgentKind == transcript.AgentClaude || ref.AgentKind == transcript.AgentOpenCode || ref.AgentKind == transcript.AgentAgy || tr.Native(ref.AgentKind) {
 			if rec, err := o.recoverTranscript(ctx, task, run, time.Time{}); err == nil {
 				o.recordTranscript(ctx, taskID, runID, rec.session, rec.path)
 				return rec.src, rec.cur, nil
@@ -3595,12 +3616,14 @@ func (o *Orchestrator) missingTranscriptNotice(taskID, kind string) statusLine {
 	})
 }
 
-func (o *Orchestrator) detectRunTranscript(ref transcript.RunRef) (string, bool) {
-	if o.tr != nil {
-		if path, ok := o.tr.DetectLog(ref); ok {
+// detectRunTranscript finds a run's log with tr, the registry for the run's
+// home.
+func detectRunTranscript(tr *transcript.Registry, ref transcript.RunRef) (string, bool) {
+	if tr != nil {
+		if path, ok := tr.DetectLog(ref); ok {
 			return path, true
 		}
-		return detectNativeTranscript(o.tr.HomeDir(), ref)
+		return detectNativeTranscript(tr.HomeDir(), ref)
 	}
 	return detectNativeTranscript("", ref)
 }

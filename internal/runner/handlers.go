@@ -312,7 +312,7 @@ func (r *Runner) registry(ref runnerapi.RunRef) *transcript.Registry {
 	if home == r.home {
 		return r.tr
 	}
-	return transcript.NewRegistry(transcript.Deps{HomeDir: home, Prices: r.tr.Prices()})
+	return r.tr.At(home)
 }
 
 func (r *Runner) logFor(w http.ResponseWriter, h string) *openLog {

@@ -694,7 +694,7 @@ func (o *Orchestrator) ensureContainerGateway(ctx context.Context, taskID, runID
 // probeGateway runs container.GatewayProbe in a one-shot container on the
 // run's network with the run's gateway folder mounted.
 func (o *Orchestrator) probeGateway(ctx context.Context, l *containerLaunch) error {
-	spec, err := o.baseOneShotSpec(ctx, l.Runtime, "")
+	spec, err := o.baseOneShotSpec(ctx, l.Runtime, "", "")
 	if err != nil {
 		return err
 	}

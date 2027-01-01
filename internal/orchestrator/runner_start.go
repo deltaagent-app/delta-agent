@@ -67,6 +67,14 @@ func (o *Orchestrator) refuseRunnerStart(ctx context.Context, task model.Task) e
 	if sandboxed && o.conf().Container.Enabled {
 		if hello, ok := o.runnerHello(task.RunnerID); ok && !hello.Has(runnerapi.FeatureSandbox) {
 			return errSandboxOldRunner
+		} else if ok && !hello.Has(runnerapi.FeatureTaskHome) {
+			home, err := o.taskSandboxHome(ctx, task, task.AgentKind)
+			if err != nil {
+				return err
+			}
+			if home.Own {
+				return errTaskHomeOldRunner
+			}
 		}
 	}
 	if o.runnerMachine(task.RunnerID) {

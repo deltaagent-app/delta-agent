@@ -39,6 +39,12 @@ const FeatureContainer = "container-1"
 // runner, which would leave the recipe out.
 const FeatureSandbox = "sandbox-1"
 
+// FeatureTaskHome is announced by a runner that gives a task the home its
+// recipe asks for (internal/taskhome), reads it without following links out of
+// it and removes it with the task. The server refuses a start that needs one
+// on any other runner.
+const FeatureTaskHome = "task-home-1"
+
 // Container operations.
 const (
 	PathContainerPrepare = "/v1/container/prepare"
@@ -160,6 +166,10 @@ type ContainerPrepareResponse struct {
 	// from an older runner, which serves the socket only.
 	Transport string `json:"transport,omitempty"`
 	Relay     string `json:"relay,omitempty"`
+	// Home is the home the runner made for the task, when its recipe has one
+	// of its own, and PersonalSkipped the person's files it left out.
+	Home            string                 `json:"home,omitempty"`
+	PersonalSkipped []model.SandboxSkipped `json:"personal_skipped,omitempty"`
 }
 
 // ContainerImageRequest makes an image available on the runner. Check only

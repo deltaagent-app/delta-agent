@@ -300,7 +300,7 @@ func (c uninstallCLI) run(ctx context.Context, args []string) int {
 	}
 	fmt.Fprintln(c.out, "Delta Agent uninstalled.")
 	if plan.keepData {
-		fmt.Fprintf(c.out, "Kept data in %s: database, backups, secrets key, worktrees, task-scope, container-home, agent-home, ACME, container, tool-calls, samples and move.\n",
+		fmt.Fprintf(c.out, "Kept data in %s: database, backups, secrets key, worktrees, task-scope, container-home, task-homes, agent-signins, agent-home, ACME, container, tool-calls, samples and move.\n",
 			plan.cfg.Storage.DataDir)
 	}
 	if len(plan.skipped) > 0 {
@@ -441,7 +441,7 @@ func (p *uninstallPlan) printInventory(w io.Writer) {
 	}
 	if p.keepData {
 		fmt.Fprintf(w, "Data under %s is kept (database, backups, secrets key, worktrees, task-scope,\n"+
-			"container-home, agent-home, ACME, container, tool-calls, samples and move).\n", p.cfg.Storage.DataDir)
+			"container-home, task-homes, agent-signins, agent-home, ACME, container, tool-calls, samples and move).\n", p.cfg.Storage.DataDir)
 	}
 }
 

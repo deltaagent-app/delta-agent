@@ -17,6 +17,7 @@ import (
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/events"
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/limits"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/store"
@@ -606,7 +607,7 @@ func (o *Orchestrator) runAgentLogin(ctx context.Context, task model.Task, run m
 	t := task
 	t.AgentKind = run.AgentKind
 	if run.AgentKind == transcript.AgentOpenCode {
-		login, err := o.runOpenCodeLogins(ctx, t)
+		login, err := o.runOpenCodeLogins(ctx, t, run.Sandbox.OwnHome())
 		if err != nil || !opencodeOnClaudeAgent(t.AgentKind, t.AgentModel) {
 			return login, err
 		}
@@ -743,17 +744,7 @@ func withClaudeSettings(args []string, extra map[string]any) ([]string, error) {
 // CLAUDE_CONFIG_DIR, else in the home it runs with (the container home, the
 // agent user's home through its view, the server's own home).
 func (o *Orchestrator) claudeRunConfigFile(env map[string]string) string {
-	if dir := strings.TrimSpace(env[claudeConfigDirEnvName]); dir != "" {
-		return filepath.Join(dir, claudeGlobalConfigName)
-	}
-	if home := o.agentReadHome(); home != "" {
-		return filepath.Join(home, claudeGlobalConfigName)
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(home, claudeGlobalConfigName)
+	return o.claudeRunConfigFileOn(o.localHost(), env)
 }
 
 // seedClaudeOnboarding marks Claude Code's first-run screens (the theme
@@ -768,7 +759,7 @@ func seedClaudeOnboarding(path string) error {
 	}
 	doc := map[string]any{}
 	mode := os.FileMode(0o600)
-	raw, err := os.ReadFile(path)
+	raw, err := homefs.ReadFile(path)
 	switch {
 	case err == nil:
 		if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
@@ -777,7 +768,7 @@ func seedClaudeOnboarding(path string) error {
 		if done, _ := doc["hasCompletedOnboarding"].(bool); done {
 			return nil
 		}
-		if info, err := os.Stat(path); err == nil {
+		if info, err := homefs.Stat(path); err == nil {
 			mode = info.Mode().Perm()
 		}
 	case errors.Is(err, os.ErrNotExist):
@@ -789,25 +780,7 @@ func seedClaudeOnboarding(path string) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".claude.json.platform-*")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	defer os.Remove(name)
-	if err := tmp.Chmod(mode); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if _, err := tmp.Write(append(out, '\n')); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(name, path)
+	return homefs.WriteFile(path, append(out, '\n'), mode)
 }
 
 // claudeRunConfigFileOn is claudeRunConfigFile on the machine h: on a
@@ -815,13 +788,13 @@ func seedClaudeOnboarding(path string) error {
 // (its agent user's view or container home under the runner's data
 // directory, else the runner's own home).
 func (o *Orchestrator) claudeRunConfigFileOn(h *host, env map[string]string) string {
-	if h == nil || !h.remote() {
-		return o.claudeRunConfigFile(env)
-	}
 	if dir := strings.TrimSpace(env[claudeConfigDirEnvName]); dir != "" {
 		return filepath.Join(dir, claudeGlobalConfigName)
 	}
-	if home := h.rebase(o.agentReadHome()); home != "" {
+	if h == nil {
+		h = o.localHost()
+	}
+	if home := h.readHome(); home != "" {
 		return filepath.Join(home, claudeGlobalConfigName)
 	}
 	home, err := h.homeDir()

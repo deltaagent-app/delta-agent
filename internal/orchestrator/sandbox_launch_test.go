@@ -34,7 +34,8 @@ type sandboxLaunch struct {
 	event   map[string]any
 }
 
-func launchInProject(t *testing.T, on bool, kind, mode string, mutate func(*config.Config)) sandboxLaunch {
+// before runs once the project is there, right before the start.
+func launchInProject(t *testing.T, on bool, kind, mode string, mutate func(*config.Config), before ...func(*sandboxLaunch)) sandboxLaunch {
 	t.Helper()
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	eng := newFakeEngine(t)
@@ -69,6 +70,10 @@ func launchInProject(t *testing.T, on bool, kind, mode string, mutate func(*conf
 	if err := l.st.CreateTask(ctx, model.Task{ID: id, ProjectID: project.ID, Title: "b", Prompt: "do", RepoPath: l.repo,
 		AgentKind: kind, Status: model.TaskQueued, PermissionMode: mode}); err != nil {
 		t.Fatal(err)
+	}
+	l.task.ProjectID = project.ID
+	for _, f := range before {
+		f(&l)
 	}
 	// A start that is refused answers with an error and a failed task.
 	_, _ = l.o.StartTask(ctx, id)

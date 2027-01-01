@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -15,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"deltaagent.app/delta-agent/internal/events"
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/i18n"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/modules"
@@ -869,7 +869,7 @@ func (o *Orchestrator) connectionsDir(projectID string) (string, error) {
 // a runner, under the runner's data directory or its agent's home.
 func (o *Orchestrator) connectionsDirOn(h *host, projectID string) (string, error) {
 	base := h.stateDir()
-	if view := h.rebase(o.agentReadHome()); view != "" {
+	if view := h.readHome(); view != "" {
 		base = filepath.Join(view, ".local", "state", "platform")
 	}
 	if base == "" {
@@ -887,33 +887,10 @@ func (o *Orchestrator) connectionsDirOn(h *host, projectID string) (string, erro
 
 // writePrivateFile replaces path atomically with an owner-only file.
 func writePrivateFile(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	if err := homefs.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	if err := tmp.Chmod(0o600); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(name)
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(name)
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(name)
-		return err
-	}
-	if err := os.Rename(name, path); err != nil {
-		_ = os.Remove(name)
-		return err
-	}
-	return nil
+	return homefs.WriteFile(path, data, 0o600)
 }
 
 // writeMCPFile writes one configuration file and returns its path, or "" when
@@ -961,7 +938,7 @@ func (o *Orchestrator) agentSidePath(path string) string {
 
 // agentSidePathOn is agentSidePath on the machine h.
 func (o *Orchestrator) agentSidePathOn(ctx context.Context, h *host, path string) string {
-	view := h.rebase(o.agentReadHome())
+	view := h.readHome()
 	if view == "" || !within(path, view) {
 		return path
 	}
