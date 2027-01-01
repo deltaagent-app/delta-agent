@@ -120,7 +120,7 @@ import (
 // Version 61 takes out the named agents, which were archived: a subtask goes
 // to an agent kind, and profile_id starts nothing any more.
 // Version 62 gates keeping a task open after its merge.
-const builtinSkillVersion = 62
+const builtinSkillVersion = 63
 
 // Groups the seeded skills are listed under. Migration 0038 backfills them
 // onto existing rows, edited or not.
@@ -657,7 +657,8 @@ func platformBuiltinSkills() []model.Skill {
 				"- A permission_mode above your own task's, and PATCH of a queued task (beyond",
 				"  its title), template, schedule or trigger, or rotating a trigger's",
 				"  secret, when it runs above your own mode.",
-				"  A project's permission defaults are the human's (PATCH /api/projects/{id}).",
+				"  A project's permission defaults are the human's (PATCH /api/projects/{id}),",
+				"  and so is its sandbox (PUT /api/projects/{id}/sandbox).",
 				"- POST /api/tasks/{id}/messages to a live task whose permission_mode is",
 				"  above your own task's: its agent would act on your words with more than",
 				"  you may. The server refuses it; tell the human what you would send.",

@@ -24,7 +24,8 @@ listen address, `[server] public_url`'s host, nor listed in
 [Run tokens](#run-tokens)) called a route only the human may call, and
 `403 task_scope` means it reached for another task's secrets, and
 `403 question_reads_only` that the task of a question about the code tried more
-than reading. `502` means herdr returned an unrecognised protocol
+than reading, and `403 sandbox_reads_only` the same of a run whose sandbox
+recipe is Read only. `502` means herdr returned an unrecognised protocol
 error; `503` means herdr is unreachable or the client is shut down, and
 `503 secrets_locked` means the secrets key has not opened since the server
 started (see [Secrets key](#secrets-key)). `409` codes
@@ -470,6 +471,7 @@ interface Project {
   unattended_permission_mode: PermissionMode; // default for new schedules and triggers; new projects "sandbox"
   container_image_source: "auto" | "default" | "image"; // task container image (see Project container image); default "auto"
   container_image: string;      // the image for "image"; kept while another source is chosen
+  sandbox: boolean;             // default false; true starts new runs from a sandbox recipe (see Project sandbox)
   protected_branches: string[]; // branches no agent merges into by itself; * stands for any text; [] = none
   close_merged_tasks: boolean;  // default false; true marks a task done after a person merged its request (see Tasks after their merge)
   close_merged_since?: string;  // merges before this do not count; absent = every merge does, or the setting is off
@@ -925,6 +927,7 @@ interface Run {
   context?: RunContext;         // absent until the log shows a call of the run
   resumed?: boolean;            // this attempt reattached to the previous session
   permission_mode?: PermissionMode; // the mode this attempt launched with; absent before migration 0053
+  sandbox?: SandboxRecipe;      // what this attempt may reach; absent without the project's sandbox (see Project sandbox)
   billing?: "subscription"|"api_key"; // its account's billing mode when it started; absent = none yet (follows the account's current mode)
   prompt_delivery_id?: string;  // set once the initial prompt is durable; "resumed" for a resumed attempt
   // Isolated git worktree (present when the task ran with [git] worktrees on).
@@ -2227,6 +2230,7 @@ fails or the redemption outcome is uncertain.
 | GET | `/api/projects/insights?weeks=` | – | `CrossProjectInsights` (weeks 1–26, default 8; not project-scoped; weeks in the caller's timezone) |
 | GET | `/api/projects/{id}/cost-policy` | – | `ProjectCostStatus` |
 | PUT | `/api/projects/{id}/cost-policy` | `ProjectCostUpdate` | 204 (human gate) |
+| PUT | `/api/projects/{id}/sandbox` | `{enabled}` | `Project` (human gate; 400 without `enabled`) |
 | GET | `/api/projects/{id}/container-image` | – | `ProjectContainerImage` (see Project container image) |
 | GET | `/api/spend-policy` | – | `SpendStatus` (see Spend limits) |
 | PUT | `/api/spend-policy` | `SpendPolicyUpdate` | 204 (human gate; 409 `spend_policy_changed`) |
@@ -4184,6 +4188,40 @@ rebuilt, and its agent layer is rebuilt at the next start. The run's
 devcontainer, `devcontainer`; `container.image_build` carries `image`,
 `source`, `base`, `devcontainer`, `service`, `features` (references), `log`
 and `outdated` when set.
+
+### Project sandbox
+
+`PUT /api/projects/{id}/sandbox` with `{"enabled": true|false}` switches the
+sandbox of a project's new runs on or off. Only an admin can, and never an
+agent: `PATCH /api/projects/{id}` ignores the field. Running tasks finish the
+way they started; queued tasks follow the project when they start. With it on,
+a start fails while `[container]` is off or on a runner that does not announce
+`sandbox-1`.
+
+```ts
+type SandboxRule = { want: string; now: string }; // what the mode asks for, and what holds for this run; they differ = not enforced yet
+type SandboxRecipe = {
+  version: number;              // 1; 0 = the stored recipe cannot be read
+  mode: PermissionMode;         // the column it follows: read_only | ask | sandbox | full
+  task_mode?: PermissionMode;   // the task's own mode where that is another (cli and edit follow ask)
+  mounts: {
+    part: "workspace" | "git" | "artifacts" | "home" | "temp";
+    access: "read" | "write";
+    shared?: "repository" | "tasks"; // absent = the task's own
+  }[];
+  hosts: { model: string[]; list: string[]; other: SandboxRule }; // other: refuse | ask | public | any
+  commits: SandboxRule;         // none | own_branch | any_branch
+  push: SandboxRule;            // none | ask | own_branch | agent
+  api: SandboxRule;             // read | task
+  ask_secrets: SandboxRule;     // secrets set to "always ask": none | ask | refuse
+  tools: SandboxRule;           // connection tools: read | allowed_ask | allowed | all_but_ask | agent
+  credentials: { kind: "sign_in" | "run_token" | "connection"; name?: string }[]; // names, never values
+  limits: { cpus?: string; memory_max?: string; memory_high?: string; swap_max?: string };
+};
+```
+
+`agent` as `now` means that nothing outside the agent's own program holds the
+rule.
 
 ### Project cost policy
 
@@ -9699,7 +9737,7 @@ mutating route needs `operator`, and these need `admin`: `/api/users` and
 /api/settings`, `POST /api/settings/reset`, `POST /api/health/fix`, `POST
 /api/webhooks/test`, `GET /api/fs`, `POST/PATCH/DELETE` projects, `POST
 /api/projects/{id}/import`, `POST /api/projects/clone`, `POST
-/api/projects/sample`, `DELETE /api/projects/{id}/sample`, `PUT /api/projects/{id}/cost-policy`, `PUT /api/spend-policy`, `POST/PATCH/DELETE`
+/api/projects/sample`, `DELETE /api/projects/{id}/sample`, `PUT /api/projects/{id}/cost-policy`, `PUT /api/projects/{id}/sandbox`, `PUT /api/spend-policy`, `POST/PATCH/DELETE`
 checks and dialog rules, `POST /api/skill-sources` and `…/{id}/pull`, `GET
 /api/tasks/{id}/secrets/{name}` (a value in plain text), `POST/PATCH/DELETE`
 secrets and connections, `POST /api/connections/catalog/{template}`, `PATCH
@@ -10295,7 +10333,8 @@ sign-in is on.
   /api/settings/reset`, `POST /api/webhooks/test`, every `/api/push/devices`
   route, `GET/PUT /api/me/model-preferences`, `GET
   /api/me/model-preferences/effective`, `PUT/DELETE /api/tasks/{id}/watch`, `PUT /api/tasks/{id}/keep-open`, `POST /api/notifications/held/release`, `POST/PATCH/DELETE` projects,
-  `PUT /api/projects/{id}/cost-policy`, `PUT /api/spend-policy`, `PUT /api/agent-accounts`,
+  `PUT /api/projects/{id}/cost-policy`, `PUT /api/projects/{id}/sandbox`,
+  `PUT /api/spend-policy`, `PUT /api/agent-accounts`,
   `PUT /api/agent-billing`, `PUT/DELETE /api/agent-logins`,
   `POST /api/projects/{id}/import`, `POST /api/projects/clone`,
   `POST /api/projects/sample`, `DELETE /api/projects/{id}/sample`,
@@ -10310,7 +10349,9 @@ sign-in is on.
   for its own task; another task's id is `403 task_scope`.
 - The run token of a task that only answers a question about the code
   (`task.question`) reads: any method but `GET` and `HEAD`, and every
-  task-scoped secret route, is `403 question_reads_only`.
+  task-scoped secret route, is `403 question_reads_only`. The run token of a
+  run whose sandbox recipe has `api.now` `read` is held the same way, with
+  `403 sandbox_reads_only`.
 - A run token reaches its own task's project only, by the check a
   person limited to some projects gets (see
   [Project membership](#project-membership)), whoever started the task. Rows

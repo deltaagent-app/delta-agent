@@ -13316,6 +13316,10 @@
             "description": "Sample reports a practice project Delta Agent wrote into its data\ndirectory (POST /api/projects/sample), so the panel suggests its\nbriefs. Filled from the path in API responses; never stored.",
             "type": "boolean"
           },
+          "sandbox": {
+            "description": "Sandbox starts every new run of the project from a sandbox recipe\n(SandboxRecipe). Off unless an admin switches it on, by a route of its\nown: neither the project's other settings nor an agent change it.",
+            "type": "boolean"
+          },
           "stats": {
             "$ref": "#/components/schemas/ProjectStats",
             "description": "Stats is populated on list/detail responses."
@@ -13342,6 +13346,7 @@
           "path",
           "permission_mode",
           "protected_branches",
+          "sandbox",
           "unattended_permission_mode",
           "updated_at"
         ],
@@ -15035,6 +15040,10 @@
             "description": "RunnerID is the remote runner the run ran on; empty is this machine.\nIts workspace and pane ids carry the runner id as a prefix\n(\"\u003crunner id\u003e/\u003cid\u003e\").",
             "type": "string"
           },
+          "sandbox": {
+            "$ref": "#/components/schemas/SandboxRecipe",
+            "description": "Sandbox is the recipe the run started with, in a project that has the\nswitch on (Project.Sandbox). Nil on every other run."
+          },
           "started_at": {
             "format": "date-time",
             "type": "string"
@@ -15241,6 +15250,170 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "SandboxCredential": {
+        "description": "SandboxCredential is one credential the run holds, by name.",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "SandboxHosts": {
+        "description": "SandboxHosts is where the run connects to.",
+        "properties": {
+          "list": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "model": {
+            "description": "Model are the hosts of the agent's model and sign-in, List the further\nones it may reach, written as [container] allow takes them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "other": {
+            "$ref": "#/components/schemas/SandboxRule",
+            "description": "Other is what happens with any other host."
+          }
+        },
+        "required": [
+          "list",
+          "model",
+          "other"
+        ],
+        "type": "object"
+      },
+      "SandboxLimits": {
+        "description": "SandboxLimits is how much of the machine the run gets, written as the\nconfiguration writes it (\"8G\", \"1.5\"). Empty is no limit.",
+        "properties": {
+          "cpus": {
+            "type": "string"
+          },
+          "memory_high": {
+            "type": "string"
+          },
+          "memory_max": {
+            "description": "MemoryMax is the limit, MemoryHigh where the run is held back and\nSwapMax the swap it gets on top.",
+            "type": "string"
+          },
+          "swap_max": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SandboxMount": {
+        "description": "SandboxMount is one part of the disk the run sees.",
+        "properties": {
+          "access": {
+            "type": "string"
+          },
+          "part": {
+            "description": "Part says which; the engine knows where it is.",
+            "type": "string"
+          },
+          "shared": {
+            "description": "Shared says whose it is besides this task's: repository or tasks, empty\nfor the task's own.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "access",
+          "part"
+        ],
+        "type": "object"
+      },
+      "SandboxRecipe": {
+        "description": "SandboxRecipe is what one run may reach: what it sees of the disk, which\nhosts it connects to, which credentials it holds, what Delta Agent's API\ntakes from it, and how much of the machine it gets. It holds names only,\nnever the value of a secret, a token or a path.",
+        "properties": {
+          "api": {
+            "$ref": "#/components/schemas/SandboxRule",
+            "description": "API is what the run's token may do on Delta Agent's API."
+          },
+          "ask_secrets": {
+            "$ref": "#/components/schemas/SandboxRule",
+            "description": "AskSecrets are the secrets set to \"always ask\"; Tools the tools of the\nproject's connections."
+          },
+          "commits": {
+            "$ref": "#/components/schemas/SandboxRule"
+          },
+          "credentials": {
+            "description": "Credentials names what the run holds.",
+            "items": {
+              "$ref": "#/components/schemas/SandboxCredential"
+            },
+            "type": "array"
+          },
+          "hosts": {
+            "$ref": "#/components/schemas/SandboxHosts"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/SandboxLimits"
+          },
+          "mode": {
+            "description": "Mode is the column of the table of modes the recipe follows: read_only,\nask, sandbox or full. TaskMode is the task's own mode where that is\nanother one (cli and edit follow ask).",
+            "type": "string"
+          },
+          "mounts": {
+            "items": {
+              "$ref": "#/components/schemas/SandboxMount"
+            },
+            "type": "array"
+          },
+          "push": {
+            "$ref": "#/components/schemas/SandboxRule"
+          },
+          "task_mode": {
+            "type": "string"
+          },
+          "tools": {
+            "$ref": "#/components/schemas/SandboxRule"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "api",
+          "ask_secrets",
+          "commits",
+          "credentials",
+          "hosts",
+          "limits",
+          "mode",
+          "mounts",
+          "push",
+          "tools",
+          "version"
+        ],
+        "type": "object"
+      },
+      "SandboxRule": {
+        "description": "SandboxRule is one rule of the recipe: what the mode asks for (Want) and\nwhat holds for this run (Now). They differ while the part that enforces the\nrule is not built, and the panel then says so.",
+        "properties": {
+          "now": {
+            "type": "string"
+          },
+          "want": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "now",
+          "want"
+        ],
         "type": "object"
       },
       "Schedule": {
@@ -38956,6 +39129,107 @@
           }
         },
         "summary": "Removes an archived sample project with its tasks, their worktrees and its folder in the data directory",
+        "tags": [
+          "Projects"
+        ],
+        "x-human-gate": true,
+        "x-required-role": "admin"
+      }
+    },
+    "/api/projects/{id}/sandbox": {
+      "put": {
+        "description": "**Documented contract:** Body: `{\"enabled\": true}` · Returns: `Project` (human gate)",
+        "operationId": "putProjectsByIDSandbox",
+        "parameters": [
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Switch project sandbox",
         "tags": [
           "Projects"
         ],

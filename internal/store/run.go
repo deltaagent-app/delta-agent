@@ -27,7 +27,7 @@ const runColumns = `id, task_id, attempt, herdr_session,
 	agent_version, agent_compat,
 	context_calls, context_start, context_start_cached, context_peak,
 	context_compactions, context_compacted, context_cache_rewrites,
-	context_cache_rewrite_tokens, agent_model, agent_model_choice`
+	context_cache_rewrite_tokens, agent_model, agent_model_choice, sandbox`
 
 // CreateRun inserts a new run. StartedAt defaults to now, LastActivityAt to
 // StartedAt and Status to starting. Usage and Resumed are copied into their
@@ -83,7 +83,11 @@ func insertRun(ctx context.Context, ex sqlExecer, r model.Run) error {
 	if u == nil {
 		u = &model.Usage{}
 	}
-	_, err := ex.ExecContext(ctx, `
+	sandbox, err := encodeSandbox(r.Sandbox)
+	if err != nil {
+		return wrapID("create run", r.ID, err)
+	}
+	_, err = ex.ExecContext(ctx, `
 		INSERT INTO run (id, task_id, attempt, herdr_session, workspace_id, pane_id,
 		                 agent_name, agent_kind, agent_account, agent_session_id, transcript_path,
 		                 status, started_at, ended_at, exit_reason, last_activity_at,
@@ -92,8 +96,8 @@ func insertRun(ctx context.Context, ex sqlExecer, r model.Run) error {
 		                 cost_usd, model, context_window, resumed,
 		                 worktree_path, branch, base_commit, base_branch,
 		                 base_tree, pr_url, checkout_branch, permission_mode, billing, runner_id, handoff,
-		                 agent_version, agent_compat, agent_model, agent_model_choice)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		                 agent_version, agent_compat, agent_model, agent_model_choice, sandbox)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.ID, r.TaskID, r.Attempt, r.HerdrSession, nullString(r.WorkspaceID),
 		nullString(r.PaneID), nullString(r.AgentName), r.AgentKind, r.AgentAccount,
 		nullString(r.AgentSessionID), nullString(r.TranscriptPath), string(r.Status),
@@ -105,7 +109,7 @@ func insertRun(ctx context.Context, ex sqlExecer, r model.Run) error {
 		nullString(r.BaseCommit), nullString(r.BaseBranch),
 		nullString(r.BaseTree), nullString(r.PRURL), nullString(r.CheckoutBranch),
 		nullString(r.PermissionMode), nullString(r.Billing), r.RunnerID, r.Handoff,
-		r.AgentVersion, r.AgentCompat, r.AgentModel, r.AgentModelChoice)
+		r.AgentVersion, r.AgentCompat, r.AgentModel, r.AgentModelChoice, sandbox)
 	if err != nil {
 		return wrapID("create run", r.ID, err)
 	}
@@ -118,7 +122,8 @@ func insertRun(ctx context.Context, ex sqlExecer, r model.Run) error {
 //
 // Usage and Resumed are deliberately not written here: SetRunUsage is the
 // authoritative, narrow usage writer, and resumed is fixed when the row is
-// created, as are permission_mode and billing. base_tree, pr_url and checkout_branch have their own narrow writers
+// created, as are permission_mode and billing; sandbox is the start's
+// (SetRunSandbox). base_tree, pr_url and checkout_branch have their own narrow writers
 // too (SetRunBaseTree, SetRunPRURL, SetRunCheckoutBranch). A full-row update from an older copy therefore cannot roll back a
 // fresh usage report.
 func (s *Store) UpdateRun(ctx context.Context, r model.Run) error {
@@ -624,6 +629,50 @@ func (s *Store) setRunText(ctx context.Context, op, column, runID, value string)
 	return nil
 }
 
+// SetRunSandbox records the recipe a run starts with, once the start knows all
+// of it. UpdateRun does not write it.
+func (s *Store) SetRunSandbox(ctx context.Context, runID string, recipe *model.SandboxRecipe) error {
+	value, err := encodeSandbox(recipe)
+	if err != nil {
+		return wrapID("set run sandbox", runID, err)
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE run SET sandbox = ? WHERE id = ?`, value, runID)
+	if err != nil {
+		return wrapID("set run sandbox", runID, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return wrapID("set run sandbox", runID, err)
+	}
+	if n == 0 {
+		return wrapID("set run sandbox", runID, ErrNotFound)
+	}
+	return nil
+}
+
+// encodeSandbox is a run's recipe as its column holds it, "" for none.
+func encodeSandbox(recipe *model.SandboxRecipe) (string, error) {
+	if recipe == nil {
+		return "", nil
+	}
+	b, err := json.Marshal(recipe)
+	return string(b), err
+}
+
+// decodeSandbox reads a run's recipe. One that does not parse is an empty
+// recipe, never none: no engine carries that out and its token only reads,
+// where a run without a recipe would count as one without a sandbox.
+func decodeSandbox(s string) *model.SandboxRecipe {
+	if s == "" {
+		return nil
+	}
+	var recipe model.SandboxRecipe
+	if json.Unmarshal([]byte(s), &recipe) != nil {
+		return &model.SandboxRecipe{}
+	}
+	return &recipe
+}
+
 // SetRunAgentModel records the exact model a run starts with, once the
 // family its task chose is resolved. UpdateRun does not write it.
 func (s *Store) SetRunAgentModel(ctx context.Context, runID, mdl string) error {
@@ -861,6 +910,7 @@ func scanRun(sc rowScanner) (*model.Run, error) {
 		resumed      int
 		rc           model.RunContext
 		compacted    string
+		sandbox      string
 	)
 	if err := sc.Scan(&r.ID, &r.TaskID, &r.Attempt, &r.HerdrSession,
 		&r.WorkspaceID, &r.PaneID, &r.AgentName, &r.AgentKind, &r.AgentAccount,
@@ -873,9 +923,10 @@ func scanRun(sc rowScanner) (*model.Run, error) {
 		&r.AgentVersion, &r.AgentCompat,
 		&rc.Calls, &rc.StartTokens, &rc.StartCachedTokens, &rc.PeakTokens,
 		&rc.Compactions, &compacted, &rc.CacheRewrites, &rc.CacheRewriteTokens,
-		&r.AgentModel, &r.AgentModelChoice); err != nil {
+		&r.AgentModel, &r.AgentModelChoice, &sandbox); err != nil {
 		return nil, err
 	}
+	r.Sandbox = decodeSandbox(sandbox)
 	r.Status = model.RunStatus(status)
 	r.StartedAt = timeFromNull(startedAt)
 	r.EndedAt = timePtrFromNull(endedAt)

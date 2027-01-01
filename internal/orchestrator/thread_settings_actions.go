@@ -99,6 +99,7 @@ func personSettings(project string) []personSetting {
 		form("protected_branches", "The branches no agent merges into by itself. You can propose a change with "+changeProtectedName+", which only they accept."),
 		form("close_merged_tasks", "Whether a task is marked done by itself once its request is merged. You can propose a change with "+changePermissionsName+", which only they accept."),
 		form("dialog_rules", "The rules that answer an agent's questions in the person's name. You can propose a change with "+changeRuleName+", which only they accept."),
+		form("sandbox", "Whether its new tasks run in Delta Agent's sandbox. Only an admin switches it."),
 		form("path", "The folder the project works in."),
 		form("runner", "The machine its tasks run on."),
 		form("cleanup_claude_scratchpads", "Whether ended sessions' scratch folders are removed."),
@@ -275,6 +276,7 @@ func readSettings(ctx context.Context, o *Orchestrator, p *actionPerson, input j
 		"permission_mode": project.PermissionMode, "unattended_permission_mode": project.UnattendedPermissionMode,
 		"protected_branches": project.ProtectedBranches, "close_merged_tasks": project.CloseMergedTasks,
 		"cleanup_claude_scratchpads": project.CleanupClaudeScratchpads,
+		"sandbox":                    project.Sandbox,
 		"allowed_agent_kinds":        cost.AllowedAgentKinds, "allowed_claude_accounts": cost.AllowedClaudeAccounts,
 		"extra_usage": cost.ExtraUsage,
 	}

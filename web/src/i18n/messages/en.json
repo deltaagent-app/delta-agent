@@ -24179,6 +24179,242 @@
     "defaultMessage": "Brief it: {brief}",
     "description": "Accessible name of the button. {brief} is the brief's title."
   },
+  "sandbox.api.label": {
+    "defaultMessage": "Delta Agent",
+    "description": "Task page, sandbox: label; what the agent may do in Delta Agent itself."
+  },
+  "sandbox.api.read": {
+    "defaultMessage": "Reads only",
+    "description": "Task page, sandbox: the agent reads Delta Agent’s data and changes nothing."
+  },
+  "sandbox.api.task": {
+    "defaultMessage": "What a task may do",
+    "description": "Task page, sandbox: the agent has the usual rights of a task."
+  },
+  "sandbox.commits.anyBranch": {
+    "defaultMessage": "On any branch of the repository",
+    "description": "Task page, sandbox: where the agent can commit."
+  },
+  "sandbox.commits.label": {
+    "defaultMessage": "Commits",
+    "description": "Task page, sandbox: label; Git commits."
+  },
+  "sandbox.commits.none": {
+    "defaultMessage": "None",
+    "description": "Task page, sandbox: the agent cannot commit."
+  },
+  "sandbox.commits.ownBranch": {
+    "defaultMessage": "Only on its own branch",
+    "description": "Task page, sandbox: where the agent can commit."
+  },
+  "sandbox.credentials.connection": {
+    "defaultMessage": "connection {name}",
+    "description": "Task page, sandbox: in a list of credentials. {name} is a connection’s name."
+  },
+  "sandbox.credentials.label": {
+    "defaultMessage": "Credentials",
+    "description": "Task page, sandbox: label; what the run is signed in to. Names, never values."
+  },
+  "sandbox.credentials.runToken": {
+    "defaultMessage": "a token for this run",
+    "description": "Task page, sandbox: in a list of credentials: the token for Delta Agent’s API."
+  },
+  "sandbox.credentials.signIn": {
+    "defaultMessage": "{agent} sign-in",
+    "description": "Task page, sandbox: {agent} is an agent CLI’s name."
+  },
+  "sandbox.hosts.list": {
+    "defaultMessage": "Also listed",
+    "description": "Task page, sandbox: label of the other hosts the run may reach."
+  },
+  "sandbox.hosts.model": {
+    "defaultMessage": "Model",
+    "description": "Task page, sandbox: label of the hosts of the agent’s model and sign-in."
+  },
+  "sandbox.hosts.none": {
+    "defaultMessage": "None",
+    "description": "Task page, sandbox: no hosts in the list."
+  },
+  "sandbox.intro": {
+    "defaultMessage": "What this run may reach. The sandbox is still being built.",
+    "description": "Task page, sandbox: first line of the panel."
+  },
+  "sandbox.limits.cpus": {
+    "defaultMessage": "{cpus} CPUs",
+    "description": "Task page, sandbox: {cpus} is a number as configured, such as 2 or 1.5."
+  },
+  "sandbox.limits.label": {
+    "defaultMessage": "Limits",
+    "description": "Task page, sandbox: label; processor and memory."
+  },
+  "sandbox.limits.memory": {
+    "defaultMessage": "{memory} of memory",
+    "description": "Task page, sandbox: {memory} is a size as configured, such as 8G."
+  },
+  "sandbox.limits.none": {
+    "defaultMessage": "No limits set",
+    "description": "Task page, sandbox: no processor or memory limit."
+  },
+  "sandbox.mode.follows": {
+    "defaultMessage": "The task’s own mode follows these rules in the sandbox.",
+    "description": "Task page, sandbox: under the mode when the task has another one (Auto-edit or the agent’s own settings)."
+  },
+  "sandbox.mode.label": {
+    "defaultMessage": "Mode",
+    "description": "Task page, sandbox: label of the permission mode whose rules the run follows."
+  },
+  "sandbox.more.hint": {
+    "defaultMessage": "{hosts} hosts",
+    "description": "Task page, sandbox: beside “Hosts and credentials”. {hosts} is a number."
+  },
+  "sandbox.more.title": {
+    "defaultMessage": "Hosts and credentials",
+    "description": "Task page, sandbox: opens the lists."
+  },
+  "sandbox.notEnforced": {
+    "defaultMessage": "Planned, not enforced yet: {rule}",
+    "description": "Task page, sandbox: under a rule that Delta Agent does not enforce yet. {rule} is the planned rule as a sentence part, such as “Only on its own branch”."
+  },
+  "sandbox.otherHosts.any": {
+    "defaultMessage": "Any host, private addresses included",
+    "description": "Task page, sandbox: network rule."
+  },
+  "sandbox.otherHosts.ask": {
+    "defaultMessage": "You are asked about a new host",
+    "description": "Task page, sandbox: network rule."
+  },
+  "sandbox.otherHosts.label": {
+    "defaultMessage": "Network",
+    "description": "Task page, sandbox: label; what the agent reaches on the internet."
+  },
+  "sandbox.otherHosts.public": {
+    "defaultMessage": "Any public host, no private addresses",
+    "description": "Task page, sandbox: network rule."
+  },
+  "sandbox.otherHosts.refuse": {
+    "defaultMessage": "Its model and the listed hosts; others are refused",
+    "description": "Task page, sandbox: network rule. The list is under “Hosts and credentials”."
+  },
+  "sandbox.otherHosts.webSearch": {
+    "defaultMessage": "The agent’s own web search is not limited yet: its provider does the searching.",
+    "description": "Note under the Network rule of a task's sandbox. Claude and Codex can search the web at their provider, outside the sandbox."
+  },
+  "sandbox.push.agent": {
+    "defaultMessage": "Only the agent’s own settings hold it back",
+    "description": "Task page, sandbox: Delta Agent does not stop a push."
+  },
+  "sandbox.push.ask": {
+    "defaultMessage": "You are asked each time",
+    "description": "Task page, sandbox: what happens when the agent pushes."
+  },
+  "sandbox.push.label": {
+    "defaultMessage": "Push",
+    "description": "Task page, sandbox: label; git push."
+  },
+  "sandbox.push.none": {
+    "defaultMessage": "None",
+    "description": "Task page, sandbox: the agent cannot push."
+  },
+  "sandbox.push.ownBranch": {
+    "defaultMessage": "Its own branch, never a protected one",
+    "description": "Task page, sandbox: what the agent may push."
+  },
+  "sandbox.secrets.ask": {
+    "defaultMessage": "You are asked each time",
+    "description": "Task page, sandbox: what happens when the agent wants such a secret."
+  },
+  "sandbox.secrets.label": {
+    "defaultMessage": "Secrets that ask",
+    "description": "Task page, sandbox: label; project secrets set to “always ask”."
+  },
+  "sandbox.secrets.none": {
+    "defaultMessage": "None",
+    "description": "Task page, sandbox: the agent gets no secrets."
+  },
+  "sandbox.secrets.refuse": {
+    "defaultMessage": "Refused without asking",
+    "description": "Task page, sandbox: what happens when the agent wants such a secret."
+  },
+  "sandbox.shared.git": {
+    "defaultMessage": "The Git folder, with the repository’s other tasks",
+    "description": "Task page, sandbox: a folder that is shared."
+  },
+  "sandbox.shared.home": {
+    "defaultMessage": "The agent’s home folder, with all tasks",
+    "description": "Task page, sandbox: a folder that is shared."
+  },
+  "sandbox.shared.label": {
+    "defaultMessage": "Shared for now",
+    "description": "Task page, sandbox: label of folders that are not separate per task yet."
+  },
+  "sandbox.title": {
+    "defaultMessage": "Sandbox",
+    "description": "Task page, sandbox: title of the panel with what the run may reach."
+  },
+  "sandbox.tools.agent": {
+    "defaultMessage": "Only the agent’s own settings hold them back",
+    "description": "Task page, sandbox: Delta Agent does not stop a tool."
+  },
+  "sandbox.tools.allButAsk": {
+    "defaultMessage": "All, except those set to ask",
+    "description": "Task page, sandbox: which tools the agent may use."
+  },
+  "sandbox.tools.allowed": {
+    "defaultMessage": "Allowed tools; the rest is refused",
+    "description": "Task page, sandbox: which tools the agent may use."
+  },
+  "sandbox.tools.allowedAsk": {
+    "defaultMessage": "Allowed tools; you are asked about the rest",
+    "description": "Task page, sandbox: which tools the agent may use."
+  },
+  "sandbox.tools.label": {
+    "defaultMessage": "Connection tools",
+    "description": "Task page, sandbox: label; tools of the project’s connections, such as an issue tracker."
+  },
+  "sandbox.tools.read": {
+    "defaultMessage": "Only tools that read",
+    "description": "Task page, sandbox: which tools the agent may use."
+  },
+  "sandbox.unreadable": {
+    "defaultMessage": "The sandbox this run started from cannot be read. Its token only reads Delta Agent’s API.",
+    "description": "Task page, sandbox: shown instead of the rules when the stored data is damaged."
+  },
+  "sandbox.waiting": {
+    "defaultMessage": "{count, plural, one {# rule below is not enforced yet: the line under it says what is planned.} other {# rules below are not enforced yet: the line under each says what is planned.}}",
+    "description": "Task page, sandbox: second sentence of the first line."
+  },
+  "sandbox.workspace.label": {
+    "defaultMessage": "Workspace",
+    "description": "Task page, sandbox: label; the folder the agent works in."
+  },
+  "sandbox.workspace.read": {
+    "defaultMessage": "Read only",
+    "description": "Task page, sandbox: the workspace is read-only."
+  },
+  "sandbox.workspace.readArtifacts": {
+    "defaultMessage": "Read only, except the folder for artifacts",
+    "description": "Task page, sandbox: the workspace is read-only."
+  },
+  "sandbox.workspace.write": {
+    "defaultMessage": "Can be changed",
+    "description": "Task page, sandbox: the workspace is writable."
+  },
+  "sandboxField.description": {
+    "defaultMessage": "Each new task gets its own list of what it may reach: files, hosts, secrets and memory. Delta Agent enforces part of that list so far; the task page shows which part. It needs containers on this server and up-to-date runners. Tasks that run now finish the way they started, and you can switch back at any time.",
+    "description": "Hint under the checkbox that runs a project’s tasks in the sandbox. “Containers” are Docker or Podman containers."
+  },
+  "sandboxField.descriptionAdmin": {
+    "defaultMessage": "Each new task gets its own list of what it may reach. Delta Agent enforces part of that list so far. Only an admin can switch this.",
+    "description": "Hint under the same checkbox for someone who is not an admin and cannot change it."
+  },
+  "sandboxField.label": {
+    "defaultMessage": "Run new tasks in Delta Agent’s sandbox (still being built)",
+    "description": "Checkbox in a project’s settings, for an admin."
+  },
+  "sandboxField.noContainers": {
+    "defaultMessage": "Containers are off on this server, so new tasks of this project will fail to start. Switch on [container] in the configuration first.",
+    "description": "Warning under the checkbox while it is on. [container] is a section of the configuration file: keep it."
+  },
   "saveAsMenu.button.label": {
     "defaultMessage": "More",
     "description": "Button that opens the task's overflow menu."

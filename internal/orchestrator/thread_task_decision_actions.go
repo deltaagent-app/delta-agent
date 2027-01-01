@@ -104,17 +104,20 @@ type permissionAsked struct {
 }
 
 // taskPermissionLimit is the most freedom an agent may propose for a task.
-func (o *Orchestrator) taskPermissionLimit(ctx context.Context, task model.Task) (string, error) {
+func (o *Orchestrator) taskPermissionLimit(ctx context.Context, task model.Task) (ownPermission, error) {
 	project, err := o.getProject(ctx, task.ProjectID)
 	if err != nil {
-		return "", err
+		return ownPermission{}, err
 	}
-	return projectPermissionDefault(project, task.ScheduleID != "" || task.TriggerID != ""), nil
+	return ownPermission{
+		projectPermissionDefault(project, task.ScheduleID != "" || task.TriggerID != ""),
+		project != nil && project.Sandbox,
+	}, nil
 }
 
-func withinTaskLimit(mode, limit string) error {
-	if !permissionWithin(mode, limit) {
-		return conflict("%s goes beyond what the project gives a task like this (%s); a person can only choose that in Work", permissionLabel(mode), permissionLabel(limit))
+func withinTaskLimit(mode string, limit ownPermission) error {
+	if !limit.covers(mode) {
+		return conflict("%s goes beyond what the project gives a task like this (%s); a person can only choose that in Work", permissionLabel(mode), permissionLabel(limit.mode))
 	}
 	return nil
 }
@@ -162,7 +165,7 @@ func planTaskPermission(ctx context.Context, o *Orchestrator, p *actionPerson, i
 	if err := withinTaskLimit(mode, limit); err != nil {
 		return plan, err
 	}
-	now := permissionAsked{TaskID: task.ID, From: permissionModeOf(*task), To: mode, Limit: limit, Reason: reason}
+	now := permissionAsked{TaskID: task.ID, From: permissionModeOf(*task), To: mode, Limit: limit.mode, Reason: reason}
 	if p.accepting && now != asked {
 		return plan, conflict("the permission mode of this task or of its project changed after the agent proposed this.%s", askAgain)
 	}
@@ -763,10 +766,10 @@ func readTaskChoices(ctx context.Context, o *Orchestrator, p *actionPerson, inpu
 	if err != nil {
 		return nil, err
 	}
-	out.Permission.Now, out.Permission.Limit = permissionModeOf(*task), limit
+	out.Permission.Now, out.Permission.Limit = permissionModeOf(*task), limit.mode
 	if task.Status == model.TaskQueued && !task.IsQuestion() {
 		for _, m := range o.PermissionModes(ctx).Modes {
-			if permissionWithin(m.ID, limit) && o.checkPermissionForKind(task.AgentKind, m.ID) == nil {
+			if limit.covers(m.ID) && o.checkPermissionForKind(task.AgentKind, m.ID) == nil {
 				out.Permission.Modes = append(out.Permission.Modes, taskModeChoice{Mode: m.ID, Label: m.Label, Summary: m.Summary, Now: m.ID == out.Permission.Now})
 			}
 		}

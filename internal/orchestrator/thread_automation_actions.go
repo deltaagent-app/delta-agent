@@ -655,16 +655,17 @@ func automationPlan(ctx context.Context, o *Orchestrator, p *actionPerson, id st
 // it gives that is what the project allows its tasks, attended or not.
 func (p *actionPerson) automationCaller(project *model.Project) Caller {
 	most, unattended := projectPermissionDefault(project, false), projectPermissionDefault(project, true)
-	if !permissionWithin(unattended, most) {
+	sandboxed := project != nil && project.Sandbox
+	if !modeWithin(sandboxed, unattended, most) {
 		most = unattended
 	}
-	return p.reader.Caller.forThread(most)
+	return p.reader.Caller.forThread(most).inSandbox(sandboxed)
 }
 
 // beyond is the permission mode of an automation that gets more than the agent
 // may give, "" when it does not.
 func (c Caller) beyond(a automation) string {
-	if _, _, _, task := a.task(); !a.filesIssue() && !permissionWithin(task.PermissionMode, c.permission) {
+	if _, _, _, task := a.task(); !a.filesIssue() && !modeWithin(c.sandboxed, task.PermissionMode, c.permission) {
 		return task.PermissionMode
 	}
 	return ""

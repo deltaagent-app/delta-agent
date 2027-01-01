@@ -18,6 +18,8 @@ import (
 	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/egress"
 	"deltaagent.app/delta-agent/internal/i18n"
+	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/sandbox"
 	"deltaagent.app/delta-agent/internal/store"
 )
 
@@ -171,7 +173,17 @@ func (o *Orchestrator) gatewayPolicy(mode string, kinds ...string) *egress.Polic
 
 // openRunGateway opens the gateway of run's container on transport.
 func (o *Orchestrator) openRunGateway(taskID, runID, kind, mode, transport string) (*runGateway, error) {
-	return o.openGateway(runID, taskID, runID, mode, transport, true, kind)
+	return o.openGateway(runID, taskID, runID, mode, transport, true, o.gatewayPolicy(mode, kind))
+}
+
+// openRecipeGateway opens the gateway of a run that started from a sandbox
+// recipe: its only way out, to the recipe's hosts.
+func (o *Orchestrator) openRecipeGateway(taskID, runID string, recipe *model.SandboxRecipe, transport string) (*runGateway, error) {
+	policy, err := sandbox.Policy(recipe)
+	if err != nil {
+		return nil, err
+	}
+	return o.openGateway(runID, taskID, runID, gatewayAllowlist, transport, true, policy)
 }
 
 // sharedGateway is the proxy-only gateway of one-shot containers on the
@@ -179,12 +191,13 @@ func (o *Orchestrator) openRunGateway(taskID, runID, kind, mode, transport strin
 // hosts of every configured agent (an `opencode api` call needs OpenCode's)
 // and [container] allow.
 func (o *Orchestrator) sharedGateway(transport string) (*runGateway, error) {
-	return o.openGateway(sharedGatewayKey, "", "", gatewayAllowlist, transport, false, o.conf().AgentKinds()...)
+	return o.openGateway(sharedGatewayKey, "", "", gatewayAllowlist, transport, false,
+		o.gatewayPolicy(gatewayAllowlist, o.conf().AgentKinds()...))
 }
 
 // openGateway opens (or returns the open) gateway key on transport.
-// withAPI serves the task's API on it.
-func (o *Orchestrator) openGateway(key, taskID, runID, mode, transport string, withAPI bool, kinds ...string) (*runGateway, error) {
+// withAPI serves the task's API on it; policy is what it lets through.
+func (o *Orchestrator) openGateway(key, taskID, runID, mode, transport string, withAPI bool, policy *egress.Policy) (*runGateway, error) {
 	o.ctr.mu.Lock()
 	defer o.ctr.mu.Unlock()
 	if gw := o.ctr.gateways[key]; gw != nil {
@@ -214,7 +227,7 @@ func (o *Orchestrator) openGateway(key, taskID, runID, mode, transport string, w
 	}
 	gw := &runGateway{key: key, taskID: taskID, runID: runID, dir: dir, mode: mode, transport: transport}
 	handler := &egress.Gateway{
-		Policy:  o.gatewayPolicy(mode, kinds...),
+		Policy:  policy,
 		Port:    container.GatewayPort,
 		OnBlock: func(host string, port int, reason string) { o.noteEgressBlocked(gw, host, port, reason) },
 	}
@@ -580,8 +593,14 @@ func (o *Orchestrator) sweepContainerGateways(ctx context.Context) {
 			continue
 		}
 		dir := filepath.Join(root, key)
-		mode := o.runGatewayMode(dir)
-		if _, err := o.openRunGateway(run.TaskID, run.ID, run.AgentKind, mode, runGatewayTransport(dir)); err != nil {
+		if run.Sandbox != nil {
+			// The run keeps the hosts it started with. A recipe this build
+			// cannot read opens nothing: the run then has no way out.
+			_, err = o.openRecipeGateway(run.TaskID, run.ID, run.Sandbox, runGatewayTransport(dir))
+		} else {
+			_, err = o.openRunGateway(run.TaskID, run.ID, run.AgentKind, o.runGatewayMode(dir), runGatewayTransport(dir))
+		}
+		if err != nil {
 			o.log.Warn("container gateway: reopen for a live run", "run", run.ID, "err", err)
 		}
 	}
@@ -678,6 +697,9 @@ func (o *Orchestrator) probeGateway(ctx context.Context, l *containerLaunch) err
 	spec, err := o.baseOneShotSpec(ctx, l.Runtime, "")
 	if err != nil {
 		return err
+	}
+	if l.Recipe != nil {
+		spec.Network = container.NetworkNone
 	}
 	spec.Mounts = append(spec.Mounts, o.gatewayMount(l.Gateway))
 	spec.Labels = map[string]string{containerLabelInstance + ".api": containerInstance(o.conf().Storage.DataDir)}

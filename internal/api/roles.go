@@ -57,6 +57,7 @@ var adminRoutes = []struct{ method, pattern string }{
 	{http.MethodDelete, "/api/projects/*/sample"},
 	{http.MethodPost, "/api/projects/*/import"},
 	{http.MethodPut, "/api/projects/*/cost-policy"},
+	{http.MethodPut, "/api/projects/*/sandbox"},
 	{http.MethodPut, "/api/spend-policy"},
 	// Commands the server runs, and standing answers given in a person's
 	// name.

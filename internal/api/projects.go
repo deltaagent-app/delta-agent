@@ -295,3 +295,25 @@ func (s *Server) handleSetProjectCostPolicy(w http.ResponseWriter, r *http.Reque
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// handleSetProjectSandbox switches the sandbox of a project's new runs on or
+// off. It is a route of its own so that neither an edit of the project nor an
+// agent's proposal for one reaches the switch.
+func (s *Server) handleSetProjectSandbox(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Enabled == nil {
+		s.writeErrorCode(w, http.StatusBadRequest, "invalid", "enabled is required")
+		return
+	}
+	project, err := s.orch.SetProjectSandbox(r.Context(), r.PathValue("id"), *in.Enabled)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, project)
+}

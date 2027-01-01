@@ -4,6 +4,7 @@ import {
   createProject,
   errorMessage,
   getCloneOptions,
+  setProjectSandbox,
   updateProject,
   type ProjectInput,
   type ContainerImageSource,
@@ -22,6 +23,7 @@ import { ContainerImageField } from "./ContainerImageField";
 import { DialogRulesField } from "./DialogRulesField";
 import { showSetting } from "../lib/settingLinks";
 import { PermissionModeField } from "./PermissionModeField";
+import { SandboxField } from "./SandboxField";
 import {
   LOCAL_PLACEMENT,
   RunnerField,
@@ -77,6 +79,7 @@ export function ProjectDialog(): ReactNode {
   const [cleanupScratchpads, setCleanupScratchpads] = useState(true);
   const [permissionMode, setPermissionMode] = useState<PermissionMode>("cli");
   const [unattendedMode, setUnattendedMode] = useState<PermissionMode>("sandbox");
+  const [sandbox, setSandbox] = useState(false);
   const [containerSource, setContainerSource] = useState<ContainerImageSource>("auto");
   const [containerImage, setContainerImage] = useState("");
   const [branches, setBranches] = useState("");
@@ -114,6 +117,7 @@ export function ProjectDialog(): ReactNode {
     // for tasks people start, the sandbox for automations.
     setPermissionMode(editing?.permission_mode ?? "cli");
     setUnattendedMode(editing?.unattended_permission_mode ?? "sandbox");
+    setSandbox(editing?.sandbox ?? false);
     setContainerSource(editing?.container_image_source ?? "auto");
     setContainerImage(editing?.container_image ?? "");
     setBranches((editing?.protected_branches ?? []).join(", "));
@@ -297,6 +301,8 @@ export function ProjectDialog(): ReactNode {
             : { close_merged_tasks: closeMerged, ...(closeMerged ? { close_merged_existing: closeExisting } : {}) }),
           ...runner,
         });
+        // A route of its own, for an admin only.
+        if (sandbox !== Boolean(editing.sandbox)) await setProjectSandbox(editing.id, sandbox);
         toast.success(t("projectDialog.toast.updated", { name: updated.name }));
         await reload();
       } else {
@@ -567,6 +573,12 @@ export function ProjectDialog(): ReactNode {
               note={t("projectDialog.unattended.note")}
             />
           </div>
+
+          {editing ? (
+            <div className="setting-anchor" data-setting="sandbox">
+              <SandboxField projectId={editing.id} value={sandbox} onChange={setSandbox} disabled={busy} />
+            </div>
+          ) : null}
 
           {editing ? (
             <ContainerImageField

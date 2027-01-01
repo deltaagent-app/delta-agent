@@ -124,3 +124,69 @@ func TestAQuestionsTokenReads(t *testing.T) {
 		}
 	}
 }
+
+// The token of a run whose sandbox recipe only reads is held like a
+// question's, and the switch itself is a person's.
+func TestAReadOnlySandboxsTokenReads(t *testing.T) {
+	const human, reads, works = "operator-token", "plt_run_reads", "plt_run_work"
+	srv, _, st := newPhase4Server(t, Options{Token: human}, nil)
+	c, repo := http.DefaultClient, t.TempDir()
+	project, err := st.CreateProject(t.Context(), model.Project{Name: "Atlas", Path: repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	liveRunWithToken(t, st, project.ID, repo, "tsk_reads", reads)
+	liveRunWithToken(t, st, project.ID, repo, "tsk_work", works)
+	rule := func(now string) *model.SandboxRecipe {
+		return &model.SandboxRecipe{Version: model.SandboxRecipeVersion, API: model.SandboxRule{Want: now, Now: now}}
+	}
+	for id, recipe := range map[string]*model.SandboxRecipe{"tsk_reads": rule(model.SandboxReading), "tsk_work": rule(model.SandboxTask)} {
+		run, err := st.LatestRun(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SetRunSandbox(t.Context(), run.ID, recipe); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scoped := "?project_id=" + project.ID
+	for _, r := range []struct {
+		method, path string
+		body         any
+		refused      bool
+	}{
+		{http.MethodGet, "/api/tasks" + scoped, nil, false},
+		{http.MethodPost, "/api/issues" + scoped, map[string]any{"title": "x"}, true},
+		{http.MethodPost, "/api/tasks" + scoped, map[string]any{"prompt": "x", "autostart": false}, true},
+		{http.MethodGet, "/api/tasks/ID/secrets", nil, true},
+	} {
+		for id, token := range map[string]string{"tsk_reads": reads, "tsk_work": works} {
+			code, _, raw := doRequest(t, c, r.method, srv.URL+strings.Replace(r.path, "/ID/", "/"+id+"/", 1), r.body, bearer(token))
+			said := ""
+			if code >= 400 {
+				said = decodeErr(t, raw).Error.Code
+			}
+			if (said == "sandbox_reads_only") != (r.refused && id == "tsk_reads") {
+				t.Errorf("%s: %s %s = %d %s", id, r.method, r.path, code, raw)
+			}
+		}
+	}
+
+	path := srv.URL + "/api/projects/" + project.ID + "/sandbox"
+	for _, token := range []string{reads, works} {
+		if code, _, raw := doRequest(t, c, http.MethodPut, path, map[string]any{"enabled": true}, bearer(token)); code != http.StatusForbidden {
+			t.Errorf("an agent switched the sandbox: %d %s", code, raw)
+		}
+	}
+	if code, _, _ := doRequest(t, c, http.MethodPut, path, map[string]any{}, bearer(human)); code != http.StatusBadRequest {
+		t.Errorf("no value = %d", code)
+	}
+	code, _, raw := doRequest(t, c, http.MethodPut, path, map[string]any{"enabled": true}, bearer(human))
+	if code != http.StatusOK || !strings.Contains(string(raw), `"sandbox":true`) {
+		t.Errorf("an admin's switch = %d %s", code, raw)
+	}
+	gone := srv.URL + "/api/projects/prj_gone/sandbox"
+	if code, _, _ := doRequest(t, c, http.MethodPut, gone, map[string]any{"enabled": true}, bearer(human)); code != http.StatusNotFound {
+		t.Errorf("unknown project = %d", code)
+	}
+}

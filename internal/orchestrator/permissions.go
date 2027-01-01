@@ -671,25 +671,40 @@ func projectPermissionDefault(project *model.Project, unattended bool) string {
 // an agent of Agent mode the project's default. ok is false for the human. An
 // agent whose task is unknown counts as ask, which lets it set up only modes
 // that need a person for anything beyond reading.
-func (o *Orchestrator) agentOwnPermission(ctx context.Context, c Caller) (own string, ok bool, err error) {
+func (o *Orchestrator) agentOwnPermission(ctx context.Context, c Caller) (own ownPermission, ok bool, err error) {
 	if !c.Agent {
-		return "", false, nil
+		return ownPermission{}, false, nil
 	}
 	if c.thread {
-		return firstPermission(c.permission, model.PermissionAsk), true, nil
+		return ownPermission{firstPermission(c.permission, model.PermissionAsk), c.sandboxed}, true, nil
 	}
+	own.mode = model.PermissionAsk
 	if c.TaskID == "" {
-		return model.PermissionAsk, true, nil
+		return own, true, nil
 	}
 	task, err := o.st.GetTask(ctx, c.TaskID)
 	if err != nil {
-		return "", true, err
+		return ownPermission{}, true, err
 	}
-	if task == nil || task.PermissionMode == "" {
-		return model.PermissionAsk, true, nil
+	if task == nil {
+		return own, true, nil
 	}
-	return task.PermissionMode, true, nil
+	if own.sandboxed, err = o.projectSandboxed(ctx, task.ProjectID); err != nil {
+		return ownPermission{}, true, err
+	}
+	own.mode = firstPermission(task.PermissionMode, model.PermissionAsk)
+	return own, true, nil
 }
+
+// ownPermission is an agent's own mode, and whether the project it works in
+// runs its tasks in the sandbox, which orders the modes differently.
+type ownPermission struct {
+	mode      string
+	sandboxed bool
+}
+
+// covers reports whether the agent may set up work in mode m.
+func (p ownPermission) covers(m string) bool { return modeWithin(p.sandboxed, m, p.mode) }
 
 // limitAgentPermission applies an agent caller's ceiling to a resolved mode.
 // The human passes unchanged. An explicit request beyond the agent's own
@@ -697,14 +712,14 @@ func (o *Orchestrator) agentOwnPermission(ctx context.Context, c Caller) (own st
 // agent's own mode.
 func (o *Orchestrator) limitAgentPermission(ctx context.Context, c Caller, mode string, explicit bool) (string, error) {
 	own, ok, err := o.agentOwnPermission(ctx, c)
-	if err != nil || !ok || mode == "" || permissionWithin(mode, own) {
+	if err != nil || !ok || mode == "" || own.covers(mode) {
 		return mode, err
 	}
 	if explicit {
 		return "", humanGate("an agent can give a task at most its own task's permission mode (%s); %s is the human's decision",
-			permissionLabel(own), permissionLabel(mode))
+			permissionLabel(own.mode), permissionLabel(mode))
 	}
-	return own, nil
+	return own.mode, nil
 }
 
 // authorizePermissionEdit refuses an agent's change to a schedule, trigger,
@@ -712,11 +727,11 @@ func (o *Orchestrator) limitAgentPermission(ctx context.Context, c Caller, mode 
 // task: rewriting what a more permissive run does is the human's decision.
 func (o *Orchestrator) authorizePermissionEdit(ctx context.Context, c Caller, what, stored string) error {
 	own, ok, err := o.agentOwnPermission(ctx, c)
-	if err != nil || !ok || stored == "" || permissionWithin(stored, own) {
+	if err != nil || !ok || stored == "" || own.covers(stored) {
 		return err
 	}
 	return humanGate("this %s runs in %s, more than this task's own permission mode (%s); only the human can change it",
-		what, permissionLabel(stored), permissionLabel(own))
+		what, permissionLabel(stored), permissionLabel(own.mode))
 }
 
 // authorizeAgentMessage refuses an agent's message to a live task whose run
@@ -735,8 +750,9 @@ func (o *Orchestrator) authorizeAgentMessage(ctx context.Context, c Caller, task
 	ar, live := o.active[taskID]
 	var mode string
 	var task model.Task
+	var recipe bool
 	if live {
-		mode, task = ar.run.PermissionMode, ar.task
+		mode, task, recipe = ar.run.PermissionMode, ar.task, ar.run.Sandbox != nil
 	}
 	o.mu.Unlock()
 	if !live {
@@ -745,14 +761,16 @@ func (o *Orchestrator) authorizeAgentMessage(ctx context.Context, c Caller, task
 	if mode == "" {
 		mode = model.PermissionCLI
 	}
-	if permissionWithin(mode, own) {
+	// A run from before its project got the sandbox has none to hold it.
+	own.sandboxed = own.sandboxed && recipe
+	if own.covers(mode) {
 		return nil
 	}
 	if c.thread {
-		return beyondProjectDefault(task, mode, own)
+		return beyondProjectDefault(task, mode, own.mode)
 	}
 	return humanGate("task %s runs in %s, more than this task's own permission mode (%s); an agent cannot instruct it, so ask the human to send the message",
-		taskID, permissionLabel(mode), permissionLabel(own))
+		taskID, permissionLabel(mode), permissionLabel(own.mode))
 }
 
 // beyondProjectDefault refuses an agent of Agent mode a task that runs with
@@ -812,7 +830,7 @@ func (o *Orchestrator) resolveTaskPermission(ctx context.Context, in CreateTaskI
 	if own, ok, err := o.agentOwnPermission(ctx, in.caller); err != nil {
 		return "", err
 	} else if ok {
-		layers = append(layers, own)
+		layers = append(layers, own.mode)
 	}
 	unattended := strings.TrimSpace(in.ScheduleID) != "" || strings.TrimSpace(in.TriggerID) != ""
 	mode := firstPermission(append([]string{requested}, layers...)...)

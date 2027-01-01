@@ -8,6 +8,7 @@ import (
 
 	"deltaagent.app/delta-agent/internal/i18n"
 	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/store"
 	"deltaagent.app/delta-agent/internal/transcript"
 	"deltaagent.app/delta-agent/internal/tunnel"
@@ -57,6 +58,15 @@ func (o *Orchestrator) refuseRunnerStart(ctx context.Context, task model.Task) e
 		// more of the runner.
 		if _, err := o.startTargetGit(task.RunnerID); err != nil {
 			return err
+		}
+	}
+	sandboxed, err := o.projectSandboxed(ctx, task.ProjectID)
+	if err != nil {
+		return err
+	}
+	if sandboxed && o.conf().Container.Enabled {
+		if hello, ok := o.runnerHello(task.RunnerID); ok && !hello.Has(runnerapi.FeatureSandbox) {
+			return errSandboxOldRunner
 		}
 	}
 	if o.runnerMachine(task.RunnerID) {

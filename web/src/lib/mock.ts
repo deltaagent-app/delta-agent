@@ -137,6 +137,7 @@ import type {
   WebhookDeliveryState,
   WebhookDestination,
 } from "./api";
+import { mockSandboxRecipe } from "./sandboxMock";
 import { textHash } from "./agentProposals";
 import { memoryCategoryLabel } from "./knowledge";
 import { TERMINAL_SIZE_BOUNDS } from "./terminalSize";
@@ -1097,6 +1098,7 @@ const mockProjects: Project[] = [
     unattended_permission_mode: "sandbox",
     container_image_source: "auto",
     container_image: "",
+    sandbox: true,
     protected_branches: ["production", "release/*"],
     close_merged_tasks: true,
     created_at: daysAgo(21),
@@ -3408,6 +3410,7 @@ const runRedis: Run = {
   agent_version: "0.160.0",
   agent_compat: "old",
   permission_mode: "ask",
+  sandbox: mockSandboxRecipe("ask", "codex", ["Linear"]),
   agent_session_id: uuidRedis,
   checkout_branch: "jules/redis-sessions",
   transcript_path: "/home/dev/.codex/sessions/2026/11/13/rollout-2026-11-13T14-02-11-4f1c9a2e.jsonl",
@@ -3433,6 +3436,7 @@ const runGates: Run = {
   agent_name: "task-pr-checks",
   agent_kind: "opencode",
   permission_mode: "sandbox",
+  sandbox: mockSandboxRecipe("sandbox", "opencode"),
   checkout_branch: "main",
   status: "needs_input",
   started_at: minutesAgo(22),
@@ -3590,6 +3594,7 @@ const runBilling: Run = {
   agent_name: "task-flaky-billing",
   agent_kind: "codex",
   permission_mode: "edit",
+  sandbox: mockSandboxRecipe("edit", "codex"),
   agent_session_id: uuidBilling,
   transcript_path: "/home/dev/.codex/sessions/2026/11/13/rollout-2026-11-13T09-41-52-9a2f1c7d.jsonl",
   status: "ended",
@@ -3630,6 +3635,7 @@ const runToolchain: Run = {
   agent_name: "task-go-toolchain",
   agent_kind: "opencode",
   permission_mode: "full",
+  sandbox: mockSandboxRecipe("full", "opencode"),
   agent_session_id: uuidToolchain,
   transcript_path: "/home/dev/.local/share/opencode/opencode.db",
   status: "ended",
@@ -13246,6 +13252,12 @@ export async function mockRequest(
           },
         };
       }
+    }
+    if (method === "PUT" && action === "sandbox") {
+      const enabled = bodyObject(body).enabled;
+      if (typeof enabled !== "boolean") return fail(400, "invalid", "enabled is required");
+      project.sandbox = enabled;
+      return { status: 200, body: clone(withProjectStats(project)) };
     }
     if (method === "GET" && action === "importable") {
       return { status: 200, body: { projects: importableFor(id) } };
