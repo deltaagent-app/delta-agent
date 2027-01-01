@@ -396,6 +396,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/tasks/{id}/secrets", s.handleTaskSecrets)
 	s.mux.HandleFunc("GET /api/tasks/{id}/secrets/{name}", s.handleReadTaskSecret)
 	s.mux.HandleFunc("POST /api/tasks/{id}/secrets/{name}/request", s.handleRequestTaskSecret)
+	s.mux.HandleFunc("POST /api/tasks/{id}/push-request", s.handleRequestTaskPush)
 
 	s.mux.HandleFunc("GET /api/templates", s.handleListTemplates)
 	s.mux.HandleFunc("POST /api/templates", s.handleCreateTemplate)
@@ -576,6 +577,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/registry-logins", s.handleCreateRegistryLogin)
 	s.mux.HandleFunc("PATCH /api/registry-logins/{id}", s.handleUpdateRegistryLogin)
 	s.mux.HandleFunc("DELETE /api/registry-logins/{id}", s.handleDeleteRegistryLogin)
+	s.mux.HandleFunc("POST /api/sandbox-questions/{id}/answer", s.handleAnswerSandboxQuestion)
 	s.mux.HandleFunc("POST /api/secret-requests/{id}/approve", s.secretDecisionHandler(orchestrator.DecisionApprove))
 	s.mux.HandleFunc("POST /api/secret-requests/{id}/deny", s.secretDecisionHandler(orchestrator.DecisionDeny))
 	s.mux.HandleFunc("POST /api/secret-requests/{id}/revoke", s.secretDecisionHandler(orchestrator.DecisionRevoke))

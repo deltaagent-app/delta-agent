@@ -94,11 +94,12 @@ func (s *Store) ListRunSandboxQuestions(ctx context.Context, runID string) ([]mo
 }
 
 // DecideSandboxQuestion answers a pending question. It reports false when it
-// no longer waits, so two answers cannot both win.
-func (s *Store) DecideSandboxQuestion(ctx context.Context, id string, status model.SandboxQuestionStatus, scope, by string) (bool, error) {
+// no longer waits, so two answers cannot both win. outcome is what the question
+// says while the yes is carried out (SetSandboxQuestionOutcome).
+func (s *Store) DecideSandboxQuestion(ctx context.Context, id string, status model.SandboxQuestionStatus, scope, by, outcome string) (bool, error) {
 	res, err := s.db.ExecContext(ctx, `UPDATE sandbox_question
-		SET status = ?, scope = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = ?`,
-		string(status), scope, by, toMillis(time.Now().UTC()), id, string(model.SandboxQuestionPending))
+		SET status = ?, scope = ?, decided_by = ?, outcome = ?, decided_at = ? WHERE id = ? AND status = ?`,
+		string(status), scope, by, outcome, toMillis(time.Now().UTC()), id, string(model.SandboxQuestionPending))
 	if err != nil {
 		return false, wrapID("decide sandbox question", id, err)
 	}
@@ -114,6 +115,15 @@ func (s *Store) SetSandboxQuestionOutcome(ctx context.Context, id, outcome strin
 
 // MarkSandboxQuestionsTold records that the agent heard the answers.
 func (s *Store) MarkSandboxQuestionsTold(ctx context.Context, ids ...string) error {
+	return s.markTold(ctx, "sandbox_question", ids)
+}
+
+// MarkSecretRequestsTold is MarkSandboxQuestionsTold for consent to secrets.
+func (s *Store) MarkSecretRequestsTold(ctx context.Context, ids ...string) error {
+	return s.markTold(ctx, "secret_request", ids)
+}
+
+func (s *Store) markTold(ctx context.Context, table string, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -121,9 +131,9 @@ func (s *Store) MarkSandboxQuestionsTold(ctx context.Context, ids ...string) err
 	for _, id := range ids {
 		args = append(args, id)
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE sandbox_question SET told_at = ? WHERE told_at IS NULL AND id IN (`+
+	_, err := s.db.ExecContext(ctx, `UPDATE `+table+` SET told_at = ? WHERE told_at IS NULL AND id IN (`+
 		strings.TrimSuffix(strings.Repeat("?, ", len(ids)), ", ")+`)`, args...)
-	return wrapNonNil("sandbox questions told", err)
+	return wrapNonNil("mark answers told", err)
 }
 
 // PendingSandboxQuestionCounts counts the questions that wait for a person,
@@ -148,23 +158,34 @@ func (s *Store) PendingSandboxQuestionCounts(ctx context.Context) (map[string]in
 	return out, wrapNonNil("count sandbox questions", rows.Err())
 }
 
-// UntoldSandboxQuestionTasks are the tasks with a live run whose agent has not
-// heard an answer yet.
-func (s *Store) UntoldSandboxQuestionTasks(ctx context.Context) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT q.task_id FROM sandbox_question q
-		JOIN run r ON r.id = q.run_id AND r.ended_at IS NULL
-		WHERE q.status != ? AND q.told_at IS NULL`, string(model.SandboxQuestionPending))
+// UntoldSecretRequests are the decided requests of a run that its agent has
+// not heard of, newest first.
+func (s *Store) UntoldSecretRequests(ctx context.Context, runID string) ([]model.SecretRequest, error) {
+	return s.querySecretRequests(ctx, "untold secret requests", `run_id = ? AND told_at IS NULL AND status IN (?, ?)`,
+		runID, string(model.SecretRequestApproved), string(model.SecretRequestDenied))
+}
+
+// UntoldAnswerTasks are the tasks with a live run whose agent has not heard an
+// answer yet: to a question of its sandbox, or about a secret.
+func (s *Store) UntoldAnswerTasks(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT q.task_id FROM sandbox_question q JOIN run r ON r.id = q.run_id AND r.ended_at IS NULL
+		WHERE q.told_at IS NULL AND q.status != ?
+		UNION
+		SELECT q.task_id FROM secret_request q JOIN run r ON r.id = q.run_id AND r.ended_at IS NULL
+		WHERE q.told_at IS NULL AND q.status IN (?, ?)`,
+		string(model.SandboxQuestionPending), string(model.SecretRequestApproved), string(model.SecretRequestDenied))
 	if err != nil {
-		return nil, wrap("untold sandbox questions", err)
+		return nil, wrap("untold answers", err)
 	}
 	defer rows.Close()
 	var out []string
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
-			return nil, wrap("untold sandbox questions", err)
+			return nil, wrap("untold answers", err)
 		}
 		out = append(out, id)
 	}
-	return out, wrapNonNil("untold sandbox questions", rows.Err())
+	return out, wrapNonNil("untold answers", rows.Err())
 }

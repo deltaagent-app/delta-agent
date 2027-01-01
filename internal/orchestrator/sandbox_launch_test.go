@@ -204,9 +204,11 @@ func TestLaunchFromTheSandboxRecipe(t *testing.T) {
 			}
 
 			// A name that does not resolve is refused otherwise than one the
-			// recipe does not allow.
+			// recipe does not allow. Ask first looks it up too, to say where it
+			// leads, and asks nobody about one that leads nowhere.
+			resolves := column == model.PermissionFull || column == model.PermissionAsk
 			dir := filepath.Join(l.dataDir, "container", "gw", l.run.ID)
-			if resp := gatewayRequest(t, dir, connect("not-listed.invalid")); strings.HasPrefix(resp, refused) == (column == model.PermissionFull) {
+			if resp := gatewayRequest(t, dir, connect("not-listed.invalid")); strings.HasPrefix(resp, refused) == resolves {
 				t.Errorf("a host outside the list: %q", resp)
 			}
 			if reads {
@@ -230,7 +232,7 @@ func TestLaunchFromTheSandboxRecipe(t *testing.T) {
 			}
 			_ = gw.srv.Close()
 			l.o.sweepContainerGateways(ctx)
-			if resp := gatewayRequest(t, dir, connect("not-listed.invalid")); strings.HasPrefix(resp, refused) == (column == model.PermissionFull) {
+			if resp := gatewayRequest(t, dir, connect("not-listed.invalid")); strings.HasPrefix(resp, refused) == resolves {
 				t.Errorf("a host outside the list after a restart: %q", resp)
 			}
 		})

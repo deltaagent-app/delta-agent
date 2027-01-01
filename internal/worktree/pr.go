@@ -347,10 +347,6 @@ func pinnedRemote(ctx context.Context, root string, dest RequestDestination, key
 func pushRequest(ctx context.Context, root string, dest RequestDestination, branch, commit string) error {
 	ctx, cancel := context.WithTimeout(ctx, pushTimeout)
 	defer cancel()
-	name, env, args, err := pinnedRemote(ctx, root, dest, "pushurl")
-	if err != nil {
-		return err
-	}
 	from := "refs/heads/" + branch
 	if commit != "" {
 		head, err := refHead(ctx, root, branch)
@@ -362,7 +358,56 @@ func pushRequest(ctx context.Context, root string, dest RequestDestination, bran
 		}
 		from = commit
 	}
-	out, err := gitEnv(ctx, root, env, append(args, "push", "--porcelain", "--", name, from+":refs/heads/"+branch)...)
+	return pushRef(ctx, root, dest, from, branch)
+}
+
+// ExactPush is one commit to push to a branch.
+type ExactPush struct {
+	Repo   string `json:"repo"`
+	Branch string `json:"branch"`
+	Commit string `json:"commit"`
+	// Expected is where it goes: PushState.Destination, as it was checked.
+	Expected RequestDestination `json:"expected"`
+}
+
+// PushExact pushes one commit of a branch to the branch of the same name on
+// the Git host, and opens no request. The branch may have moved on since the
+// commit was checked; one that no longer holds it is ErrMoved. It never forces.
+func (m *Manager) PushExact(ctx context.Context, in ExactPush) error {
+	root, err := m.repoRoot(ctx, in.Repo)
+	if err != nil {
+		return err
+	}
+	head, err := refHead(ctx, root, in.Branch)
+	if err != nil {
+		return err
+	}
+	if !fullCommit.MatchString(in.Commit) {
+		return fmt.Errorf("%w: %q is no commit", ErrMoved, in.Commit)
+	}
+	holds, err := isAncestor(ctx, root, in.Commit, head)
+	if err != nil {
+		return err
+	}
+	if !holds {
+		return fmt.Errorf("%w: %s no longer holds %s", ErrMoved, in.Branch, shortSHA(in.Commit))
+	}
+	ctx, cancel := context.WithTimeout(ctx, pushTimeout)
+	defer cancel()
+	return pushRef(ctx, root, in.Expected, in.Commit, in.Branch)
+}
+
+// fullCommit is a commit id in full, which no ref and no option is.
+var fullCommit = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+
+// pushRef pushes from, a ref or a commit, to branch at dest and nothing else:
+// no tags either, whatever the repository's push.followTags says.
+func pushRef(ctx context.Context, root string, dest RequestDestination, from, branch string) error {
+	name, env, args, err := pinnedRemote(ctx, root, dest, "pushurl")
+	if err != nil {
+		return err
+	}
+	out, err := gitEnv(ctx, root, env, append(args, "push", "--porcelain", "--no-follow-tags", "--", name, from+":refs/heads/"+branch)...)
 	if err != nil {
 		// git stderr can contain the complete remote URL, including credentials.
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {

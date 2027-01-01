@@ -52,6 +52,9 @@ type Answer struct {
 	Private bool `json:"private,omitempty"`
 	// Reason is what a refused connection is answered with.
 	Reason string `json:"reason,omitempty"`
+	// Again: nobody decided, the question could not be raised. The next
+	// attempt raises it again.
+	Again bool `json:"again,omitempty"`
 }
 
 // Asks makes a gateway ask about hosts its policy does not open.
@@ -82,6 +85,8 @@ type ask struct {
 	done    chan struct{}
 	answer  *Answer
 	waiters int
+	// dropped: the question could not be raised, so none stands.
+	dropped bool
 }
 
 const (
@@ -207,11 +212,16 @@ func (a *Asks) wait(ctx context.Context, q Question) (answer Answer, raised bool
 	one.waiters++
 	first := one.waiters == 1
 	a.mu.Unlock()
+	// Leaving and looking at the answer are one step: whoever settles the
+	// question then knows who heard it.
 	defer func() {
 		a.mu.Lock()
+		defer a.mu.Unlock()
 		a.held--
 		one.waiters--
-		a.mu.Unlock()
+		if one.answer != nil {
+			answer, raised = *one.answer, !one.dropped
+		}
 	}()
 
 	if first {
@@ -237,9 +247,6 @@ func (a *Asks) wait(ctx context.Context, q Question) (answer Answer, raised bool
 	defer timer.Stop()
 	select {
 	case <-one.done:
-		a.mu.Lock()
-		defer a.mu.Unlock()
-		return *one.answer, true
 	case <-timer.C:
 	case <-ctx.Done():
 	}
@@ -253,6 +260,7 @@ func (a *Asks) drop(key askKey, one *ask, answer Answer) {
 	if a.open[key] == one {
 		delete(a.open, key)
 	}
+	one.dropped = true
 	one.finish(answer)
 }
 
@@ -264,8 +272,9 @@ func (o *ask) finish(answer Answer) {
 }
 
 // settle hands an answer to the connections that wait for it. A yes about a
-// public address says nothing about a private one; a no is about the host.
-func (a *Asks) settle(host string, port int, answer Answer) {
+// public address says nothing about a private one; a no is about the host. heard
+// is set when a connection was still waiting.
+func (a *Asks) settle(host string, port int, answer Answer) (heard bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, private := range []bool{false, true} {
@@ -275,7 +284,7 @@ func (a *Asks) settle(host string, port int, answer Answer) {
 		key := askKey{host, port, private}
 		one := a.open[key]
 		if one == nil {
-			if answer.Open {
+			if answer.Open || answer.Again {
 				continue
 			}
 			one = &ask{done: make(chan struct{})}
@@ -288,8 +297,14 @@ func (a *Asks) settle(host string, port int, answer Answer) {
 			// The policy answers from here on.
 			delete(a.open, key)
 		}
+		if answer.Again && one.answer == nil {
+			delete(a.open, key)
+			one.dropped = true
+		}
+		heard = heard || one.answer == nil && one.waiters > 0
 		one.finish(answer)
 	}
+	return heard
 }
 
 // close answers everything that waits and refuses new questions.
@@ -304,22 +319,31 @@ func (a *Asks) close() {
 }
 
 // Answer carries out a decision about host and port: a yes opens it for as
-// long as the gateway runs, and the connections that wait for it go on.
-func (g *Gateway) Answer(host string, port int, answer Answer) error {
+// long as the gateway runs, and the connections that wait for it go on. heard is
+// set when there were any.
+func (g *Gateway) Answer(host string, port int, answer Answer) (heard bool, err error) {
 	if g.Policy == nil || !g.Policy.sandbox {
-		return errors.New("this gateway asks nothing")
+		return false, errors.New("this gateway asks nothing")
 	}
 	rule, err := ParseRule(net.JoinHostPort(normalizeHost(host), strconv.Itoa(port)))
 	if err != nil || rule.Wildcard {
-		return errors.New(askNotAHost)
+		return false, errors.New(askNotAHost)
 	}
 	if answer.Open {
 		g.Policy.Open(rule.Host, port, answer.Private)
 	}
 	if g.Asks != nil {
-		g.Asks.settle(rule.Host, port, answer)
+		heard = g.Asks.settle(rule.Host, port, answer)
 	}
-	return nil
+	return heard, nil
+}
+
+// Opened is a host that a yes opened for a run, for the gateway that is opened
+// for it again.
+type Opened struct {
+	Host    string `json:"host"`
+	Port    int    `json:"port"`
+	Private bool   `json:"private,omitempty"`
 }
 
 // Open lets host through on port from now on: to public addresses, and with

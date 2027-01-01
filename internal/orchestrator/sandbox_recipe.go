@@ -12,6 +12,7 @@ import (
 	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/egress"
 	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/sandbox"
 	"deltaagent.app/delta-agent/internal/store"
 )
@@ -107,19 +108,19 @@ func sandboxRecipe(mode model.PermissionMode, values sandboxValues, task sandbox
 		r.AskSecrets = held(model.SandboxNone)
 		r.Tools = model.SandboxRule{Want: model.SandboxReading, Now: model.SandboxAgent}
 	case model.PermissionAsk:
-		r.Hosts.Other = model.SandboxRule{Want: model.SandboxAsk, Now: model.SandboxRefuse}
+		r.Hosts.Other = held(model.SandboxAsk)
 		r.Commits = held(model.SandboxOwnBranch)
-		r.Push = model.SandboxRule{Want: model.SandboxAsk, Now: model.SandboxAgent}
+		r.Push = held(model.SandboxAsk)
 		r.Tools = model.SandboxRule{Want: model.SandboxAllowedAsk, Now: model.SandboxAgent}
 	case model.PermissionSandbox:
 		r.Commits = held(model.SandboxOwnBranch)
-		r.Push = model.SandboxRule{Want: model.SandboxNone, Now: model.SandboxAgent}
-		r.AskSecrets = model.SandboxRule{Want: model.SandboxRefuse, Now: model.SandboxAsk}
+		r.Push = held(model.SandboxNone)
+		r.AskSecrets = held(model.SandboxRefuse)
 		r.Tools = model.SandboxRule{Want: model.SandboxAllowed, Now: model.SandboxAgent}
 	case model.PermissionFull:
 		r.Hosts.Other = held(model.SandboxPublic)
 		r.Commits = held(model.SandboxOwnBranch)
-		r.Push = model.SandboxRule{Want: model.SandboxOwnBranch, Now: model.SandboxAgent}
+		r.Push = held(model.SandboxOwnBranch)
 		r.Tools = model.SandboxRule{Want: model.SandboxAllButAsk, Now: model.SandboxAgent}
 	}
 	if r.Network == model.SandboxDirect {
@@ -264,6 +265,9 @@ func (o *Orchestrator) runSandbox(ctx context.Context, task model.Task, run mode
 	if err != nil {
 		return nil, err
 	}
+	if err := o.holdAsking(ctx, task, r); err != nil {
+		return nil, err
+	}
 	if err := sandbox.Check(r); err != nil {
 		return nil, fmt.Errorf("sandbox: %w", err)
 	}
@@ -276,12 +280,43 @@ func (o *Orchestrator) runSandbox(ctx context.Context, task model.Task, run mode
 	return r, nil
 }
 
+// holdAsking leaves in r what can be held for a run of task about questions and
+// pushes: a runner of an older build asks nothing, and an agent that reads a
+// secret without asking may hold a Git sign-in of its own.
+func (o *Orchestrator) holdAsking(ctx context.Context, task model.Task, r *model.SandboxRecipe) error {
+	if r.Hosts.Other.Now == model.SandboxAsk && task.RunnerID != "" {
+		if rc := o.runnerConn(task.RunnerID); rc == nil || !rc.hello.Has(runnerapi.FeatureSandboxAsk) {
+			r.Hosts.Other.Now = model.SandboxRefuse
+		}
+	}
+	secrets, err := o.effectiveSecrets(ctx, task.ProjectID, o.taskOwner(ctx, task))
+	if err != nil {
+		return fmt.Errorf("sandbox: read the secrets: %w", err)
+	}
+	if slices.ContainsFunc(secrets, func(s store.SecretRecord) bool { return !s.AlwaysAsk }) {
+		pushByAgent(r)
+	}
+	return nil
+}
+
+// pushByAgent says that nothing holds the agent to its push rule: it was given
+// a secret or a connection, which may be a Git sign-in. In Read only it has
+// neither, and no host that takes a push.
+func pushByAgent(r *model.SandboxRecipe) {
+	if r.Mode != model.PermissionReadOnly {
+		r.Push.Now = model.SandboxAgent
+	}
+}
+
 // withConnections is r with the connections the run was given, by name.
 func withConnections(r *model.SandboxRecipe, names []string) *model.SandboxRecipe {
 	out := *r
 	out.Credentials = slices.Clone(r.Credentials)
 	for _, name := range names {
 		out.Credentials = append(out.Credentials, model.SandboxCredential{Kind: model.SandboxConnection, Name: name})
+	}
+	if len(names) > 0 {
+		pushByAgent(&out)
 	}
 	return &out
 }

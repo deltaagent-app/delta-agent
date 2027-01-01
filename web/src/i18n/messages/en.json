@@ -28628,6 +28628,34 @@
     "defaultMessage": "Resumed the previous agent session.",
     "description": "Status line in a task's conversation."
   },
+  "server.status.sandboxAskedHost": {
+    "defaultMessage": "Waiting for a person: this task wants to reach {destination}.",
+    "description": "Status line in a task's conversation. {destination} is a host and port."
+  },
+  "server.status.sandboxAskedPush": {
+    "defaultMessage": "Waiting for a person: this task wants to push {branch}, commit {commit}.",
+    "description": "Status line in a task's conversation. {branch} is a Git branch, {commit} a short commit id."
+  },
+  "server.status.sandboxNotPushed": {
+    "defaultMessage": "{branch} was not pushed: {reason}.",
+    "description": "Status line in a task's conversation. {branch} is a Git branch, {reason} a clause in lower case."
+  },
+  "server.status.sandboxOpened": {
+    "defaultMessage": "{destination} is open for this task.",
+    "description": "Status line in a task's conversation, after a person allowed it. {destination} is a host and port."
+  },
+  "server.status.sandboxPushRefused": {
+    "defaultMessage": "A person did not allow the push of {branch}.",
+    "description": "Status line in a task's conversation. {branch} is a Git branch."
+  },
+  "server.status.sandboxPushed": {
+    "defaultMessage": "Pushed {branch} at {commit}.",
+    "description": "Status line in a task's conversation. {branch} is a Git branch, {commit} a short commit id."
+  },
+  "server.status.sandboxRefused": {
+    "defaultMessage": "{destination} stays closed for this task.",
+    "description": "Status line in a task's conversation, after a person refused it. {destination} is a host and port."
+  },
   "server.status.skillFilesNotWritten": {
     "defaultMessage": "Could not write skill files: {problems}.",
     "description": "Status line in a task's conversation. {problems} lists each skill id with the error, in English, separated by semicolons."

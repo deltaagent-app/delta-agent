@@ -246,6 +246,9 @@ func taskCallerAllowed(c caller, method, p string) (code, message string, ok boo
 	if id, ok := taskSecretRoute(p); ok && (c.taskID == "" || id != c.taskID) {
 		return "task_scope", "an agent's token reaches only its own task's secrets", false
 	}
+	if seg := pathSegments(p); len(seg) == 4 && seg[1] == "tasks" && seg[3] == "push-request" && (c.taskID == "" || seg[2] != c.taskID) {
+		return "task_scope", "an agent asks for a push of its own task only", false
+	}
 	return "", "", true
 }
 
@@ -352,6 +355,8 @@ var humanGateRoutes = []struct{ method, pattern string }{
 	{http.MethodDelete, "/api/dialog-rules/*"},
 	// Consent, secrets, connections and a project's connection opt-outs.
 	{http.MethodPost, "/api/secret-requests/**"},
+	// What a sandboxed task asks: a new host, a push.
+	{http.MethodPost, "/api/sandbox-questions/**"},
 	{http.MethodPost, "/api/secrets"},
 	{http.MethodPatch, "/api/secrets/*"},
 	{http.MethodDelete, "/api/secrets/*"},

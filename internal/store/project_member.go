@@ -82,7 +82,7 @@ var projectRowTables = map[string]bool{
 	"agent_profile": true, "skill": true, "skill_source": true, "memory": true,
 	"schedule": true, "task_trigger": true, "rubric": true, "project_check": true,
 	"dialog_rule": true, "learning": true, "agent_setup": true, "image": true,
-	"issue_view": true, "secret": true, "webhook_delivery": true,
+	"issue_view": true, "secret": true, "sandbox_question": true, "webhook_delivery": true,
 }
 
 // RowProject returns the project a row of table belongs to: "" for an

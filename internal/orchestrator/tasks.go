@@ -810,6 +810,7 @@ func (o *Orchestrator) GetTask(ctx context.Context, id string) (*model.TaskView,
 	} else if err != nil {
 		o.log.Debug("task secret requests", "task", id, "err", err)
 	}
+	o.viewQuestions(ctx, view)
 	return view, nil
 }
 
@@ -835,6 +836,7 @@ func (o *Orchestrator) ListTasks(ctx context.Context, f store.TaskFilter) ([]mod
 	if err != nil {
 		o.log.Debug("list tasks: secret requests", "err", err)
 	}
+	questions := o.pendingQuestions(ctx)
 	out := make([]model.TaskSummary, 0, len(tasks))
 	summaries := o.profileSummaries(ctx, tasks)
 	issues := o.issueRefs(ctx, tasks)
@@ -846,6 +848,7 @@ func (o *Orchestrator) ListTasks(ctx context.Context, f store.TaskFilter) ([]mod
 		v.Background = o.backgroundJobs(t.ID)
 		v.Issue = issues[t.IssueID]
 		v.PendingSecretRequests = pendingSecrets[t.ID]
+		v.PendingSandboxQuestions = questions[t.ID]
 		v.Warning, v.WarningMsgs = o.taskWarnings(ctx, t)
 		if run, err := o.st.LatestRun(ctx, t.ID); err == nil {
 			v.Run = model.RunSummaryOf(run)
@@ -962,6 +965,7 @@ func (o *Orchestrator) Dashboard(ctx context.Context, projectID string) (*model.
 	if err != nil {
 		o.dashboardWarn(ctx, "dashboard: secret requests", err)
 	}
+	questions := o.pendingQuestions(ctx)
 
 	// Everything that wants a human: blocked first, then finished turns.
 	needs, err := o.st.ListTasks(ctx, store.TaskFilter{
@@ -976,10 +980,11 @@ func (o *Orchestrator) Dashboard(ctx context.Context, projectID string) (*model.
 	needsUsages := o.loadTaskUsages(ctx, taskIDsOf(needs))
 	for _, t := range needs {
 		if run, _ := o.st.LatestRun(ctx, t.ID); run != nil {
-			d.NeedsInput = append(d.NeedsInput, o.dashboardRun(ctx, t, *run, pendingSecrets[t.ID], needsUsages[t.ID]))
+			dr := o.dashboardRun(ctx, t, *run, pendingSecrets[t.ID], needsUsages[t.ID])
+			dr.PendingSandboxQuestions = questions[t.ID]
+			d.NeedsInput = append(d.NeedsInput, dr)
 		}
 	}
-	sortNeedsInput(d.NeedsInput)
 
 	active, err := o.st.ListTasks(ctx, store.TaskFilter{
 		ProjectID: projectID,
@@ -989,12 +994,31 @@ func (o *Orchestrator) Dashboard(ctx context.Context, projectID string) (*model.
 	if err != nil {
 		return nil, err
 	}
+	// A working task with a question of its sandbox waits for a person too. It
+	// may be older than the tasks listed here.
+	asking, err := o.askingTasks(ctx, projectID, questions, active)
+	if err != nil {
+		return nil, err
+	}
+	d.SandboxQuestions = len(asking)
+	active = append(active, asking...)
 	activeUsages := o.loadTaskUsages(ctx, taskIDsOf(active))
+	seen := map[string]bool{}
 	for _, t := range active {
+		if seen[t.ID] {
+			continue
+		}
+		seen[t.ID] = true
 		if run, _ := o.st.LatestRun(ctx, t.ID); run != nil {
-			d.Active = append(d.Active, o.dashboardRun(ctx, t, *run, pendingSecrets[t.ID], activeUsages[t.ID]))
+			dr := o.dashboardRun(ctx, t, *run, pendingSecrets[t.ID], activeUsages[t.ID])
+			if dr.PendingSandboxQuestions = questions[t.ID]; dr.PendingSandboxQuestions > 0 {
+				d.NeedsInput = append(d.NeedsInput, dr)
+			} else {
+				d.Active = append(d.Active, dr)
+			}
 		}
 	}
+	sortNeedsInput(d.NeedsInput)
 
 	done, err := o.st.ListTasks(ctx, store.TaskFilter{
 		ProjectID: projectID,
@@ -1139,12 +1163,15 @@ func runDurationSeconds(run model.Run) int64 {
 func sortNeedsInput(runs []model.DashboardRun) {
 	// blocked before review, then oldest activity first: the thing that has
 	// been waiting longest is the thing to look at.
+	blocked := func(r model.DashboardRun) bool {
+		return r.Status == model.TaskNeedsInput || r.PendingSandboxQuestions > 0
+	}
 	for i := 1; i < len(runs); i++ {
 		for j := i; j > 0; j-- {
 			a, b := runs[j-1], runs[j]
 			swap := false
-			if a.Status != b.Status {
-				swap = b.Status == model.TaskNeedsInput
+			if blocked(a) != blocked(b) {
+				swap = blocked(b)
 			} else if a.LastActivityAt.After(b.LastActivityAt) {
 				swap = true
 			}

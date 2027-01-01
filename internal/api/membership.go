@@ -271,6 +271,7 @@ var projectScopes = []scopeRoute{
 	{"", "/api/checks/*", scopeRow, orchestrator.RowCheck},
 	{"", "/api/dialog-rules/*", scopeRow, orchestrator.RowDialogRule},
 	{"", "/api/secrets/*", scopeRow, orchestrator.RowSecret},
+	{"", "/api/sandbox-questions/*/**", scopeRow, orchestrator.RowSandboxAsk},
 	{"", "/api/learnings/*/**", scopeRow, orchestrator.RowLearning},
 	{"", "/api/agent-setups/*", scopeRow, orchestrator.RowAgentSetup},
 	{"", "/api/agent-setups/*/**", scopeRow, orchestrator.RowAgentSetup},

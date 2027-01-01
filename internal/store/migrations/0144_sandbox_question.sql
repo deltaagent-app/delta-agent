@@ -30,3 +30,8 @@ CREATE TABLE sandbox_question (
 CREATE INDEX sandbox_question_task ON sandbox_question (task_id, status);
 CREATE INDEX sandbox_question_run ON sandbox_question (run_id, kind, host, port);
 CREATE INDEX sandbox_question_project ON sandbox_question (project_id);
+
+-- A consent for a secret given while the agent was busy is told to it later
+-- too. What was decided before this counts as told.
+ALTER TABLE secret_request ADD COLUMN told_at INTEGER;
+UPDATE secret_request SET told_at = decided_at WHERE decided_at IS NOT NULL;

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"slices"
 	"strconv"
 	"strings"
@@ -527,6 +528,19 @@ func (o *Orchestrator) authorizeSandboxReach(ctx context.Context, c Caller, task
 	hosts, network := theirs.Hosts, theirs.Network
 	if run != nil && run.Sandbox != nil {
 		hosts, network = run.Sandbox.Hosts.List, run.Sandbox.Network
+		// And what a person opened for it since it started.
+		opened, err := o.openedHosts(ctx, run.ID)
+		if err != nil {
+			return err
+		}
+		hosts = slices.Clone(hosts)
+		for _, h := range opened {
+			rule, err := egress.ParseRule(net.JoinHostPort(h.Host, strconv.Itoa(h.Port)))
+			if err != nil {
+				return err
+			}
+			hosts = append(hosts, rule.String())
+		}
 	}
 	if own.Network == model.SandboxDirect {
 		return nil

@@ -126,7 +126,7 @@ func TestAskHoldsUntilYes(t *testing.T) {
 	if d := f.dialed(); len(d) != 0 {
 		t.Fatalf("dialed %v before the answer", d)
 	}
-	if err := f.gw.Answer("new.test", 443, Answer{Open: true}); err != nil {
+	if _, err := f.gw.Answer("new.test", 443, Answer{Open: true}); err != nil {
 		t.Fatal(err)
 	}
 	wantAnswer(t, got, "200 Connection Established")
@@ -142,7 +142,7 @@ func TestAskHoldsUntilYes(t *testing.T) {
 	if q := seen(t, a); q.Port != 8443 {
 		t.Fatalf("question %+v, want one for the other port", q)
 	}
-	_ = f.gw.Answer("new.test", 8443, Answer{})
+	_, _ = f.gw.Answer("new.test", 8443, Answer{})
 	wantAnswer(t, got, "403", askDenied)
 }
 
@@ -150,7 +150,7 @@ func TestAskNoIsRemembered(t *testing.T) {
 	f, a := askFixture(t, 20*time.Second, map[string]string{"new.test": "93.184.216.34"})
 	got := f.try(t, "new.test:443")
 	seen(t, a)
-	_ = f.gw.Answer("new.test", 443, Answer{Reason: "the person said no"})
+	_, _ = f.gw.Answer("new.test", 443, Answer{Reason: "the person said no"})
 	wantAnswer(t, got, "403", "the person said no")
 	wantAnswer(t, f.try(t, "new.test:443"), "403", "the person said no")
 	if n := len(a.questions()); n != 1 {
@@ -165,7 +165,7 @@ func TestAskLateAnswer(t *testing.T) {
 	f, a := askFixture(t, 30*time.Millisecond, map[string]string{"new.test": "93.184.216.34"})
 	wantAnswer(t, f.try(t, "new.test:443"), "403", "nobody has answered yet")
 	seen(t, a)
-	_ = f.gw.Answer("new.test", 443, Answer{Open: true})
+	_, _ = f.gw.Answer("new.test", 443, Answer{Open: true})
 	wantAnswer(t, f.try(t, "new.test:443"), "200")
 }
 
@@ -190,7 +190,7 @@ func TestAskOnceForManyConnections(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	_ = f.gw.Answer("new.test", 443, Answer{Open: true})
+	_, _ = f.gw.Answer("new.test", 443, Answer{Open: true})
 	for _, g := range got {
 		wantAnswer(t, g, "200")
 	}
@@ -237,13 +237,13 @@ func TestAskOnlyWhatCanBeOpened(t *testing.T) {
 func TestAnswerNeverOpensWhatIsNeverReached(t *testing.T) {
 	f, _ := askFixture(t, 20*time.Second, map[string]string{"meta.test": "169.254.169.254"})
 	for _, host := range []string{"169.254.169.254", "127.0.0.1", "meta.test", "192.168.1.10"} {
-		if err := f.gw.Answer(host, 8789, Answer{Open: true, Private: true}); err != nil {
+		if _, err := f.gw.Answer(host, 8789, Answer{Open: true, Private: true}); err != nil {
 			t.Fatal(err)
 		}
 		wantAnswer(t, f.try(t, net.JoinHostPort(host, "8789")), "403")
 	}
 	for _, host := range []string{"*.test", "a b", "", "x\r\ny", strings.Repeat("a.", 200)} {
-		if err := f.gw.Answer(host, 443, Answer{Open: true}); err == nil {
+		if _, err := f.gw.Answer(host, 443, Answer{Open: true}); err == nil {
 			t.Fatalf("opened %q", host)
 		}
 	}
@@ -264,7 +264,7 @@ func TestAskSaysPrivate(t *testing.T) {
 		if q := seen(t, a); q != want {
 			t.Fatalf("%s: question %+v, want %+v", host, q, want)
 		}
-		_ = f.gw.Answer(want.Host, want.Port, Answer{Open: true, Private: true})
+		_, _ = f.gw.Answer(want.Host, want.Port, Answer{Open: true, Private: true})
 		wantAnswer(t, got, "200")
 	}
 }
@@ -286,14 +286,14 @@ func TestAskNameChangesDuringTheWait(t *testing.T) {
 		t.Fatalf("question %+v", q)
 	}
 	move("192.168.1.20")
-	_ = f.gw.Answer("flip.test", 443, Answer{Open: true})
+	_, _ = f.gw.Answer("flip.test", 443, Answer{Open: true})
 	wantAnswer(t, got, "403", "private network")
 	got = f.try(t, "flip.test:443")
 	if q := seen(t, a); !q.Private || q.Address != "192.168.1.20" {
 		t.Fatalf("question %+v, want a private one", q)
 	}
 	move("169.254.169.254")
-	_ = f.gw.Answer("flip.test", 443, Answer{Open: true, Private: true})
+	_, _ = f.gw.Answer("flip.test", 443, Answer{Open: true, Private: true})
 	wantAnswer(t, got, "403", "no task may reach")
 	if d := f.dialed(); len(d) != 0 {
 		t.Fatalf("dialed %v", d)
@@ -333,7 +333,7 @@ func TestAskLimits(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	wantAnswer(t, f.try(t, "h1.test:443"), "403", askTooMany)
-	_ = f.gw.Answer("h0.test", 443, Answer{})
+	_, _ = f.gw.Answer("h0.test", 443, Answer{})
 	for _, g := range got {
 		wantAnswer(t, g, "403", askDenied)
 	}
@@ -374,7 +374,7 @@ func TestAskForwardRequest(t *testing.T) {
 	if q := seen(t, a); q.Port != 80 {
 		t.Fatalf("question %+v", q)
 	}
-	_ = f.gw.Answer("new.test", 80, Answer{})
+	_, _ = f.gw.Answer("new.test", 80, Answer{})
 	if err := <-done; err == nil || err.Error() != "refused" {
 		t.Fatalf("answer %v, want refused", err)
 	}

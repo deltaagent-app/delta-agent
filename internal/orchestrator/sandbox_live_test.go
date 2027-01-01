@@ -207,8 +207,10 @@ echo "listed $(curl -s -o /dev/null -w '%{http_connect}' https://listed.invalid/
 		}{
 			{model.PermissionReadOnly, false, "no", "no", true, true},
 			{model.PermissionReadOnly, true, "no", "no", true, true},
-			{model.PermissionAsk, false, "yes", "yes", true, false},
-			{model.PermissionAsk, true, "yes", "yes", true, false},
+			// A name that does not resolve is not asked about; TestLiveSandboxAsks
+			// has those that are.
+			{model.PermissionAsk, false, "yes", "yes", false, false},
+			{model.PermissionAsk, true, "yes", "yes", false, false},
 			{model.PermissionSandbox, false, "yes", "yes", true, false},
 			{model.PermissionSandbox, true, "yes", "yes", true, false},
 			{model.PermissionFull, false, "yes", "yes", false, false},

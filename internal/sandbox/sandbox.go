@@ -17,8 +17,22 @@ import (
 	"deltaagent.app/delta-agent/internal/model"
 )
 
-// refusal is what the gateway answers for a host the recipe does not allow.
-const refusal = "this task's sandbox does not allow this host"
+// refusal is what the gateway answers for a host the recipe does not allow,
+// with why nobody is asked about it.
+func refusal(r *model.SandboxRecipe) string {
+	const no = "this task's sandbox does not allow this host"
+	switch {
+	case r.Mode == model.PermissionReadOnly:
+		return no + ": in Read only a task reaches its model and nothing else, and nobody is asked"
+	case r.Mode == model.PermissionSandbox:
+		return no + ": this task runs unattended, so nobody is asked. " +
+			"Go on without it, and say in your reply which host, with its port, the work needs"
+	case r.Hosts.Other.Want == model.SandboxAsk && r.Hosts.Other.Now != model.SandboxAsk:
+		return no + ", and a runner of an older build cannot ask a person about it. " +
+			"Say in your reply which host, with its port, the work needs"
+	}
+	return no
+}
 
 // carriedOut are the values of each rule's Now that this build carries out. A
 // rule that learns to enforce more adds its word here, in the same change.
@@ -30,17 +44,17 @@ var carriedOut = []struct {
 	{"commits", func(r *model.SandboxRecipe) model.SandboxRule { return r.Commits },
 		[]string{model.SandboxNone, model.SandboxOwnBranch, model.SandboxAnyBranch}},
 	{"push", func(r *model.SandboxRecipe) model.SandboxRule { return r.Push },
-		[]string{model.SandboxNone, model.SandboxAgent}},
+		[]string{model.SandboxNone, model.SandboxAgent, model.SandboxAsk, model.SandboxOwnBranch}},
 	{"api", func(r *model.SandboxRecipe) model.SandboxRule { return r.API },
 		[]string{model.SandboxReading, model.SandboxTask}},
 	{"ask_secrets", func(r *model.SandboxRecipe) model.SandboxRule { return r.AskSecrets },
-		[]string{model.SandboxNone, model.SandboxAsk}},
+		[]string{model.SandboxNone, model.SandboxAsk, model.SandboxRefuse}},
 	{"tools", func(r *model.SandboxRecipe) model.SandboxRule { return r.Tools },
 		[]string{model.SandboxAgent}},
 	{"hosts", func(r *model.SandboxRecipe) model.SandboxRule { return r.Hosts.Other },
 		// Any host is a direct network, or a run from before the gateway told
 		// public addresses apart.
-		[]string{model.SandboxRefuse, model.SandboxPublic, model.SandboxAnyHost}},
+		[]string{model.SandboxRefuse, model.SandboxPublic, model.SandboxAnyHost, model.SandboxAsk}},
 }
 
 // Check refuses a recipe that a container of this build cannot carry out: an
@@ -154,7 +168,7 @@ func Policy(r *model.SandboxRecipe) (*egress.Policy, error) {
 		return nil, err
 	}
 	p := egress.NewSandboxPolicy(r.Hosts.Other.Now == model.SandboxPublic, builtin, listed)
-	p.Refusal = refusal
+	p.Refusal = refusal(r)
 	return p, nil
 }
 

@@ -697,6 +697,13 @@ type TaskView struct {
 	// SecretRequests lists this task's consent requests, newest first.
 	// Detail response only.
 	SecretRequests []SecretRequest `json:"secret_requests,omitempty"`
+	// PendingSandboxQuestions counts what the live run asks a person from its
+	// sandbox: a new host, a push.
+	PendingSandboxQuestions int `json:"pending_sandbox_questions,omitempty"`
+	// SandboxQuestions lists those of the latest run, newest first. The hosts
+	// that were allowed are what it reaches besides its recipe. Detail
+	// response only.
+	SandboxQuestions []SandboxQuestion `json:"sandbox_questions,omitempty"`
 	// Spend is the task's spend since a person last replied, against the
 	// task limit that applies (spend_limits.go). Nil when no limit applies.
 	Spend *TaskSpend `json:"spend,omitempty"`
@@ -797,6 +804,8 @@ type TaskSummary struct {
 	HandedBackAt          *time.Time        `json:"handed_back_at,omitempty"`
 	Background            []BackgroundJob   `json:"background,omitempty"`
 	PendingSecretRequests int               `json:"pending_secret_requests,omitempty"`
+	// PendingSandboxQuestions is TaskView.PendingSandboxQuestions.
+	PendingSandboxQuestions int `json:"pending_sandbox_questions,omitempty"`
 }
 
 // TaskSummaryOf converts a stored task to its list row, dropping the heavy
@@ -2006,6 +2015,9 @@ type DashboardRun struct {
 	// PendingSecretRequests mirrors TaskView.PendingSecretRequests: consent
 	// requests from the agent still waiting for the human.
 	PendingSecretRequests int `json:"pending_secret_requests,omitempty"`
+	// PendingSandboxQuestions mirrors TaskView.PendingSandboxQuestions. A task
+	// with one is under what needs a person, whatever its status.
+	PendingSandboxQuestions int `json:"pending_sandbox_questions,omitempty"`
 	// ParentID, SubtaskKey and ParentTitle mark a subtask: the task whose
 	// agent delegated it, so the board can draw it under that task. All are
 	// empty on a task nobody delegated (a follow-up is not a subtask).
@@ -2025,14 +2037,17 @@ type DashboardRun struct {
 
 // Dashboard is the single overview payload.
 type Dashboard struct {
-	Counts       map[string]int `json:"counts"`
-	NeedsInput   []DashboardRun `json:"needs_input"`
-	Active       []DashboardRun `json:"active"`
-	RecentlyDone []DashboardRun `json:"recently_done"`
-	Queued       []TaskSummary  `json:"queued"`
-	RepoWarnings []RepoWarning  `json:"repo_warnings"`
-	Herdr        HerdrHealth    `json:"herdr"`
-	GeneratedAt  time.Time      `json:"generated_at"`
+	Counts map[string]int `json:"counts"`
+	// SandboxQuestions counts the tasks under NeedsInput that are at work, so
+	// not in Counts as waiting, and have a question of their sandbox.
+	SandboxQuestions int            `json:"sandbox_questions,omitempty"`
+	NeedsInput       []DashboardRun `json:"needs_input"`
+	Active           []DashboardRun `json:"active"`
+	RecentlyDone     []DashboardRun `json:"recently_done"`
+	Queued           []TaskSummary  `json:"queued"`
+	RepoWarnings     []RepoWarning  `json:"repo_warnings"`
+	Herdr            HerdrHealth    `json:"herdr"`
+	GeneratedAt      time.Time      `json:"generated_at"`
 	// ProposedLearnings counts agent-proposed memories and skills waiting for a
 	// human decision in the selected project. The rail uses it as an inbox
 	// badge; it is not part of the task lifecycle.
