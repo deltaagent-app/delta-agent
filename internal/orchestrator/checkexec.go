@@ -134,7 +134,9 @@ func (o *Orchestrator) runCheckHere(ctx context.Context, row model.CheckRun, tim
 			func(ctx context.Context) (checkProcess, error) { return o.containerCheckProcess(ctx, row) })
 	}
 	// A run that bubblewrap kept from the host: what it wrote stays there.
-	if run, err := o.checkRunOf(ctx, row); err != nil && !errors.Is(err, store.ErrNotFound) {
+	if run, err := o.checkRunOf(ctx, row); ctx.Err() != nil {
+		return checkResult{status: model.CheckCancelled}
+	} else if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return checkResult{status: model.CheckError, reason: "read the run it checks: " + err.Error()}
 	} else if run != nil && run.Sandbox != nil {
 		return runIsolatedCheck(ctx, timeout, "in the sandbox",
