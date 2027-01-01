@@ -93,7 +93,11 @@ agent user's home view). An added Claude account is its folder of the same
 name under the runner's home (`~/.claude-work` on both): sign it in there,
 or let Delta Agent hold its sign-in; the start fails otherwise. An account
 added with only a stored sign-in has no folder on either machine and runs
-only on its held sign-in, in every runtime. Auto-answer
+only on its held sign-in, in every runtime. In a project with
+[the sandbox](/docs/user/concepts/permissions.md#the-sandbox-of-a-project) on,
+Codex and Antigravity CLI have a sign-in of their own on the runner: run
+`delta-agent container login codex --sandbox --data-dir DIR` there, where DIR is
+the runner's data directory. Auto-answer
 rules that need the agent's log to name the tool read it on the runner. In a
 container on a runner, the agent reaches Delta Agent through the run's gateway
 on the runner, which forwards `/api/` to the server with the run's token

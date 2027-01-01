@@ -149,6 +149,7 @@ delta-agent runner --server http://server:8789 --token-file ~/runner-token --dat
 DELTA_AGENT_RUNNER_TOKEN=plr_… delta-agent runner --server http://server:8789
 delta-agent container build [--pull]
 delta-agent container login [claude|codex|opencode|agy]
+delta-agent container login codex|agy --sandbox [--data-dir DIR]
 delta-agent container shell
 delta-agent agent-user setup [--agent NAME] [--view DIR] [--disable-interop] [--dry-run]
 delta-agent agent-user remove [--agent NAME] [--view DIR] [--dry-run]

@@ -2142,7 +2142,7 @@ Tables (additive migrations `0001`…`0035`; numbers may skip):
 | Core | `task`, `run`, `message`, `event`, `repo` |
 | Workflow | `template`, `schedule`, `task_trigger`, `task_trigger_fire`; a schedule's and a trigger's `kept_settings` holds the settings kept from a named agent and `paused_reason` why the upgrade switched it off (migration 0118) |
 | Work tracking | `issue`, `issue_project`, `issue_blocker`, `issue_view` |
-| Projects / fleet | `project` (`modules`: its own feature module switches, migration 0057; `protected_branches`: where no agent merges, 0120; `close_merged_tasks` and `close_merged_since`: marking tasks done after their merge, 0123; `sandbox`: new runs start from a sandbox recipe, 0139, which each stores in `run.sandbox`), `agent_profile` and `profile_skill` (named agents, all archived by migration 0118; read-only), `skill`, `skill_source` (GitHub repositories skills were loaded from; `skill.source_id`), `skill_file` (their supporting files, written to `.delta-agent-artifacts/skill-files/<skill>/` at run start), `memory` |
+| Projects / fleet | `project` (`modules`: its own feature module switches, migration 0057; `protected_branches`: where no agent merges, 0120; `close_merged_tasks` and `close_merged_since`: marking tasks done after their merge, 0123; `sandbox`: new runs start from a sandbox recipe, 0139, which each stores in `run.sandbox`; `sandbox_personal`: with the person's own instructions and skills, 0142), `agent_notice` (an agent's one-time warning an admin accepted for the server, by whom and when, 0142), `agent_profile` and `profile_skill` (named agents, all archived by migration 0118; read-only), `skill`, `skill_source` (GitHub repositories skills were loaded from; `skill.source_id`), `skill_file` (their supporting files, written to `.delta-agent-artifacts/skill-files/<skill>/` at run start), `memory` |
 | Review | `rubric`, `rubric_check`, `learning`, `project_check`, `check_run`, `bake_off` |
 | Deliverables | `artifact`, `artifact_revision`, `image` |
 | Notifications | `webhook_delivery`, `notification_hold` (held for quiet hours or a digest), `push_device` (Web Push subscriptions, with their owner), `push_key` (the VAPID key), `notify_pref` and `task_watch` (each person's choices and watched tasks) |
@@ -2698,7 +2698,9 @@ Single-page React app, no SSR, served from `internal/api/dist`:
   `refuseStateExposure` refuses a tree holding the data dir, database or key.
   Every path inside the container is the host path, so `config.AgentReadHome`
   (the transcript registry, `claudeReadConfigDir`, connections, slash skills,
-  recovery) reads the container home as it reads the agent user's view. The
+  recovery) reads the container home as it reads the agent user's view. A
+  sandboxed task can have a home of its own instead
+  (`docs/runtime-model.md`, Sandbox recipe). The
   wrapper turns `DELTA_AGENT_AGENT_ENV` into `--env NAME` options at run time;
   values never reach argv. A rootful Docker runs `--user uid:gid` with a
   generated `passwd`/`group` mounted (Node's `os.userInfo()` throws without an

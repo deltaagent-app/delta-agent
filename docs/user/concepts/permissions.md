@@ -107,6 +107,30 @@ Two things are outside it for now: the web search of Claude and Codex, which
 their provider does, and the project's checks, which run with the server's
 `[container]` network.
 
+Each task also has a home folder of its own there, which stays until the task is
+deleted. It sees no other task's conversation, settings or caches, and no other
+agent's sign-in:
+
+| Agent | What its tasks use |
+| --- | --- |
+| Codex, Antigravity CLI | A home of their own, and one sign-in for all tasks of that agent: run `delta-agent container login codex --sandbox` (or `agy`) once per machine. Codex tasks can change that sign-in, because Codex renews it |
+| Claude Code | A home of their own when [Delta Agent holds the account's sign-in](/docs/user/concepts/sign-ins.md#sign-ins-delta-agent-holds). Without one, the container home that other tasks use too |
+| OpenCode | A home of their own on a provider whose key Delta Agent holds. Otherwise the container home |
+| Agents you added | The container home |
+
+The task page says under **Shared** what a task shares and with which tasks. A
+new home is empty, so a task downloads its packages again.
+
+- **Bring my own agent instructions and skills** gives those tasks a read-only
+  copy of, for example, your `~/.claude/CLAUDE.md` and skills. An admin switches
+  it on per project. Files that can hold a sign-in, and links that lead
+  elsewhere, stay out, and the conversation names them. A file that your
+  `CLAUDE.md` imports is not copied. On a runner, they are the files of the user
+  the runner runs as.
+- Claude Code warns once per home before it skips its permission checks. An
+  admin can accept that once for the server under **Settings → Subscriptions →
+  Advanced → Agent warnings**. Delta Agent records who did and when. Without it,
+  Claude tasks in Full auto stop at the warning.
 - It needs [container isolation](/docs/user/guides/container-isolation.md#container-isolation).
   With that off, or on a runner that is too old, new tasks fail to start with
   the reason. They never run without the sandbox.

@@ -581,7 +581,7 @@ export function ProjectDialog(): ReactNode {
           </div>
 
           {editing ? (
-            <div className="setting-anchor" data-setting="sandbox">
+            <div className="setting-anchor" data-setting="sandbox sandbox_personal">
               <SandboxField
                 projectId={editing.id}
                 value={sandbox}

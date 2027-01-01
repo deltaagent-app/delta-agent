@@ -6033,8 +6033,8 @@
     "description": "Settings: {name} is a person, {date} a date with a time."
   },
   "agentNotices.claude.label": {
-    "defaultMessage": "Claude Code: skip permission checks",
-    "description": "Settings: name of the warning."
+    "defaultMessage": "Claude Code",
+    "description": "Settings: the agent CLI whose warning about skipping permission checks the row is about. A product name."
   },
   "agentNotices.loadError": {
     "defaultMessage": "The agent warnings could not be loaded.",
@@ -24492,7 +24492,7 @@
     "description": "Warning under the checkbox while it is on. [container] is a section of the configuration file: keep it."
   },
   "sandboxField.personal.description": {
-    "defaultMessage": "Tasks with a home folder of their own get a read-only copy from the account Delta Agent runs as on that machine. Files that can hold a sign-in, and links that lead elsewhere, stay out; the task’s timeline names them.",
+    "defaultMessage": "Tasks with a home folder of their own get a read-only copy from the account Delta Agent runs as on that machine. Files that can hold a sign-in, and links that lead elsewhere, stay out; the task’s conversation names them.",
     "description": "Hint under that checkbox. “Account” is the user account of the operating system."
   },
   "sandboxField.personal.label": {
