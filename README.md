@@ -81,9 +81,9 @@ tested with specific versions:
 | [Claude Code](https://code.claude.com/docs/en/setup) | `claude` | 2.1.0 | 2.1.358 | 2.1.358 ✓ |
 | [Codex](https://github.com/openai/codex) | `codex` | 0.170.0 | 0.180.0 | 0.180.0 ✓ |
 | [OpenCode](https://opencode.ai/docs) | `opencode` | 2.0.0 | 2.7.0 | 2.7.0 ✓ |
-| [Antigravity CLI](https://antigravity.google/docs/getting-started) | `agy` | 1.6.0 | 1.6.6 | 1.6.6 ✓ |
+| [Antigravity CLI](https://antigravity.google/docs/getting-started) | `agy` | 1.6.0 | 1.6.6 | 1.6.7 not tested |
 
-Latest releases as of 2026-12-30; ✓ means Delta Agent was tested with exactly that version.
+Latest releases as of 2027-01-01; ✓ means Delta Agent was tested with exactly that version.
 <!-- agent-versions:end -->
 
 A newer version usually works. `delta-agent doctor`, the panel and the task
