@@ -111,6 +111,7 @@ func TestAQuestionsTokenReads(t *testing.T) {
 		{http.MethodGet, "/api/tasks/ID/secrets", nil, true},
 		{http.MethodGet, "/api/tasks/ID/secrets/NPM_TOKEN", nil, true},
 		{http.MethodPost, "/api/tasks/ID/secrets/NPM_TOKEN/request", map[string]any{"reason": "x"}, true},
+		{http.MethodPost, "/api/tasks/ID/push-request", map[string]any{"reason": "x"}, true},
 	} {
 		for id, token := range map[string]string{"tsk_asks": asks, "tsk_work": works} {
 			code, _, raw := doRequest(t, c, r.method, srv.URL+strings.Replace(r.path, "/ID/", "/"+id+"/", 1), r.body, bearer(token))

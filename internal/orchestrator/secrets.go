@@ -1060,7 +1060,8 @@ func (o *Orchestrator) secretsSection(ctx context.Context, projectID, owner stri
 		b.WriteString(`    curl -sf -X POST -H "Authorization: Bearer ${DELTA_AGENT_TOKEN:-}" -H "Content-Type: application/json" \` + "\n")
 		b.WriteString(`      "$DELTA_AGENT_URL/api/tasks/$DELTA_AGENT_TASK_ID/secrets/NAME/request" -d '{"reason":"why this task needs it"}'` + "\n\n")
 		b.WriteString("then end your turn and tell the human which secret you asked for and why. Delta Agent\n")
-		b.WriteString("tells you in this conversation when they decide; read it only once they allow it.")
+		b.WriteString("tells you in this conversation when they decide; read it only once they allow it.\n")
+		b.WriteString("A sandboxed task in Read only or Sandboxed asks nobody: such a secret is refused there.")
 	}
 	return b.String(), nil
 }

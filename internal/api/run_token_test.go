@@ -117,7 +117,13 @@ func TestRunTokenRefusesHumanGates(t *testing.T) {
 		}
 	}
 
+	if code, _, body := doRequest(t, c, http.MethodPost, srv.URL+"/api/tasks/tsk_other/push-request", map[string]any{"reason": "x"}, bearer(agent)); code != http.StatusForbidden ||
+		decodeErr(t, body).Error.Code != "task_scope" {
+		t.Fatalf("a push of another task = %d %s", code, body)
+	}
+
 	gates := []struct{ method, path string }{
+		{http.MethodPost, "/api/sandbox-questions/sbq_1/answer"},
 		{http.MethodPost, "/api/secret-requests/" + access.Request.ID + "/approve"},
 		{http.MethodPost, "/api/secret-requests/" + access.Request.ID + "/deny"},
 		{http.MethodPost, "/api/secret-requests/" + access.Request.ID + "/revoke"},
@@ -236,6 +242,8 @@ func TestHumanGateMatcher(t *testing.T) {
 		{"GET", "/api/tasks/tsk_1/terminal", false},
 		{"POST", "/api/secret-requests/sr_1/approve", true},
 		{"POST", "/api/secret-requests", false},
+		{"POST", "/api/sandbox-questions/sbq_1/answer", true},
+		{"POST", "/api/tasks/tsk_1/push-request", false},
 		{"GET", "/api/secrets", false},
 		{"GET", "/api/secrets/sec_1", false},
 		{"PATCH", "/api/secrets/sec_1", true},

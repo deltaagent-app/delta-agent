@@ -336,13 +336,17 @@ func (o *Orchestrator) sandboxNetworkSection(ctx context.Context, projectID stri
 		"connection, so git over SSH does not work (use https remotes) and a tool that\n" +
 		"ignores the proxy variables cannot connect. When the work needs another host,\n" +
 		"say which one, with its port, and ask the human to add it to the project's\n" +
-		"sandbox settings or to a new task. An agent cannot add one."
+		"sandbox settings or to a new task. An agent cannot add one.\n"
+	asks := "In Ask first another host is asked about: the connection waits up to 30 seconds\n" +
+		"while the human is asked, and goes on after a yes. Without an answer by then it\n" +
+		"fails with HTTP 403, and you get a message when the human answers: go on with\n" +
+		"other work or end your turn, and do not keep trying. An agent cannot answer.\n"
 	if values.Network == model.SandboxDirect {
 		return "## Network\n" +
 			"This task's agent runs in a sandbox. In Ask first, Sandboxed and Full auto it\n" +
 			"has a direct network: no host is held back. In Read only Delta Agent's proxy\n" +
 			"(HTTP_PROXY and HTTPS_PROXY are then set) is the only way out:\n" +
-			readOnly + refused, nil
+			readOnly + refused + sandboxPushSection, nil
 	}
 	list := "nothing more (no hosts are listed)"
 	if len(values.Hosts) > 0 {
@@ -355,5 +359,18 @@ func (o *Orchestrator) sandboxNetworkSection(ctx context.Context, projectID stri
 		readOnly +
 		"- Ask first and Sandboxed: " + list + ".\n" +
 		"- Full auto: any public host, and of private addresses only those above.\n" +
-		refused, nil
+		refused + asks + sandboxPushSection, nil
 }
+
+// sandboxPushSection is how the agent of a sandboxed task has its branch
+// pushed. It holds for every mode, as sandboxNetworkSection does.
+const sandboxPushSection = "\n## Pushing\n" +
+	"This task has no Git sign-in. Delta Agent pushes for it: this task's own branch,\n" +
+	"never forced, never a protected branch. In Ask first the human is asked about each\n" +
+	"push, in Full auto it goes at once, and in Read only and Sandboxed nothing is\n" +
+	"pushed: a person does that from the review. Ask only when the work needs the branch\n" +
+	"on the Git host now. Commit first, then:\n\n" +
+	`    curl -s -X POST -H "Authorization: Bearer ${DELTA_AGENT_TOKEN:-}" -H "Content-Type: application/json" \` + "\n" +
+	`      "$DELTA_AGENT_URL/api/tasks/$DELTA_AGENT_TASK_ID/push-request" -d '{"reason":"why it has to be pushed now"}'` + "\n\n" +
+	"The answer says whether it is pushed, asked or refused, and why. When it is asked,\n" +
+	"only the commits so far are part of it, and you get a message when the human answers."
