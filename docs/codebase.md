@@ -1285,7 +1285,8 @@ Component groups:
   limit, opened from the task notice or More menu), `BriefBox`, `Composer`, `SkillMenu`, `Conversation`, `MessageBlock`, `OpenQuestions`,
   `Markdown` (+ `MermaidDiagram`, lazy-loaded, and `MermaidViewer`, its enlarged view), `ApprovalBar`, `Dialog`, `TerminalDrawer`, `DiffBlock`,
   `TaskChanges` (Changes tab, review bar) with `ReviewDiff` (per-file diff, line and file
-  comments), `LineDiagram`, `SubtaskLamps` (a parent's small family lamps on
+  comments), `SandboxQuestions` (the cards of what a sandboxed task asks, with
+  their answers, and the chip), `LineDiagram`, `SubtaskLamps` (a parent's small family lamps on
   the dashboard's running list and the Tasks list).
 - Insights: `InsightParts` (the shared table, view toggle and week axis) and
   `SpendChart` (the Recharts stacked weekly bars shared by Insights and the
