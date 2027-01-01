@@ -37,6 +37,12 @@ func TestCheckRefusesWhatItCannotCarryOut(t *testing.T) {
 			t.Fatalf("%s: %v", access, err)
 		}
 	}
+	own := recipe(model.SandboxWrite)
+	own.Mounts = append(own.Mounts, model.SandboxMount{Part: model.SandboxSignInFolder, Access: model.SandboxWrite, Shared: model.SandboxSharedAgent},
+		model.SandboxMount{Part: model.SandboxPersonal, Access: model.SandboxRead})
+	if err := Check(own); err != nil {
+		t.Fatalf("a home of the task's own with what goes beside it: %v", err)
+	}
 	for name, change := range map[string]func(*model.SandboxRecipe){
 		"version":                 func(r *model.SandboxRecipe) { r.Version++ },
 		"mode":                    func(r *model.SandboxRecipe) { r.Mode = model.PermissionCLI },
@@ -54,7 +60,18 @@ func TestCheckRefusesWhatItCannotCarryOut(t *testing.T) {
 		"tools held":              func(r *model.SandboxRecipe) { r.Tools.Now = model.SandboxAllowed },
 		"secrets refused":         func(r *model.SandboxRecipe) { r.AskSecrets.Now = model.SandboxRefuse },
 		"api unknown":             func(r *model.SandboxRecipe) { r.API.Now = "" },
-		"host not a host":         func(r *model.SandboxRecipe) { r.Hosts.List = []string{"http://x/y"} },
+		"sign-in in a shared home": func(r *model.SandboxRecipe) {
+			r.Mounts[4].Shared = model.SandboxSharedTasks
+			r.Mounts = append(r.Mounts, model.SandboxMount{Part: model.SandboxSignInFolder, Access: model.SandboxRead, Shared: model.SandboxSharedAgent})
+		},
+		"personal files in a shared home": func(r *model.SandboxRecipe) {
+			r.Mounts[4].Shared = model.SandboxSharedTasks
+			r.Mounts = append(r.Mounts, model.SandboxMount{Part: model.SandboxPersonal, Access: model.SandboxRead})
+		},
+		"writable personal files": func(r *model.SandboxRecipe) {
+			r.Mounts = append(r.Mounts, model.SandboxMount{Part: model.SandboxPersonal, Access: model.SandboxWrite})
+		},
+		"host not a host": func(r *model.SandboxRecipe) { r.Hosts.List = []string{"http://x/y"} },
 	} {
 		r := recipe(model.SandboxWrite)
 		change(r)
