@@ -23,6 +23,11 @@ func (o *Orchestrator) turnError(ctx context.Context, taskID, runID string, turn
 	for {
 		o.mu.Lock()
 		ar, ok := o.active[taskID]
+		if ok && ar.run.ID == runID && ar.run.Transport == model.TransportAppServer {
+			run, projectID := ar.run, ar.task.ProjectID
+			o.mu.Unlock()
+			return o.codexTurnError(ctx, run, projectID)
+		}
 		if !ok || ar.run.ID != runID || ar.turnID != turn || ar.run.AgentKind != transcript.AgentOpenCode {
 			o.mu.Unlock()
 			return ""

@@ -1649,6 +1649,11 @@ arrow on the two-option folder-trust dialog lands on "No, exit". The highlight
 must still be on the option one read after it arrived before Enter is pressed.
 Raw `POST .../keys` remains a fallback.
 
+None of this applies to a run with the transport `app-server` (Codex over
+structured messages): its dialog is built from the request Codex sent
+(`codex_dialog.go`), the answer is a reply to that request, and `keys` takes
+only Esc, as an interrupt.
+
 Some questions are not reported: herdr reads Claude's startup question "Allow
 external CLAUDE.md file imports?" as `idle`, and a brief typed into it answers
 "No". In a new folder it follows the folder-trust dialog. So the orchestrator

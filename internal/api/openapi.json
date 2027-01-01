@@ -15044,6 +15044,10 @@
           "transcript_path": {
             "type": "string"
           },
+          "transport": {
+            "description": "Transport is how Delta Agent drives the run's agent, fixed when the run\nis created: empty is its terminal app, TransportAppServer the messages\nof `codex app-server`.",
+            "type": "string"
+          },
           "usage": {
             "$ref": "#/components/schemas/model.Usage",
             "description": "Usage is the last usage report persisted by the transcript tailer. It is\nnil until an agent reports tokens or cost."

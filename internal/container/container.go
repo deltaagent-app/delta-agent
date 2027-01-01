@@ -305,6 +305,9 @@ type Spec struct {
 	Labels map[string]string
 	// TTY attaches the pane's terminal (-i -t); without it stdin is closed.
 	TTY bool
+	// Stdin keeps stdin open without a terminal (-i), for an agent driven
+	// over pipes. An engine refuses -t where stdin is no terminal.
+	Stdin bool
 	// Detach starts the container in the background (-d).
 	Detach bool
 	// Root runs the command as the container's root instead of the
@@ -368,6 +371,8 @@ func RunOptions(r Runtime, s Spec) ([]string, error) {
 	}
 	if s.TTY {
 		args = append(args, "-i", "-t")
+	} else if s.Stdin {
+		args = append(args, "-i")
 	}
 	if s.Name != "" {
 		args = append(args, "--name", s.Name)

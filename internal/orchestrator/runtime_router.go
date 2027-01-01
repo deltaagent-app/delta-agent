@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"deltaagent.app/delta-agent/internal/herdr"
@@ -214,6 +215,9 @@ func (r *runtimeRouter) AgentStart(ctx context.Context, p herdr.AgentStartParams
 }
 
 func (r *runtimeRouter) AgentPrompt(ctx context.Context, p herdr.AgentPromptParams) error {
+	if r.o.codexSession(p.Target) != nil {
+		return errNoScreen
+	}
 	h, _, local, err := r.route(p.Target)
 	if err != nil {
 		return err
@@ -223,6 +227,9 @@ func (r *runtimeRouter) AgentPrompt(ctx context.Context, p herdr.AgentPromptPara
 }
 
 func (r *runtimeRouter) AgentGet(ctx context.Context, target string) (*herdr.Agent, error) {
+	if s := r.o.codexSession(target); s != nil {
+		return s.agent()
+	}
 	h, runnerID, local, err := r.route(target)
 	if err != nil {
 		return nil, err
@@ -231,13 +238,29 @@ func (r *runtimeRouter) AgentGet(ctx context.Context, target string) (*herdr.Age
 	return scopeAgent(runnerID, a), err
 }
 
+// AgentRead reads an agent's screen. A structured run has none: what its
+// pane shows is for a person only (readPane).
 func (r *runtimeRouter) AgentRead(ctx context.Context, p herdr.AgentReadParams) (*herdr.ReadResult, error) {
+	if r.o.codexSession(p.Target) != nil {
+		return nil, errNoScreen
+	}
+	return r.readPane(ctx, p)
+}
+
+// readPane reads a pane to show it to a person.
+func (r *runtimeRouter) readPane(ctx context.Context, p herdr.AgentReadParams) (*herdr.ReadResult, error) {
 	h, runnerID, local, err := r.route(p.Target)
 	if err != nil {
 		return nil, err
 	}
+	structured := r.o.codexSession(p.Target) != nil
 	p.Target = local
-	res, err := h.AgentRead(ctx, p)
+	read := h.AgentRead
+	if structured {
+		// The runtime sees no agent in that pane.
+		read = h.PaneRead
+	}
+	res, err := read(ctx, p)
 	if res != nil && runnerID != "" {
 		res.PaneID = runnerScoped(runnerID, res.PaneID)
 		res.WorkspaceID = runnerScoped(runnerID, res.WorkspaceID)
@@ -247,6 +270,9 @@ func (r *runtimeRouter) AgentRead(ctx context.Context, p herdr.AgentReadParams) 
 }
 
 func (r *runtimeRouter) AgentSendKeys(ctx context.Context, target string, keys []string) error {
+	if r.o.codexSession(target) != nil {
+		return errNoScreen
+	}
 	h, _, local, err := r.route(target)
 	if err != nil {
 		return err
@@ -255,6 +281,9 @@ func (r *runtimeRouter) AgentSendKeys(ctx context.Context, target string, keys [
 }
 
 func (r *runtimeRouter) AgentWait(ctx context.Context, p herdr.AgentWaitParams) (*herdr.Agent, error) {
+	if r.o.codexSession(p.Target) != nil {
+		return nil, errNoScreen
+	}
 	h, runnerID, local, err := r.route(p.Target)
 	if err != nil {
 		return nil, err
@@ -265,6 +294,9 @@ func (r *runtimeRouter) AgentWait(ctx context.Context, p herdr.AgentWaitParams) 
 }
 
 func (r *runtimeRouter) PaneSendText(ctx context.Context, paneID, text string) error {
+	if r.o.codexSession(paneID) != nil {
+		return errNoScreen
+	}
 	h, _, local, err := r.route(paneID)
 	if err != nil {
 		return err
@@ -300,8 +332,16 @@ func (r *runtimeRouter) PaneSetSize(ctx context.Context, paneID string, size her
 	return h.PaneSetSize(ctx, local, size)
 }
 
-// Subscribe subscribes each pane on the runtime it belongs to.
+// Subscribe subscribes each pane on the runtime it belongs to. A structured
+// run's status comes from its session instead.
 func (r *runtimeRouter) Subscribe(ctx context.Context, subs []herdr.Subscription) error {
+	subs = slices.DeleteFunc(slices.Clone(subs), func(sub herdr.Subscription) bool {
+		s := r.o.codexSession(sub.PaneID)
+		if s != nil {
+			s.startWatch()
+		}
+		return s != nil
+	})
 	return r.eachRuntime(subs, func(h *herdr.Client, local []herdr.Subscription) error {
 		return h.Subscribe(ctx, local)
 	})
@@ -309,6 +349,13 @@ func (r *runtimeRouter) Subscribe(ctx context.Context, subs []herdr.Subscription
 
 // Unsubscribe removes subscriptions from the runtime each pane belongs to.
 func (r *runtimeRouter) Unsubscribe(ctx context.Context, subs []herdr.Subscription) error {
+	subs = slices.DeleteFunc(slices.Clone(subs), func(sub herdr.Subscription) bool {
+		if r.o.codexSession(sub.PaneID) == nil {
+			return false
+		}
+		r.o.dropCodexSessions(func(s *codexSession) bool { return s.paneID == sub.PaneID })
+		return true
+	})
 	return r.eachRuntime(subs, func(h *herdr.Client, local []herdr.Subscription) error {
 		return h.Unsubscribe(ctx, local)
 	})

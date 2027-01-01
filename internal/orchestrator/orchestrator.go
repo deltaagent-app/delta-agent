@@ -518,6 +518,13 @@ type Orchestrator struct {
 	// sweep re-subscribe racing a run end cannot leave a subscription behind.
 	// Lock order is subMu -> mu; nothing takes subMu while holding mu.
 	subMu sync.Mutex
+	// codexSessions are the live Codex runs driven over app-server, each by
+	// its pane id and by its agent name (codex_session.go). codexMu guards
+	// the map and is a leaf lock.
+	codexMu       sync.Mutex
+	codexSessions map[string]*codexSession
+	// sweepKick has the sweep run now instead of at its next tick.
+	sweepKick chan struct{}
 
 	// checks runs project checks per task (see checks.go). Its lock is a
 	// leaf: it may be taken under o.mu, never the other way round.
@@ -773,6 +780,7 @@ func New(d Deps) *Orchestrator {
 		skillRepoSem:       make(chan struct{}, 2),
 	}
 	o.router = runtimeRouter{o: o}
+	o.sweepKick = make(chan struct{}, 1)
 	o.usage.src = d.Usage
 	o.h.Store(d.Herdr)
 	// The file is the base; stored overrides are layered on it before any
@@ -1094,6 +1102,7 @@ func (o *Orchestrator) Close() {
 	// Runners keep their agents; the next server process reconciles them
 	// when they connect again.
 	o.closeRunners()
+	o.closeCodexSessions()
 	if c := o.local(); c != nil {
 		_ = c.Close()
 	}
@@ -1382,6 +1391,7 @@ func (o *Orchestrator) StartReconcile(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("reconcile: active runs: %w", err)
 	}
+	o.cleanCodexBridges(active)
 	// Only the latest active run per task is authoritative. A crash can leave
 	// more than one non-ended row (for example a start that created a run but
 	// never attached). Treating every row as an independent boot candidate
@@ -1428,6 +1438,11 @@ func (o *Orchestrator) StartReconcile(ctx context.Context) error {
 		paneLive := run.PaneID != "" && found && !foreign
 		inFlightStart := o.startingFor(run.TaskID)
 		attached := o.attachedRunID(run.TaskID) == run.ID
+		if run.Transport == model.TransportAppServer && !foreign && !inFlightStart && !attached && run.PaneID != "" {
+			// What the runtime makes of the bridge's pane says nothing: the
+			// bridge answers for its agent.
+			agent, paneLive = o.attachCodexSession(ctx, run)
+		}
 		switch reconcileActionFor(inFlightStart, attached, paneLive) {
 		case reconcileSkipStarting:
 			// A start attempt in this process owns the run until it attaches:
@@ -2012,6 +2027,10 @@ func (o *Orchestrator) eventLoop(ctx context.Context) {
 				var d herdr.AgentStatusEvent
 				if err := json.Unmarshal(ev.Data, &d); err != nil {
 					o.log.Warn("decode status event", "err", err)
+					continue
+				}
+				if o.codexSession(d.PaneID) != nil {
+					// Its session reports for it.
 					continue
 				}
 				o.onAgentStatus(ctx, d)

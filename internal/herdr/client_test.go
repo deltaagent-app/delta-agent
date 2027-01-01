@@ -754,6 +754,33 @@ func TestLargePayload(t *testing.T) {
 	}
 }
 
+// TestPaneRead reads a pane by its id, for a pane herdr sees no agent in.
+func TestPaneRead(t *testing.T) {
+	srv := newFakeServer(t)
+	srv.setHandler(func(fc *fakeConn, req fakeRequest) bool {
+		if req.Method == "pane.read" {
+			fc.respond(req.ID, map[string]any{"type": "pane_read", "read": paneReadPayload("hello")})
+			return true
+		}
+		return false
+	})
+	c := newTestClientCallTimeout(t, srv, testWaitBound(t))
+	read, err := c.PaneRead(context.Background(), AgentReadParams{Target: "w1:p1", Lines: 7})
+	if err != nil || read.Text != "hello" {
+		t.Fatalf("PaneRead = %+v, %v", read, err)
+	}
+	var params map[string]any
+	if err := json.Unmarshal(waitRequest(t, srv, "pane.read").Params, &params); err != nil {
+		t.Fatal(err)
+	}
+	if params["pane_id"] != "w1:p1" || params["source"] != "recent_unwrapped" || params["lines"] != float64(7) {
+		t.Fatalf("params = %v", params)
+	}
+	if _, err := c.PaneRead(context.Background(), AgentReadParams{}); err == nil {
+		t.Fatal("PaneRead without a pane succeeded")
+	}
+}
+
 // TestControlConnectionsAreSingleUse verifies that New closes its socket probe
 // and that every control call dials its own connection. Herdr closes a control
 // connection after one request/response, so reuse is impossible.
