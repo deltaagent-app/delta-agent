@@ -39,6 +39,7 @@ type Config struct {
 	TaskScope     TaskScopeConfig     `toml:"task_scope"`
 	AgentUser     AgentUserConfig     `toml:"agent_user"`
 	Container     ContainerConfig     `toml:"container"`
+	Sandbox       SandboxConfig       `toml:"sandbox"`
 	Connections   ConnectionsConfig   `toml:"connections"`
 	Git           GitConfig           `toml:"git"`
 	Logs          LogsConfig          `toml:"logs"`
@@ -1542,6 +1543,9 @@ func finalize(c Config) (Config, error) {
 		return c, err
 	}
 	if err := finalizeContainer(&c.Container, c.AgentUser, c.Storage.DataDir); err != nil {
+		return c, err
+	}
+	if err := finalizeSandbox(&c.Sandbox); err != nil {
 		return c, err
 	}
 	c.Connections.CatalogFile = strings.TrimSpace(c.Connections.CatalogFile)

@@ -234,6 +234,14 @@ Runs each task agent in a Docker or Podman container that sees only the task's w
 | `container.cpus` | `""` | positive decimal number as text (e.g. "2") | restart | Caps the CPUs a container may use; empty sets no cap. |
 | `container.home` | `""` | absolute directory path; empty uses &lt;data dir&gt;/container-home | restart | The host directory that is the agent's home in every container. |
 
+## `[sandbox]`
+
+The sandbox of a project (its page switches it on), where this server has no containers and bubblewrap carries it out.
+
+| Key | Default | Accepted | Applies | Description |
+| --- | --- | --- | --- | --- |
+| `sandbox.tool_folders` | `[]` | list of absolute folders; not the home folder itself | restart | Folders with tools that every sandbox started with bubblewrap also sees, read-only. Their bin folder goes on PATH. |
+
 ## `[connections]`
 
 Customizes the built-in connection catalogue.
