@@ -403,13 +403,33 @@ CONV='{"messages":[]}'
 fetch_conv() { CONV=$(curl -fsS "${BASE}/api/tasks/${TASK_ID}/conversation?after_seq=${1:-0}&limit=200"); }
 has_reply() { python3 -c "${REPLY_CHECK}" <<<"${CONV}"; }
 
+# turn_error prints the last error in CONV that ended a turn, such as a request
+# the model provider refused. Errors of tool calls have the role tool.
+turn_error() {
+  python3 -c '
+import json, sys
+errors = [m["content"] for m in json.load(sys.stdin)["messages"] if m["role"] == "system" and m["kind"] == "error"]
+print(" ".join((errors[-1] if errors else "").split())[:300])
+' <<<"${CONV}"
+}
+
+# need_reply WHAT fails without a reply in CONV, saying why: the error the turn
+# ended in, else WHAT.
+need_reply() {
+  has_reply && return 0
+  local error
+  error="$(turn_error)"
+  [[ -z "${error}" ]] || fail "no reply from the agent: its turn ended in an error: ${error}"
+  fail "$1"
+}
+
 # wait_turn [AFTER_SEQ] polls the task until its turn settles, answering every
 # dialog on the way, and sets TASK and STATUS. A turn can settle into review
 # before the brief got through: once a startup dialog is answered, Delta Agent
 # may settle the turn before it resends a brief that waited behind the
 # dialog, or before Claude shows its external imports question. So review
-# ends the wait only with a reply after AFTER_SEQ, or once it has held for 30
-# polls without one, which also gives the transcript tailer time to catch up.
+# ends the wait only with a reply or a turn's error after AFTER_SEQ, or once it
+# has held for 30 polls without one, which also gives the transcript tailer time to catch up.
 STATUS=""
 wait_turn() {
   local polls=0
@@ -421,6 +441,7 @@ wait_turn() {
       review)
         fetch_conv "${1:-0}"
         has_reply && return 0
+        [[ -n "$(turn_error)" ]] && return 0
         polls=$((polls + 1))
         [[ "${polls}" -ge 30 ]] && return 0
         ;;
@@ -502,7 +523,7 @@ if [[ "${STATUS}" != "review" ]]; then
 fi
 
 say "checks"
-has_reply || fail "no reply from the agent: the brief never reached it"
+need_reply "no reply from the agent: the brief never reached it"
 reply_says "${EXPECT}" || fail "the reply does not say ${EXPECT}"
 if [[ "${CASE}" == "imports" ]]; then
   # timeline_has TYPE [ANSWER_PREFIX]: an event of TYPE about the external
@@ -643,7 +664,7 @@ sys.exit(0 if r.get("agent_session_id") == sys.argv[1] else 1)
   wait_turn "${LAST_SEQ}"
   echo "status: ${STATUS}"
   [[ "${STATUS}" == "review" ]] || { tail -60 "${TMP}/server.log"; fail "after the follow-up the task is ${STATUS}, want review"; }
-  has_reply || fail "no reply to the follow-up in the resumed session"
+  need_reply "no reply to the follow-up in the resumed session"
   reply_says "${EXPECT}" || fail "the resumed agent's reply does not say ${EXPECT}: it lost the session"
 
   check_context

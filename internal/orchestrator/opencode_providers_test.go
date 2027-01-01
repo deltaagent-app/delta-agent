@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -344,10 +345,12 @@ func TestOpenCodeModelsListHeldProvider(t *testing.T) {
 	o.opencodeAPI = func(ctx context.Context, dir string, args ...string) ([]byte, error) {
 		if args[0] == "model.list" && slices.Contains(args, opencodeStandaloneFlag) {
 			private = append(private, args)
-			return []byte(`{"data":[
+			location, _ := json.Marshal(strings.TrimPrefix(args[len(args)-1], "location[directory]="))
+			return []byte(`{"location":{"directory":` + string(location) + `},"data":[
 				{"id":"mistral-large-latest","providerID":"mistral","name":"Mistral Large","enabled":true,"status":"active",
 				 "variants":[{"id":"low"},{"id":"medium"},{"id":"high"}]},
-				{"id":"glm-5.3","providerID":"opencode-go","name":"GLM-5.3","enabled":true,"variants":[]}]}`), nil
+				{"id":"glm-5.3","providerID":"opencode-go","name":"GLM-5.3","enabled":true,"variants":[]},
+				{"id":"plain","providerID":"opencode-go","name":"Plain","enabled":true,"variants":[]}]}`), nil
 		}
 		return api.run(ctx, dir, args...)
 	}
