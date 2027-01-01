@@ -764,7 +764,7 @@ func (s StorageConfig) KeepManualBackups() int {
 
 // CustomAgent declares an agent kind the platform has no built-in descriptor
 // for. A minimal entry supplies only kind/binary/args (terminal-only). Optional
-// preset, adapter_file, protocol ("acp"), resume/model flags, transcript,
+// preset, adapter_file, resume/model flags, transcript,
 // status, and dialog fields turn it into a pluggable adapter with a native
 // conversation view, resume, and approvals without modifying Delta Agent.
 type CustomAgent struct {
@@ -2061,7 +2061,7 @@ func validateCustomAgents(c *Config) error {
 		if ca.Preset != "" {
 			preset, ok := agentadapter.Preset(ca.Preset)
 			if !ok {
-				return fmt.Errorf("config: agents.custom: unknown preset %q", ca.Preset)
+				return fmt.Errorf("config: agents.custom[%s]: unknown preset %q", strings.TrimSpace(ca.Kind), ca.Preset)
 			}
 			merged := agentadapter.MergeSpec(ca.rawAdapterSpec(), preset)
 			ca.applyAdapterSpec(merged)
@@ -2104,14 +2104,14 @@ func validateCustomAgents(c *Config) error {
 		if ca.Binary == "" {
 			return fmt.Errorf("config: agents.custom[%s]: binary is required", ca.Kind)
 		}
-		if ca.Transcripts != "terminal" && !hasNative {
-			return fmt.Errorf("config: agents.custom[%s]: transcripts must be \"terminal\" (no native parser for custom kinds)", ca.Kind)
-		}
-		if ca.Transcripts != "terminal" && ca.Transcripts != "native" && ca.Transcripts != "acp" {
-			return fmt.Errorf("config: agents.custom[%s]: transcripts must be \"terminal\", \"native\" or \"acp\"", ca.Kind)
-		}
 		if err := spec.Validate(); err != nil {
 			return fmt.Errorf("config: %w", err)
+		}
+		if ca.Transcripts != "terminal" && ca.Transcripts != "native" {
+			return fmt.Errorf("config: agents.custom[%s]: transcripts must be %q or %q, got %q", ca.Kind, "terminal", "native", ca.Transcripts)
+		}
+		if ca.Transcripts != "terminal" && !hasNative {
+			return fmt.Errorf("config: agents.custom[%s]: transcripts must be \"terminal\" (no native parser for custom kinds)", ca.Kind)
 		}
 		// Args are passed verbatim to agent.start; capabilities are display
 		// metadata and drop blanks.

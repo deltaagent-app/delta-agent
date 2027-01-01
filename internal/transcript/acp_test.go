@@ -14,14 +14,8 @@ import (
 func TestACPTranscriptAdapter(t *testing.T) {
 	home := t.TempDir()
 	sessionID := "acp-ses-1"
-	spec, ok := agentadapter.Preset("goose")
-	if !ok {
-		t.Fatal("missing goose preset")
-	}
 	reg := NewRegistry(Deps{HomeDir: home})
-	if err := reg.RegisterSpec(spec); err != nil {
-		t.Fatalf("RegisterSpec: %v", err)
-	}
+	reg.Register(&acpAdapter{spec: agentadapter.Spec{Kind: "test-acp"}, home: home})
 
 	logPath, err := ACPLogPath(home, sessionID)
 	if err != nil {
@@ -92,7 +86,7 @@ func TestACPTranscriptAdapter(t *testing.T) {
 	})
 	_ = el.Close()
 
-	src, err := reg.For(RunRef{AgentKind: "goose", AgentSessionID: sessionID})
+	src, err := reg.For(RunRef{AgentKind: "test-acp", AgentSessionID: sessionID})
 	if err != nil {
 		t.Fatalf("For: %v", err)
 	}
