@@ -5,6 +5,7 @@ import {
   HOST_SESSION,
   type RequestProvider,
 } from "../lib/api";
+import { usePhone } from "../hooks/usePhone";
 import { useTask } from "../hooks/useTask";
 import { toast } from "../hooks/useToasts";
 import { copyText } from "../lib/clipboard";
@@ -24,6 +25,7 @@ import { ApprovalBar } from "../components/ApprovalBar";
 import { BackgroundJobs } from "../components/BackgroundJobs";
 import { Composer } from "../components/Composer";
 import { OpenQuestions } from "../components/OpenQuestions";
+import type { MenuAction } from "../components/SaveAsMenu";
 import { Conversation } from "../components/Conversation";
 import { MarkdownCodeTextContext } from "../components/Markdown";
 import { statusText } from "../components/MessageBlock";
@@ -162,6 +164,7 @@ export function TaskDetail({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const wide = useWide();
+  const phone = usePhone();
   const hasTask = Boolean(task);
   const canDelete = task ? ["queued", "done", "failed", "stopped"].includes(task.status) : false;
   useKeyboard(
@@ -386,7 +389,11 @@ export function TaskDetail({
 
   const closeTerminal = () => {
     setTerminalOpen(false);
-    window.setTimeout(() => terminalButtonRef.current?.focus(), 0);
+    // On a phone the terminal was opened from the More menu.
+    window.setTimeout(() => {
+      const more = document.querySelector<HTMLElement>(".task-header__actions [aria-haspopup]");
+      (terminalButtonRef.current ?? more)?.focus();
+    }, 0);
   };
 
   const toggleTerminal = () => {
@@ -394,6 +401,20 @@ export function TaskDetail({
       if (!open && tab === "details") setTab("conversation");
       return !open;
     });
+  };
+
+  // A phone's action bar has no room for the Terminal button.
+  const terminalAction: MenuAction = {
+    key: "terminal",
+    label: t("taskDetail.terminal.label"),
+    hint: !task.run
+      ? t("taskDetail.terminal.noPane")
+      : terminalOpen
+        ? t("taskDetail.terminal.hide")
+        : t("taskDetail.terminal.show"),
+    icon: "terminal",
+    onSelect: toggleTerminal,
+    disabled: !task.run && !terminalOpen,
   };
 
   const openFollowup = (prompt = "", fromReview = false) => {
@@ -505,6 +526,15 @@ export function TaskDetail({
     root.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
   };
 
+  // What an agent or a merge did with the task: pinned above the composer, or
+  // on a phone the last thing in the conversation, so it scrolls with it.
+  const settledNotes = (
+    <>
+      <AgentFinishNote finish={task.agent_finish} />
+      <MergeNote task={task} follows={closesMerged} onChanged={operates ? setTask : undefined} />
+    </>
+  );
+
   const railPanels = (
     <>
       <SecretRequestsPanel requests={task.secret_requests} onChanged={refresh} />
@@ -592,6 +622,7 @@ export function TaskDetail({
             task={task}
             messages={messages}
             collapsed={collapsed}
+            phone={phone}
             onTitleClick={scrollToTop}
             terminalOpen={terminalOpen}
             onToggleTerminal={toggleTerminal}
@@ -600,7 +631,7 @@ export function TaskDetail({
             stopBusy={busyAction === "stop"}
             actionsDisabled={actionsDisabled}
             onStop={() => void runTaskAction("stop")}
-            menuActions={menuActions}
+            menuActions={phone ? [terminalAction, ...menuActions] : menuActions}
             primary={primary}
           />
 
@@ -611,6 +642,7 @@ export function TaskDetail({
               onRetry={refresh}
               sentinelRef={sentinelRef}
               usageLimited={usageLimited}
+              phone={phone}
               onSwitch={canSwitch ? () => setSwitchOpen(true) : undefined}
             />
 
@@ -643,6 +675,7 @@ export function TaskDetail({
                 />
                 </MarkdownCodeTextContext.Provider>
               ) : null}
+              {phone && tab === "conversation" ? settledNotes : null}
             </div>
             <div
               className="detail-panel detail-panel--changes"
@@ -687,8 +720,7 @@ export function TaskDetail({
                 agent={agentLabel(task.agent_kind)}
                 worktree={Boolean(runWorktree)}
               />
-              <AgentFinishNote finish={task.agent_finish} />
-              <MergeNote task={task} follows={closesMerged} onChanged={operates ? setTask : undefined} />
+              {phone ? null : settledNotes}
               {!wide && task.rubric?.length ? (
                 <RubricReview task={task} onUpdated={setTask} variant="bar" />
               ) : null}

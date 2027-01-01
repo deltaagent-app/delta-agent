@@ -25,7 +25,8 @@ import { questionsIn } from "../lib/openQuestions";
 import { AskedQuestions } from "./OpenQuestions";
 import { SkillRefChips } from "./SkillMenu";
 
-function toolHint(content: string): string {
+/** The one line that says what a tool call is about: its command, path or query. */
+export function toolHint(content: string): string {
   const parsed = tryParseJson(content);
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return oneLine(content, 96);
@@ -70,6 +71,11 @@ function resultIsError(content: string, trimmed = false): boolean {
     head.startsWith("fatal:") ||
     head.startsWith("panic:")
   );
+}
+
+/** Whether a message is a tool result that reports a failure. */
+export function isFailedResult(message: Message): boolean {
+  return message.kind === "tool_result" && resultIsError(message.content, isTrimmedOutput(message));
 }
 
 function terminalContent(content: string): { text: string; truncated: boolean } {
@@ -208,7 +214,7 @@ function ToolUse({ message }: { message: Message }): ReactNode {
 
 function ToolResult({ message }: { message: Message }): ReactNode {
   const trimmed = isTrimmedOutput(message);
-  const isError = resultIsError(message.content, trimmed);
+  const isError = isFailedResult(message);
   const pretty = prettyJson(message.content);
   const hint = oneLine(message.content, 92);
   const trimNote = trimmed ? serverText(message.content_msg, t("messageBlock.result.trimmed")) : "";

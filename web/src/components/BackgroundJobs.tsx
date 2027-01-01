@@ -2,14 +2,17 @@ import type { ReactNode } from "react";
 import type { BackgroundJob, TaskStatus } from "../lib/api";
 import { t } from "../i18n";
 import { backgroundKindLabel, formatDateTime, formatRelative } from "../lib/format";
+import { usePhone } from "../hooks/usePhone";
 import { ClockText } from "./Ago";
+import { Icon } from "./Icon";
 
 /**
  * The work an agent left running: background shells, monitors and async
  * subagents, read from its native transcript. It sits above the composer
  * while the run has any. On a waiting task it is the reason the task is not
  * in review; closing the task (Stop or Mark done) ends this work with the
- * agent.
+ * agent. On a phone it starts as its one head line, so the conversation keeps
+ * the screen.
  */
 export function BackgroundJobs({
   jobs,
@@ -18,11 +21,12 @@ export function BackgroundJobs({
   jobs: BackgroundJob[] | undefined;
   status: TaskStatus;
 }): ReactNode {
+  const phone = usePhone();
   if (!jobs?.length) return null;
   const waiting = status === "waiting";
   const count = jobs.length;
   return (
-    <details className="background-jobs" open data-waiting={waiting ? "true" : undefined}>
+    <details className="background-jobs" open={!phone} data-waiting={waiting ? "true" : undefined}>
       <summary className="background-jobs__head">
         <span
           className="lamp background-jobs__lamp"
@@ -38,6 +42,7 @@ export function BackgroundJobs({
         <span className="background-jobs__hint">
           {waiting ? t("backgroundJobs.hint.waiting") : t("backgroundJobs.hint.running")}
         </span>
+        <Icon name="chevron-down" size={14} className="background-jobs__chevron" />
       </summary>
       <ul className="background-jobs__list" aria-label={t("backgroundJobs.list.label")}>
         {jobs.map((job) => (

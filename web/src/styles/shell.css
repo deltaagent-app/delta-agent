@@ -502,9 +502,13 @@
 }
 
 /* A phone search key too narrow for its word keeps only the glass. */
-@container (max-width: 96px) {
+@container (max-width: 72px) {
   .topbar__search-label {
     display: none;
+  }
+
+  .topbar__search svg {
+    margin-inline: auto;
   }
 }
 
@@ -1373,7 +1377,8 @@
 .tabbar__badge {
   position: absolute;
   top: -6px;
-  right: -4px;
+  /* From the glyph's shoulder outwards, so a long count never covers it. */
+  left: calc(50% + 6px);
   display: inline-grid;
   place-items: center;
   min-width: 20px;
@@ -1663,6 +1668,12 @@
     padding: 0 12px;
   }
 
+  /* An open task fills a phone's screen, as an open thread does: its own
+     action bar is the top bar, and a notice waits on the other pages. */
+  .app-shell:has(.page--task) :is(.topbar, .agents-notice) {
+    display: none;
+  }
+
   .topbar__project {
     display: flex;
     flex: 0 1 auto;
@@ -1697,6 +1708,7 @@
     width: 44px;
     height: 44px;
     padding: 0;
+    gap: 0;
     justify-content: center;
   }
 
@@ -1745,16 +1757,27 @@
   }
 
   .agents-notice__text {
-    flex-basis: calc(100% - 30px);
+    display: -webkit-box;
+    flex: 1 1 0;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
 
   .agents-notice__actions {
     flex-basis: 100%;
+    flex-wrap: nowrap;
     justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 
   .agents-notice__actions .astryx-button {
     min-height: 44px;
+  }
+
+  .agents-notice__close {
+    margin: -8px -8px -8px 0;
   }
 
   .pause-bar__lamp {
@@ -1814,10 +1837,6 @@
     padding: 0 12px 0 13px;
   }
 
-  .topbar__search-key {
-    display: none;
-  }
-
   .topbar__right {
     gap: 8px;
   }
@@ -1836,6 +1855,7 @@
   .topbar__new {
     width: 44px;
     padding: 0;
+    gap: 0;
     justify-content: center;
   }
 }
@@ -1955,6 +1975,7 @@
 
 .mode-switch a {
   flex: 1;
+  white-space: nowrap;
   padding: 8px 14px;
   border-radius: var(--radius-sm);
   color: var(--muted);

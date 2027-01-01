@@ -1,8 +1,10 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { getArchivedAgents } from "../lib/api";
 import { t } from "../i18n";
 import { useApi } from "../hooks/useApi";
+import { usePhone } from "../hooks/usePhone";
 import { useEventRefresh } from "../hooks/useEventRefresh";
 import { demoScopedKey } from "../lib/demo";
 import { isAutomationEvent } from "../lib/eventRouting";
@@ -38,6 +40,7 @@ export function NamedAgentsNotice({
   const viewer = useViewer();
   const operates = canOperate(viewer.role);
   const navigate = useNavigate();
+  const phone = usePhone();
   const key = userKey(`${demoScopedKey(DISMISSED_KEY)}.${project?.id ?? "none"}`, viewer.user?.id);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const linked = from !== null;
@@ -77,6 +80,16 @@ export function NamedAgentsNotice({
             : t("namedAgentsNotice.none", { project: project.name })}
         {paused ? ` ${t("namedAgentsNotice.paused", { count: paused })}` : null}
       </p>
+      {phone ? (
+        <IconButton
+          label={t("namedAgentsNotice.dismiss")}
+          icon={<Icon name="close" size={16} />}
+          size="sm"
+          variant="ghost"
+          onClick={dismiss}
+          className="agents-notice__close"
+        />
+      ) : null}
       <span className="agents-notice__actions">
         {paused ? (
           <Button label={t("namedAgentsNotice.review")} size="sm" variant="ghost" href="/automations" />
@@ -92,7 +105,9 @@ export function NamedAgentsNotice({
         {operates ? (
           <Button label={t("namedAgentsNotice.setUp")} size="sm" href={agentSetupHref(project.id)} />
         ) : null}
-        <Button label={t("namedAgentsNotice.dismiss")} size="sm" variant="ghost" onClick={dismiss} />
+        {phone ? null : (
+          <Button label={t("namedAgentsNotice.dismiss")} size="sm" variant="ghost" onClick={dismiss} />
+        )}
       </span>
     </div>
   );

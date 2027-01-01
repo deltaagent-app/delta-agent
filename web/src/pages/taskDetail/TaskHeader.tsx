@@ -146,12 +146,14 @@ function TaskMetaLine({ task }: { task: Task }): ReactNode {
 /**
  * The pinned action bar above the scroller: back, terminal, stop, watch, more
  * and the primary action stay in view while scrolling. Once the header scrolls
- * away it also carries the task title and status.
+ * away it also carries the task title and status. A phone has one row for all
+ * of it: the terminal is in the More menu and Watch in the header below.
  */
 export function TaskActionBar({
   task,
   messages,
   collapsed,
+  phone,
   onTitleClick,
   terminalOpen,
   onToggleTerminal,
@@ -166,6 +168,7 @@ export function TaskActionBar({
   task: Task;
   messages: Message[];
   collapsed: boolean;
+  phone: boolean;
   onTitleClick: () => void;
   terminalOpen: boolean;
   onToggleTerminal: () => void;
@@ -204,7 +207,7 @@ export function TaskActionBar({
           ) : null}
         </div>
         <div className="task-header__actions">
-          <Button
+          {phone ? null : <Button
             ref={terminalButtonRef}
             label={t("taskDetail.terminal.label")}
             variant="ghost"
@@ -224,7 +227,7 @@ export function TaskActionBar({
             }
           >
             <span className="detail-action__label">{t("taskDetail.terminal.label")}</span>
-          </Button>
+          </Button>}
           {stopVisible ? (
             <Button
               label={stopBusy ? stop.busy : stop.label}
@@ -241,7 +244,7 @@ export function TaskActionBar({
               </span>
             </Button>
           ) : null}
-          <TaskWatch taskId={task.id} />
+          {phone ? null : <TaskWatch taskId={task.id} />}
           <SaveAsMenu task={task} messages={messages} actions={menuActions} />
           {primary}
         </div>
@@ -257,6 +260,7 @@ export function TaskHeader({
   onRetry,
   sentinelRef,
   usageLimited,
+  phone,
   onSwitch,
 }: {
   task: Task;
@@ -265,6 +269,7 @@ export function TaskHeader({
   sentinelRef: RefObject<HTMLDivElement | null>;
   /** The task hit a usage limit and has not finished. */
   usageLimited: boolean;
+  phone: boolean;
   /** Open the switch picker; absent for a task that cannot switch yet. */
   onSwitch?: () => void;
 }): ReactNode {
@@ -276,6 +281,7 @@ export function TaskHeader({
         </h1>
 
         <TaskMetaLine task={task} />
+        {phone ? <TaskWatch taskId={task.id} /> : null}
 
         <CodeQuestionNotice task={task} />
 
@@ -412,17 +418,16 @@ export function PrimaryAction({
   // so the button is not lit and asks first.
   const heldStart = actionKey === "start" && Boolean(task.queue_hold);
   const lit = !doneWithOpen && !doneWithChecks && !heldStart;
+  const label = busy
+    ? copy.busy
+    : doneWithOpen
+      ? t("taskDetail.action.done.withOpen", { count: rubricOpen })
+      : heldStart
+        ? t("taskDetail.startAnyway.confirm")
+        : copy.label;
   return (
     <Button
-      label={
-        busy
-          ? copy.busy
-          : doneWithOpen
-            ? t("taskDetail.action.done.withOpen", { count: rubricOpen })
-            : heldStart
-              ? t("taskDetail.startAnyway.confirm")
-              : copy.label
-      }
+      label={label}
       variant={lit ? "primary" : "secondary"}
       size="sm"
       className="detail-primary"
@@ -436,6 +441,8 @@ export function PrimaryAction({
             ? queueHoldDetail(task.queue_hold, holdRunner ? runnerLabel(runners, holdRunner) : undefined)
             : copy.hint
       }
-    />
+    >
+      <span className="detail-primary__label">{label}</span>
+    </Button>
   );
 }

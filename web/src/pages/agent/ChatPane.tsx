@@ -75,6 +75,7 @@ import { attachSources, usePersonZone, useWorkSources, type PendingSources } fro
 import { choiceErrorText, useChatModel } from "./ChatModel";
 import { WaitingRequests, type WaitingRequestsHandle } from "./WaitingRequests";
 import { ThreadTasksProvider } from "./ThreadTasks";
+import { usePhone } from "../../hooks/usePhone";
 import { useWebResearch } from "./WebResearch";
 import { ThreadFilesProvider, useFileInputs } from "./FileInputs";
 import { ReportsDialog } from "./ReportList";
@@ -331,6 +332,8 @@ export function ChatPane({
   // An agent starts with the projects linked to it.
   const { zone } = usePersonZone();
   const [pendingSources, setPendingSources] = useState<PendingSources | null>(() => (id ? null : startingSources(agent, zone)));
+  // A phone's composer keeps all its keys in the one row under the text.
+  const phone = usePhone();
   const sources = useWorkSources({
     threadId: id,
     view: current?.sources,
@@ -889,7 +892,7 @@ export function ChatPane({
         placeholder={id ? t("agentChat.replyPlaceholder") : t("agentChat.placeholder")}
         status={composerStatus}
         density="compact"
-        headerActions={fileInputs.attach}
+        headerActions={phone ? undefined : fileInputs.attach}
         drawer={
           sources.drawer || research.drawer || fileInputs.drawer ? (
             <>
@@ -914,6 +917,7 @@ export function ChatPane({
             <DictationStrip dictation={dictation} />
             {dictating ? null : (
               <>
+                {phone ? fileInputs.attach : null}
                 {sources.button}
                 {research.button}
                 {model.button}

@@ -30755,6 +30755,18 @@
   "startIssueDialog.worktree.on": {
     "defaultMessage": "A fresh branch outside your checkout."
   },
+  "stepRun.calls": {
+    "defaultMessage": "{count, plural, one {# tool call} other {# tool calls}}",
+    "description": "Folded row on a phone: how many tools the agent used between two texts."
+  },
+  "stepRun.failed": {
+    "defaultMessage": "{count, plural, one {# error} other {# errors}}",
+    "description": "Beside the number of tool calls: how many of them failed."
+  },
+  "stepRun.steps": {
+    "defaultMessage": "{count, plural, one {# step} other {# steps}}",
+    "description": "Folded row on a phone with no tool calls in it, only the agent's thinking or output."
+  },
   "subscriptions.advanced.hint": {
     "defaultMessage": "Other models, extra accounts and config folders, API keys, billing and app versions",
     "description": "What the collapsed Advanced part of Settings › Subscriptions holds."

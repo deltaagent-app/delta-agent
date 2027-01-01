@@ -1319,6 +1319,18 @@
 
 /* An open thread fills a phone's screen. */
 @media (max-width: 720px) {
+  /* The composer's keys keep one row; a long model name is cut short. */
+  .agent-composer :has(> .agent-model__button) {
+    flex-wrap: nowrap;
+    gap: 0;
+    min-width: 0;
+  }
+
+  .agent-model__button.astryx-button {
+    flex: 0 1 auto;
+    min-width: 44px;
+  }
+
   .entry-shell:has(.agent-chat[data-open]) .entry-bar {
     display: none;
   }

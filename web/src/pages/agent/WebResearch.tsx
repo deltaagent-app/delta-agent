@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";
+import { usePhone } from "../../hooks/usePhone";
 import { Icon } from "../../components/Icon";
 import { toast } from "../../hooks/useToasts";
 import { t } from "../../i18n";
@@ -62,6 +63,7 @@ export function useWebResearch({
       saving.current = Promise.resolve(true);
     });
   };
+  const phone = usePhone();
   const button = (
     <Button
       className="agent-research__switch"
@@ -71,6 +73,7 @@ export function useWebResearch({
       size="sm"
       variant="ghost"
       icon={<Icon name="globe" size={13} />}
+      isIconOnly={phone}
       isDisabled={disabled || busy}
       onClick={() => set(!on)}
     />
