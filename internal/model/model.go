@@ -503,6 +503,9 @@ type Run struct {
 	// that started the run was tested with: AgentCompatOK, AgentCompatOld,
 	// AgentCompatNew or AgentCompatUnknown. Empty with no version.
 	AgentCompat string `json:"agent_compat,omitempty"`
+	// Sandbox is the recipe the run started with, in a project that has the
+	// switch on (Project.Sandbox). Nil on every other run.
+	Sandbox *SandboxRecipe `json:"sandbox,omitempty"`
 }
 
 // Where an agent CLI's version falls in the range Delta Agent was tested with
@@ -2227,6 +2230,10 @@ type Project struct {
 	// merged before it, nil for nothing.
 	CloseMergedTasks bool       `json:"close_merged_tasks"`
 	CloseMergedSince *time.Time `json:"close_merged_since,omitempty"`
+	// Sandbox starts every new run of the project from a sandbox recipe
+	// (SandboxRecipe). Off unless an admin switches it on, by a route of its
+	// own: neither the project's other settings nor an agent change it.
+	Sandbox bool `json:"sandbox"`
 	// Git reports that the folder is a git checkout with a commit, so a new
 	// task there runs in its own worktree by default. API responses fill it
 	// from the folder each time (absent means no); it is never stored.

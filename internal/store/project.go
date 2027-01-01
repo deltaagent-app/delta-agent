@@ -21,7 +21,7 @@ const projectColumns = `id, name, path, COALESCE(description, ''), archived,
 	cleanup_claude_scratchpads, created_at, updated_at,
 	permission_mode, unattended_permission_mode, modules,
 	container_image_source, container_image, runner_id, runner_path, runner_pool,
-	protected_branches, close_merged_tasks, close_merged_since`
+	protected_branches, close_merged_tasks, close_merged_since, sandbox`
 
 // CreateProject inserts a project. A missing id is generated and
 // CreatedAt/UpdatedAt default to now. When this is the first project in the
@@ -214,7 +214,7 @@ func (s *Store) ListProjects(ctx context.Context, f ProjectFilter) ([]model.Proj
 }
 
 // UpdateProject replaces the mutable fields of a project. created_at is
-// immutable.
+// immutable, and sandbox has a writer of its own (SetProjectSandbox).
 func (s *Store) UpdateProject(ctx context.Context, p model.Project) (*model.Project, error) {
 	if p.ID == "" {
 		return nil, errors.New("store: update project: id is required")
@@ -256,6 +256,24 @@ func (s *Store) UpdateProject(ctx context.Context, p model.Project) (*model.Proj
 		return nil, wrapID("update project", p.ID, ErrNotFound)
 	}
 	return s.GetProject(ctx, p.ID)
+}
+
+// SetProjectSandbox switches the sandbox of a project's new runs on or off.
+// Nothing else writes the column, so no other edit of a project changes it.
+func (s *Store) SetProjectSandbox(ctx context.Context, id string, on bool) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE project SET sandbox = ?, updated_at = ? WHERE id = ?`,
+		boolInt(on), toMillis(time.Now().UTC()), id)
+	if err != nil {
+		return wrapID("set project sandbox", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return wrapID("set project sandbox", id, err)
+	}
+	if n == 0 {
+		return wrapID("set project sandbox", id, ErrNotFound)
+	}
+	return nil
 }
 
 // DeleteProject removes a project and the rows that belong to it. It refuses
@@ -506,7 +524,7 @@ func scanProject(sc rowScanner) (*model.Project, error) {
 	if err := sc.Scan(&p.ID, &p.Name, &p.Path, &p.Description, &archived,
 		&cleanup, &createdAt, &updatedAt, &p.PermissionMode, &p.UnattendedPermissionMode, &mods,
 		&p.ContainerImageSource, &p.ContainerImage, &p.RunnerID, &p.RunnerPath, &pool, &protected,
-		&p.CloseMergedTasks, &since); err != nil {
+		&p.CloseMergedTasks, &since, &p.Sandbox); err != nil {
 		return nil, err
 	}
 	p.Modules = decodeProjectModules(mods)
