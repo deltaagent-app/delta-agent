@@ -249,7 +249,8 @@ cmd_changes() {
 	git diff --stat "$prev" "$head_ref" -- docs/contracts/api.md internal/api/openapi.json | sed 's/^/  /'
 	echo
 	echo "Merged:"
-	git log --first-parent --merges --format='  %s' "$prev..$head_ref"
+	# The merge queue squashes a pull request into one ordinary commit.
+	git log --first-parent --format='  %s' "$prev..$head_ref"
 }
 
 # fill replaces the @…@ placeholders of install.sh.
