@@ -4195,7 +4195,8 @@ and `outdated` when set.
 sandbox of a project's new runs on or off. Only an admin can, and never an
 agent: `PATCH /api/projects/{id}` ignores the field. Running tasks finish the
 way they started; queued tasks follow the project when they start. With it on,
-a start fails while `[container]` is off or on a runner that does not announce
+a start runs in a container, or with `[container]` off in bubblewrap on a Linux
+server. It fails where neither works, and on a runner without containers or
 `sandbox-1`.
 
 ```ts
