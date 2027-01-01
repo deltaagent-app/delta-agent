@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Rule is one allowed destination: a host name, a wildcard for its
@@ -164,6 +165,10 @@ type Policy struct {
 	// listed are the rules a person wrote, which open more of them.
 	sandbox bool
 	listed  []Rule
+	// opened are the hosts a person let through while the run was going
+	// (Open), guarded by mu; true opens private addresses too.
+	mu     sync.RWMutex
+	opened map[hostPort]bool
 	// Refusal is the reason a refused destination is answered with; empty
 	// names the server's allowlist.
 	Refusal string
@@ -206,7 +211,11 @@ func (p *Policy) Allows(host string, port int) bool {
 	if p.any {
 		return port > 0 && port <= 65535
 	}
-	return slices.ContainsFunc(p.rules, func(r Rule) bool { return r.matches(host, port) })
+	if slices.ContainsFunc(p.rules, func(r Rule) bool { return r.matches(host, port) }) {
+		return true
+	}
+	open, _ := p.openedLater(host, port)
+	return open
 }
 
 // normalizeHost lower-cases host, drops brackets and a trailing dot, and
