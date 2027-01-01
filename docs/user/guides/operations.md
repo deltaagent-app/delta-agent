@@ -65,7 +65,8 @@ it with `git branch -D`. Every local branch under `delta-agent/` or `platform/`,
 where earlier versions put task branches, is removed.
 
 `--keep-data` keeps the data directory's contents (database, backups,
-`secrets.key`, worktrees, `task-scope`, `container-home`, `task-homes`, `agent-signins`, `agent-home`, ACME,
+`secrets.key`, worktrees, `task-scope`, `container-home`, `task-homes`, `agent-signins`,
+`sandbox-homes`, `agent-home`, ACME,
 container, `tool-calls`, `samples` and `move`) and leaves worktrees, branches
 and agent-user ACLs alone; it still removes config, services,
 `server.log`, the host socket and logs, pricing cache, herdr logs and locks,

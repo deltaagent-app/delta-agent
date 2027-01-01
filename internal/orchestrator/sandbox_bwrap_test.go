@@ -118,6 +118,20 @@ func TestSandboxOnRunnerWithoutContainers(t *testing.T) {
 	}
 }
 
+// mustSpec is the box that l's run started in.
+func mustSpec(t *testing.T, l sandboxLaunch) sandbox.Spec {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(l.dataDir, taskScopeRootName, l.task.ID, "bin", ".sandbox", l.run.ID+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec sandbox.Spec
+	if err := json.Unmarshal(raw, &spec); err != nil {
+		t.Fatal(err)
+	}
+	return spec
+}
+
 // With the switch on and containers off every mode starts in bubblewrap: the
 // recipe is the run's, the agent's home the sandbox's, and nothing of the
 // container engine is used.
@@ -138,7 +152,7 @@ func TestLaunchInBubblewrap(t *testing.T) {
 			if starts := l.fake.startArgs(); len(starts) != 1 || !hasArgs(starts[0], permissionLaunchFor("claude", mode).Args) {
 				t.Errorf("arguments %q", starts)
 			}
-			home := l.o.conf().Container.Home
+			home := taskhome.AgentDir(l.dataDir, "claude")
 			if got := l.o.runHome(l.run); got != home {
 				t.Errorf("home = %s", got)
 			}
@@ -157,7 +171,8 @@ func TestLaunchInBubblewrap(t *testing.T) {
 }
 
 // Without containers a task has the same homes as in one: its own where its
-// agent can sign in there, with no more than that agent's sign-in.
+// agent can sign in there, with no more than that agent's sign-in, else its
+// agent's.
 func TestHomesInBubblewrap(t *testing.T) {
 	needBubblewrap(t)
 	signIns := func(l *sandboxLaunch) {
@@ -180,22 +195,18 @@ func TestHomesInBubblewrap(t *testing.T) {
 			if l.task.Status == model.TaskFailed {
 				t.Fatalf("start failed: %s", l.task.Error)
 			}
-			home, etc := l.o.conf().Container.Home, filepath.Join(l.o.sandboxDir(), "etc")
+			home := taskhome.AgentDir(l.dataDir, tc.kind)
 			if tc.own {
 				home = taskhome.Dir(l.dataDir, l.task.ID)
-				etc = taskhome.PasswdDir(home, etc)
+			}
+			etc := filepath.Join(filepath.Dir(home), "etc")
+			if shared := l.o.conf().Container.Home; slices.Contains(mustSpec(t, l).Args, shared) {
+				t.Errorf("the box has the container home %s", shared)
 			}
 			if got := l.o.runHome(l.run); got != home || l.run.Sandbox.OwnHome() != tc.own {
 				t.Errorf("the server reads %s, want %s; recipe %+v", got, home, l.run.Sandbox.Mounts)
 			}
-			raw, err := os.ReadFile(filepath.Join(l.dataDir, taskScopeRootName, l.task.ID, "bin", ".sandbox", l.run.ID+".json"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			var spec sandbox.Spec
-			if err := json.Unmarshal(raw, &spec); err != nil {
-				t.Fatal(err)
-			}
+			spec := mustSpec(t, l)
 			if !hasArgs(spec.Args, []string{"--bind", home, home}) || !slices.Contains(spec.Set, "HOME="+home) {
 				t.Errorf("home %s is not the box's: %q %q", home, spec.Args, spec.Set)
 			}
@@ -210,11 +221,9 @@ func TestHomesInBubblewrap(t *testing.T) {
 			}
 			// A command beside the task, such as its checks, has its home and no
 			// sign-in.
-			if tc.own {
-				row := model.CheckRun{TaskID: l.task.ID, RunID: l.run.ID, Dir: l.repo}
-				if got, err := l.o.checkHome(context.Background(), l.o.localHost(), row); err != nil || got != home {
-					t.Errorf("checks have %s, %v", got, err)
-				}
+			row := model.CheckRun{TaskID: l.task.ID, RunID: l.run.ID, Dir: l.repo}
+			if got, err := l.o.checkHome(context.Background(), l.o.localHost(), row); err != nil || got != home {
+				t.Errorf("checks have %s, %v", got, err)
 			}
 		})
 	}
@@ -352,7 +361,7 @@ func TestRunInBubblewrap(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := l.o.runInBox(context.Background(), l.run, l.repo, cli, []string{"SHOWN=yes"}, func(bin string) []string { return []string{bin, "models"} })
-	if want := "models " + l.o.conf().Container.Home + " yes\nkept\n"; err != nil || string(out) != want {
+	if want := "models " + taskhome.AgentDir(l.dataDir, "claude") + " yes\nkept\n"; err != nil || string(out) != want {
 		t.Fatalf("runInBox = %q, %v; want %q", out, err, want)
 	}
 }

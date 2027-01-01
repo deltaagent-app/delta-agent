@@ -79,10 +79,10 @@ func (o *Orchestrator) SetAgentNotice(ctx context.Context, id string, accepted b
 }
 
 // skipsClaudeWarning reports whether run starts without Claude Code's warning:
-// it has a home of its own, where nobody accepted it, and an admin accepted
+// it has a home in the sandbox, where nobody accepted it, and an admin accepted
 // it for the server.
 func (o *Orchestrator) skipsClaudeWarning(ctx context.Context, run model.Run) bool {
-	if run.AgentKind != transcript.AgentClaude || !run.Sandbox.OwnHome() {
+	if run.AgentKind != transcript.AgentClaude || !run.Sandbox.ApartHome() {
 		return false
 	}
 	_, err := o.st.AgentNotice(ctx, model.NoticeClaudeSkipPermissions)

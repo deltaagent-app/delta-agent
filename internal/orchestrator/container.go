@@ -437,9 +437,9 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, h *host, task 
 	if err != nil {
 		return nil, fmt.Errorf("image: %w", err)
 	}
-	if recipe.OwnHome() && plan.AgentGroups() {
-		// The image's passwd names the home all tasks share, which is the
-		// task's own here.
+	if recipe.ApartHome() && plan.AgentGroups() {
+		// The image's passwd names the home every container shares, which is
+		// the run's here.
 		mounts = append(mounts, container.Mount{Source: home, Target: cfg.Container.Home})
 	}
 	// The run's gateway serves Delta Agent's API to the agent and, on the

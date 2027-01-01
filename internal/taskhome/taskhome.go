@@ -1,7 +1,9 @@
-// Package taskhome makes the home folder that belongs to one task in a
-// project with the sandbox on, for the server and the runner alike: the home
-// itself, kept as long as the task, the folder with the sign-in of the task's
-// agent, and a read-only copy of the person's own instructions and skills.
+// Package taskhome makes the home folder of a task in a project with the
+// sandbox on, for the server and the runner alike: the home itself, kept as
+// long as the task, the folder with the sign-in of the task's agent, and a
+// read-only copy of the person's own instructions and skills. An agent whose
+// sign-in cannot live apart from its home has one home for all its tasks
+// instead (agenthome.go).
 //
 // In the machine's data directory:
 //
@@ -9,6 +11,8 @@
 //	task-homes/<task>/etc        its passwd and group files
 //	task-homes/<task>/personal   the person's instructions and skills
 //	agent-signins/<agent>/default   one agent's sign-in, nothing else
+//	sandbox-homes/<agent>/home   the $HOME that one agent's tasks share
+//	sandbox-homes/<agent>/etc    its passwd and group files
 //
 // The agent writes what it likes in its home, so every path there goes
 // through internal/homefs. Which agents keep their sign-in in a folder of its
@@ -92,8 +96,8 @@ var otherSignIns = map[string][]string{
 // for an agent whose sign-in cannot live apart from its home.
 func SignInAccess(agent string) string { return signIns[agent].access }
 
-// NoSignInError is a start of an agent whose sign-in folder holds no
-// sign-in yet.
+// NoSignInError is a start of an agent whose sign-in folder, or home, holds
+// no sign-in yet.
 type NoSignInError struct {
 	Agent string
 	// DataDir is the runner's data directory, which the command must be
@@ -106,8 +110,12 @@ func (e *NoSignInError) Error() string {
 	if e.DataDir != "" {
 		flags += " --data-dir " + e.DataDir
 	}
-	return fmt.Sprintf("%s has no sign-in for the sandbox on this machine yet: run `delta-agent container login %s %s` there, "+
+	msg := fmt.Sprintf("%s has no sign-in for the sandbox on this machine yet: run `delta-agent container login %s %s` there, "+
 		"which signs in once for every sandboxed %s task", e.Agent, e.Agent, flags, e.Agent)
+	if e.Agent == "claude" {
+		msg += "; or store the account's sign-in in Delta Agent (Settings › Subscriptions › Advanced), which also gives each task a home of its own"
+	}
+	return msg
 }
 
 // taskIDRE is a task id that is a folder name as it is.
@@ -116,12 +124,13 @@ var taskIDRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 // Root is the folder with the tasks' homes.
 func Root(dataDir string) string { return filepath.Join(dataDir, RootName) }
 
-// Confine has every path in a task's home opened below that home
+// Confine has every path in a task's or an agent's home opened below that home
 // (homefs.Confine). The server and the runner call it before they read or
 // write one.
 func Confine(dataDir string) {
 	if dataDir != "" {
 		homefs.Confine(Root(dataDir))
+		homefs.Confine(filepath.Join(dataDir, AgentHomesName))
 	}
 }
 
@@ -136,8 +145,8 @@ func Dir(dataDir, taskID string) string {
 // PersonalDir is the copy of the person's files beside a task's home.
 func PersonalDir(home string) string { return filepath.Join(filepath.Dir(home), personalName) }
 
-// PasswdDir is where the passwd file that names home goes: beside a task's
-// home, else shared, the folder for the home all tasks share.
+// PasswdDir is where the passwd file that names home goes: beside a task's or
+// an agent's home, else shared, the folder for the home every container shares.
 func PasswdDir(home, shared string) string {
 	if homefs.Confined(home) {
 		return filepath.Join(filepath.Dir(home), etcName)
@@ -186,10 +195,14 @@ type Home struct {
 
 // Prepare makes the home a run starts with, or brings the one its task has up
 // to date: what the agent left there stays, and the sign-in is linked in
-// afresh. The recipe must give the run a home of its own.
+// afresh. The recipe says whether the home is the task's own or its agent's.
 func Prepare(req Request) (Home, error) {
-	if !req.Recipe.OwnHome() {
-		return Home{}, errors.New("the sandbox recipe gives the task no home of its own")
+	switch req.Recipe.HomeShared() {
+	case "":
+	case model.SandboxSharedAgent:
+		return prepareAgent(req)
+	default:
+		return Home{}, errors.New("the sandbox recipe gives the task neither a home of its own nor its agent's")
 	}
 	home := Dir(req.DataDir, req.TaskID)
 	if home == "" {

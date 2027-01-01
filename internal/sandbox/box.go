@@ -48,6 +48,10 @@ type Box struct {
 	Etc string
 	// Gateway is the run's gateway folder, or "" for no way out at all.
 	Gateway string
+	// Network gives the box this machine's network instead. Only a sign-in a
+	// person is at has it: it needs the provider, and a port of this machine
+	// for the browser to come back to.
+	Network bool
 	Workdir string
 	// Self is Delta Agent's own program on this machine.
 	Self string
@@ -86,6 +90,9 @@ func (b Box) Args() ([]string, error) {
 		}
 	}
 	args := boxIsolation(b.NestedSandbox)
+	if b.Network {
+		args = append(args, "--share-net")
+	}
 	args = append(args, "--ro-bind", "/usr", "/usr")
 	for _, dir := range []string{"/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32"} {
 		args = append(args, sharePath(dir)...)
@@ -94,6 +101,9 @@ func (b Box) Args() ([]string, error) {
 		"--perms", "1777", "--tmpfs", "/tmp", "--perms", "1777", "--tmpfs", "/var/tmp", "--dir", "/run")
 	for _, name := range etcShared {
 		args = append(args, sharePath("/etc/"+name)...)
+	}
+	if b.Network {
+		args = append(args, sharePath("/etc/resolv.conf")...)
 	}
 	for _, name := range etcWritten {
 		args = append(args, "--ro-bind", filepath.Join(b.Etc, name), "/etc/"+name)
@@ -161,14 +171,18 @@ func (b Box) Path() string {
 var etcWritten = []string{"passwd", "group", "hosts", "nsswitch.conf"}
 
 // WriteEtc writes them to dir: the one user, and names that need no DNS,
-// which a box does not have.
-func WriteEtc(dir, home string) error {
+// which a box does not have unless it has the machine's network (Box.Network).
+func WriteEtc(dir, home string, network bool) error {
 	if _, _, err := container.WritePasswd(dir, home); err != nil {
 		return err
 	}
+	hosts := "files"
+	if network {
+		hosts = "files dns"
+	}
 	for name, body := range map[string]string{
 		"hosts":         "127.0.0.1 localhost sandbox\n::1 localhost\n",
-		"nsswitch.conf": "passwd: files\ngroup: files\nhosts: files\n",
+		"nsswitch.conf": "passwd: files\ngroup: files\nhosts: " + hosts + "\n",
 	} {
 		path := filepath.Join(dir, name)
 		if cur, err := os.ReadFile(path); err == nil && string(cur) == body {

@@ -221,7 +221,7 @@ func (r *Runner) makeHello() tunnel.Hello {
 	// merge of exactly the commit that was checked, where a branch stands
 	// against its Git host, exact moves of a main checkout, and questions of
 	// a sandboxed run.
-	h.Features = append(h.Features, runnerapi.FeatureMachine, runnerapi.FeatureContainer, runnerapi.FeatureSandbox, runnerapi.FeatureSandboxHosts, runnerapi.FeatureTaskHome, runnerapi.FeatureEvents,
+	h.Features = append(h.Features, runnerapi.FeatureMachine, runnerapi.FeatureContainer, runnerapi.FeatureSandbox, runnerapi.FeatureSandboxHosts, runnerapi.FeatureTaskHome, runnerapi.FeatureAgentHome, runnerapi.FeatureEvents,
 		runnerapi.FeatureCheckIsolation, runnerapi.FeatureBranches, runnerapi.FeatureUpkeep, runnerapi.FeatureStartTarget,
 		runnerapi.FeatureScopeMemory, runnerapi.FeatureScopeEnd, runnerapi.FeaturePressure,
 		runnerapi.FeatureAgentVersions, runnerapi.FeatureAgentContainerVersion, runnerapi.FeatureOpenCodeCredential,

@@ -69,6 +69,10 @@ Where you sign in depends on where the agent runs:
   has its own home. A Claude account whose sign-in Delta Agent holds needs
   no container login; see
   [Sign-ins Delta Agent holds](/docs/user/concepts/sign-ins.md).
+- **A project with the sandbox on**: an error that says an agent has no sign-in
+  for the sandbox names the command that fixes it,
+  `delta-agent container login <agent> --sandbox`. The container home's sign-in
+  does not count there.
 
 Delta Agent can also hold sign-ins for Claude, Mistral, Gemini and OpenCode
 Go so the same account works across runtimes. Open **Settings →

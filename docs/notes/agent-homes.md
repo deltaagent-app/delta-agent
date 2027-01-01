@@ -1,8 +1,9 @@
 # Where the agent CLIs keep their sign-in
 
-In a project with the sandbox on, a task has a home folder of its own, and no
-other agent's sign-in in it (`internal/taskhome`). Whether that works depends
-on how each CLI stores and renews its sign-in. This note records what was
+In a project with the sandbox on, a task has a home folder without any other
+agent's sign-in in it (`internal/taskhome`): its own, or one it shares with the
+tasks of the same agent. Which one depends on how each CLI stores and renews
+its sign-in. This note records what was
 found and how. Check it again when a CLI changes where or how it writes its
 sign-in.
 
@@ -19,7 +20,7 @@ Antigravity CLI 1.6.7, Claude Code 2.1.358, OpenCode 2.7.0.
 | Renewal | writes the file in place, through a link | writes a new file and renames it over the old one, which replaces a link | the same | updates its row |
 | Refresh token | single use: a second use is answered `refresh_token_reused` | stays valid (inferred: both homes kept working; Google's documentation does not say) | single use | per provider |
 | One folder for several tasks | yes, writable | yes, read-only | no | no: the folder would hold the sessions too |
-| In the sandbox | own home, sign-in folder writable | own home, sign-in folder read-only | own home with a sign-in Delta Agent holds, else the shared home | own home on a provider key Delta Agent holds, else the shared home |
+| In the sandbox | own home, sign-in folder writable | own home, sign-in folder read-only | own home with a sign-in Delta Agent holds, else Claude's home | own home on a provider key Delta Agent holds, else OpenCode's home |
 
 What each line rests on:
 
@@ -42,7 +43,23 @@ What each line rests on:
 - **OpenCode.** Read in its source: the credentials and the sessions are tables
   of one database.
 
-A custom agent keeps the shared home: where it keeps its sign-in is not known.
+Where a custom agent keeps its sign-in is not known, so its tasks share the home
+of that agent.
+
+## One home per agent, where a task cannot have its own
+
+Claude Code with its own sign-in, OpenCode without a held key (also with its
+ChatGPT sign-in) and custom agents have one home per agent kind. No other
+agent's tasks see it. Two other ways were weighed:
+
+| | Other agents' sign-ins | Other tasks' files | Why not |
+| --- | --- | --- | --- |
+| One home per agent (chosen) | out of sight | those of the same agent are visible | |
+| Refuse the start without a held sign-in or key | out of sight | out of sight | OpenCode's ChatGPT sign-in and custom agents could not run in the sandbox at all |
+| The container home with empty mounts over the other agents' folders | only those at a known place | visible | a custom agent's sign-in stays in sight |
+
+Who wants the strict form stores the sign-in or key in Delta Agent: the task
+then has a home of its own.
 
 ## What Delta Agent does with it
 
@@ -51,6 +68,8 @@ A custom agent keeps the shared home: where it keeps its sign-in is not known.
 <data dir>/task-homes/<task>/etc         its passwd and group files
 <data dir>/task-homes/<task>/personal    the person's instructions and skills, read-only
 <data dir>/agent-signins/<agent>/default one agent's sign-in, nothing else
+<data dir>/sandbox-homes/<agent>/home    the $HOME that one agent's tasks share
+<data dir>/sandbox-homes/<agent>/etc     its passwd and group files
 ```
 
 - The sign-in folder is mounted only for that agent's tasks. The links into it
@@ -62,7 +81,22 @@ A custom agent keeps the shared home: where it keeps its sign-in is not known.
   made for it alone. On a Linux server without containers it runs the machine's
   own CLI, which bubblewrap starts for the tasks as well. Without a sign-in the
   start fails and names the command.
-- The server opens every path in a task's home below that home only
+- `delta-agent container login claude --sandbox` (or `opencode`, or a custom
+  agent's kind) signs in, in the home that agent's tasks share. Those tasks
+  write there, and a hook one of them left would run with the CLI. So the
+  sign-in always runs in a container or in bubblewrap, never on the machine
+  itself. It has the machine's network, which a browser sign-in needs. So while
+  a person signs in, such a hook can reach what listens on this machine, past
+  the project's list of hosts. Codex and Antigravity CLI sign in with an empty
+  home and do not have this.
+- Claude Code does not start without a sign-in in that home, and the error names
+  both ways to give it one. OpenCode and custom agents do start: some models
+  and agents need no sign-in.
+- OpenCode's Claude Agent takes Claude Code's sign-in. In the sandbox that must
+  be one Delta Agent holds.
+- The container home and the sign-ins in it are never mounted in the sandbox, so
+  an agent that was signed in there signs in once more.
+- The server opens every path in such a home below that home only
   (`internal/homefs`, on `os.Root`): a link an agent plants leads nowhere.
   The slash menu reads the task's checkout the same way, and takes a Claude
   plugin only from the task's own home. What an agent can make endless has a
@@ -101,4 +135,7 @@ Only a person can do this. Use a test project.
 8. Store a Claude sign-in under **Settings › Subscriptions › Advanced**, accept
    the warning under **Agent warnings** there, and start a Claude task in Full
    auto. It starts without a question.
-9. Delete one of the tasks. Its folder in `task-homes` is gone; the others stay.
+9. Run `delta-agent container login opencode --sandbox`, sign in with ChatGPT and
+   start an OpenCode task on a model of that plan. It answers, and its page says
+   under **Shared** that it shares its home with tasks of the same agent.
+10. Delete one of the tasks. Its folder in `task-homes` is gone; the others stay.

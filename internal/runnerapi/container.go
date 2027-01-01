@@ -51,6 +51,11 @@ const FeatureSandboxHosts = "sandbox-hosts-1"
 // on any other runner.
 const FeatureTaskHome = "task-home-1"
 
+// FeatureAgentHome is announced by a runner that also gives the tasks of one
+// agent a home of theirs (taskhome.AgentDir), where the recipe asks for it.
+// One without it would mount the home every container shares instead.
+const FeatureAgentHome = "agent-home-1"
+
 // FeatureSandboxAsk is announced by a runner whose gateway asks a person about
 // a host nobody listed (EventSandboxAsk, PathContainerAnswer), and that pushes
 // one commit of a task (PathGitPushExact). On one without it such a host is

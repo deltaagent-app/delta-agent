@@ -8,7 +8,6 @@ import (
 
 	"deltaagent.app/delta-agent/internal/i18n"
 	"deltaagent.app/delta-agent/internal/model"
-	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/store"
 	"deltaagent.app/delta-agent/internal/transcript"
 	"deltaagent.app/delta-agent/internal/tunnel"
@@ -70,12 +69,12 @@ func (o *Orchestrator) refuseRunnerStart(ctx context.Context, task model.Task) e
 		}
 		if hello, ok := o.runnerHello(task.RunnerID); ok && !runnerSandbox(hello) {
 			return errSandboxOldRunner
-		} else if ok && !hello.Has(runnerapi.FeatureTaskHome) {
+		} else if ok {
 			home, err := o.taskSandboxHome(ctx, task, task.AgentKind)
 			if err != nil {
 				return err
 			}
-			if home.Own {
+			if r := (&model.SandboxRecipe{Mounts: home.mounts()}); !runnerMakesHome(hello, r.HomeShared()) {
 				return errTaskHomeOldRunner
 			}
 		}

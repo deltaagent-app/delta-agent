@@ -16,6 +16,7 @@ import (
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/store"
+	"deltaagent.app/delta-agent/internal/taskhome"
 	"deltaagent.app/delta-agent/internal/tunnel"
 )
 
@@ -272,6 +273,33 @@ func TestStartOpenCodeOnClaudeAgentRefused(t *testing.T) {
 	}
 }
 
+// In the sandbox OpenCode reads only the home of its own tasks: the
+// connection must be there, and the Claude sign-in one Delta Agent holds.
+func TestClaudeAgentInTheSandbox(t *testing.T) {
+	o, _, _ := newPhase3Test(t, func(c *config.Config) { c.Container.Enabled, c.Container.Home = true, t.TempDir() })
+	ctx, data := context.Background(), o.conf().Storage.DataDir
+	if data == "" {
+		data = t.TempDir()
+		setConfig(o, func(c *config.Config) { c.Storage.DataDir = data })
+	}
+	task := model.Task{ID: "tsk_box", AgentKind: "opencode", AgentModel: "claude-agent/opus"}
+	run := model.Run{ID: "run_box", TaskID: task.ID, AgentKind: "opencode", Sandbox: &model.SandboxRecipe{Mounts: sandboxHome{}.mounts()}}
+	storeOpenCodeCredential(t, o.conf().Container.Home, "claude-agent")
+	if _, err := o.runClaudeAgentLogin(ctx, task, run, nil); err == nil || !strings.Contains(err.Error(), "container login opencode --sandbox") {
+		t.Fatalf("connected in the container home only: %v", err)
+	}
+	storeOpenCodeCredential(t, taskhome.AgentDir(data, "opencode"), "claude-agent")
+	if _, err := o.runClaudeAgentLogin(ctx, task, run, nil); err == nil || !strings.Contains(err.Error(), "claude setup-token") {
+		t.Fatalf("without a held sign-in: %v", err)
+	}
+	if _, err := o.SetAgentLogin(ctx, AgentLoginInput{Kind: "claude", Method: model.LoginOAuthToken, Value: heldClaudeToken}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.runClaudeAgentLogin(ctx, task, run, nil); err != nil {
+		t.Fatalf("with both: %v", err)
+	}
+}
+
 // The queue holds a Claude Agent task while its Claude account's plan is
 // spent, and only then.
 func TestUsageHoldOnClaudeAgent(t *testing.T) {
@@ -326,7 +354,7 @@ func TestClaudeAgentConnectedOnRunner(t *testing.T) {
 
 	// Disconnected on the runner: fails before starting with a clear error.
 	resp = runnerapi.OpenCodeCredentialResponse{Stored: false, OK: true}
-	if _, err := o.runClaudeAgentLogin(ctx, task, nil); err == nil ||
+	if _, err := o.runClaudeAgentLogin(ctx, task, model.Run{RunnerID: runnerID}, nil); err == nil ||
 		!strings.Contains(err.Error(), "no Claude Agent connection") ||
 		!strings.Contains(err.Error(), "build-box") {
 		t.Fatalf("disconnected runner err = %v", err)
@@ -337,19 +365,19 @@ func TestClaudeAgentConnectedOnRunner(t *testing.T) {
 
 	// Connected on the runner: allowed.
 	resp = runnerapi.OpenCodeCredentialResponse{Stored: true, OK: true}
-	if _, err := o.runClaudeAgentLogin(ctx, task, nil); err != nil {
+	if _, err := o.runClaudeAgentLogin(ctx, task, model.Run{RunnerID: runnerID}, nil); err != nil {
 		t.Fatalf("connected runner err = %v", err)
 	}
 
 	// Unreadable DB on the runner: fails open.
 	resp = runnerapi.OpenCodeCredentialResponse{Stored: false, OK: false}
-	if _, err := o.runClaudeAgentLogin(ctx, task, nil); err != nil {
+	if _, err := o.runClaudeAgentLogin(ctx, task, model.Run{RunnerID: runnerID}, nil); err != nil {
 		t.Fatalf("unreadable runner err = %v", err)
 	}
 
 	// Tunnel / handler failure: fails open.
 	status = http.StatusInternalServerError
-	if _, err := o.runClaudeAgentLogin(ctx, task, nil); err != nil {
+	if _, err := o.runClaudeAgentLogin(ctx, task, model.Run{RunnerID: runnerID}, nil); err != nil {
 		t.Fatalf("erroring runner err = %v", err)
 	}
 	status = 0
@@ -366,7 +394,7 @@ func TestClaudeAgentConnectedOnRunner(t *testing.T) {
 	o.runnersMu.Unlock()
 	resp = runnerapi.OpenCodeCredentialResponse{Stored: false, OK: true}
 	wantHome := filepath.Join(runnerData, "agent-home")
-	if _, err := o.runClaudeAgentLogin(ctx, task, nil); err == nil || !strings.Contains(err.Error(), wantHome) {
+	if _, err := o.runClaudeAgentLogin(ctx, task, model.Run{RunnerID: runnerID}, nil); err == nil || !strings.Contains(err.Error(), wantHome) {
 		t.Fatalf("rebased err = %v, want %s", err, wantHome)
 	}
 	if gotReq.Home != wantHome {
@@ -377,7 +405,7 @@ func TestClaudeAgentConnectedOnRunner(t *testing.T) {
 	o.runnersMu.Lock()
 	o.runnerConns[runnerID].facts = nil
 	o.runnersMu.Unlock()
-	if _, err := o.runClaudeAgentLogin(ctx, task, nil); err != nil {
+	if _, err := o.runClaudeAgentLogin(ctx, task, model.Run{RunnerID: runnerID}, nil); err != nil {
 		t.Fatalf("runner without facts err = %v", err)
 	}
 
@@ -385,7 +413,7 @@ func TestClaudeAgentConnectedOnRunner(t *testing.T) {
 	o.runnersMu.Lock()
 	o.runnerConns[runnerID].hello = tunnel.Hello{}
 	o.runnersMu.Unlock()
-	if _, err := o.runClaudeAgentLogin(ctx, task, nil); err != nil {
+	if _, err := o.runClaudeAgentLogin(ctx, task, model.Run{RunnerID: runnerID}, nil); err != nil {
 		t.Fatalf("older runner err = %v", err)
 	}
 }
