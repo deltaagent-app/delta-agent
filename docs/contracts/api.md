@@ -1553,10 +1553,10 @@ interface PermissionModes {
 // (mistral/*) and Google's (google/*) while Delta Agent holds OpenCode's key for
 // that provider, OpenAI's (openai/*) where OpenCode is signed in to it
 // (ChatGPT), and Claude Agent's (claude-agent/*, efforts low to max) where it
-// has a Claude Agent connection: OpenCode's background service lists them
-// when it is signed in to a provider itself, else a private `opencode serve`
-// with the provider's variable (MISTRAL_API_KEY,
-// GOOGLE_GENERATIVE_AI_API_KEY) set to a placeholder does.
+// has a Claude Agent connection. OpenCode's background service lists them;
+// in a container, and while Delta Agent holds a provider key, a private
+// `opencode serve` does, with the provider's variable (MISTRAL_API_KEY,
+// GOOGLE_GENERATIVE_AI_API_KEY) set to a placeholder.
 // agy lists models from `agy models` TSV (`id<TAB>label`), grouping effort
 // variants whose id and label end with the same agy effort level
 // (none|low|medium|high|xhigh|max) by base model id with each model's efforts
@@ -3217,7 +3217,7 @@ How each agent receives them at launch:
 | codex | `-m <m>` | `-c model_reasoning_effort="<e>"` |
 | agy | `--model <m>` | `--effort <e>` |
 | claude or codex, `opencode-go/<m>` | claude: `--model <m>` with OpenCode Go's Anthropic endpoint and the held key in its environment (`ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_DEFAULT_*_MODEL` and `CLAUDE_CODE_SUBAGENT_MODEL` = `<m>`; `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_API_KEY` blank; `apiKeyHelper: ""` in `--settings`). codex: `-c model_provider="platform-opencode-go" -c model_providers.platform-opencode-go={name, base_url, env_key="DELTA_AGENT_OPENCODE_GO_KEY", wire_api="responses"} -m <m>`, plus `-c model_context_window=<n>` from Go's list. Without a held key the start fails (`sign-in: …`). | as above |
-| opencode | The TUI has no model flag. Delta Agent creates the session first through `opencode api session.create` with `{model: {providerID, id, variant}, location}`, then starts the TUI with `--session <id>`. Without a model the session gets `opencode api model.default` for the task's directory, named as `location[directory]` (`opencode api` ignores its working directory and would answer for its service's default location), so the project's `opencode.json` decides; an answer or session for another location is refused. The model menu (`GET /api/agents/opencode/models?project=<id>`) uses the project's directory for its default model and the agents' home for suggestions. | variant |
+| opencode | The TUI has no model flag. Delta Agent creates the session first through `opencode api session.create` with `{model: {providerID, id, variant}, location}`, then starts the TUI with `--session <id>`. Without a model the session gets `opencode api model.default` for the task's directory, named as `location[directory]` (`opencode api` ignores its working directory and would answer for its service's default location), so the project's `opencode.json` decides; while Delta Agent holds a provider key for OpenCode, a private server with that provider's variable set to a placeholder answers instead of the background service, which does not have the key; an answer or session for another location is refused. The model menu (`GET /api/agents/opencode/models?project=<id>`) uses the project's directory for its default model and the agents' home for suggestions. | variant |
 
 A resumed claude/codex/agy run repeats the flags; a resumed opencode run
 reopens its session, which keeps its model. If the opencode session cannot be
