@@ -5,11 +5,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"deltaagent.app/delta-agent/internal/agentskills"
 	artifactspkg "deltaagent.app/delta-agent/internal/artifacts"
+	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/model"
 )
 
@@ -255,5 +258,80 @@ func TestSlashSkillsReachTheAgent(t *testing.T) {
 	prompts = fake.promptsCopy()
 	if got := prompts[len(prompts)-1]; got != "plain /nope" {
 		t.Fatalf("plain prompt = %q", got)
+	}
+}
+
+// A run in a container or under the agent user can link to files that only
+// the server can read. The menu shows nothing of them, from the checkout or
+// from the home those runs share. Without isolation linked skills stay.
+func TestTaskSkillsOfAnIsolatedRunFollowNoLinkOut(t *testing.T) {
+	for name, c := range map[string]struct {
+		isolate func(c *config.Config, home string)
+		want    []string
+	}{
+		"container":      {func(c *config.Config, home string) { c.Container.Enabled, c.Container.Home = true, home }, []string{"lint"}},
+		"agent user":     {func(c *config.Config, home string) { c.AgentUser.Name, c.AgentUser.HomeView = "agent", home }, []string{"lint"}},
+		"none of either": {nil, []string{"leak", "lint", "plug:theirs", "shared"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			o, st, _ := newPhase3Test(t, nil)
+			for _, env := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "XDG_CONFIG_HOME"} {
+				t.Setenv(env, "")
+			}
+			home := os.Getenv("HOME")
+			if c.isolate != nil {
+				home = t.TempDir()
+				cfg := *o.conf()
+				c.isolate(&cfg, home)
+				o.cfg.Store(&cfg)
+			}
+			operator, repo := t.TempDir(), t.TempDir()
+			write := func(path, body string) {
+				t.Helper()
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			link := func(target, path string) {
+				t.Helper()
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(target, path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			const secret = "stand-in secret"
+			write(filepath.Join(operator, "secret"), secret)
+			write(filepath.Join(operator, "skills", "shared", "SKILL.md"), "---\ndescription: "+secret+"\n---\n")
+			write(filepath.Join(operator, "plug", "commands", "theirs.md"), secret)
+			write(filepath.Join(repo, ".agents", "skills", "lint", "SKILL.md"), "---\ndescription: Lint\n---\n")
+			link(filepath.Join("..", "..", ".agents", "skills", "lint"), filepath.Join(repo, ".claude", "skills", "lint"))
+			link(filepath.Join(operator, "secret"), filepath.Join(repo, ".claude", "commands", "leak.md"))
+			link(filepath.Join(operator, "skills", "shared"), filepath.Join(home, ".claude", "skills", "shared"))
+			write(filepath.Join(home, ".claude", "settings.json"), `{"enabledPlugins":{"plug@m":true}}`)
+			write(filepath.Join(home, ".claude", "plugins", "installed_plugins.json"),
+				`{"plugins":{"plug@m":[{"scope":"user","installPath":"`+filepath.Join(operator, "plug")+`"}]}}`)
+
+			createQueued(t, st, "tsk_menu", repo, time.Now(), false, "")
+			skills, err := o.TaskSkills(context.Background(), "tsk_menu")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, s := range skills {
+				got = append(got, s.Name)
+				if c.isolate != nil && strings.Contains(s.Description, secret) {
+					t.Errorf("%s shows the file behind the link: %q", s.Name, s.Description)
+				}
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, c.want) {
+				t.Errorf("menu = %q, want %q", got, c.want)
+			}
+		})
 	}
 }

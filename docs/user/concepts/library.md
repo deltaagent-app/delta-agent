@@ -64,7 +64,9 @@ could use (`GET /api/tasks/{id}/skills`):
   `.agents` folders it also reads) and Antigravity CLI (`.agents/skills`,
   `~/.gemini/config/skills`, `~/.gemini/skills` and `~/.agents/skills`;
   skills only). Project folders are searched from the
-  working directory up to the repository root.
+  working directory up to the repository root. For a task in a container or
+  under the agent user, only the task's folder and the agent's home are
+  searched, and a link that leads out of them is not followed.
 - **The project's library skills**, by a slug of their name.
 
 `↑`/`↓` choose, `Enter` or `Tab` inserts `/name`, `Esc` closes. Each row says

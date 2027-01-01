@@ -137,7 +137,7 @@ Go server ◄──── runner dials out: upgrade + HTTP/2 ──── delta-
 | `internal/agentproposal` | Forgiving parser of the agents a model proposes for a project in Agent mode; turns Autopilot into Manage |
 | `internal/subtasks` | `delta-agent:subtask` delegation block parser |
 | `internal/issues` | `delta-agent:issue` proposal block parser (backlog) |
-| `internal/agentskills` | Read-only scan of the built-in agent CLIs' skill and command folders behind the slash menu (Claude, Codex, OpenCode, Antigravity CLI; its `.agents/skills` and `~/.gemini` folders) |
+| `internal/agentskills` | Read-only scan of the built-in agent CLIs' skill and command folders behind the slash menu (Claude, Codex, OpenCode, Antigravity CLI; its `.agents/skills` and `~/.gemini` folders). For an agent in a container or under the agent user it reads below the checkout and that agent's home only (`Roots.Checkout`, `folder.go`) |
 | `internal/skillrepo` | Parses GitHub addresses, shallow-clones a repository and scans it for `SKILL.md` folders (Library → Load skills from GitHub) |
 | `internal/projectfs` | Read-only listing and reading of a project's files for the file pane, confined to the project root with `os.Root` |
 | `internal/scratchpad` | Conservative Claude session-scratchpad cleanup: `/proc` liveness, bounded project-reference scan, symlink-safe removal and byte accounting; the agent-user side (`CleanAsAgent`, `RunAsAgent`) shared by the server and a runner |

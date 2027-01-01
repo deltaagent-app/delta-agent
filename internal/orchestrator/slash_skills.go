@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -85,9 +86,13 @@ func (o *Orchestrator) slashCatalog(ctx context.Context, task model.Task, cwd st
 		// list them yet: the menu offers the library.
 		return skillCatalog(task.AgentKind, nil, library), nil
 	}
-	claudeDir := o.claudeReadConfigDir(task.AgentConfigDir)
-	entries := agentskills.Discover(agentskills.Roots{Cwd: cwd, ClaudeDir: claudeDir, Home: o.agentReadHome()})
-	return skillCatalog(task.AgentKind, entries, library), nil
+	roots := agentskills.Roots{Cwd: cwd, ClaudeDir: o.claudeReadConfigDir(task.AgentConfigDir), Home: o.agentReadHome()}
+	if cfg := o.conf(); cfg.AgentUser.Enabled() || cfg.Container.Enabled {
+		// The agent cannot read what the server can, but it can link to it
+		// from its checkout and its home. Clean keeps this set without a cwd.
+		roots.Checkout = filepath.Clean(cwd)
+	}
+	return skillCatalog(task.AgentKind, agentskills.Discover(roots), library), nil
 }
 
 // skillCatalog orders and de-duplicates the menu for one agent kind. When two
