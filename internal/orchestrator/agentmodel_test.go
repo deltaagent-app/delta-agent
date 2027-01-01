@@ -427,22 +427,26 @@ func TestOpenCodeWaitsForLoadingFolder(t *testing.T) {
 	}
 }
 
-// A private server lives for one call, which OpenCode 2.7 answers before its
-// providers are loaded; the ids then come from `opencode models`.
+// A private server whose list stays empty leaves the ids `opencode models`
+// prints, those of a provider Delta Agent holds a key for among them.
 func TestOpenCodeProviderModelsFallBackToIDs(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	o, _ := newTestOrchestrator(t)
 	api := &fakeOpenCodeAPI{loading: 1}
 	o.opencodeAPI = api.run
-	got, err := o.opencodeProviderModelList(context.Background(), o.localHost(), "", "/repo", []string{"MISTRAL_API_KEY=x"})
-	want := []opencodeListedModel{
-		{ID: "glm-5.3", ProviderID: "opencode-go", Name: "glm-5.3"},
-		{ID: "mistral-large-latest", ProviderID: "mistral", Name: "mistral-large-latest"},
+	ctx := context.Background()
+	if _, err := o.SetAgentLogin(ctx, AgentLoginInput{Kind: "opencode", Account: "mistral", Method: model.LoginAPIKey, Value: heldMistralKey}); err != nil {
+		t.Fatal(err)
 	}
-	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Fatalf("opencodeProviderModelList = %+v, %v, want %+v", got, err, want)
+	var got []string
+	for _, m := range o.opencodeModels(ctx, o.localHost(), "").Models {
+		got = append(got, m.ID)
 	}
-	if last := strings.Join(api.calls[len(api.calls)-1], " "); last != "models --standalone" {
-		t.Fatalf("last call = %q, want opencode models in a private server", last)
+	if want := []string{"mistral/mistral-large-latest", "opencode-go/glm-5.3"}; !slices.Equal(got, want) {
+		t.Fatalf("models = %v, want %v", got, want)
+	}
+	if len(api.calls) < 2 || strings.Join(api.calls[1], " ") != "models --standalone" {
+		t.Fatalf("calls = %v, want opencode models in a private server second", api.calls)
 	}
 }
 

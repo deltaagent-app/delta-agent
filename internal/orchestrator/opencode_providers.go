@@ -214,9 +214,9 @@ func (o *Orchestrator) claudeAgentConnected(ctx context.Context, runnerID string
 }
 
 // opencodeModelListPlaceholder stands in for a provider's key when Delta Agent
-// lists that provider's models. OpenCode lists a provider's models only
-// while the provider is signed in, and it takes any value of the variable
-// for that without calling the provider. It is not a credential, so it may
+// asks OpenCode for its models or its default model. OpenCode counts a
+// provider's models only while the provider is signed in, and it takes any
+// value of the variable for that without calling the provider. It is not a credential, so it may
 // travel in argv; the held key never does.
 const opencodeModelListPlaceholder = "platform-model-list"
 
@@ -237,6 +237,16 @@ func (o *Orchestrator) heldOpenCodeProviders(ctx context.Context) []opencodeProv
 		}
 	}
 	return out
+}
+
+// heldOpenCodeEnv sets the variable of each provider Delta Agent holds a key for
+// to the placeholder (NAME=value).
+func (o *Orchestrator) heldOpenCodeEnv(ctx context.Context) []string {
+	var env []string
+	for _, p := range o.heldOpenCodeProviders(ctx) {
+		env = append(env, p.Env+"="+opencodeModelListPlaceholder)
+	}
+	return env
 }
 
 // runOpenCodeLogins resolves the keys Delta Agent holds for OpenCode's
