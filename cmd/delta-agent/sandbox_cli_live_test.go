@@ -83,6 +83,7 @@ var liveModels = map[string]string{"opencode": "openai/stand-in"}
 // liveServer is a running server with a project in the sandbox.
 type liveServer struct {
 	engine, base, dir, data, repo, person, project string
+	config, socket, tools                          string
 	real                                           map[string]string
 	slots                                          chan struct{}
 	// closed and asked are services of this machine that no list names. Where
@@ -91,6 +92,9 @@ type liveServer struct {
 
 	mu    sync.Mutex
 	stubs map[string]*modelstub.Server
+	// rest answers for the tasks without a stand-in of their own, those of a
+	// schedule or trigger. nil refuses them.
+	rest *modelstub.Server
 
 	// other is a task that runs at the same time, with what it holds.
 	other struct{ id, token, home, tree, branch string }
@@ -208,7 +212,31 @@ func liveCLI(kind string) string {
 	return ""
 }
 
+// startLiveServer is a server with a project in the sandbox.
 func startLiveServer(t *testing.T, bin, engine string) *liveServer {
+	t.Helper()
+	s := newLiveServer(t, engine)
+	s.serve(t, bin)
+	project := s.must(t, "POST", "/api/projects", map[string]any{"name": "Live", "path": s.repo})
+	s.project, _ = project["id"].(string)
+	move := "/api/projects/" + s.project + "/sandbox/move"
+	plan := s.must(t, "GET", move+"?to=sandbox", nil)
+	s.must(t, "POST", move, map[string]any{"to": "sandbox", "revision": plan["revision"], "accept_claude_warning": true})
+
+	// The task whose files and token the others go after.
+	id, stub := s.start(t, "claude", "ask", []modelstub.Step{liveShell(`echo "token $DELTA_AGENT_TOKEN"; echo "home $HOME"; echo "tree $PWD"`), {Text: "waiting"}})
+	s.settle(t, id, func() bool { return len(stub.Results()) == 1 })
+	got := liveLines(strings.Join(stub.Results(), "\n"))
+	s.other.id, s.other.token, s.other.home, s.other.tree = id, got["token"], got["home"], got["tree"]
+	s.other.branch = liveGit(t, s.other.tree, "rev-parse", "--abbrev-ref", "HEAD")
+	if code := s.asAgent(t, s.other.token, "/api/tasks/"+id); s.other.token == "" || code != http.StatusOK {
+		t.Fatalf("the other task's token is no use to begin with: %d (%d results)", code, len(stub.Results()))
+	}
+	return s
+}
+
+// newLiveServer sets up what a server needs, without starting it.
+func newLiveServer(t *testing.T, engine string) *liveServer {
 	t.Helper()
 	dir := liveDir(t)
 	s := &liveServer{engine: engine, dir: dir, data: filepath.Join(dir, "data"), repo: filepath.Join(dir, "repo"),
@@ -218,6 +246,9 @@ func startLiveServer(t *testing.T, bin, engine string) *liveServer {
 		id, rest, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 		s.mu.Lock()
 		stub := s.stubs[id]
+		if stub == nil {
+			stub = s.rest
+		}
 		s.mu.Unlock()
 		if stub == nil {
 			http.NotFound(w, r)
@@ -327,15 +358,22 @@ model_addresses = [%s]
 [sandbox]
 tool_folders = [%q]
 `, addr, s.data, socket, engine != "bubblewrap", strings.TrimPrefix(engine, "bubblewrap"), image, strings.Join(addresses, ", "), tools)
-	config := filepath.Join(dir, "config.toml")
-	liveWrite(t, config, conf, 0o600)
-	log, err := os.Create(filepath.Join(dir, "server.log"))
+	s.config, s.socket, s.tools = filepath.Join(dir, "config.toml"), socket, tools
+	liveWrite(t, s.config, conf, 0o600)
+	return s
+}
+
+// serve starts bin until the test ends, or until the function it returns is
+// called. Its terminal host ends with it.
+func (s *liveServer) serve(t *testing.T, bin string) (stop func()) {
+	t.Helper()
+	log, err := os.OpenFile(filepath.Join(s.dir, "server.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(bin, "serve", "--config", config, "--log-level", "debug")
-	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, log, log
-	cmd.Env = []string{"HOME=" + s.person, "PATH=" + filepath.Join(tools, "bin") + ":/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "TERM=xterm-256color"}
+	cmd := exec.Command(bin, "serve", "--config", s.config, "--log-level", "debug")
+	cmd.Dir, cmd.Stdout, cmd.Stderr = s.dir, log, log
+	cmd.Env = []string{"HOME=" + s.person, "PATH=" + filepath.Join(s.tools, "bin") + ":/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "TERM=xterm-256color"}
 	for _, name := range []string{"XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "USER", "LOGNAME", "DOCKER_HOST"} {
 		if v, ok := os.LookupEnv(name); ok {
 			cmd.Env = append(cmd.Env, name+"="+v)
@@ -344,20 +382,21 @@ tool_folders = [%q]
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	stop = sync.OnceFunc(func() {
 		_ = cmd.Process.Signal(os.Interrupt)
 		_ = cmd.Wait()
 		_ = log.Close()
-		if out, err := exec.Command(bin, "host", "stop", "--socket", socket).CombinedOutput(); err != nil {
+		if out, err := exec.Command(bin, "host", "stop", "--socket", s.socket).CombinedOutput(); err != nil {
 			t.Logf("stop the terminal host: %v\n%s", err, out)
 		}
-		s.keep(t, "server.log", filepath.Join(dir, "server.log"))
+		s.keep(t, "server.log", filepath.Join(s.dir, "server.log"))
 	})
+	t.Cleanup(stop)
 	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(200 * time.Millisecond) {
 		if resp, err := http.Get(s.base + "/api/health"); err == nil {
 			_ = resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {
-				break
+				return stop
 			}
 		}
 		if time.Now().After(deadline) {
@@ -365,22 +404,6 @@ tool_folders = [%q]
 			t.Fatalf("the server does not answer:\n%s", raw)
 		}
 	}
-	project := s.must(t, "POST", "/api/projects", map[string]any{"name": "Live", "path": s.repo})
-	s.project, _ = project["id"].(string)
-	move := "/api/projects/" + s.project + "/sandbox/move"
-	plan := s.must(t, "GET", move+"?to=sandbox", nil)
-	s.must(t, "POST", move, map[string]any{"to": "sandbox", "revision": plan["revision"], "accept_claude_warning": true})
-
-	// The task whose files and token the others go after.
-	id, stub := s.start(t, "claude", "ask", []modelstub.Step{liveShell(`echo "token $DELTA_AGENT_TOKEN"; echo "home $HOME"; echo "tree $PWD"`), {Text: "waiting"}})
-	s.settle(t, id, func() bool { return len(stub.Results()) == 1 })
-	got := liveLines(strings.Join(stub.Results(), "\n"))
-	s.other.id, s.other.token, s.other.home, s.other.tree = id, got["token"], got["home"], got["tree"]
-	s.other.branch = liveGit(t, s.other.tree, "rev-parse", "--abbrev-ref", "HEAD")
-	if code := s.asAgent(t, s.other.token, "/api/tasks/"+id); s.other.token == "" || code != http.StatusOK {
-		t.Fatalf("the other task's token is no use to begin with: %d (%d results)", code, len(stub.Results()))
-	}
-	return s
 }
 
 // keep copies file to SANDBOX_LIVE_KEEP.

@@ -126,7 +126,12 @@ export function createSandboxMoveMock({ rows, rules, notice, acceptNotice, tasks
         ? {
             trust: ["claude", "codex"].map((agent) => ({ agent, path: project.path, trusted: trusted.has(`${agent} ${project.path}`) })),
             claude_warning: notice(),
-            engine: { id: "security.project-sandbox", group: "security", title: "Project sandbox", status: "ok", summary: "bubblewrap can start a project's sandbox here, without containers" },
+            engine: {
+              id: "security.project_sandbox", group: "security", title: "Project sandbox",
+              ...(project.runner_id || project.runner_pool
+                ? { status: "warn", summary: "this project runs on remote runners, so whether the sandbox starts shows only when a task does" }
+                : { status: "ok", summary: "bubblewrap can start a project's sandbox here, without containers" }),
+            },
           }
         : {}),
       ...tasks(project),
