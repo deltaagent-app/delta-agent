@@ -276,6 +276,11 @@ type Orchestrator struct {
 	// Its lock is a leaf and is never held while reading the source.
 	usage usageGate
 
+	// tools are the calls of sandboxed runs to MCP servers (tool_gateway.go).
+	// toolTransport replaces the network to those servers in a test.
+	tools         toolGateways
+	toolTransport http.RoundTripper
+
 	// forgeTransport is nil outside recorded-response tests.
 	forgeTransport http.RoundTripper
 	// claudeLoginProbe learns which Claude account a held credential belongs
@@ -1072,6 +1077,9 @@ func (o *Orchestrator) Close() {
 	case <-drainTimer.C:
 		o.log.Warn("shutdown: start attempts or Agent turns did not drain", "grace", ShutdownGrace.String())
 	}
+	// End the links with MCP servers, and the programs behind them, while the
+	// container engine is still there to remove them.
+	o.closeTools()
 	// Kill running checks and record them as interrupted.
 	o.checks.close()
 	// Stop serving the run gateways; their folders stay for the next

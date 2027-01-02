@@ -36,6 +36,13 @@ func (r *Runner) sandboxShotSpec(ctx context.Context, rt container.Runtime, p ru
 		Workdir: home, Home: home, Mounts: []container.Mount{{Source: home}},
 		Network: specNetwork(p.Network), UID: os.Getuid(), GID: os.Getgid(),
 	}
+	if p.Home != "" && home == filepath.Clean(p.Home) && !shot.Recipe.OwnHome() {
+		over, err := sandbox.HideConnections(home, filepath.Join(r.containerDir(), "empty"))
+		if err != nil {
+			return container.Spec{}, err
+		}
+		spec.Mounts = append(spec.Mounts, over...)
+	}
 	if dir != "" {
 		dir = filepath.Clean(dir)
 		own := gitguard.TaskSpec{View: true}

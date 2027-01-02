@@ -1239,7 +1239,9 @@ the username or password.
   `default_tools_approval_mode="approve"`, OpenCode a `"<name>_*": "allow"`
   permission). Every run records `connections.loaded` with what it loaded,
   what it skipped (and why) and which connections were `auto_approved`. A custom agent kind loads API connections
-  only.
+  only. A sandboxed run gets none of these values: its CLI talks MCP to its own
+  gateway and the server makes the call, held to the project's setting per tool
+  (`connection_tool`; `docs/runtime-model.md`, Connections through the gateway).
 - **Secrets.** A shared secret is a `secret` row with an empty `project_id`.
   A personal secret (migration 0067) is one with an
   `owner_user_id`; names are unique per (owner, project). The store's
@@ -2147,7 +2149,7 @@ Tables (additive migrations `0001`…`0035`; numbers may skip):
 | Deliverables | `artifact`, `artifact_revision`, `image` |
 | Notifications | `webhook_delivery`, `notification_hold` (held for quiet hours or a digest), `push_device` (Web Push subscriptions, with their owner), `push_key` (the VAPID key), `notify_pref` and `task_watch` (each person's choices and watched tasks) |
 | Configuration | `setting_override` (live settings; instance-wide, no `project_id`), `pause` (the global pause and per-project pauses), `data_backfill` (one-time data backfills completed, by name; migration 0075), `data_backfill_progress` (saved scan cursor and pending search merge of an unfinished backfill; migration 0078) |
-| Credentials | `connection` (instance-wide), `connection_project`, `connection_opt_out`, `secret` (per project, or shared with an empty `project_id`), `secret_project`, `secret_request`, `sandbox_question` (what a sandboxed run asks a person: a host or a push, its answer, and whether the agent heard it; 0144), `registry_login` (instance-wide, sealed password), `registry_login_project` |
+| Credentials | `connection` (instance-wide), `connection_project`, `connection_opt_out`, `connection_tool` (a project's setting per tool), `secret` (per project, or shared with an empty `project_id`), `secret_project`, `secret_request`, `sandbox_question` (what a sandboxed run asks a person: a host or a push, its answer, and whether the agent heard it; 0144), `registry_login` (instance-wide, sealed password), `registry_login_project` |
 | Agent setup | `agent_setup`, `claude_account`, `claude_run_usage` (the newest plan usage each Claude account's runs reported; migration 0095), `agent_account_default` (each account's default agent platform, migration 0084, and the model and effort on it, 0096), `agent_billing` (how each agent account is billed; spend limits count API-key work only) |
 
 Key invariants:

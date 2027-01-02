@@ -31,12 +31,12 @@ export function mockSandboxRecipe(mode: PermissionMode, agent: string, connectio
     push: held(pick("none", "ask", "none", "own_branch")),
     api: held(reads ? "read" : "task"),
     ask_secrets: pick(held("none"), held("ask"), held("refuse"), held("ask")),
-    tools: { want: pick("read", "allowed_ask", "allowed", "all_but_ask"), now: "agent" },
+    tools: held(pick("read", "allowed_ask", "allowed", "all_but_ask")),
     ...(agent === "opencode" ? {} : { web_search: pick({ want: "none", now: "agent" }, held("provider"), { want: "none", now: "agent" }, held("provider")) }),
     credentials: [
       { kind: "sign_in", name: agent },
       { kind: "run_token" },
-      ...connections.map((name) => ({ kind: "connection", name })),
+      ...connections.map((name) => ({ kind: "service", name })),
     ],
     limits: { cpus: "2", memory_max: "12G", memory_high: "9G" },
     from: {

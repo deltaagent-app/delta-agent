@@ -66,7 +66,7 @@ func TestCheckRefusesWhatItCannotCarryOut(t *testing.T) {
 		"any branch, not shared":  func(r *model.SandboxRecipe) { r.Commits.Now = model.SandboxAnyBranch },
 		"commits without writing": func(r *model.SandboxRecipe) { r.Commits.Now = model.SandboxNone },
 		"push anywhere":           func(r *model.SandboxRecipe) { r.Push.Now = model.SandboxAnyBranch },
-		"tools held":              func(r *model.SandboxRecipe) { r.Tools.Now = model.SandboxAllowed },
+		"tools unknown":           func(r *model.SandboxRecipe) { r.Tools.Now = model.SandboxPublic },
 		"secrets held otherwise":  func(r *model.SandboxRecipe) { r.AskSecrets.Now = model.SandboxAllowed },
 		"api unknown":             func(r *model.SandboxRecipe) { r.API.Now = "" },
 		"unknown network":         func(r *model.SandboxRecipe) { r.Network = "host" },

@@ -443,6 +443,13 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, h *host, task 
 		}
 	}
 	mounts = append(mounts, homeMounts...)
+	if recipe != nil {
+		over, err := o.overSharedHome(home)
+		if err != nil {
+			return nil, err
+		}
+		mounts = append(mounts, over...)
+	}
 	plan, err := o.containerPlan(ctx, task.ProjectID, rt)
 	if err != nil {
 		return nil, fmt.Errorf("image: %w", err)

@@ -265,7 +265,12 @@ func (o *Orchestrator) composeTaskContextParts(ctx context.Context, in CreateTas
 	// Connections and secrets name what the agent can reach; secret values
 	// never enter the context.
 	if mods.On(modules.Connections) {
-		section, err := o.connectionsSection(ctx, in.ProjectID, kind)
+		var section string
+		if sandboxed {
+			section, err = o.sandboxConnectionsSection(ctx, in.ProjectID)
+		} else {
+			section, err = o.connectionsSection(ctx, in.ProjectID, kind)
+		}
 		if err != nil {
 			return taskContextParts{}, err
 		}

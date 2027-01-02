@@ -7991,6 +7991,7 @@ function sandboxAsks() {
       const project = mockProjectById(projectId);
       if (project) project.sandbox_settings = { ...project.sandbox_settings, hosts: [...(project.sandbox_settings?.hosts ?? []), host] };
     },
+    allowTool: (projectId, connectionId, tool) => connectionsMock().allowTool(projectId, connectionId, tool),
   });
   return sandboxAsksInstance;
 }

@@ -26,27 +26,27 @@ func TestSandboxRecipeTable(t *testing.T) {
 		{
 			mode: model.PermissionReadOnly, workspace: "read", list: []string{},
 			commits: held("none"), hosts: held("refuse"), secrets: held("none"),
-			tools: model.SandboxRule{Want: "read", Now: "agent"}, push: held("none"), api: held("read"),
+			tools: held("read"), push: held("none"), api: held("read"),
 		},
 		{
 			mode: model.PermissionAsk, workspace: "write", list: []string{"github.com"},
 			commits: held("own_branch"),
 			hosts:   held("ask"), secrets: held("ask"),
-			tools: model.SandboxRule{Want: "allowed_ask", Now: "agent"},
+			tools: held("allowed_ask"),
 			push:  held("ask"), api: held("task"),
 		},
 		{
 			mode: model.PermissionSandbox, workspace: "write", list: []string{"github.com"},
 			commits: held("own_branch"),
 			hosts:   held("refuse"), secrets: held("refuse"),
-			tools: model.SandboxRule{Want: "allowed", Now: "agent"},
+			tools: held("allowed"),
 			push:  held("none"), api: held("task"),
 		},
 		{
 			mode: model.PermissionFull, workspace: "write", list: []string{"github.com"},
 			commits: held("own_branch"),
 			hosts:   held("public"), secrets: held("ask"),
-			tools: model.SandboxRule{Want: "all_but_ask", Now: "agent"},
+			tools: held("all_but_ask"),
 			push:  held("own_branch"), api: held("task"),
 		},
 	} {
