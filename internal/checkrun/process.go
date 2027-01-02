@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 
 	"deltaagent.app/delta-agent/internal/model"
@@ -29,6 +30,9 @@ type Process struct {
 	// A check in a container removes its container there: killing the
 	// engine's client does not stop the container it started.
 	Cleanup func()
+	// Note, when set, is asked once the process has ended, before Cleanup, for
+	// what goes below its output: the hosts a sandbox refused it.
+	Note func() string
 	// Signal, when set, replaces signalling the process group: it sends
 	// SIGTERM, or SIGKILL when kill is set, to everything the check started
 	// as pid (which leads its process group). exited says pid has ended and
@@ -168,6 +172,11 @@ func RunProcess(ctx context.Context, p Process, timeout time.Duration, maxOutput
 	}
 	res := Result{Duration: time.Since(start)}
 	res.Output, res.Truncated = out.Result()
+	if p.Note != nil {
+		if note := p.Note(); note != "" {
+			res.Output = strings.TrimLeft(strings.TrimRight(res.Output, "\n")+"\n\n"+note+"\n", "\n")
+		}
+	}
 	// A check given up on (stuck) has not been reaped: Wait still runs and
 	// writes ProcessState once the process ends.
 	if stuck == nil && cmd.ProcessState != nil {

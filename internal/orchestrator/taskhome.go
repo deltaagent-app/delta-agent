@@ -223,29 +223,3 @@ func (o *Orchestrator) notePersonalSkipped(ctx context.Context, taskID, runID st
 	}
 	o.appendRunStatus(ctx, taskID, runID, msgPersonalSkipped, i18n.Args{"count": len(skipped), "files": strings.Join(names, ", ")})
 }
-
-// checkHome is the home a check of a task's work runs with on the machine h:
-// the one its run had, or "" for the home every container shares when that run
-// had no sandbox. A run from before agents had homes of their own had that one
-// too; its checks run the agent's code, so they get the agent's home instead.
-func (o *Orchestrator) checkHome(ctx context.Context, h *host, row model.CheckRun) (string, error) {
-	run, err := o.checkRunOf(ctx, row)
-	if errors.Is(err, store.ErrNotFound) || err == nil && (run == nil || run.Sandbox == nil) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	at := model.Run{TaskID: row.TaskID, AgentKind: run.AgentKind, Sandbox: run.Sandbox}
-	if !at.Sandbox.ApartHome() {
-		at.Sandbox = &model.SandboxRecipe{Mounts: sandboxHome{}.mounts()}
-	}
-	if h.remote() && !runnerMakesHome(h.rc.hello, at.Sandbox.HomeShared()) {
-		return "", errTaskHomeOldRunner
-	}
-	home := h.forRun(at).home
-	if home == "" {
-		return "", fmt.Errorf("the sandbox has no home for agent kind %q", run.AgentKind)
-	}
-	return home, nil
-}

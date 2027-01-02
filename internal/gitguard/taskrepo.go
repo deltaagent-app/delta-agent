@@ -74,6 +74,8 @@ type TaskSpec struct {
 	Dir string
 	// Target is the branch the task's work is merged into, "" when unknown.
 	Target string
+	// View asks for the folder as it is and read-only (TaskView).
+	View bool
 }
 
 // taskState is what the host knows of a task's Git folder.
@@ -281,6 +283,9 @@ func (s *Store) TaskRepo(ctx context.Context, spec TaskSpec) (*Repo, error) {
 func (s *Store) Mounts(ctx context.Context, dir string, task TaskSpec) (*Repo, error) {
 	if task.Key != "" {
 		task.Dir = dir
+		if task.View {
+			return s.TaskView(ctx, task)
+		}
 		return s.TaskRepo(ctx, task)
 	}
 	ctx, cancel := context.WithTimeout(ctx, isolateTimeout)

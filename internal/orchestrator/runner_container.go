@@ -487,6 +487,12 @@ func (o *Orchestrator) sweepRunnerContainersOn(ctx context.Context, h *host) {
 			}
 			continue
 		}
+		if container.IsCheckGatewayKey(key) {
+			if !o.checkGatewayLive(key) {
+				stale.Gateways = append(stale.Gateways, key)
+			}
+			continue
+		}
 		run, gone := ended(key)
 		if gone {
 			stale.Gateways = append(stale.Gateways, key)

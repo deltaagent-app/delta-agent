@@ -49,6 +49,9 @@ type host struct {
 	// box is the run whose bubblewrap sandbox the agent's home and CLI are
 	// in, or nil (forRun).
 	box *model.Run
+	// sandboxed is the run with a sandbox recipe that the launch is for, or
+	// nil (forRun): a command beside its agent gets that recipe too.
+	sandboxed *model.Run
 }
 
 // localHost is this machine.
@@ -211,6 +214,7 @@ func (h *host) forRun(run model.Run) *host {
 	}
 	out := *h
 	out.home, out.box = taskhome.For(h.dataDir(), run.TaskID, run.AgentKind, run.Sandbox), nil
+	out.sandboxed = &run
 	if !h.remote() && !h.o.containerEnabled() {
 		out.box = &run
 	}

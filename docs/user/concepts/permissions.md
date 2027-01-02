@@ -108,9 +108,22 @@ connection. A task with a connection, or a secret it can read without asking,
 may hold a Git sign-in of its own, so its push rule is not enforced either. The
 task page shows the list under **Sandbox** and marks each rule that is not
 enforced yet.
-Two things are outside it for now: the web search of Claude and Codex, which
-their provider does, and the project's checks, which run with the server's
-`[container]` network.
+One thing is outside it for now: the web search of Claude and Codex, which their
+provider does.
+
+**Checks.** A check can run code that the agent wrote, so the project's checks of
+such a task run in the same sandbox:
+
+- They reach the hosts the task's last run could, with the ones you allowed while
+  it ran. A check never asks you: another host is refused at once, and the check's
+  output names it.
+- They have the task's limits and see the task's files. They can read its commits,
+  not add any. In Read only they cannot change the workspace either, so a check
+  that writes build output there fails.
+- They have a home folder of their own, without any sign-in. It starts empty, so
+  the first check of a task downloads its packages again.
+- A check that cannot run this way fails and says why. On a runner that is an
+  older version, update the runner.
 
 - Two engines carry the list out, with the same limits. With
   [container isolation](/docs/user/guides/container-isolation.md#container-isolation)
@@ -250,8 +263,6 @@ Agent's own data.
   that Delta Agent holds.
 - **Limits.** The memory and processor limits apply as far as this machine can
   hold them; the task page shows the ones that do.
-- **Checks** of a task that ran in this sandbox run in it too. They can read the
-  repository, not commit to it.
 - **Is it allowed?** `delta-agent doctor` says whether bubblewrap is installed,
   new enough and allowed to make a sandbox.
 - **Ubuntu.** AppArmor lets only programs with a profile make a sandbox. Ubuntu

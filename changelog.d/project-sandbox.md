@@ -41,3 +41,11 @@
   forced, and the agent never gets the Git sign-in. Sandboxed and Read only refuse
   without asking. A runner needs this version to ask. See
   [Questions from the sandbox](docs/user/concepts/permissions.md#questions-from-the-sandbox).
+- **Checks run in the task's sandbox.** A check of a sandboxed task reaches only the
+  hosts that task could, with its limits, and cannot commit or see a sign-in. It
+  never asks: its output names each host it was refused. In Read only it cannot
+  write in the workspace. A check that cannot run this way fails with the reason; a
+  runner needs this version. Checks in other projects run as before. OpenCode's
+  model menu no longer names the default of such a project, since finding it ran
+  the project's plugins outside the sandbox. See
+  [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).

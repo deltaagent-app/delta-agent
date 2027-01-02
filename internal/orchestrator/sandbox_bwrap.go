@@ -188,7 +188,7 @@ func (o *Orchestrator) newBox(ctx context.Context, home, cwd string, recipe *mod
 	if b.Mounts, err = o.containerMounts(ctx, b.Workdir, own); err != nil {
 		return sandbox.Box{}, err
 	}
-	if own.Key == "" && o.guard.TaskIn(b.Workdir) {
+	if own.View || own.Key == "" && o.guard.TaskIn(b.Workdir) {
 		b.Mounts = sandbox.ReadOnlyGit(b.Mounts, b.Workdir)
 	}
 	if recipe != nil {
@@ -464,7 +464,7 @@ func (o *Orchestrator) runBox(ctx context.Context, box sandbox.Box, env []string
 // CLI's name, in the sandbox of run: in the workspace dir, or in the home with
 // "". It has the run's folders, hosts and home, and the variables in env.
 func (o *Orchestrator) runInBox(ctx context.Context, run model.Run, dir, binary string, env []string, argv func(bin string) []string) ([]byte, error) {
-	box, err := o.newBox(ctx, o.runHome(run), dir, run.Sandbox, gitguard.TaskSpec{})
+	box, err := o.newBox(ctx, o.runHome(run), dir, run.Sandbox, o.shotView(run))
 	if err != nil {
 		return nil, err
 	}
@@ -483,29 +483,6 @@ func (o *Orchestrator) runInBox(ctx context.Context, run model.Run, dir, binary 
 // runsInBox reports whether run's agent is in a bubblewrap sandbox here.
 func (o *Orchestrator) runsInBox(run model.Run) bool {
 	return o.localHost().forRun(run).box != nil && run.RunnerID == ""
-}
-
-// boxCheckProcess starts a check in the sandbox its task's run had. The code
-// it runs is the agent's, which the sandbox kept from the host.
-func (o *Orchestrator) boxCheckProcess(ctx context.Context, row model.CheckRun) (checkProcess, error) {
-	home, err := o.checkHome(ctx, o.localHost(), row)
-	if err != nil {
-		return checkProcess{}, err
-	}
-	box, err := o.newBox(ctx, home, row.Dir, nil, gitguard.TaskSpec{})
-	if err != nil {
-		return checkProcess{}, err
-	}
-	gw, err := o.sharedGateway(container.TransportSocket)
-	if err != nil {
-		return checkProcess{}, fmt.Errorf("gateway: %w", err)
-	}
-	box.Gateway = gw.dir
-	argv, done, err := o.boxArgv(ctx, box, nil, "/bin/sh", "-c", row.Command)
-	if err != nil {
-		return checkProcess{}, err
-	}
-	return checkProcess{argv: argv, env: checkrun.EnvironOnly(agentCheckEnvNames()...), cwd: "/", cleanup: done, session: true}, nil
 }
 
 // checkRunOf is the run a check is about, nil for none.
