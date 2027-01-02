@@ -10,9 +10,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/container"
+	"deltaagent.app/delta-agent/internal/limits"
 	"deltaagent.app/delta-agent/internal/model"
 )
 
@@ -85,6 +87,11 @@ func TestStartInContainerWithAccountFolder(t *testing.T) {
 		t.Fatalf("%d workspaces were created on the container home's sign-in", n)
 	}
 
+	// Nor is the home's sign-in asked about the account's plan usage.
+	if _, err := o.runClaudeUsage(ctx, o.localHost(), work); err == nil {
+		t.Error("Claude Code was asked for the account's usage on the container home's sign-in")
+	}
+
 	home := filepath.Join(dataDir, "container-home")
 	dir := claudeHomeAccountDir(home, work.ID)
 	writeProbeFile(t, filepath.Join(dir, ".credentials.json"), `{"claudeAiOauth":{"accessToken":"x"}}`)
@@ -101,6 +108,12 @@ func TestStartInContainerWithAccountFolder(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(dir, ".claude.json")); err != nil || !strings.Contains(string(b), `"hasCompletedOnboarding": true`) {
 		t.Errorf("account folder .claude.json = %s, %v", b, err)
+	}
+	if _, err := o.runClaudeUsage(ctx, o.localHost(), work); err != nil {
+		t.Errorf("ask for the account's usage = %v", err)
+	}
+	if calls := eng.calls(t); !strings.Contains(calls[len(calls)-1], "env CLAUDE_CONFIG_DIR="+got+" claude -p /usage") {
+		t.Errorf("last engine call = %q, want /usage in the account's folder", calls[len(calls)-1])
 	}
 	// What the person answered for the home's sign-in does not count for the
 	// account's folder, which has its own answers.
@@ -121,6 +134,30 @@ func TestStartInContainerWithAccountFolder(t *testing.T) {
 	for _, rt := range l.Runtimes {
 		if rt.Runtime == model.LoginRuntimeContainer && (!rt.SignedIn || rt.Shared || rt.Where != dir) {
 			t.Errorf("container runtime = %+v, want its own folder", rt)
+		}
+	}
+}
+
+// An account without a config directory on the host shows the usage its runs
+// report once it has a folder in the container home.
+func TestUsageOfAccountInContainerHome(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	dataDir := t.TempDir()
+	o, _, _ := newPhase3Test(t, containerConfig(t, dataDir))
+	ctx := context.Background()
+	work, err := o.CreateClaudeAccount(ctx, ClaudeAccountInput{Label: "Work"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := claudeHomeAccountDir(filepath.Join(dataDir, "container-home"), work.ID)
+	writeProbeFile(t, filepath.Join(dir, ".claude.json"), `{"oauthAccount":{"accountUuid":"work","organizationUuid":"org"}}`)
+	at := time.Now().Add(-time.Minute)
+	if !o.saveClaudeUsage(ctx, o.localHost(), work.ID, false, at, at, []limits.Window{{Key: "weekly", Percent: 30}}) {
+		t.Fatal("the reading was not kept")
+	}
+	for _, row := range o.ClaudeUsageRows(ctx) {
+		if row.Account == work.ID && (row.Status != limits.StatusOK || row.Windows[0].Percent != 30) {
+			t.Errorf("row = %+v, want the account's own reading", row)
 		}
 	}
 }

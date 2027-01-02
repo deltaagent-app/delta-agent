@@ -235,6 +235,11 @@ type Orchestrator struct {
 	// (taskID -> watch, memory_held.go), touched only by a
 	// sweep pass.
 	memoryWatches map[string]*memoryWatch
+	// gitWatches is the sweep's view of the repository of each isolated run
+	// (taskID -> watch, git_look.go), touched only by a sweep pass.
+	// gitLooks is what it last found, for the task's warnings; guarded by mu.
+	gitWatches map[string]*gitWatch
+	gitLooks   map[string]gitguard.Look
 	// sweepMu is held for a whole sweep pass.
 	sweepMu sync.Mutex
 	// sliceWatches is the sweep's view of the task slice on each machine
@@ -335,6 +340,9 @@ type Orchestrator struct {
 	// recordExitUsage). Add happens under mu while the orchestrator is open,
 	// so no Add can race Close's Wait.
 	exitUsageWG sync.WaitGroup
+	// claudeUsageWG tracks Claude Code being asked for its plan usage
+	// (claude_usage_ask.go). Close cancels and drains it.
+	claudeUsageWG sync.WaitGroup
 	// ruleAnswerWG tracks the answers auto-answer rules are sending, so
 	// Close lets them record what they sent (dialog_rules.go).
 	ruleAnswerWG sync.WaitGroup
@@ -469,7 +477,7 @@ type Orchestrator struct {
 	// again who may, for tests.
 	beforePush func()
 	// runUsage is what the sweep last read of the plan usage each live Claude
-	// run reports (claude_run_usage.go).
+	// run reports (claude_run_usage.go), and when Claude Code was asked itself.
 	runUsage claudeRunUsage
 	// spendAlertOnce starts the loop that compares the spend budgets with
 	// spend (spend_limits.go); spendAlertKick wakes it after a limit changed.
@@ -543,6 +551,9 @@ type Orchestrator struct {
 	// agyModelsCommand replaces `agy models` in tests. Nil runs the binary in
 	// the agents' environment.
 	agyModelsCommand agyModelsFunc
+	// claudeUsageCommand replaces Claude Code's /usage on a runner ("" is this
+	// machine) for an account in tests.
+	claudeUsageCommand func(ctx context.Context, runnerID, account string) ([]byte, error)
 	// providerCatalog replaces reading a model provider's list in tests
 	// (agent_providers.go). Nil fetches it.
 	providerCatalog providerCatalogFunc
@@ -1052,6 +1063,8 @@ func (o *Orchestrator) Close() {
 		o.containerRemoveWG.Wait()
 		// and the sweep of ended runs' scopes, which goes on there too.
 		o.leftovers.wg.Wait()
+		// and any question to Claude Code for its plan usage.
+		o.claudeUsageWG.Wait()
 		// schedCancel also killed the git of any checkout branch read, which
 		// may go on to start a request lookup.
 		o.branchRefreshWG.Wait()
@@ -1895,6 +1908,7 @@ func (o *Orchestrator) liveWarnings(taskID string) (string, []*i18n.Msg) {
 	if m, ok := o.taskWarningMsg(taskID); ok {
 		w.add(m, nil)
 	}
+	o.addGitWarnings(&w, taskID)
 	return w.result()
 }
 

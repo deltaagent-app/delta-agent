@@ -144,11 +144,23 @@ could have changed:
   added later stops Git there with a message, until you confirm it: see
   [A folder's Git repository was changed](/docs/user/troubleshooting.md#a-folders-git-repository-was-changed).
 
-**Your own Git is not covered.** Commands such as `git config` and `git push -u`
-replace `.git/config`. In a container that is running at that moment the file is
-then no longer read-only, until the task's next run. Delta Agent's Git does not
-mind, but the Git you run yourself trusts that file. Change the configuration
-when no task runs there, or look at `git config --local --list` afterwards.
+**Your own Git is not covered.** It trusts the repository's `.git`, which a
+container can write in. `.git/config` itself is read-only there, but commands
+such as `git config` and `git push -u` replace that file, and a container that is
+running at that moment can then write the new one until the task's next run.
+Delta Agent cannot restore the protection of a running container. It looks every
+20 seconds and puts a warning on the task, and a line in its conversation, when:
+
+| Warning | What to do |
+| --- | --- |
+| The container can write `.git/config` | Stop the task and retry it: the new container has the file read-only again. |
+| The configuration may run a program, by a setting that was not there before the repository's first task | Remove the settings it names with a text editor. Did you add one yourself? See [A folder's Git repository was changed](/docs/user/troubleshooting.md#a-folders-git-repository-was-changed). |
+| The folder's `.git` no longer leads to its own repository | Use no Git there before you know what changed it. |
+
+A warning comes after the change, so it does not protect a command you run in the
+meantime. Change the configuration when no task runs there. To look at the
+settings, use `git --no-pager config --local --list`: without `--no-pager`, Git
+starts the pager that the same file can name.
 
 ### Container networks
 

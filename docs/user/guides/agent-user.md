@@ -110,6 +110,12 @@ that Delta Agent runs there works with a checked copy of the configuration:
   push, belongs in a project check, which runs as the account (see below).
 - It does not push to a repository in a folder that the account can write.
 
+The Git you run yourself has no such copy. Delta Agent looks every 20 seconds and
+warns on the task when the configuration got a setting that may run a program, or
+when the folder's `.git` no longer leads to its own repository. To look at the
+settings, use `git --no-pager config --local --list`: without `--no-pager`, Git
+starts the pager that the same file can name.
+
 A program you configured yourself still runs as you, so do not point a Git
 filter at a tool that loads scripts from the repository. See [A folder's Git repository was changed](/docs/user/troubleshooting.md#a-folders-git-repository-was-changed).
 

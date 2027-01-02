@@ -285,6 +285,16 @@ keeps the short invariants; this is the full text they summarise.
   sessions stay resumable. Without that folder an added account uses the home's
   sign-in, except when it has no config directory or its stored token was
   removed: then the start fails and names the command.
+- **Claude plan usage** comes only from Claude Code: a run's status line
+  (`claude_run_usage.go`), the stream of an Agent chat or of a run over
+  structured messages (`claudeBridged.noted`), or Claude Code's own
+  `/usage` once a run that reported nothing rests (`claude_usage_ask.go`). Never
+  send Anthropic a usage, profile or reset request, name Claude Code's user
+  agent, or read its session token for one ([why](notes/claude-sign-in-policy.md);
+  `TestNoDirectClaudeUsageRequests`). The server asks no runner about Claude and
+  sends it no sign-in for usage. A reading belongs to a machine and a sign-in.
+  Use only rises within a window, so one older than 15 minutes counts only for
+  windows that were used up and have not reset (`trustedProvider`).
 - **Held sign-ins.** Delta Agent can hold an Anthropic API key for a Claude
   account (sealed, write-only; `agent_logins.go`) and give it to every run of
   that account in every runtime, by name only: `DELTA_AGENT_CLAUDE_API_KEY`
@@ -305,8 +315,8 @@ keeps the short invariants; this is the full text they summarise.
   ([why](notes/claude-sign-in-policy.md)); build nothing new on them. One that an
   older version stored serves its account's runs as `CLAUDE_CODE_OAUTH_TOKEN`
   for 30 days after the first boot, then `claudeTokenPass` deletes it
-  (`claude_token_retirement.go`). Account and tasks stay. A runner gets it, for
-  a run or a usage reading, only when it is marked `own_machine`.
+  (`claude_token_retirement.go`). Account and tasks stay. A runner gets it
+  only when it is marked `own_machine`.
   Codex, OpenCode and Antigravity CLI's own sign-in
   stay per runtime; Delta Agent holds no Antigravity CLI credential. Its host
   sign-in is probed with `agy login --status` (for Settings sign-ins and
@@ -422,7 +432,15 @@ keeps the short invariants; this is the full text they summarise.
   user. Its read-only mount of `config` is no boundary: `git config` or
   `git push -u` on the host renames a new file over it, the kernel then drops
   the mount, and the container can write the file. So a start accepts nothing
-  that was added since the first one.
+  that was added since the first one. `DropBranchConfig` writes the file in
+  place for that reason. A mount cannot be restored in a running container, and
+  the Git a person runs trusts the file, so the sweep tells them
+  (`git_look.go`): `Store.Started` records the inode and birth time of what the
+  container mounts read-only, `Store.Look` compares them and runs the same check
+  of the configuration. What it finds is a warning on the task, and once per run
+  an event (`git.config_writable`, `git.config_program`,
+  `git.repository_moved`) with a status line. An ended run is looked at until
+  nothing is left to warn about; a server that restarts looks at live runs only.
   The agent can change a file between the check and git reading it, so git
   never opens the repository's own `config`: `GIT_COMMON_DIR` names a folder in
   `git-guard/common` with the checked settings as its `config` and links to the

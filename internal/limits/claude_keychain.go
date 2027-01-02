@@ -3,7 +3,6 @@ package limits
 import (
 	"context"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,8 +12,9 @@ import (
 	"time"
 )
 
-// The Keychain belongs to the login user. A collector pointed at another
-// home (including a test fixture) must only see that home's files.
+// The Keychain belongs to the login user. Another home (including a test
+// fixture) has only its files. Only the presence of an item is ever looked up
+// here, never its secret.
 func claudeKeychainUser(home string) string {
 	if runtime.GOOS != "darwin" {
 		return ""
@@ -62,17 +62,4 @@ func newClaudeKeychainProbe(ctx context.Context, username string, run func(*exec
 		// Without -w or -g security only looks up metadata. Discard both streams.
 		return run(claudeKeychainCommand(ctx, username, claudeKeychainService(dir, isDefault))) == nil
 	}, cancel
-}
-
-func readClaudeKeychain(ctx context.Context, username, service string, keychains ...string) ([]byte, error) {
-	cmd := claudeKeychainCommand(ctx, username, service)
-	cmd.Args = append(cmd.Args, "-w")
-	cmd.Args = append(cmd.Args, keychains...)
-	data, err := cmd.Output()
-	var exit *exec.ExitError
-	// errSecItemNotFound (-25300) as an eight-bit exit status.
-	if errors.As(err, &exit) && exit.ExitCode() == 44 {
-		return nil, errClaudeNotSignedIn
-	}
-	return data, err
 }

@@ -78,7 +78,8 @@ herdr server (one process, session "delta-agent")
   pooled task, as it admits it, on the connected runner of its pool with
   the most free slots that has its agent, its folder and plan usage left,
   and the task keeps it. Plan usage is read per machine: each runner runs
-  its own `limits.Collector` (`runnerapi.PathLimits`), so a runner whose
+  its own `limits.Collector` (`runnerapi.PathLimits`) for all but Claude,
+  whose readings the server keeps per machine, so a runner whose
   sign-in is at its limit holds its own tasks. Memory pressure is read per
   machine too (`runnerapi.PathPressure`): a runner holds its own tasks while
   its `/proc/pressure/memory` is over the threshold, and a pool passes it
@@ -128,7 +129,7 @@ Go server ◄──── runner dials out: upgrade + HTTP/2 ──── delta-
 | `internal/events` | In-process pub/sub for SSE notifications |
 | `internal/health` | System check types (`Check` with its explanation and fix), doctor's printer and its verdict (`Summary.Ready`, `Verdict`), and `Explain`: a raw Go error in plain words for the API error `hint` (stdlib only). The checks themselves live in `cmd/delta-agent/doctor_checks.go`; `serve` hands them to the API, which runs them at start, every 30 minutes, when another terminal host answers and on demand for Settings › Health |
 | `internal/worktree` | git worktree create/diff/merge/remove (refuses dirty checkouts); cloning a remote repository for a new project; shared-checkout snapshots and snapshot diffs; push + `gh pr create` / `glab mr create` / `az repos pr create` |
-| `internal/limits` | Plan usage for Claude, Codex, OpenCode and Antigravity CLI, plus manual Claude and Codex reset redemption |
+| `internal/limits` | Plan usage for Claude, Codex, OpenCode and Antigravity CLI, plus manual Codex reset redemption |
 | `internal/pricing` | models.dev list prices (embedded snapshot, daily refresh into `<data dir>/pricing.json`) that put a cost on Codex and subscription OpenCode usage, and on Claude usage until Claude Code's exit record brings its own |
 | `internal/artifacts` | `delta-agent:artifact` parser and `.delta-agent-artifacts/` working folder |
 | `internal/textdiff` | Bounded Myers line diff (stdlib only) for artifact version diffs |
@@ -328,7 +329,9 @@ remote runner is read against that runner's own collector, through a cache
 per runner (`usageSnapshotFor`); a pooled task is assessed per candidate
 runner as it is placed (`placePooled`), between the usage holds and the slot
 count, since both ask the runners over their connections. Unknown,
-unavailable or stale (over 15 min) usage fails open. Antigravity CLI's usage
+unavailable or stale (over 15 min) usage fails open, except that an old Claude
+reading still counts for the windows that were used up and have not reset
+(`limits.StillFull`). Antigravity CLI's usage
 comes from `agy usage --json` (two model groups, each with a weekly and a
 5-hour window): its Gemini models are assessed only against the Gemini windows
 and its Claude/GPT models only against the third-party windows, an empty task
@@ -1291,8 +1294,7 @@ the username or password.
   value fails the start; there is no fallback to the runtime's own files.
   The built-in host drops an inherited `CLAUDE_CODE_OAUTH_TOKEN` from panes,
   like `CLAUDE_CONFIG_DIR`. An account with a held API key has no plan usage.
-  The server sends both the legacy method map (`HeldLogins`) and the opened
-  credentials (`HeldCredentials`) in `runnerapi.LimitsRequest`. Multiple
+  Multiple
   `claude_account` rows may share a `config_dir` (migration 0090 drops the
   unique constraint); an added account may have an empty `config_dir` and
   run only through a held key, without `CLAUDE_CONFIG_DIR`, until
@@ -1309,13 +1311,34 @@ the username or password.
   daily `claudeTokenPass` gives each token an older version stored an end 30
   days on and deletes those that reached it, with an `agent_login.changed`
   (`expired`). Until then it goes to the run as `CLAUDE_CODE_OAUTH_TOKEN`, and
-  to a runner only with `runner.own_machine`. Anthropic refuses it plan usage,
-  so such a run reports usage itself (`claude_run_usage.go`): its `--settings`
-  name a status line command that saves the `rate_limits` Claude Code shows in
-  the run folder, then runs the person's own status line; the 20-second sweep
-  stores the newest reading per account (`claude_run_usage`). Once a token was
+  to a runner only with `runner.own_machine`. Once a token was
   removed, an added account does not use the shared home's sign-in, which may be
   another account's: its run fails and names the sign-in command.
+- **Claude plan usage** (`claude_run_usage.go`, `claude_usage_ask.go`). Delta
+  Agent sends Anthropic no usage, profile or reset request
+  ([why](notes/claude-sign-in-policy.md)); Claude Code reports instead:
+
+  ```mermaid
+  flowchart LR
+    T[Run in a terminal] -- status line input --> F[run folder]
+    F -- 20 s sweep --> S[(claude_run_usage)]
+    C[Agent chat, run over structured messages] -- rate_limit_event --> S
+    N[Run that reported nothing] -- "claude -p /usage, at rest" --> S
+    S --> L[ClaudeUsageRows] --> Q[usage bar, queue, choice]
+  ```
+
+  A Claude run's `--settings` name a status line command that saves Claude
+  Code's input, whose `rate_limits` hold the 5-hour and weekly percentages
+  Anthropic sent with the last answer, in the run folder, then runs the status
+  line the user or project configured. The store keeps the newest reading per
+  machine, account and sign-in, dated by the answer it came with. The sign-in
+  is `token` for a held one (the same account on every machine, so its reading
+  has no machine) or a hash of the account that the config directory's
+  `.claude.json` names, so a reading never shows for another account. A reading
+  from a run that started before the held token was stored is not used either.
+  `/usage` runs where the account's runs do (machine, container or agent user),
+  in the account's own folder there if it has one,
+  with `--safe-mode`; a held setup token has no right to it.
 
 ## Lifecycle
 
@@ -2094,6 +2117,10 @@ workspaces/panes/agents and reconciles against active runs:
   runner the runner reads and lifts (`scope/memory`, `scope/memory-lift`,
   feature `scope-memory-1`); the decision and its timer stay here. A check's
   scope is not watched: its timeout ends it.
+- With a container or the agent user, the sweep also looks at the repository of
+  every live run for what a person's own Git would trust there (`git_look.go`;
+  on a runner `git/look`, feature `git-look-1`). See "The host's git in a task's
+  folder" in [runtime-model.md](runtime-model.md).
 - After each sweep a pass on its own goroutine ends what ended runs left in
   their scopes (`scope_leftovers.go`). Closing a workspace signals
   the process groups of its pane; a process in a group or session of its own
@@ -2138,7 +2165,7 @@ workspaces/panes/agents and reconciles against active runs:
 | Retention | boot + 24 h, and at once when a live change turns it on or alters it | deletes terminal tasks older than `[storage] retention_days` in bounded batches; keeps tasks with non-terminal dependants, unfinished children or a worktree directory still on disk (logging worktree skips); snapshots runs before commit, publishes the same per-task audit, SSE, linked-issue and bake-off-rival follow-up as `DELETE /api/tasks/{id}`, then removes each task's wrapper folder and attempts cancellation-aware Claude scratchpad cleanup; never active/queued tasks. A runner task's worktree is checked on its runner (`retentionWorktreeExists`): kept while the runner is away or answers an error, deleted once the worktree is gone there or the runner was removed. After each boot and daily pass, even with retention off, it removes the `task-scope` folders no task owns |
 | Scheduled backups | boot + 30 s tick | at `[storage] backup_time` local takes a compressed copy without the search index (`BackupCompressedAside`, keeping the store connection free), a daily one and on the first run of each ISO week a weekly one (copied from the daily archive), catches today's run up after a late start, and prunes `daily_backups` and `weekly_backups`; skips while the time is later today or the schedule is off; `Close` cancels and waits bounded |
 | Tool output trim | after each retention pass (boot + 24 h), and at once when a live change turns it on or alters it | cuts each `tool_result` over 4 KB of a `done`/`failed`/`stopped` task that finished more than `[storage] trim_tool_output_days` ago to its first and last kilobyte, marking it with `content_msg` `server.message.outputTrimmed`; rewrites the rows and their `message_fts` rows in transactions of at most 32 results or 1 MiB, pausing after each piece for at least as long as it held the store's connection, records `task.output_trimmed` on the task and marks it (`task.output_trimmed_at`) so later passes skip it until it finishes again; then merges the message search index in steps of 500 pages, which drops the terms FTS5's ordinary delete left behind. Never calls herdr or git. Nothing reads a finished task's tool output back (hand-backs and moves read agent text, a revived run its agent's own session), so no dependant guard is needed |
-| Limits | on demand | reads and caches plan usage per provider (local agents for a minute; each Claude account for 5 minutes, backing off on 429), redeems a selected earned reset on request |
+| Limits | on demand | reads and caches plan usage per provider (local agents for a minute; Claude from what its runs reported), redeems a selected Codex reset on request |
 | Notifications (webhooks, push) | task → needs_input/review/done/failed, a new dialog replacing the one a blocked task shows (`setPending`, `parkUnreported`), schedule_blocked, pause, spend_alert, bake_off_ready, agent_schedule, agent_waiting; delivery loop at boot, on a new retry or hold, and when the next attempt or digest is due (≤ 1 min idle wait) | fans out to every channel (webhook destination or push device, `notify_channels.go`) that wants the event and the project; a personal push device takes a task's needs_input/review/done/failed only when the task concerns its owner (`audienceFor`: they briefed it, through `taskOwner`, watch it, or their `tasks` choice covers it; `notify_people.go`) and applies its owner's quiet hours; holds it (`notification_hold`) during quiet hours or for a digest channel, else records one delivery and attempts it at once; the loop releases due holds as one `digest` delivery per channel; transports: HTTP POST (slack/generic/discord/teams), ntfy JSON publish (topic added at send), SMTP (`notify_email.go`), Web Push (VAPID + RFC 8291, `push.go`); network error/5xx/429/SMTP 4xx retried after ~10 s, 1 min, 5 min (`Retry-After` honoured up to 15 min), other errors fail at once; a push 404/410 removes the device; pending rows resume after restart; log pruned hourly to 30 days / 1000 settled rows; deduped per task+status+run (review for 30 s, others for 1 h) except needs_input, which is sent once per question of a run (`dialogNoticeKey`: the dialog fingerprint, a form's step labels, or none for a spend hold or unrecognised screen) until it is answered or leaves the screen; never stores a URL or subscription and never changes task state. The desktop (herdr's popup and the in-tab alert) follows the same per-question rule on its own record (`alertQuestion`, `noticeDesktop`), publishing `task.question` for the tab |
 | Spend alerts | 30 s tick, from construction, and a kick on a policy save | compares the daily, monthly and automation budgets and each project's monthly limit with spend; sends one `warning` at `alert_percent` and one `reached` per limit, period and limit value (claimed in `spend_alert`); prunes claims and Agent chat costs older than 60 days hourly; never holds or pauses anything itself |
 | Ended runs' scopes | after each 20 s sweep, one pass at a time | ends what a run that ended 45 s ago or more left in its scope, here and on each runner (`scope_leftovers.go`); `Close` cancels it and waits |
@@ -2168,7 +2195,7 @@ Tables (additive migrations `0001`…`0035`; numbers may skip):
 | Notifications | `webhook_delivery`, `notification_hold` (held for quiet hours or a digest), `push_device` (Web Push subscriptions, with their owner), `push_key` (the VAPID key), `notify_pref` and `task_watch` (each person's choices and watched tasks) |
 | Configuration | `setting_override` (live settings; instance-wide, no `project_id`), `pause` (the global pause and per-project pauses), `data_backfill` (one-time data backfills completed, by name; migration 0075), `data_backfill_progress` (saved scan cursor and pending search merge of an unfinished backfill; migration 0078) |
 | Credentials | `connection` (instance-wide), `connection_project`, `connection_opt_out`, `secret` (per project, or shared with an empty `project_id`), `secret_project`, `secret_request`, `registry_login` (instance-wide, sealed password), `registry_login_project` |
-| Agent setup | `agent_setup`, `claude_account`, `claude_run_usage` (the newest plan usage each Claude account's runs reported; migration 0095), `agent_account_default` (each account's default agent platform, migration 0084, and the model and effort on it, 0096), `agent_billing` (how each agent account is billed; spend limits count API-key work only) |
+| Agent setup | `agent_setup`, `claude_account`, `claude_run_usage` (the newest plan usage Claude Code reported per machine, account and sign-in; migrations 0095 and 0140), `agent_account_default` (each account's default agent platform, migration 0084, and the model and effort on it, 0096), `agent_billing` (how each agent account is billed; spend limits count API-key work only) |
 
 Key invariants:
 

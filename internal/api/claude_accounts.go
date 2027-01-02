@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"net/http"
 	"time"
 
@@ -13,48 +12,14 @@ import (
 // limit-aware queue. It reports the configured agent platforms only, with
 // every Claude account the orchestrator knows while Claude is configured.
 func NewLimitsCollector(o *orchestrator.Orchestrator, version string) *limits.Collector {
-	opts := limits.Options{
-		Version:  version,
-		Accounts: claudeLimitAccounts(o),
-	}
+	opts := limits.Options{Version: version}
 	if o != nil {
 		opts.Offline = o.Offline
 		opts.Client = &http.Client{Timeout: 5 * time.Second, Transport: orchestrator.OutboundTransport{Offline: o.Offline}}
 		opts.Kinds = o.ConfiguredAgentKinds
-		opts.HeldLogins = o.HeldClaudeLogins
-		opts.RunReports = o.ClaudeRunReports
+		opts.Claude = o.ClaudeUsageRows
 	}
 	return limits.New(opts)
-}
-
-// claudeLimitAccounts adapts the orchestrator's account list to the limits
-// collector. The default account is skipped because the collector always reads
-// it from its own ClaudeDir. Added accounts with an empty ConfigDir are kept:
-// the collector reports them unavailable unless a held sign-in can pay for
-// them. A read failure leaves only the default provider, which is preferable
-// to failing the whole limits endpoint.
-func claudeLimitAccounts(o *orchestrator.Orchestrator) func() []limits.Account {
-	return func() []limits.Account {
-		if o == nil {
-			return nil
-		}
-		accounts, err := o.ClaudeAccountConfigs(context.Background())
-		if err != nil {
-			return nil
-		}
-		out := make([]limits.Account, 0, len(accounts))
-		for _, account := range accounts {
-			if account.Default {
-				continue
-			}
-			out = append(out, limits.Account{
-				ID:        account.ID,
-				Label:     account.Label,
-				ConfigDir: account.ConfigDir,
-			})
-		}
-		return out
-	}
 }
 
 // handleListClaudeAccounts returns the default account followed by every

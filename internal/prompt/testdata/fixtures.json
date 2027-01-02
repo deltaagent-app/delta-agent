@@ -162,8 +162,9 @@
   "formats": [
     {"agent": "claude", "version": "2.1.346", "what": "Session log", "where": "JSONL under ~/.claude/projects, or an added account's CLAUDE_CONFIG_DIR", "package": "internal/transcript"},
     {"agent": "claude", "version": "2.1.346", "what": "MCP tool calls", "where": "PreToolUse hook input (Platform's own hook records)", "package": "internal/transcript"},
-    {"agent": "claude", "version": "2.1.355", "what": "Plan usage of a run on a held OAuth token", "where": "Status line command input: rate_limits.five_hour and seven_day (used_percentage, resets_at), cost.total_api_duration_ms", "package": "internal/limits"},
-    {"agent": "claude", "version": "2.1", "what": "Plan usage", "where": ".credentials.json's OAuth token or a held OAuth token, and the undocumented OAuth usage endpoint (anthropic-beta header)", "package": "internal/limits"},
+    {"agent": "claude", "version": "2.1.355", "what": "Plan usage of a run", "where": "Status line command input: rate_limits.five_hour and seven_day (used_percentage, resets_at), cost.total_api_duration_ms", "package": "internal/limits"},
+    {"agent": "claude", "version": "2.1.358", "what": "Plan usage of an Agent chat", "where": "stream-json rate_limit_event: rate_limit_info.unifiedWindows.five_hour and seven_day (utilization, resetsAt)", "package": "internal/limits"},
+    {"agent": "claude", "version": "2.1.358", "what": "Plan usage of a run that reported none", "where": "claude -p /usage --output-format stream-json: usage_report.rate_limits.limits (kind, percent, resets_at, scope.model.display_name)", "package": "internal/limits"},
     {"agent": "claude", "version": "2.1", "what": "Which account a run used", "where": "~/.claude.json oauthAccount", "package": "internal/orchestrator"},
     {"agent": "codex", "version": "0.174.0", "what": "Session log", "where": "Rollout JSONL under $CODEX_HOME/sessions (~/.codex/sessions)", "package": "internal/transcript"},
     {"agent": "codex", "version": "0.170.0", "what": "Session id", "where": "--no-daemon keeps the session in the pane, where herdr's SessionStart hook reports it", "package": "internal/orchestrator"},

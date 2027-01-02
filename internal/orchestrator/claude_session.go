@@ -15,7 +15,6 @@ import (
 	"deltaagent.app/delta-agent/internal/i18n"
 	"deltaagent.app/delta-agent/internal/limits"
 	"deltaagent.app/delta-agent/internal/model"
-	"deltaagent.app/delta-agent/internal/store"
 	"deltaagent.app/delta-agent/internal/transcript"
 )
 
@@ -77,7 +76,7 @@ func (claudeBridged) open(ctx context.Context, s *bridgeSession, c *agentbridge.
 	case want != "" && mode != want:
 		return fmt.Errorf("Claude Code did not take the permission mode %q (it uses %q)", want, mode)
 	}
-	return s.keep(ctx, c, bridgeKept{Mode: mode, Usage: l.planUsage})
+	return s.keep(ctx, c, bridgeKept{Mode: mode, Usage: l.planUsage, OwnSignIn: l.ownSignIn})
 }
 
 func (claudeBridged) ask(req agentbridge.Request, pages *askPages) *agentAsk {
@@ -112,20 +111,14 @@ func (claudeBridged) limited(st agentbridge.State) bool {
 // line of the terminal app would have given it (claude_run_usage.go).
 func (claudeBridged) noted(ctx context.Context, s *bridgeSession, st agentbridge.State) {
 	s.mu.Lock()
-	fresh := s.kept.Usage && len(st.Usage) > 0 && s.usage != string(st.Usage)
-	if fresh {
-		s.usage = string(st.Usage)
-	}
+	kept, first := s.kept, s.usage == ""
+	fresh := kept.Usage && len(st.Usage) > 0 && s.usage != string(st.Usage)
 	s.mu.Unlock()
 	if !fresh {
 		return
 	}
 	windows, ok := limits.ParseClaudeRateLimit(st.Usage)
 	if !ok {
-		return
-	}
-	data, err := json.Marshal(windows)
-	if err != nil {
 		return
 	}
 	s.o.mu.Lock()
@@ -136,14 +129,23 @@ func (claudeBridged) noted(ctx context.Context, s *bridgeSession, st agentbridge
 	}
 	run := ar.run
 	s.o.mu.Unlock()
-	if err := s.o.st.SaveClaudeRunUsage(ctx, store.ClaudeRunUsage{
-		Account:      firstNonEmpty(run.AgentAccount, DefaultClaudeAccountID),
-		RunStartedAt: run.StartedAt,
-		ReadAt:       time.Now().UTC(),
-		Windows:      string(data),
-	}); err != nil {
-		s.o.log.Warn("store claude run usage", "run", s.runID, "err", err)
+	h, err := s.o.hostFor(run.RunnerID)
+	if err != nil {
+		return
 	}
+	// After a restart of the server the bridge still has the usage from
+	// before: it is as old as the run's last activity.
+	at := time.Now()
+	if first && !run.LastActivityAt.IsZero() {
+		at = run.LastActivityAt
+	}
+	if !s.o.saveClaudeUsage(ctx, h, firstNonEmpty(run.AgentAccount, DefaultClaudeAccountID), !kept.OwnSignIn, run.StartedAt, at, windows) {
+		return
+	}
+	s.mu.Lock()
+	s.usage = string(st.Usage)
+	s.mu.Unlock()
+	s.o.claudeRunReported(run.ID)
 }
 
 // What Claude Code would ask in its terminal app before it starts.

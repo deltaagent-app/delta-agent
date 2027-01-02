@@ -41,6 +41,9 @@ var (
 	ErrResetUnknown     = errors.New("The reset result could not be verified. Refresh usage before using another reset.")
 )
 
+// ErrClaudeReset refuses a Claude reset: only Claude itself uses one.
+var ErrClaudeReset = fmt.Errorf("%w. Use a Claude usage reset in Claude: type /usage in Claude Code, or open Settings > Usage on claude.ai.", ErrResetUnavailable)
+
 func resetConflict(message string) error {
 	return fmt.Errorf("%w. %s", ErrResetUnavailable, message)
 }
@@ -66,14 +69,13 @@ func findReset(provider Provider, in RedeemInput) (ResetCredit, error) {
 // The same lock orders polls and reset requests, including requests from
 // multiple browsers.
 func (c *Collector) Redeem(ctx context.Context, in RedeemInput) (Provider, error) {
-	if (in.Kind != KindClaude && in.Kind != KindCodex) ||
-		(in.Kind == KindCodex && in.Account != "") ||
+	if in.Kind == KindClaude {
+		return Provider{}, ErrClaudeReset
+	}
+	if in.Kind != KindCodex || in.Account != "" ||
 		len(in.ResetID) > 256 || strings.TrimSpace(in.ResetID) == "" ||
 		in.Remaining < 1 || len(in.RequestID) != 36 || uuid.Validate(in.RequestID) != nil {
 		return Provider{}, ErrResetInvalid
-	}
-	if in.Kind == KindClaude && in.Account == "" {
-		in.Account = "default"
 	}
 
 	c.mu.Lock()
@@ -83,38 +85,20 @@ func (c *Collector) Redeem(ctx context.Context, in RedeemInput) (Provider, error
 	}
 
 	for _, plan := range c.plans() {
-		if plan.kind != in.Kind || plan.account != in.Account {
+		if plan.kind != KindCodex {
 			continue
 		}
-		var provider Provider
-		var err error
-		if in.Kind == KindClaude {
-			provider, err = c.redeemClaude(ctx, plan.claude, in)
-		} else {
-			provider, err = c.redeemCodex(ctx, in)
-		}
-		prev := c.entries[plan.key]
+		provider, err := c.redeemCodex(ctx, in)
 		if err != nil {
-			// The reset state is uncertain: read again on the next poll, but
-			// within the account's spacing and any 429 back-off.
-			if prev.valid {
-				prev.next = prev.notBefore
+			// The reset state is uncertain: read again on the next poll.
+			if prev := c.entries[plan.key]; prev.valid {
+				prev.next = time.Time{}
 				c.entries[plan.key] = prev
 			}
 			return Provider{}, err
 		}
-		// Redemption sent requests of its own, so the reading counts as a
-		// Claude request and restarts the account's spacing.
-		result := reading{provider: provider, requested: in.Kind == KindClaude}
-		c.entries[plan.key] = c.settle(plan.kind, prev, result, c.now())
+		c.entries[plan.key] = c.settle(provider, c.now())
 		return provider, nil
 	}
-	if !c.reported()[in.Kind] {
-		name := "Claude"
-		if in.Kind == KindCodex {
-			name = "Codex"
-		}
-		return Provider{}, resetConflict(name + " is not a configured agent platform. Add it under Settings > Subscriptions.")
-	}
-	return Provider{}, resetConflict("The selected Claude account is no longer configured.")
+	return Provider{}, resetConflict("Codex is not a configured agent platform. Add it under Settings > Subscriptions.")
 }

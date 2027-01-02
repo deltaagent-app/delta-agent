@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -209,7 +210,10 @@ func (s runnerUsageSource) Snapshot(ctx context.Context) limits.Snapshot {
 	return snap
 }
 
-// readRunnerLimits asks a connected runner for its plan usage.
+// readRunnerLimits is a connected runner's plan usage: what it reads itself,
+// and the Claude rows from what its runs reported. It is never asked about
+// Claude and never sent a sign-in: an older runner would read its session
+// token, or take the one sent, and ask Anthropic with it.
 func (o *Orchestrator) readRunnerLimits(ctx context.Context, id string, refresh bool) (limits.Snapshot, error) {
 	if o.Offline() {
 		return limits.Snapshot{}, ErrOffline
@@ -218,33 +222,26 @@ func (o *Orchestrator) readRunnerLimits(ctx context.Context, id string, refresh 
 	if err != nil {
 		return limits.Snapshot{}, err
 	}
-	var snap limits.Snapshot
-	req := runnerapi.LimitsRequest{Kinds: o.ConfiguredAgentKinds(), Refresh: refresh}
-	// Older runners read only the methods (HeldLogins); current ones also
-	// receive the opened credentials so they can read plan usage with them.
-	held := o.HeldClaudeLogins()
-	for account, login := range held {
-		// A stored token goes to the person's own machines only.
-		if login.Method == model.LoginOAuthToken && o.claudeTokenOnRunner(ctx, id, account) != nil {
-			delete(held, account)
+	kinds := o.ConfiguredAgentKinds()
+	claude := slices.Contains(kinds, limits.KindClaude) && o.runnerHasAgentKind(rc, limits.KindClaude)
+	kinds = slices.DeleteFunc(slices.Clone(kinds), func(kind string) bool { return kind == limits.KindClaude })
+	snap := limits.Snapshot{GeneratedAt: time.Now().UTC()}
+	if len(kinds) > 0 {
+		if err := rc.callWithin(ctx, usageReadTimeout, runnerapi.PathLimits, runnerapi.LimitsRequest{Kinds: kinds, Refresh: refresh}, &snap); err != nil {
+			return limits.Snapshot{}, err
 		}
 	}
-	if len(held) > 0 {
-		req.HeldLogins = make(map[string]string, len(held))
-		req.HeldCredentials = held
-		for account, login := range held {
-			req.HeldLogins[account] = login.Method
+	rows := []limits.Provider{}
+	if claude && rc.facts != nil {
+		rows = append(rows, o.claudeUsageRows(ctx, &host{o: o, rc: rc})...)
+	}
+	for _, p := range snap.Providers {
+		if p.Kind != limits.KindClaude {
+			rows = append(rows, p)
 		}
 	}
-	if err := rc.callWithin(ctx, usageReadTimeout, runnerapi.PathLimits, req, &snap); err != nil {
-		return limits.Snapshot{}, err
-	}
-	if snap.Providers == nil {
-		snap.Providers = []limits.Provider{}
-	}
-	// A held token is the same account on every machine, so its runs'
-	// readings hold here too.
-	return limits.WithRunReports(snap, o.ClaudeRunReports(ctx), time.Now()), nil
+	snap.Providers = rows
+	return snap, nil
 }
 
 // runnerUsageGate is the queue's cache of one runner's plan usage.
@@ -308,6 +305,9 @@ func (o *Orchestrator) forgetRunnerProbes(id string) {
 	o.pools.mu.Lock()
 	defer o.pools.mu.Unlock()
 	delete(o.pools.usage, id)
+	o.runUsage.mu.Lock()
+	maps.DeleteFunc(o.runUsage.identities, func(k claudeUsageKey, _ claudeIdentityRead) bool { return k.runner == id })
+	o.runUsage.mu.Unlock()
 	prefix := id + "\x00"
 	for key := range o.pools.folders {
 		if strings.HasPrefix(key, prefix) {

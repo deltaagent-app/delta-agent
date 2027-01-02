@@ -1,7 +1,6 @@
 package runner
 
 import (
-	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -20,21 +19,19 @@ import (
 // limit, and the folders here, for the project folder picker.
 
 // usageState is the runner's plan-usage collector and what the server last
-// asked it to report. The collector caches each provider itself (Claude at
-// most every five minutes), so the server can ask as often as its queue
-// needs.
+// asked it to report. The collector caches each provider itself, so the server
+// can ask as often as its queue needs.
 type usageState struct {
 	once      sync.Once
 	collector *limits.Collector
 
 	mu    sync.Mutex
 	kinds []string
-	held  map[string]limits.HeldLogin
 }
 
-// usageCollector returns the runner's collector, made on first use: the
-// runner's own home, its default Claude account only, plus any held sign-in
-// the server passes for a Claude account (authoritative for plan usage).
+// usageCollector returns the runner's collector, made on first use. It reports
+// nothing for Claude, whatever the server asks: the server has what Claude's
+// runs here reported, and a sign-in an older server sends is not read.
 func (r *Runner) usageCollector() *limits.Collector {
 	r.usage.once.Do(func() {
 		r.usage.collector = limits.New(limits.Options{
@@ -44,11 +41,6 @@ func (r *Runner) usageCollector() *limits.Collector {
 				r.usage.mu.Lock()
 				defer r.usage.mu.Unlock()
 				return slices.Clone(r.usage.kinds)
-			},
-			HeldLogins: func() map[string]limits.HeldLogin {
-				r.usage.mu.Lock()
-				defer r.usage.mu.Unlock()
-				return maps.Clone(r.usage.held)
 			},
 		})
 	})
@@ -72,16 +64,8 @@ func (r *Runner) limitsRead(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	kinds := r.limitKinds(in.Kinds)
-	held := make(map[string]limits.HeldLogin, len(in.HeldLogins)+len(in.HeldCredentials))
-	for account, method := range in.HeldLogins {
-		held[account] = limits.HeldLogin{Method: method}
-	}
-	for account, login := range in.HeldCredentials {
-		held[account] = login
-	}
 	r.usage.mu.Lock()
 	r.usage.kinds = kinds
-	r.usage.held = held
 	r.usage.mu.Unlock()
 	c := r.usageCollector()
 	var snap limits.Snapshot

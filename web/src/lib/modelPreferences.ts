@@ -17,8 +17,8 @@ export const MODEL_PREFERENCES_SECTION = "model-preferences";
 
 export const EVERYWHERE: PreferenceScope = { scope: "everywhere", scope_id: "" };
 
-/** Age after which a usage reading no longer says what is left. Claude
- *  accounts are read every five minutes. */
+/** Age after which a usage reading no longer says what is left. Claude's is
+ *  as old as the account's last run. */
 export const STALE_READING_MS = 7 * 60_000;
 
 export function scopeKey(scope: PreferenceScope): string {
@@ -173,10 +173,11 @@ export function modelBlock(blocks: readonly PreferenceBlock[] | undefined, choic
 }
 
 /** Whether a usage figure still says what is left: read recently, and its
- *  window has not reset since. */
-export function freshReading(updatedAt: string | undefined, resetsAt: string | undefined, now: number): boolean {
+ *  window has not reset since. Use only rises within a window, so one that
+ *  was used up (`full`) says so until it resets, however old the reading. */
+export function freshReading(updatedAt: string | undefined, resetsAt: string | undefined, now: number, full = false): boolean {
   const read = Date.parse(updatedAt ?? "");
-  if (Number.isNaN(read) || now - read >= STALE_READING_MS) return false;
   const reset = Date.parse(resetsAt ?? "");
-  return Number.isNaN(reset) || reset > now;
+  if (Number.isNaN(read) || reset <= now) return false;
+  return now - read < STALE_READING_MS || (full && !Number.isNaN(reset));
 }

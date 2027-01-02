@@ -808,6 +808,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 				return o.failStart(ctx, task, run, att, "container gateway: "+err.Error(),
 					fmt.Errorf("container gateway: %w", err))
 			}
+			// Late, as an image build takes minutes in which the person may
+			// use Git: the container mounts what is there when it starts.
+			o.noteGitMounts(actx, mh, run, workspaceCwd(launch, run))
 		}
 
 		// Claude's and OpenCode's Delta Agent core is a file their launch names:
@@ -1050,7 +1053,8 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		}
 		agent, err := o.routeOf(run.Transport).start(actx, agentLaunch{
 			task: launch, run: run, host: mh, scope: scope, params: startParams,
-			planUsage: login != nil && login.method == model.LoginOAuthToken,
+			planUsage: login == nil || login.method == model.LoginOAuthToken,
+			ownSignIn: login == nil,
 		})
 		if err != nil && run.Transport != "" && o.startCheck(taskID, att) == startIntentNone && actx.Err() == nil {
 			// The reason is in the error, not on a screen that closes.

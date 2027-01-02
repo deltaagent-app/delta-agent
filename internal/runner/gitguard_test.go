@@ -240,6 +240,30 @@ func TestLiveGitMounts(t *testing.T) {
 	}
 }
 
+// The runner records what a run's container has mounted read-only, and says
+// when that was replaced and what the configuration would run.
+func TestGitLook(t *testing.T) {
+	r := testRunner(t)
+	repo, dir, _ := guardedRepo(t, r, true)
+	ask := func(req runnerapi.GitLookRequest) (out runnerapi.GitLookResponse) {
+		t.Helper()
+		req.RunID, req.Dir = "run_1", dir
+		postOK(t, r, runnerapi.PathGitLook, req, &out)
+		return out
+	}
+	ask(runnerapi.GitLookRequest{Start: true})
+	if out := ask(runnerapi.GitLookRequest{}); len(out.Replaced)+len(out.Programs) != 0 || out.Moved {
+		t.Fatalf("look at the start = %+v, want nothing", out)
+	}
+	git(t, repo, "config", "core.fsmonitor", "/bin/false")
+	if out := ask(runnerapi.GitLookRequest{End: true}); len(out.Replaced) != 1 || len(out.Programs) != 1 || out.Programs[0] != "core.fsmonitor" {
+		t.Errorf("look = %+v", out)
+	}
+	if out := ask(runnerapi.GitLookRequest{}); len(out.Replaced) != 0 || len(out.Programs) != 1 {
+		t.Errorf("look after the run = %+v", out)
+	}
+}
+
 // TestLiveConfigAfterHostChange changes the repository's config on the host
 // while a container has it mounted read-only. git replaces the file, the mount
 // then drops off, and the container can write it. What it writes there runs

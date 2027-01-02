@@ -118,7 +118,7 @@ func auditOnce(ctx context.Context, r *repository) (audited, error) {
 		accepted, record = c.Accepted, c.file()
 	}
 	for _, s := range settings {
-		if s.file == "" || !registry.agentWrites(s.file) && !within(s.file, r.common) || harmless(s.key, s.value) || namesRemote(s, settings) {
+		if !s.mayRun(r, settings) {
 			continue
 		}
 		if !slices.Contains(accepted, s.digest()) {
@@ -153,6 +153,13 @@ func auditOnce(ctx context.Context, r *repository) (audited, error) {
 		}
 	}
 	return a, nil
+}
+
+// mayRun reports whether s can make Git run a program and comes from a file
+// that an isolated agent can have written.
+func (s setting) mayRun(r *repository, settings []setting) bool {
+	return s.file != "" && (registry.agentWrites(s.file) || within(s.file, r.common)) &&
+		!harmless(s.key, s.value) && !namesRemote(s, settings)
 }
 
 // commandKeys are the last part of the keys whose value is a command that the

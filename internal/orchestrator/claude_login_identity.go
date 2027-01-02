@@ -16,6 +16,8 @@ type claudeIdentity struct {
 	AccountUUID string
 	OrgUUID     string
 	Email       string
+	// Plan is the subscription's name ("Max"), empty when it is not recorded.
+	Plan string
 }
 
 func (id claudeIdentity) known() bool {
@@ -53,21 +55,7 @@ func claudeAccountIdentity(dir string) claudeIdentity {
 		if err != nil {
 			continue
 		}
-		var cfg struct {
-			OAuthAccount struct {
-				AccountUUID      string `json:"accountUuid"`
-				OrganizationUUID string `json:"organizationUuid"`
-				EmailAddress     string `json:"emailAddress"`
-			} `json:"oauthAccount"`
-		}
-		if json.Unmarshal(raw, &cfg) != nil {
-			continue
-		}
-		id.fill(claudeIdentity{
-			AccountUUID: strings.TrimSpace(cfg.OAuthAccount.AccountUUID),
-			OrgUUID:     strings.TrimSpace(cfg.OAuthAccount.OrganizationUUID),
-			Email:       strings.TrimSpace(cfg.OAuthAccount.EmailAddress),
-		})
+		id.fill(parseClaudeIdentity(raw))
 	}
 	if raw, err := os.ReadFile(filepath.Join(dir, claudeCredentialsName)); err == nil {
 		var creds struct {
@@ -82,6 +70,30 @@ func claudeAccountIdentity(dir string) claudeIdentity {
 				OrgUUID:     strings.TrimSpace(creds.OAuth.OrganizationUUID),
 			})
 		}
+	}
+	return id
+}
+
+// parseClaudeIdentity reads the account a .claude.json records.
+func parseClaudeIdentity(raw []byte) claudeIdentity {
+	var cfg struct {
+		OAuthAccount struct {
+			AccountUUID      string `json:"accountUuid"`
+			OrganizationUUID string `json:"organizationUuid"`
+			OrganizationType string `json:"organizationType"`
+			EmailAddress     string `json:"emailAddress"`
+		} `json:"oauthAccount"`
+	}
+	if json.Unmarshal(raw, &cfg) != nil {
+		return claudeIdentity{}
+	}
+	id := claudeIdentity{
+		AccountUUID: strings.TrimSpace(cfg.OAuthAccount.AccountUUID),
+		OrgUUID:     strings.TrimSpace(cfg.OAuthAccount.OrganizationUUID),
+		Email:       strings.TrimSpace(cfg.OAuthAccount.EmailAddress),
+	}
+	if plan, ok := strings.CutPrefix(cfg.OAuthAccount.OrganizationType, "claude_"); ok && plan != "" {
+		id.Plan = strings.ToUpper(plan[:1]) + plan[1:]
 	}
 	return id
 }

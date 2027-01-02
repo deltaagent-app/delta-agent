@@ -1,9 +1,11 @@
 package orchestrator
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
-	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -30,6 +32,7 @@ type fakeRunnerAPI struct {
 	usage         limits.Snapshot
 	limitReads    int
 	limitReq      runnerapi.LimitsRequest
+	limitBody     string // as it was sent
 	pressure      runnerapi.PressureResponse
 	pressureReads int
 	listed        []string // the roots the files pane listed
@@ -53,13 +56,15 @@ func (f *fakeRunnerAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.mu.Unlock()
 		runnerapi.WriteJSON(w, http.StatusOK, runnerapi.ExistsResponse{Exists: ok, Git: ok && git})
 	case runnerapi.PathLimits:
+		raw, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(raw))
 		var in runnerapi.LimitsRequest
 		if !runnerapi.Decode(w, r, &in) {
 			return
 		}
 		f.mu.Lock()
 		f.limitReads++
-		f.limitReq = in
+		f.limitReq, f.limitBody = in, string(raw)
 		snap := f.usage
 		f.mu.Unlock()
 		runnerapi.WriteJSON(w, http.StatusOK, snap)
@@ -83,6 +88,26 @@ func (f *fakeRunnerAPI) setUsage(providers ...limits.Provider) {
 	f.usage = limits.Snapshot{Providers: providers, GeneratedAt: time.Now().UTC()}
 }
 
+// setRunnerClaudeUsage stores what Claude Code last reported on a runner: a
+// runner itself says nothing of Claude's plan usage.
+func setRunnerClaudeUsage(t *testing.T, o *Orchestrator, runnerID string, providers ...limits.Provider) {
+	t.Helper()
+	for _, p := range providers {
+		windows, err := json.Marshal(p.Windows)
+		if err != nil {
+			t.Fatal(err)
+		}
+		now := time.Now()
+		if err := o.st.SaveClaudeRunUsage(context.Background(), store.ClaudeRunUsage{
+			RunnerID: runnerID, Account: p.Account, SignIn: claudeIdentity{}.signIn(),
+			Windows: string(windows), RunStartedAt: now, ReadAt: now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o.forgetRunnerProbes(runnerID)
+}
+
 func (f *fakeRunnerAPI) setPressure(avg10 float64, available bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -95,48 +120,54 @@ func (f *fakeRunnerAPI) limitsRequest() runnerapi.LimitsRequest {
 	return f.limitReq
 }
 
-// A runner that is the person's own machine gets a token that is still stored,
-// to read its account's plan usage with. Any other runner gets neither the
-// token nor its method; an API key goes to both.
-func TestReadRunnerLimitsSendsTokensToOwnMachinesOnly(t *testing.T) {
+func (f *fakeRunnerAPI) limitsBody() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.limitBody
+}
+
+// A runner is asked for the other agents only and never sent a sign-in. Its
+// Claude rows are what Claude Code reported there: a held token's is the same
+// account everywhere, the runner's own sign-in is not this machine's.
+func TestReadRunnerLimitsSendsNoSignIn(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	o, _ := newTestOrchestrator(t)
+	o, st := newTestOrchestrator(t)
 	ctx := context.Background()
-	if _, err := seedLogin(ctx, o, AgentLoginInput{
-		Kind: "claude", Method: model.LoginOAuthToken, Value: heldClaudeToken,
-	}); err != nil {
+	work, err := o.CreateClaudeAccount(ctx, ClaudeAccountInput{Label: "Work", ConfigDir: t.TempDir()})
+	if err != nil {
 		t.Fatal(err)
 	}
-	work := addTestClaudeAccount(t, o, "Work")
-	if _, err := o.SetAgentLogin(ctx, AgentLoginInput{
-		Kind: "claude", Account: work.ID, Method: model.LoginAPIKey, Value: heldClaudeKey,
-	}); err != nil {
+	if _, err := seedLogin(ctx, o, AgentLoginInput{Kind: "claude", Account: work.ID, Method: model.LoginOAuthToken, Value: heldClaudeToken}); err != nil {
 		t.Fatal(err)
 	}
-	for _, own := range []bool{false, true} {
-		reg, err := o.CreateRunner(ctx, RunnerInput{Name: strp(fmt.Sprintf("own-%v", own)), OwnMachine: boolp(own)})
-		if err != nil {
+	api := &fakeRunnerAPI{folders: map[string]bool{}}
+	api.setUsage(limits.Provider{Kind: limits.KindCodex, Status: limits.StatusOK}, limits.Provider{Kind: limits.KindClaude, Account: "default", Plan: "older runner"})
+	connectFakeRunnerAPI(t, o, "remote", t.TempDir(), api)
+	started := time.Now().Add(time.Minute)
+	own := claudeIdentity{}.signIn()
+	for _, u := range []store.ClaudeRunUsage{
+		{Account: work.ID, SignIn: claudeTokenSignIn, Windows: `[{"key":"weekly","percent":30}]`},
+		{RunnerID: "remote", Account: "default", SignIn: own, Windows: `[{"key":"weekly","percent":20}]`},
+		{Account: "default", SignIn: own, Windows: `[{"key":"weekly","percent":10}]`},
+	} {
+		u.RunStartedAt, u.ReadAt = started, started
+		if err := st.SaveClaudeRunUsage(ctx, u); err != nil {
 			t.Fatal(err)
 		}
-		if reg.Runner.OwnMachine != own {
-			t.Fatalf("runner = %+v, want own_machine %v", reg.Runner, own)
-		}
-		api := &fakeRunnerAPI{folders: map[string]bool{}}
-		connectFakeRunnerAPI(t, o, reg.Runner.ID, t.TempDir(), api)
-		if _, err := o.readRunnerLimits(ctx, reg.Runner.ID, false); err != nil {
-			t.Fatalf("readRunnerLimits: %v", err)
-		}
-		req := api.limitsRequest()
-		token := req.HeldCredentials["default"]
-		if got := token.Value == heldClaudeToken && req.HeldLogins["default"] == model.LoginOAuthToken; got != own {
-			t.Errorf("own %v: default sign-in = %+v, %v", own, token.Method, req.HeldLogins)
-		}
-		if !own && (token.Method != "" || req.HeldLogins["default"] != "") {
-			t.Errorf("another machine was told about the token: %v", req.HeldLogins)
-		}
-		if req.HeldCredentials[work.ID].Value != heldClaudeKey {
-			t.Errorf("own %v: the API key did not go along", own)
-		}
+	}
+	snap, err := o.readRunnerLimits(ctx, "remote", false)
+	if err != nil {
+		t.Fatalf("readRunnerLimits: %v", err)
+	}
+	if req := api.limitsRequest(); len(req.Kinds) == 0 || slices.Contains(req.Kinds, limits.KindClaude) {
+		t.Errorf("asked the runner for %v; want every agent but Claude", req.Kinds)
+	}
+	if body := api.limitsBody(); strings.Contains(body, "held") || strings.Contains(body, heldClaudeToken) {
+		t.Errorf("the runner was sent %s; want no sign-in", body)
+	}
+	if p := snap.Providers; len(p) != 3 || p[0].Account != "default" || p[0].Windows[0].Percent != 20 ||
+		p[1].Account != work.ID || p[1].Windows[0].Percent != 30 || p[2].Kind != limits.KindCodex {
+		t.Fatalf("rows = %+v", p)
 	}
 }
 
@@ -164,6 +195,7 @@ func connectFakeRunnerAPI(t *testing.T, o *Orchestrator, id, home string, api ht
 		id:     id,
 		hello:  tunnel.Hello{Home: home, Agents: []string{"claude", "codex"}, Features: []string{tunnel.FeatureReview, runnerapi.FeaturePressure}},
 		api:    runnerapi.Client{HTTP: &http.Client{Transport: handlerTransport{api}}},
+		facts:  &runnerapi.Facts{OS: "linux", Home: home, DataDir: home + "/data"},
 		ctx:    ctx,
 		cancel: cancel,
 	}
@@ -367,10 +399,10 @@ func TestPoolPassesOverRunnerOutOfPlanUsage(t *testing.T) {
 	later := soon.Add(time.Hour)
 	apiA := &fakeRunnerAPI{folders: map[string]bool{"/srv/app": true}}
 	apiB := &fakeRunnerAPI{folders: map[string]bool{"/srv/app": true}}
-	apiA.setUsage(claudeUsage("default", fullWindow(later)))
-	apiB.setUsage(claudeUsage("default"))
 	connectFakeRunnerAPI(t, o, a.ID, "/home/a", apiA)
 	connectFakeRunnerAPI(t, o, b.ID, "/home/b", apiB)
+	setRunnerClaudeUsage(t, o, a.ID, claudeUsage("default", fullWindow(later)))
+	setRunnerClaudeUsage(t, o, b.ID, claudeUsage("default"))
 	createPooledTask(t, st, "tsk_pool", "/srv/app", []string{"gpu"}, time.Now().UTC())
 
 	queued, _ := st.QueuedTasks(ctx)
@@ -379,8 +411,7 @@ func TestPoolPassesOverRunnerOutOfPlanUsage(t *testing.T) {
 		t.Fatalf("choices = %+v held = %v, want only b", pass["tsk_pool"], held)
 	}
 
-	apiB.setUsage(claudeUsage("default", fullWindow(soon)))
-	o.forgetRunnerProbes(b.ID)
+	setRunnerClaudeUsage(t, o, b.ID, claudeUsage("default", fullWindow(soon)))
 	queued, _ = st.QueuedTasks(ctx)
 	pass, held = o.placePooled(ctx, queued, nil, nil)
 	if !held["tsk_pool"] || len(pass["tsk_pool"]) != 0 {
@@ -395,8 +426,7 @@ func TestPoolPassesOverRunnerOutOfPlanUsage(t *testing.T) {
 		t.Fatalf("%s events = %d, want 1", eventQueueHeld, got)
 	}
 
-	apiA.setUsage(claudeUsage("default"))
-	o.forgetRunnerProbes(a.ID)
+	setRunnerClaudeUsage(t, o, a.ID, claudeUsage("default"))
 	queued, _ = st.QueuedTasks(ctx)
 	pass, held = o.placePooled(ctx, queued, nil, nil)
 	if held["tsk_pool"] || len(pass["tsk_pool"]) != 1 || pass["tsk_pool"][0].runnerID != a.ID {
@@ -408,8 +438,7 @@ func TestPoolPassesOverRunnerOutOfPlanUsage(t *testing.T) {
 
 	// Held again, then its runners go away: the hold no longer explains the
 	// wait, so it is released as unknown.
-	apiA.setUsage(claudeUsage("default", fullWindow(later)))
-	o.forgetRunnerProbes(a.ID)
+	setRunnerClaudeUsage(t, o, a.ID, claudeUsage("default", fullWindow(later)))
 	queued, _ = st.QueuedTasks(ctx)
 	if _, held = o.placePooled(ctx, queued, nil, nil); !held["tsk_pool"] {
 		t.Fatal("not held again")
@@ -584,8 +613,8 @@ func TestRunnerTaskHeldByItsRunnersPlanUsage(t *testing.T) {
 	r := mustRunner(t, st, "box", 2)
 	api := &fakeRunnerAPI{}
 	resets := time.Now().Add(2 * time.Hour).UTC().Truncate(time.Second)
-	api.setUsage(claudeUsage("default", fullWindow(resets)))
 	connectFakeRunnerAPI(t, o, r.ID, "/home/box", api)
+	setRunnerClaudeUsage(t, o, r.ID, claudeUsage("default", fullWindow(resets)))
 	away := mustRunner(t, st, "away", 2)
 	base := time.Now().UTC()
 	createRunnerTask(t, st, "tsk_remote", r.ID, "/srv/app", model.TaskQueued, base)
@@ -624,7 +653,6 @@ func TestPlaceForStart(t *testing.T) {
 	local.set(claudeUsage("default"))
 	r := mustRunner(t, st, "solo", 1, "gpu")
 	api := &fakeRunnerAPI{folders: map[string]bool{"/home/s/app": true}}
-	api.setUsage(claudeUsage("default"))
 	createPooledTask(t, st, "tsk_hand", "~/app", []string{"gpu"}, time.Now().UTC())
 	task, _ := st.GetTask(ctx, "tsk_hand")
 
@@ -634,7 +662,7 @@ func TestPlaceForStart(t *testing.T) {
 	}
 	connectFakeRunnerAPI(t, o, r.ID, "/home/s", api)
 
-	api.setUsage(claudeUsage("default", fullWindow(time.Now().Add(time.Hour))))
+	setRunnerClaudeUsage(t, o, r.ID, claudeUsage("default", fullWindow(time.Now().Add(time.Hour))))
 	var exhausted *UsageExhaustedError
 	if _, err := o.placeForStart(ctx, *task, false); !errors.As(err, &exhausted) || !exhausted.Hold.Pool {
 		t.Fatalf("runner out of usage: err = %v, want usage exhausted", err)

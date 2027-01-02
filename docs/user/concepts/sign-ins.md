@@ -104,7 +104,8 @@ run's `.claude.json`, so a fresh container home starts straight away.
 A held key comes before the runtime's own sign-in. If it cannot be opened (the
 secrets key is locked, or another instance's key sealed it), the run fails with
 the reason rather than start on another account's files. An account with a key
-has no plan usage. Removing the account removes its key.
+has no plan usage, and Delta Agent never asks Anthropic for usage with a stored
+sign-in (see [Claude usage](usage-limits.md#claude-usage)). Removing the account removes its key.
 
 The list shows, per account and runtime, which sign-in a run would use and
 whether it is there. `delta-agent doctor` does not warn that Claude is not
