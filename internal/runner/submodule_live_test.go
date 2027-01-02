@@ -87,6 +87,10 @@ func TestLiveTaskGitSubmodules(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if tc.checkout {
+				// A new address that is a path on this machine is refused.
+				git(t, dir, "config", "submodule.lib.url", "https://example.com/lib.git")
+			}
 			mounts, err := r.containerMounts(t.Context(), dir, gitguard.TaskSpec{Key: "tsk_1", Target: "main"})
 			if err != nil {
 				t.Fatal(err)
