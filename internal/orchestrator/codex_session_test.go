@@ -407,9 +407,8 @@ func TestCodexSessionRestartFindsAgentGone(t *testing.T) {
 		task, err := c.st.GetTask(context.Background(), id)
 		return err == nil && task.Status != model.TaskRunning && task.Status != model.TaskStarting
 	})
-	if run := c.lastRun(id); run.EndedAt == nil {
-		t.Fatalf("run = %+v, want ended", run)
-	}
+	// The run is stored right after its task.
+	c.until("the run's end", func() bool { return c.lastRun(id).EndedAt != nil })
 }
 
 func TestCodexSessionCrashFailsAndRetryResumes(t *testing.T) {
