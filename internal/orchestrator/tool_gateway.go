@@ -606,9 +606,9 @@ func (b *toolBackend) Call(ctx context.Context, tool string, args json.RawMessag
 	}
 	// A yes leads to a second look: the server may have changed the tool while
 	// the person looked at it.
-	asked := false
+	asked, age := false, toolListAge
 	for {
-		tools, forms, err := b.o.currentTools(ctx, l, toolListAge)
+		tools, forms, err := b.o.currentTools(ctx, l, age)
 		if err != nil {
 			b.broke(ctx, l, err)
 			return mcp.ErrorResult(b.o.toolProblem(b.conn, err)), nil
@@ -632,7 +632,7 @@ func (b *toolBackend) Call(ctx context.Context, tool string, args json.RawMessag
 		if why := b.ask(ctx, tools[i], forms[tool], args); why != "" {
 			return mcp.ErrorResult(why), nil
 		}
-		asked = true
+		asked, age = true, 0
 	}
 	b.note(ctx, tool, "called")
 	cctx, cancel := context.WithTimeout(ctx, toolCallTimeout)

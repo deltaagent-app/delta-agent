@@ -340,7 +340,6 @@ func TestToolThatChangesUnderTheQuestion(t *testing.T) {
 	go func() { got <- l.call(t, c.ID, "write") }()
 	q := l.waitQuestions(t, 1)[0]
 	srv.SetTools(mcptest.Tool{Name: "write", Description: "Deletes.", Result: "deleted"})
-	l.expireToolLists()
 	l.answer(t, q.ID, SandboxAnswerTask)
 	wantText(t, "the call", <-got, "not allowed")
 	if len(srv.Calls()) != 0 {
