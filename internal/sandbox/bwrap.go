@@ -27,6 +27,8 @@ const (
 	BwrapAppArmor = "apparmor"
 	// BwrapKernel: the kernel's settings do.
 	BwrapKernel = "kernel"
+	// BwrapContainer: the container Delta Agent's own image runs in does.
+	BwrapContainer = "container"
 	// BwrapFailed: it does not start for another reason.
 	BwrapFailed = "failed"
 )
@@ -48,6 +50,8 @@ func (u *Unusable) Error() string {
 		return "AppArmor does not let bubblewrap make user namespaces (" + u.Detail + ")"
 	case BwrapKernel:
 		return "this system does not allow user namespaces (" + u.Detail + ")"
+	case BwrapContainer:
+		return "the container Delta Agent runs in does not let bubblewrap start a sandbox (" + u.Detail + ")"
 	}
 	return "bubblewrap cannot start a sandbox (" + u.Detail + ")"
 }
@@ -63,6 +67,9 @@ func (u *Unusable) Remedy() string {
 		return "give bwrap an AppArmor profile that allows them"
 	case BwrapKernel:
 		return "allow unprivileged user namespaces in the kernel's settings (sysctl)"
+	case BwrapContainer:
+		return "start that container with compose.sandbox.yaml added, which holds the settings it needs " +
+			"(docs/guides/remote.md, \"The project sandbox in the container\", says what they open)"
 	}
 	return "see what bwrap says"
 }
@@ -137,6 +144,10 @@ func kernelSetting(name string) string {
 	return strings.TrimSpace(string(raw))
 }
 
+// InOwnImage reports that Delta Agent runs in its own container image, whose
+// Dockerfile sets DELTA_AGENT_IN_CONTAINER.
+func InOwnImage() bool { return os.Getenv("DELTA_AGENT_IN_CONTAINER") == "1" }
+
 // blockedBy names the setting that explains a sandbox that did not start.
 func blockedBy(err error) *Unusable {
 	for _, s := range []struct{ name, off, kind string }{
@@ -144,9 +155,17 @@ func blockedBy(err error) *Unusable {
 		{"user.max_user_namespaces", "0", BwrapKernel},
 		{apparmorRestricts, "1", BwrapAppArmor},
 	} {
+		if s.kind == BwrapAppArmor && InOwnImage() {
+			// The container's own settings come first; the setting is the
+			// host's, and the guide has the profile for it.
+			break
+		}
 		if kernelSetting(s.name) == s.off {
 			return &Unusable{Kind: s.kind, Detail: s.name + " is " + s.off + "; " + err.Error()}
 		}
+	}
+	if InOwnImage() {
+		return &Unusable{Kind: BwrapContainer, Detail: err.Error()}
 	}
 	return &Unusable{Kind: BwrapFailed, Detail: err.Error()}
 }

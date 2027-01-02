@@ -51,6 +51,9 @@ Subtask handback adds
 `runner_offline` (409: its runner is not connected) and
 `runner_unsupported` (409: the action does not reach a runner yet, or the
 runner runs a Delta Agent too old for it); see [Remote runners](#remote-runners).
+A start that cannot work as things are set up is `start_refused` (409), with
+what to do in its message: no engine for the sandbox of the task's project, or
+an OpenCode too old to start.
 A person's own settings add `blocked_by_preferences` (409: they block what an
 agent named, or what an Agent chat would run on) and
 `model_preferences_changed` (409: an edit based on an older revision); see
@@ -11009,6 +11012,12 @@ interface Runner {
   server_url?: string;          // the address its agents reach Delta Agent at (DELTA_AGENT_URL in their env)
   home?: string; data_dir?: string;
   version_mismatch?: boolean;   // connected with another version than the server
+  sandbox?: {                   // can it start a project's sandbox; absent while away or not said yet
+    engine?: string;            // the container engine that answers there, as it names its version
+    problem?: "containers_off" | "old_runner" | "no_engine"; // [container] is off here, or why not there
+    detail?: string;            // no_engine: what the runner said
+    bubblewrap?: boolean;       // no_engine: bubblewrap works there, which a runner does not use yet
+  };
   active: number;               // its tasks holding a queue slot now
   tasks: number;                // its tasks that have not ended
   created_at: string; updated_at: string;

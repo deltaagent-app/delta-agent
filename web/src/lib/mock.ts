@@ -523,6 +523,11 @@ const mockRunners: import("./api").Runner[] = [
     server_url: "http://192.168.1.20:8789",
     home: "/home/dev",
     data_dir: "/home/dev/.local/share/delta-agent-runner",
+    sandbox: {
+      problem: "no_engine",
+      detail: "no container runtime found: install Docker or Podman, or set [container] runtime",
+      bubblewrap: true,
+    },
     active: 1,
     tasks: 1,
     created_at: daysAgo(6),

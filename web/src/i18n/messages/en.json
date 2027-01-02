@@ -24125,6 +24125,24 @@
   "runners.row.rotateTooltip": {
     "defaultMessage": "Replace token"
   },
+  "runners.row.sandbox": {
+    "defaultMessage": "project sandbox: {engine}",
+    "description": "Lowercase, one of several facts about a runner. {engine} is the container engine that runs a project's sandbox there, such as podman version 6.2.1."
+  },
+  "runners.row.sandbox.bubblewrap": {
+    "defaultMessage": "Project sandbox: not on this runner. It needs a container engine there ({detail}). bubblewrap works there, but a runner does not use it yet.",
+    "description": "{detail} is what the runner said about the engine, in English. bubblewrap is a program."
+  },
+  "runners.row.sandbox.containersOff": {
+    "defaultMessage": "Project sandbox: not on this runner. It needs containers, which are off in the server's configuration ([container])."
+  },
+  "runners.row.sandbox.noEngine": {
+    "defaultMessage": "Project sandbox: not on this runner. It needs a container engine there ({detail}).",
+    "description": "{detail} is what the runner said about the engine, in English."
+  },
+  "runners.row.sandbox.oldRunner": {
+    "defaultMessage": "Project sandbox: not on this runner. It runs an older Delta Agent: update it there and start the runner again."
+  },
   "runners.row.slots": {
     "defaultMessage": "{active} of {limit} running",
     "description": "{active} counts tasks holding a queue slot on the runner; {limit} is its limit, a number or “the queue limit”."
@@ -27248,6 +27266,10 @@
     "defaultMessage": "Notifications",
     "description": "Settings › Health: a place in the panel a fix links to (Settings › Notifications)."
   },
+  "server.health.place.runners": {
+    "defaultMessage": "Settings › Remote runners",
+    "description": "Settings › Health: a place in the panel a fix links to."
+  },
   "server.health.place.secrets": {
     "defaultMessage": "Settings › Secrets",
     "description": "Settings › Health: a place in the panel a fix links to."
@@ -27716,6 +27738,10 @@
     "defaultMessage": "AppArmor does not let bubblewrap make user namespaces",
     "description": "Settings › Health: a check's finding. AppArmor and bubblewrap are programs; user namespaces are a Linux kernel feature."
   },
+  "server.health.security.projectSandbox.container": {
+    "defaultMessage": "the container Delta Agent runs in does not let bubblewrap start a sandbox",
+    "description": "Settings › Health: a check's finding. bubblewrap is a program."
+  },
   "server.health.security.projectSandbox.failed": {
     "defaultMessage": "bubblewrap cannot start a sandbox here",
     "description": "Settings › Health: a check's finding; what the program said is shown beside it. bubblewrap is a program."
@@ -27728,6 +27754,14 @@
     "defaultMessage": "Load the AppArmor profile for bwrap that Ubuntu ships, or turn on [container]",
     "description": "Settings › Health: a fix; the command is shown beside it. AppArmor, bwrap and Ubuntu are names. [container] is a config.toml section: keep it."
   },
+  "server.health.security.projectSandbox.fix.container": {
+    "defaultMessage": "Add compose.sandbox.yaml to the compose files the container starts with; docs/guides/remote.md says what its settings open",
+    "description": "Settings › Health: a fix. compose.sandbox.yaml and docs/guides/remote.md are files: keep both names."
+  },
+  "server.health.security.projectSandbox.fix.containers": {
+    "defaultMessage": "Install Docker or Podman, and turn on [container]",
+    "description": "Settings › Health: a fix. Docker and Podman are programs; [container] is a config.toml section: keep them."
+  },
   "server.health.security.projectSandbox.fix.install": {
     "defaultMessage": "Install bubblewrap {min} or later, or turn on [container]",
     "description": "Settings › Health: a fix; the install command is shown beside it. {min} is a version. [container] is a config.toml section: keep it."
@@ -27736,6 +27770,10 @@
     "defaultMessage": "Allow unprivileged user namespaces in the kernel's settings (sysctl), or turn on [container]",
     "description": "Settings › Health: a fix. sysctl is a program; [container] is a config.toml section: keep both."
   },
+  "server.health.security.projectSandbox.fix.mac": {
+    "defaultMessage": "Install and start Docker Desktop or Podman, and turn on [container]",
+    "description": "Settings › Health: a fix. Docker Desktop and Podman are programs; [container] is a config.toml section: keep them."
+  },
   "server.health.security.projectSandbox.fix.other": {
     "defaultMessage": "Solve what bwrap reports, or turn on [container]",
     "description": "Settings › Health: a fix. bwrap is a program; [container] is a config.toml section: keep both."
@@ -27743,6 +27781,10 @@
   "server.health.security.projectSandbox.kernel": {
     "defaultMessage": "this system's kernel settings do not allow user namespaces, which bubblewrap needs",
     "description": "Settings › Health: a check's finding. bubblewrap is a program; user namespaces are a Linux kernel feature."
+  },
+  "server.health.security.projectSandbox.mac": {
+    "defaultMessage": "on a Mac the sandbox needs containers, and [container] is off",
+    "description": "Settings › Health: a check's finding. [container] is a config.toml section: keep it."
   },
   "server.health.security.projectSandbox.missing": {
     "defaultMessage": "bubblewrap (bwrap) is not installed",
@@ -27755,6 +27797,14 @@
   "server.health.security.projectSandbox.old": {
     "defaultMessage": "{version} is too old: {min} or later is needed",
     "description": "Settings › Health: a check's finding. {version} is what the program says, such as bubblewrap 0.6.1; {min} is a version."
+  },
+  "server.health.security.projectSandbox.otherSystem": {
+    "defaultMessage": "on this system the sandbox needs containers, and [container] is off",
+    "description": "Settings › Health: a check's finding. [container] is a config.toml section: keep it."
+  },
+  "server.health.security.projectSandbox.stops": {
+    "defaultMessage": "{count, plural, =0 {No project uses the sandbox now. Tasks of a project that switches it on would fail} one {# project runs tasks in the sandbox. They fail} other {# projects run tasks in the sandbox. They fail}} at start; they never run outside it.",
+    "description": "Settings › Health: what it means that the sandbox does not work where it needs containers."
   },
   "server.health.security.projectSandbox.title": {
     "defaultMessage": "Project sandbox",
@@ -27851,6 +27901,46 @@
   "server.health.security.remote.title": {
     "defaultMessage": "Remote access",
     "description": "Settings › Health: the title of the check of how other devices reach Delta Agent."
+  },
+  "server.health.security.runnerSandbox.explain": {
+    "defaultMessage": "Tasks of a project with the sandbox on fail at start on this runner; they never run outside it.",
+    "description": "Settings › Health: what it means that a remote runner cannot start the sandbox."
+  },
+  "server.health.security.runnerSandbox.fix.none": {
+    "defaultMessage": "Install or start Docker or Podman on the runner's machine",
+    "description": "Settings › Health: a fix. Docker and Podman are programs."
+  },
+  "server.health.security.runnerSandbox.fix.off": {
+    "defaultMessage": "Turn on [container] in the server's configuration",
+    "description": "Settings › Health: a fix. [container] is a config.toml section: keep it."
+  },
+  "server.health.security.runnerSandbox.fix.old": {
+    "defaultMessage": "Update Delta Agent on the runner's machine and start the runner again",
+    "description": "Settings › Health: a fix."
+  },
+  "server.health.security.runnerSandbox.none": {
+    "defaultMessage": "runner {name} cannot start a project's sandbox: no container engine answers there",
+    "description": "Settings › Health: a check's finding; what the runner said is shown beside it. {name} is a remote runner."
+  },
+  "server.health.security.runnerSandbox.off": {
+    "defaultMessage": "runner {name} cannot start a project's sandbox: on a runner that needs containers, and [container] is off",
+    "description": "Settings › Health: a check's finding. {name} is a remote runner; [container] is a config.toml section: keep it."
+  },
+  "server.health.security.runnerSandbox.ok": {
+    "defaultMessage": "runner {name} can start a project's sandbox ({engine})",
+    "description": "Settings › Health: a check's finding, in lower case like the other findings. {name} is a remote runner; {engine} is what the container engine calls itself, such as Docker version 29.1.0."
+  },
+  "server.health.security.runnerSandbox.old": {
+    "defaultMessage": "runner {name} cannot start a project's sandbox: it runs an older Delta Agent",
+    "description": "Settings › Health: a check's finding. {name} is a remote runner."
+  },
+  "server.health.security.runnerSandbox.title": {
+    "defaultMessage": "Project sandbox on runner {name}",
+    "description": "Settings › Health: the title of a check. {name} is the name a person gave a remote runner."
+  },
+  "server.health.security.runnerSandbox.unknown": {
+    "defaultMessage": "runner {name} {connected, select, yes {has not said yet whether it} other {is not connected, so it is not known whether it}} can start a project's sandbox",
+    "description": "Settings › Health: a check's finding. {name} is a remote runner."
   },
   "server.health.security.secrets": {
     "defaultMessage": "secrets: {state, select, pending {no key yet; it will be locked with the operator's token} sealed {key locked with the operator's token; nothing on disk opens it} passwords {key locked with admins' passwords or passkeys alone; nothing on disk opens it} openPasswords {key open, locked with admins' passwords or passkeys alone} none {key none} plain {key plain} locked {key locked} open {key open} other {key {state}}}",
@@ -29023,6 +29113,10 @@
   "server.task.warning.poolNoFitLabels": {
     "defaultMessage": "no connected runner labelled {labels} has {agent} and the folder {path}",
     "description": "Advisory on a queued task that runs on any remote runner with these labels: none of the connected ones has the agent CLI or the folder. {labels} lists labels such as “gpu, macos”; {agent} is an agent CLI such as claude; {path} is a folder. Lowercase: several advisories are joined with a semicolon."
+  },
+  "server.task.warning.poolNoSandbox": {
+    "defaultMessage": "no connected runner that could take the task can start this project's sandbox (Settings › Remote runners says why)",
+    "description": "Advisory on a queued task that may run on any remote runner, in a project whose tasks run in the sandbox. “Settings › Remote runners” is a place in the panel. Lowercase: several advisories are joined with a semicolon."
   },
   "server.task.warning.poolOffline": {
     "defaultMessage": "no runner is connected; the task starts on the first one with a free slot",

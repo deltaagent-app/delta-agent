@@ -29,6 +29,27 @@ var (
 	msgProjectSandboxKernel = i18n.Define("server.health.security.projectSandbox.kernel",
 		"this system's kernel settings do not allow user namespaces, which bubblewrap needs",
 		"Settings › Health: a check's finding. bubblewrap is a program; user namespaces are a Linux kernel feature.")
+	msgProjectSandboxContainer = i18n.Define("server.health.security.projectSandbox.container",
+		"the container Delta Agent runs in does not let bubblewrap start a sandbox",
+		"Settings › Health: a check's finding. bubblewrap is a program.")
+	msgProjectSandboxMac = i18n.Define("server.health.security.projectSandbox.mac",
+		"on a Mac the sandbox needs containers, and [container] is off",
+		"Settings › Health: a check's finding. [container] is a config.toml section: keep it.")
+	msgProjectSandboxNoneHere = i18n.Define("server.health.security.projectSandbox.otherSystem",
+		"on this system the sandbox needs containers, and [container] is off",
+		"Settings › Health: a check's finding. [container] is a config.toml section: keep it.")
+	msgProjectSandboxStopsExplain = i18n.Define("server.health.security.projectSandbox.stops",
+		"{count, plural, =0 {No project uses the sandbox now. Tasks of a project that switches it on would fail} one {# project runs tasks in the sandbox. They fail} other {# projects run tasks in the sandbox. They fail}} at start; they never run outside it.",
+		"Settings › Health: what it means that the sandbox does not work where it needs containers.")
+	msgProjectSandboxContainerFix = i18n.Define("server.health.security.projectSandbox.fix.container",
+		"Add compose.sandbox.yaml to the compose files the container starts with; docs/guides/remote.md says what its settings open",
+		"Settings › Health: a fix. compose.sandbox.yaml and docs/guides/remote.md are files: keep both names.")
+	msgProjectSandboxMacFix = i18n.Define("server.health.security.projectSandbox.fix.mac",
+		"Install and start Docker Desktop or Podman, and turn on [container]",
+		"Settings › Health: a fix. Docker Desktop and Podman are programs; [container] is a config.toml section: keep them.")
+	msgProjectSandboxContainersFix = i18n.Define("server.health.security.projectSandbox.fix.containers",
+		"Install Docker or Podman, and turn on [container]",
+		"Settings › Health: a fix. Docker and Podman are programs; [container] is a config.toml section: keep them.")
 	msgProjectSandboxFailed = i18n.Define("server.health.security.projectSandbox.failed", "bubblewrap cannot start a sandbox here",
 		"Settings › Health: a check's finding; what the program said is shown beside it. bubblewrap is a program.")
 	msgProjectSandboxAgentUser = i18n.Define("server.health.security.projectSandbox.agentUser",
@@ -77,13 +98,14 @@ func apparmorProfileCommand() string {
 var sandboxBubblewrap = sandbox.Bubblewrap
 
 // checkProjectSandbox reports whether bubblewrap can carry out a project's
-// sandbox on this machine: Linux, with containers off.
+// sandbox on this machine with containers off. Elsewhere than on Linux it
+// cannot.
 func checkProjectSandbox(ctx context.Context, env checkEnv, rep health.Reporter) {
 	used := 0
 	// An unreadable database is the storage checks' to report.
 	projects, _ := storedProjects(ctx, env.cfg)
 	for _, p := range projects {
-		if p.Sandbox && p.RunnerID == "" {
+		if p.Sandbox && p.RunnerID == "" && !p.RunnerPool {
 			used++
 		}
 	}
@@ -96,6 +118,20 @@ func projectSandboxCheck(ctx context.Context, cfg config.Config, used int) healt
 	c := health.Check{ID: "security.project_sandbox", Group: health.GroupSecurity, Status: health.OK}
 	c.Title, c.TitleMsg = msgProjectSandboxTitle.Say(nil)
 	args := i18n.Args{"min": sandbox.MinBubblewrap}
+	if hostOS != "linux" {
+		finding, fix := msgProjectSandboxNoneHere, msgProjectSandboxContainersFix
+		if hostOS == "darwin" {
+			finding, fix = msgProjectSandboxMac, msgProjectSandboxMacFix
+		}
+		c.Summary, c.SummaryMsg = finding.Say(nil)
+		c.Fix = health.NewFix(fix, nil)
+		c.Status = health.Info
+		if used > 0 {
+			c.Status = health.Fail
+		}
+		c.Explain, c.ExplainMsg = msgProjectSandboxStopsExplain.Say(i18n.Args{"count": used})
+		return c
+	}
 	if cfg.AgentUser.Enabled() {
 		c.Summary, c.SummaryMsg = msgProjectSandboxAgentUser.Say(nil)
 		c.Fix = health.NewFix(msgProjectSandboxAgentUserFix, nil)
@@ -126,6 +162,9 @@ func projectSandboxCheck(ctx context.Context, cfg config.Config, used int) healt
 		case sandbox.BwrapKernel:
 			c.Summary, c.SummaryMsg = msgProjectSandboxKernel.Say(nil)
 			c.Fix = health.NewFix(msgProjectSandboxKernelFix, nil)
+		case sandbox.BwrapContainer:
+			c.Summary, c.SummaryMsg = msgProjectSandboxContainer.Say(nil)
+			c.Fix = health.NewFix(msgProjectSandboxContainerFix, nil)
 		default:
 			c.Summary, c.SummaryMsg = msgProjectSandboxFailed.Say(nil)
 			c.Fix = health.NewFix(msgProjectSandboxOtherFix, nil)

@@ -1206,6 +1206,9 @@ var (
 	msgWarnPoolNoFitLabels = i18n.Define("server.task.warning.poolNoFitLabels",
 		"no connected runner labelled {labels} has {agent} and the folder {path}",
 		"Advisory on a queued task that runs on any remote runner with these labels: none of the connected ones has the agent CLI or the folder. {labels} lists labels such as “gpu, macos”; {agent} is an agent CLI such as claude; {path} is a folder. Lowercase: several advisories are joined with a semicolon.")
+	msgWarnPoolNoSandbox = i18n.Define("server.task.warning.poolNoSandbox",
+		"no connected runner that could take the task can start this project's sandbox (Settings › Remote runners says why)",
+		"Advisory on a queued task that may run on any remote runner, in a project whose tasks run in the sandbox. “Settings › Remote runners” is a place in the panel. Lowercase: several advisories are joined with a semicolon.")
 	msgWarnDependencyWaiting = i18n.Define("server.task.warning.dependencyWaiting",
 		"waiting for dependency {task}",
 		"Advisory on a queued task. {task} is the id of the task it waits for. Lowercase: several advisories are joined with a semicolon.")

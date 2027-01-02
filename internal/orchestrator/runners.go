@@ -350,6 +350,7 @@ func (o *Orchestrator) runnerView(ctx context.Context, rec store.RunnerRecord, c
 		if rc.hello.Version != "" && o.build.Version != "" && rc.hello.Version != o.build.Version {
 			v.VersionMismatch = true
 		}
+		v.Sandbox = o.runnerSandboxView(rc)
 	}
 	return v
 }

@@ -561,7 +561,7 @@ func runServe(args []string) int {
 			client := runChecks(ctx, checkEnv{
 				cfg: effective, configPath: shownConfig, opts: opts,
 				fromSettings: effective.Runtime.Backend != cfg.Runtime.Backend,
-				runtime:      live, server: true, secrets: orch.SecretsKey, outbound: orch.OutboundChecks,
+				runtime:      live, server: true, secrets: orch.SecretsKey, outbound: orch.OutboundChecks, runnerSandboxes: orch.RunnerSandboxChecks,
 				configIssues: configIssues, configIssuesChecked: issuesChecked,
 			}, rep)
 			if client != nil && client != live {

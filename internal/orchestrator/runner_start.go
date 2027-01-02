@@ -77,6 +77,11 @@ func (o *Orchestrator) refuseRunnerStart(ctx context.Context, task model.Task) e
 			if r := (&model.SandboxRecipe{Mounts: home.mounts()}); !runnerMakesHome(hello, r.HomeShared()) {
 				return errTaskHomeOldRunner
 			}
+			if rc := o.runnerConn(task.RunnerID); rc != nil {
+				if err := o.refuseRunnerEngine(ctx, rc); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	if o.runnerMachine(task.RunnerID) {

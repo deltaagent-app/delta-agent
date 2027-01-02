@@ -542,6 +542,9 @@ type Orchestrator struct {
 	claudeManagedDir string
 	// opencodeAPI replaces `opencode api` in tests. Nil runs the binary.
 	opencodeAPI opencodeAPIFunc
+	// openCodeVersion replaces `opencode --version` in tests, asked after a
+	// command of OpenCode failed.
+	openCodeVersion func(ctx context.Context, h *host, dir string) ([]byte, error)
 	// agyModelsCommand replaces `agy models` in tests. Nil runs the binary in
 	// the agents' environment.
 	agyModelsCommand agyModelsFunc

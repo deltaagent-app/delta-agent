@@ -143,6 +143,7 @@ func (r *Runner) containerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+runnerapi.PathContainerList, r.containerList)
 	mux.HandleFunc("POST "+runnerapi.PathContainerRemove, r.containerRemove)
 	mux.HandleFunc("POST "+runnerapi.PathContainerAnswer, r.containerAnswer)
+	mux.HandleFunc("POST "+runnerapi.PathSandboxReport, r.sandboxReport)
 }
 
 // engine is the engine the policy prefers, found again after

@@ -716,6 +716,7 @@ func errorStatus(err error) (string, int) {
 	var runnerOffline *orchestrator.RunnerOfflineError
 	var runnerUnsupported *orchestrator.RunnerUnsupportedError
 	var moveSourceAway *orchestrator.MoveSourceAwayError
+	var startRefused *orchestrator.StartRefusedError
 	var moduleOff *orchestrator.ModuleOffError
 	var report *orchestrator.ReportError
 	var setup *orchestrator.ThreadAgentSetupError
@@ -755,6 +756,8 @@ func errorStatus(err error) (string, int) {
 		code, status = "runner_offline", http.StatusConflict
 	case errors.As(err, &runnerUnsupported):
 		code, status = "runner_unsupported", http.StatusConflict
+	case errors.As(err, &startRefused):
+		code, status = "start_refused", http.StatusConflict
 	case errors.As(err, &moveSourceAway):
 		code, status = "move_source_away", http.StatusConflict
 	case errors.As(err, &queueFull):

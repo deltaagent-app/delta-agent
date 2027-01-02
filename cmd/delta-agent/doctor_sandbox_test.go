@@ -42,11 +42,12 @@ func TestProjectSandboxCheck(t *testing.T) {
 		t.Fatalf("usable: %+v", c)
 	}
 	for kind, want := range map[string]string{
-		sandbox.BwrapMissing:  "not installed",
-		sandbox.BwrapOld:      "bubblewrap 0.6.1 is too old: " + sandbox.MinBubblewrap,
-		sandbox.BwrapAppArmor: "AppArmor",
-		sandbox.BwrapKernel:   "kernel settings",
-		sandbox.BwrapFailed:   "cannot start",
+		sandbox.BwrapMissing:   "not installed",
+		sandbox.BwrapOld:       "bubblewrap 0.6.1 is too old: " + sandbox.MinBubblewrap,
+		sandbox.BwrapAppArmor:  "AppArmor",
+		sandbox.BwrapKernel:    "kernel settings",
+		sandbox.BwrapFailed:    "cannot start",
+		sandbox.BwrapContainer: "the container Delta Agent runs in",
 	} {
 		stubBubblewrap(t, &sandbox.Unusable{Kind: kind, Detail: "bubblewrap 0.6.1"})
 		for used, status := range map[int]health.Status{0: health.Info, 2: health.Fail} {
@@ -72,5 +73,19 @@ func TestAppArmorProfileCommand(t *testing.T) {
 	}
 	if got, want := apparmorProfileCommand(), "sudo apparmor_parser -r "+apparmorProfile; got != want {
 		t.Errorf("with the profile: %s, want %s", got, want)
+	}
+}
+
+// Off Linux only containers carry out the sandbox: doctor names the engines
+// of a Mac.
+func TestProjectSandboxCheckOffLinux(t *testing.T) {
+	old := hostOS
+	t.Cleanup(func() { hostOS = old })
+	hostOS = "darwin"
+	for used, status := range map[int]health.Status{0: health.Info, 1: health.Fail} {
+		c := projectSandboxCheck(context.Background(), config.Config{}, used)
+		if c.Status != status || c.Fix == nil || !strings.Contains(c.Fix.Text, "Docker Desktop or Podman") || !strings.Contains(c.Explain, "never run outside") {
+			t.Errorf("%d projects: %+v", used, c)
+		}
 	}
 }

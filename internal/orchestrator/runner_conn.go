@@ -53,6 +53,8 @@ type runnerConn struct {
 	connectedAt time.Time
 	ctx         context.Context
 	cancel      context.CancelFunc
+	// sandbox is what it last said it can start (runner_sandbox.go).
+	sandbox runnerSandboxState
 }
 
 func (rc *runnerConn) close() {
@@ -174,6 +176,8 @@ func (o *Orchestrator) ConnectRunner(id string, hello tunnel.Hello, conn net.Con
 	}
 	// The runner may have signed in or cloned something while it was away.
 	o.forgetRunnerProbes(id)
+	// Its sandbox is known before the first task is placed on it.
+	o.lastRunnerSandbox(rc)
 	if err := o.st.RecordRunnerSeen(context.Background(), id, info.Hostname, runnerOS(info),
 		info.Version, info.Backend, info.Agents, rc.connectedAt); err != nil {
 		o.log.Warn("record runner", "runner", id, "err", err)

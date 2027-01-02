@@ -114,7 +114,29 @@ func EngineEnv() []string {
 const probeTimeout = 15 * time.Second
 
 // ErrNotFound reports that no container engine is installed.
-var ErrNotFound = errors.New("no container runtime found: install Docker or Podman, or set [container] runtime")
+var ErrNotFound = errors.New("no container runtime found")
+
+// hostOS is this machine's system; a variable for tests.
+var hostOS = runtime.GOOS
+
+// installEngine and startDocker say what to do without an engine, and with a
+// Docker that does not answer.
+func installEngine() string {
+	if os.Getenv("DELTA_AGENT_IN_CONTAINER") == "1" {
+		return "Delta Agent's own image has none; switch [container] off there, and a project's sandbox uses bubblewrap"
+	}
+	if hostOS == "darwin" {
+		return "install and start Docker Desktop or Podman (`podman machine init`, then `podman machine start`)"
+	}
+	return "install Docker or Podman, or set [container] runtime"
+}
+
+func startDocker() string {
+	if hostOS == "darwin" {
+		return "is Docker Desktop running?"
+	}
+	return "is the Docker daemon running?"
+}
 
 // Find locates the engine: preferred ("docker" or "podman"), or podman, else
 // docker, when preferred is empty. It asks the engine about itself, so it
@@ -134,9 +156,9 @@ func Find(ctx context.Context, preferred string) (Runtime, error) {
 	}
 	if bin == "" {
 		if preferred != "" {
-			return Runtime{}, fmt.Errorf("container runtime %s not found on PATH", preferred)
+			return Runtime{}, fmt.Errorf("container runtime %s not found on PATH: %s", preferred, installEngine())
 		}
-		return Runtime{}, ErrNotFound
+		return Runtime{}, fmt.Errorf("%w: %s", ErrNotFound, installEngine())
 	}
 	pctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
@@ -180,6 +202,9 @@ func (r *Runtime) about(ctx context.Context) error {
 	if r.Name == Podman {
 		out, err := output(ctx, r.Binary, "info", "--format", "{{.Host.Security.Rootless}}|{{.Host.Kernel}}")
 		if err != nil {
+			if hostOS == "darwin" {
+				return fmt.Errorf("podman info (is its machine running? `podman machine start`): %w", err)
+			}
 			return fmt.Errorf("podman info: %w", err)
 		}
 		rootless, kernel, _ := strings.Cut(strings.TrimSpace(string(out)), "|")
@@ -188,7 +213,7 @@ func (r *Runtime) about(ctx context.Context) error {
 	}
 	out, err := output(ctx, r.Binary, "info", "--format", "{{.KernelVersion}}|{{json .SecurityOptions}}")
 	if err != nil {
-		return fmt.Errorf("docker info (is the Docker daemon running?): %w", err)
+		return fmt.Errorf("docker info (%s): %w", startDocker(), err)
 	}
 	kernel, security, ok := strings.Cut(strings.TrimSpace(string(out)), "|")
 	if !ok {

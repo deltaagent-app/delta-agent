@@ -3255,6 +3255,8 @@ export interface Runner {
   data_dir?: string;
   /** A connected runner runs another version than the server. */
   version_mismatch?: boolean;
+  /** Whether it can start a project's sandbox; absent while it has not said. */
+  sandbox?: RunnerSandbox;
   /** The words a runner pool asks for ("gpu", "macos"): lowercase, sorted. */
   labels: string[];
   /** Its tasks holding a queue slot now, and its tasks that have not ended. */
@@ -3262,6 +3264,16 @@ export interface Runner {
   tasks: number;
   created_at: string;
   updated_at: string;
+}
+
+/** The container engine that carries out the sandbox on a runner, or what is missing. */
+export interface RunnerSandbox {
+  engine?: string;
+  problem?: "containers_off" | "old_runner" | "no_engine";
+  /** What the runner said about its missing engine. */
+  detail?: string;
+  /** bubblewrap works there, which a runner does not use yet. */
+  bubblewrap?: boolean;
 }
 
 /** A runner with its token and start command, returned once. */

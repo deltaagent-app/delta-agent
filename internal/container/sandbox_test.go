@@ -3,8 +3,11 @@
 package container
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -153,5 +156,32 @@ func TestSandboxProbe(t *testing.T) {
 	if !slices.Contains(strings.Fields(BuiltinDockerfile()), "bubblewrap") ||
 		!slices.Contains(strings.Fields(BuiltinDockerfile()), "socat") {
 		t.Error("the built-in image does not install bubblewrap and socat")
+	}
+}
+
+// Delta Agent's own image starts with the same profile, which its compose file
+// reads from beside it.
+func TestDeployedSandboxProfile(t *testing.T) {
+	got, err := os.ReadFile(filepath.Join("..", "..", "deploy", SandboxProfileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(SandboxSeccompProfile()) {
+		t.Error("deploy/sandbox-seccomp.json differs from internal/container/sandbox-seccomp.json: copy it there")
+	}
+}
+
+func TestNoEngineNamesWhatToInstall(t *testing.T) {
+	oldOS, oldLook := hostOS, lookPath
+	t.Cleanup(func() { hostOS, lookPath = oldOS, oldLook })
+	lookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	for _, tc := range []struct{ os, own, want string }{
+		{"linux", "", "install Docker or Podman"}, {"darwin", "", "Docker Desktop or Podman"}, {"linux", "1", "bubblewrap"},
+	} {
+		hostOS = tc.os
+		t.Setenv("DELTA_AGENT_IN_CONTAINER", tc.own)
+		if _, err := Find(context.Background(), ""); !errors.Is(err, ErrNotFound) || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%+v: %v", tc, err)
+		}
 	}
 }
