@@ -325,9 +325,15 @@ func (s Spec) HasApprovals() bool {
 	return s.IsACP() || len(s.Dialog.AllowLabels) > 0
 }
 
-// HasModelSelection reports whether the adapter exposes model or effort flags.
+// TakesModel reports whether a task may name the agent's model: with a flag,
+// or over ACP, where the agent may list the models of its session.
+func (s Spec) TakesModel() bool {
+	return s.IsACP() || strings.TrimSpace(s.Launch.ModelFlag) != ""
+}
+
+// HasModelSelection reports whether the agent takes a model or an effort.
 func (s Spec) HasModelSelection() bool {
-	return strings.TrimSpace(s.Launch.ModelFlag) != "" || strings.TrimSpace(s.Launch.EffortFlag) != ""
+	return s.TakesModel() || strings.TrimSpace(s.Launch.EffortFlag) != ""
 }
 
 // ResumeArgsFor returns the resume CLI args for sessionID, or nil when the

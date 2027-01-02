@@ -51,7 +51,11 @@ func (o *Orchestrator) adapterFor(kind string) (AgentAdapter, bool) {
 	if o == nil {
 		return nil, false
 	}
-	if ca, ok := o.conf().CustomAgent(kind); ok {
+	return customAdapterIn(o.conf(), kind)
+}
+
+func customAdapterIn(cfg *config.Config, kind string) (AgentAdapter, bool) {
+	if ca, ok := cfg.CustomAgent(kind); ok {
 		return newCustomAdapter(ca), true
 	}
 	return nil, false
@@ -79,14 +83,18 @@ func (o *Orchestrator) registerCustomAdapters() {
 }
 
 // normalizeAgentModelFor validates model and effort through the kind's
-// AgentAdapter (including custom adapters that declare model_flag/effort_flag).
+// AgentAdapter (including custom adapters that take them).
 func (o *Orchestrator) normalizeAgentModelFor(kind, mdl, effort string) (string, string, error) {
+	return normalizeAgentModelIn(o.conf(), kind, mdl, effort)
+}
+
+func normalizeAgentModelIn(cfg *config.Config, kind, mdl, effort string) (string, string, error) {
 	mdl = strings.TrimSpace(mdl)
 	effort = strings.ToLower(strings.TrimSpace(effort))
 	if mdl == "" && effort == "" {
 		return "", "", nil
 	}
-	if a, ok := o.adapterFor(kind); ok {
+	if a, ok := customAdapterIn(cfg, kind); ok {
 		return a.NormalizeModel(mdl, effort)
 	}
 	return normalizeBuiltinModel(kind, mdl, effort)
@@ -188,7 +196,7 @@ func (a *customAdapter) NormalizeModel(mdl, effort string) (string, string, erro
 		return "", "", fmt.Errorf("%w: agent kind %q does not support model or effort selection", ErrInvalid, a.spec.Kind)
 	}
 	if mdl != "" {
-		if a.spec.Launch.ModelFlag == "" {
+		if !a.spec.TakesModel() {
 			return "", "", fmt.Errorf("%w: agent kind %q does not declare model_flag", ErrInvalid, a.spec.Kind)
 		}
 		if choice, ok := modelcatalog.ParseChoice(mdl); ok {
@@ -274,18 +282,17 @@ func (a *customAdapter) Capabilities(tr *transcript.Registry) (string, []string)
 	if a.spec.HasApprovals() {
 		add("approvals")
 	}
-	if a.spec.Launch.ModelFlag != "" {
+	if a.spec.TakesModel() {
 		add("model")
 	}
 	if a.spec.Launch.EffortFlag != "" {
 		add("effort")
 	}
 	for _, c := range a.custom.Capabilities {
-		// Terminal-only custom agents never advertise resume or approvals.
-		if c == "resume" && !a.spec.HasResume() {
-			continue
-		}
-		if c == "approvals" && !a.spec.HasApprovals() {
+		// What needs more than the name of the capability is advertised only
+		// with it.
+		if (c == "resume" && !a.spec.HasResume()) || (c == "approvals" && !a.spec.HasApprovals()) ||
+			(c == "model" && !a.spec.TakesModel()) || (c == "effort" && a.spec.Launch.EffortFlag == "") {
 			continue
 		}
 		add(c)

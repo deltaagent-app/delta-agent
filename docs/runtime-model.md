@@ -150,7 +150,12 @@ keeps the short invariants; this is the full text they summarise.
     and what the latter replays is not logged again. Delta Agent offers the
     agent no files and no terminal: either would act outside the run's
     isolation. It answers `session/request_permission` only and refuses every
-    other request. What the agent asks about is its own configuration. A
+    other request. What the agent asks about is its own configuration. The
+    project's MCP connections go in the message that opens the session, so
+    their values cross the bridge's socket and the agent's stdin only, and the
+    agent reaches the servers from inside its isolation. A new session whose
+    agent does not take the task's model fails; a resumed one keeps its own
+    model and says so. A
     runner without `acp-bridge-1` refuses the start.
   - No second client may use the session. Any client's `turn/start` can set the
     policy of the whole thread, so a terminal app attached with

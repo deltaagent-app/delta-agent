@@ -18,6 +18,7 @@ import (
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
+	"deltaagent.app/delta-agent/internal/subtasks"
 )
 
 const acpKind = "acpcli"
@@ -317,12 +318,357 @@ func TestACPSessionPause(t *testing.T) {
 	waitTaskStatus(t, c.st, other.ID, model.TaskReview)
 }
 
+// The values of the connections that connections makes.
+const (
+	acpEnvSecret    = "stdio-secret-value"
+	acpHeaderSecret = "header-secret-value"
+	acpAPISecret    = "api-secret-value"
+
+	acpFiles  = `{"args":["--root","/srv"],"command":"files-mcp","env":[{"name":"FILES_TOKEN","value":"` + acpEnvSecret + `"}],"name":"files"}`
+	acpRemote = `{"headers":[{"name":"Authorization","value":"Bearer ` + acpHeaderSecret + `"}],"name":"remote","type":"http","url":"https://mcp.example.com/mcp"}`
+	acpLegacy = `{"headers":[],"name":"legacy","type":"sse","url":"https://old.example.com/sse"}`
+)
+
+// connections makes a connection of every kind.
+func (c *codexTest) connections() {
+	c.t.Helper()
+	mustCreateConnection(c.t, c.o, ConnectionInput{
+		Name: sp("files"), Kind: sp("mcp"), Command: sp("files-mcp"), Args: &[]string{"--root", "/srv"},
+		Env: map[string]*string{"FILES_TOKEN": sp(acpEnvSecret)}, AutoApproveTools: bp(true),
+	})
+	mustCreateConnection(c.t, c.o, ConnectionInput{
+		Name: sp("remote"), Kind: sp("mcp"), URL: sp("https://mcp.example.com/mcp"),
+		Headers: map[string]*string{"Authorization": sp("Bearer " + acpHeaderSecret)},
+	})
+	mustCreateConnection(c.t, c.o, ConnectionInput{
+		Name: sp("legacy"), Kind: sp("mcp"), Transport: sp("sse"), URL: sp("https://old.example.com/sse"),
+	})
+	mustCreateConnection(c.t, c.o, ConnectionInput{
+		Name: sp("stripe"), Kind: sp("api"), Env: map[string]*string{"STRIPE_KEY": sp(acpAPISecret)},
+	})
+}
+
+// opened are the MCP servers of the last call of method, by commas in the
+// order files, remote, legacy.
+func (c *codexTest) opened(method string) string {
+	c.t.Helper()
+	calls := c.calls(method)
+	if len(calls) == 0 {
+		c.t.Fatalf("no %s", method)
+	}
+	servers, ok := calls[len(calls)-1]["mcpServers"].([]any)
+	if !ok {
+		c.t.Fatalf("%s has no list of MCP servers", method)
+	}
+	var out []string
+	for _, name := range []string{"files", "remote", "legacy"} {
+		for _, s := range servers {
+			if s.(map[string]any)["name"] == name {
+				raw, _ := json.Marshal(s)
+				out = append(out, string(raw))
+			}
+		}
+	}
+	if len(out) != len(servers) {
+		c.t.Fatalf("MCP servers = %v", servers)
+	}
+	return strings.Join(out, ",")
+}
+
+// models are the models the agent was told to use.
+func (c *codexTest) models() string {
+	var out []string
+	for _, p := range c.calls("session/set_config_option") {
+		out = append(out, p["value"].(string))
+	}
+	return strings.Join(out, ",")
+}
+
+// timeline is the task's events of type typ, as JSON; "" is every type.
+func (c *codexTest) timeline(id, typ string) []string {
+	c.t.Helper()
+	events, err := c.st.ListEvents(context.Background(), id, 0)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	var out []string
+	for _, e := range events {
+		if typ == "" || e.Type == typ {
+			raw, _ := json.Marshal(e)
+			out = append(out, string(raw))
+		}
+	}
+	return out
+}
+
+// noSecret fails the test when a value of a connection is anywhere but in
+// what the agent got.
+func (c *codexTest) noSecret(id string) {
+	c.t.Helper()
+	ctx := context.Background()
+	task, err := c.st.GetTask(ctx, id)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	runs, err := c.st.ListRuns(ctx, id)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	stored, _ := json.Marshal(map[string]any{"task": task, "runs": runs})
+	places := map[string]string{"task and runs": string(stored), "timeline": strings.Join(c.timeline(id, ""), "\n")}
+	for _, run := range runs {
+		msgs, _, err := c.st.ListMessages(ctx, run.ID, 0, 500)
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		raw, _ := json.Marshal(msgs)
+		places["conversation of "+run.ID] = string(raw)
+	}
+	for _, line := range strings.Split(c.received(), "\n") {
+		if strings.HasPrefix(line, `{"args"`) {
+			places["argv"] += line
+		}
+	}
+	_ = filepath.WalkDir(c.deps.Config.Storage.DataDir, func(path string, d os.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() && path != c.log {
+			raw, _ := os.ReadFile(path)
+			places[path] = string(raw)
+		}
+		return nil
+	})
+	for place, text := range places {
+		for _, v := range []string{acpEnvSecret, acpHeaderSecret} {
+			if strings.Contains(text, v) {
+				c.t.Errorf("%s holds %q", place, v)
+			}
+		}
+	}
+}
+
+// A task's connections and model reach a new session and one a retry opens.
+func TestACPSessionConnectionsAndModel(t *testing.T) {
+	for _, tt := range []struct{ name, opens, method, mcp, models, servers string }{
+		{"resume", "resume", "session/resume", "http,sse", "fake/one,fake/two", acpFiles + "," + acpRemote + "," + acpLegacy},
+		{"load, grouped models, no sse", "load", "session/load", "http", "fake/one|fake/other,fake/more|fake/two", acpFiles + "," + acpRemote},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(fakeacp.EnvOpens, tt.opens)
+			t.Setenv(fakeacp.EnvSessions, "*")
+			t.Setenv(fakeacp.EnvMCP, tt.mcp)
+			t.Setenv(fakeacp.EnvModels, tt.models)
+			c := newACPTest(t)
+			c.connections()
+			const id = "tsk_acp_passes"
+			go c.o.sweepLoop(t.Context())
+			c.start(id, "say hello", func(task *model.Task) { task.AgentModel = "fake/two" })
+			waitTaskStatus(t, c.st, id, model.TaskReview)
+			first := c.lastRun(id)
+			c.conversation(first.ID, "Hello from ACP.")
+			if got := c.opened("session/new"); got != tt.servers {
+				t.Errorf("new session: MCP servers = %s", got)
+			}
+			if got := c.models(); got != "fake/two" {
+				t.Errorf("new session: models set = %q", got)
+			}
+			c.until("the chosen model in the usage", func() bool { u := c.lastRun(id).Usage; return u != nil && u.Model == "fake/two" })
+
+			c.tell(id, "run a command")
+			c.asked(id, "")
+			c.killACP(first)
+			waitTaskStatus(t, c.st, id, model.TaskFailed)
+			if _, err := c.o.RetryTask(context.Background(), id); err != nil {
+				t.Fatal(err)
+			}
+			waitTaskStatus(t, c.st, id, model.TaskReview)
+			if last := c.lastRun(id); !last.Resumed {
+				t.Fatalf("second run = %+v", last)
+			}
+			if got := c.opened(tt.method); got != tt.servers {
+				t.Errorf("%s: MCP servers = %s", tt.method, got)
+			}
+			if got := c.models(); got != "fake/two,fake/two" {
+				t.Errorf("%s: models set = %q", tt.method, got)
+			}
+
+			loaded := c.timeline(id, "connections.loaded")
+			if len(loaded) != 2 {
+				t.Fatalf("connections.loaded = %v", loaded)
+			}
+			for _, e := range loaded {
+				if !strings.Contains(e, `"files"`) || !strings.Contains(e, `"stripe"`) || strings.Contains(e, "auto_approved") ||
+					!strings.Contains(e, "without auto-approved tools") || strings.Contains(e, "has no sse transport") != (tt.mcp == "http") {
+					t.Errorf("connections.loaded = %s", e)
+				}
+			}
+			c.noSecret(id)
+			c.noScreen()
+		})
+	}
+}
+
+// What an agent cannot do is said in the conversation, and the task goes on.
+func TestACPSessionUnsupported(t *testing.T) {
+	t.Setenv(fakeacp.EnvModels, "none")
+	c := newACPTest(t)
+	c.connections()
+	const id = "tsk_acp_plain"
+	c.start(id, "say hello", func(task *model.Task) { task.AgentModel = "fake/two" })
+	waitTaskStatus(t, c.st, id, model.TaskReview)
+	c.conversation(c.lastRun(id).ID, "Hello from ACP.",
+		"Fake ACP runs without the MCP connections legacy, remote: it does not support their transport.",
+		"Fake ACP does not let Delta Agent choose its model, so it does not run on fake/two")
+	if got := c.opened("session/new"); got != acpFiles {
+		t.Errorf("MCP servers = %s", got)
+	}
+	if got := c.models(); got != "" {
+		t.Errorf("models set = %q", got)
+	}
+	if got := strings.Join(c.timeline(id, "connections.loaded"), ""); !strings.Contains(got, "Fake ACP has no http transport") {
+		t.Errorf("connections.loaded = %s", got)
+	}
+}
+
+// A model the agent does not take fails a new session.
+func TestACPSessionModelRefused(t *testing.T) {
+	for _, tt := range []struct{ model, want string }{
+		{"fake/typo", "Fake ACP does not offer the model fake/typo. It offers fake/one, fake/broken"},
+		{"fake/broken", "Fake ACP refused the model fake/broken"},
+	} {
+		t.Run(tt.model, func(t *testing.T) {
+			t.Setenv(fakeacp.EnvModels, "fake/one,fake/broken")
+			c := newACPTest(t)
+			ctx := context.Background()
+			const id = "tsk_acp_refused"
+			task := model.Task{ID: id, Title: "refused", Prompt: "say hello", RepoPath: t.TempDir(), AgentKind: acpKind, AgentModel: tt.model, Status: model.TaskQueued}
+			if err := c.st.CreateTask(ctx, task); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := c.o.StartTask(ctx, id); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("StartTask = %v, want %q", err, tt.want)
+			}
+			waitTaskStatus(t, c.st, id, model.TaskFailed)
+			if got := c.acpPrompts(); len(got) != 0 {
+				t.Fatalf("the agent got %v", got)
+			}
+		})
+	}
+}
+
+// An agent that no longer has the model keeps the session, not the model.
+func TestACPSessionModelGone(t *testing.T) {
+	t.Setenv(fakeacp.EnvModels, "fake/one,fake/two")
+	t.Setenv(fakeacp.EnvSessions, "*")
+	c := newACPTest(t)
+	const id = "tsk_acp_gone_model"
+	go c.o.sweepLoop(t.Context())
+	c.start(id, "run a command", func(task *model.Task) { task.AgentModel = "fake/two" })
+	c.asked(id, "")
+	first := c.lastRun(id)
+	c.killACP(first)
+	waitTaskStatus(t, c.st, id, model.TaskFailed)
+	t.Setenv(fakeacp.EnvModels, "fake/one")
+	if _, err := c.o.RetryTask(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	waitTaskStatus(t, c.st, id, model.TaskReview)
+	last := c.lastRun(id)
+	if !last.Resumed || last.AgentSessionID != first.AgentSessionID {
+		t.Fatalf("second run = %+v", last)
+	}
+	c.conversation(last.ID, "Fake ACP did not take the model fake/two: the session goes on with fake/one.")
+}
+
+// A model that went to the agent as a flag may have another name in the
+// protocol, or none.
+func TestACPSessionModelFlag(t *testing.T) {
+	for _, models := range []string{"none", "fake/one,fake/two"} {
+		t.Run(models, func(t *testing.T) {
+			t.Setenv(fakeacp.EnvModels, models)
+			c := newACPTest(t)
+			c.o.Close()
+			c.deps.Config.Agents.Custom[0].ModelFlag = "--model"
+			c.serve()
+			const id = "tsk_acp_flag"
+			c.start(id, "say hello", func(task *model.Task) { task.AgentModel = "two" })
+			waitTaskStatus(t, c.st, id, model.TaskReview)
+			if said := c.conversation(c.lastRun(id).ID, "Hello from ACP."); strings.Contains(said, "does not let") {
+				t.Errorf("conversation = %s", said)
+			}
+			if got := c.received(); !strings.Contains(got, `"--model`) || c.models() != "" {
+				t.Errorf("the agent received:\n%s", got)
+			}
+		})
+	}
+}
+
+// An agent that quotes what it got in an error gives no value away.
+func TestACPSessionErrorIsMasked(t *testing.T) {
+	t.Setenv(fakeacp.EnvMCP, "http")
+	t.Setenv(fakeacp.EnvQuotes, "1")
+	c := newACPTest(t)
+	c.connections()
+	ctx := context.Background()
+	const id = "tsk_acp_quotes"
+	task := model.Task{ID: id, Title: "quotes", Prompt: "say hello", RepoPath: t.TempDir(), AgentKind: acpKind, Status: model.TaskQueued}
+	if err := c.st.CreateTask(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	_, err := c.o.StartTask(ctx, id)
+	if err == nil || !strings.Contains(err.Error(), "[connection files]") || strings.Contains(err.Error(), acpEnvSecret) || strings.Contains(err.Error(), acpHeaderSecret) {
+		t.Errorf("StartTask = %v", err)
+	}
+	waitTaskStatus(t, c.st, id, model.TaskFailed)
+	c.noSecret(id)
+}
+
+func TestACPSettings(t *testing.T) {
+	c := newACPTest(t)
+	c.connections()
+	if m, e, err := c.o.normalizeAgentModelFor(acpKind, " fake/two ", ""); err != nil || m != "fake/two" || e != "" {
+		t.Errorf("model = %q, %q, %v", m, e, err)
+	}
+	for _, bad := range [][2]string{{"", "high"}, {"claude-opus,newest", ""}} {
+		if _, _, err := c.o.normalizeAgentModelFor(acpKind, bad[0], bad[1]); !errors.Is(err, ErrInvalid) {
+			t.Errorf("model and effort %q = %v, want ErrInvalid", bad, err)
+		}
+	}
+	if m, _, err := validateDefaultAgentModel(c.o.conf(), acpKind, "fake/two", ""); err != nil || m != "fake/two" {
+		t.Errorf("default model = %q, %v", m, err)
+	}
+	a, _ := c.o.adapterFor(acpKind)
+	if _, caps := a.Capabilities(c.o.tr); !contains(caps, "model") || contains(caps, "effort") {
+		t.Errorf("capabilities = %v", caps)
+	}
+	menu, err := c.o.AgentModelsFor(t.Context(), AgentModelsQuery{Kind: acpKind})
+	if err != nil || menu.Models == nil || len(menu.Models) != 0 || menu.Error != "" {
+		t.Errorf("models = %+v, %v", menu, err)
+	}
+	in := c.o.subtaskInput(model.Task{ID: "tsk_parent", AgentKind: acpKind, AgentModel: "fake/two"}, subtasks.Proposal{Model: "another"}, "")
+	if in.AgentModel == nil || *in.AgentModel != "fake/two" || !in.inheritedModel {
+		t.Errorf("a subtask's model = %v, want its parent's", in.AgentModel)
+	}
+	section, err := c.o.connectionsSection(t.Context(), "", acpKind)
+	if err != nil || !strings.Contains(section, "files") || !strings.Contains(section, "unless you do not support its transport") {
+		t.Errorf("connections section = %s, %v", section, err)
+	}
+}
+
 func TestACPOnRunner(t *testing.T) {
+	t.Setenv(fakeacp.EnvMCP, "http")
+	t.Setenv(fakeacp.EnvModels, "fake/one,fake/two")
 	c := newACPTest(t)
 	r := putOnRunner(t, c)
 	r.connect()
+	r.connections()
 	const id = "tsk_acp_runner"
-	run := r.startThere(id, "run a command")
+	r.start(id, "run a command", func(task *model.Task) { task.RunnerID, task.AgentModel = r.id, "fake/two" })
+	run := r.lastRun(id)
+	if got := r.opened("session/new"); got != acpFiles+","+acpRemote {
+		t.Errorf("MCP servers = %s", got)
+	}
+	if got := r.models(); got != "fake/two" {
+		t.Errorf("models set = %q", got)
+	}
 	d := r.asked(id, "")
 	if run.Transport != model.TransportACP || run.RunnerID != r.id {
 		t.Fatalf("run = %+v", run)

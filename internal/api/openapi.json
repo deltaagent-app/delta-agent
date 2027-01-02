@@ -26137,7 +26137,7 @@
     },
     "/api/agents/{kind}/models": {
       "get": {
-        "description": "handleAgentModels returns the model and effort menu for one agent kind.\n?account= names the Claude account whose settings supply the defaults and\nlimit the models. ?project= names the project whose directory supplies the\nOpenCode default and Claude's project settings. ?runner= names the remote\nrunner the task would run on. What the signed-in person blocked is marked,\nfor work in that project; an agent's token gets no marks.\n\n**Documented contract:** Body: `?account=` (claude), `?project=` (opencode, claude), `?runner=` · Returns: `AgentModels` (404 unknown kind or project, 400 custom kind or unknown account)",
+        "description": "handleAgentModels returns the model and effort menu for one agent kind.\n?account= names the Claude account whose settings supply the defaults and\nlimit the models. ?project= names the project whose directory supplies the\nOpenCode default and Claude's project settings. ?runner= names the remote\nrunner the task would run on. What the signed-in person blocked is marked,\nfor work in that project; an agent's token gets no marks.\n\n**Documented contract:** Body: `?account=` (claude), `?project=` (opencode, claude), `?runner=` · Returns: `AgentModels` (404 unknown kind or project, 400 unknown account or a custom kind that takes neither model nor effort; the list of one that does is empty)",
         "operationId": "getAgentsByKindModels",
         "parameters": [
           {

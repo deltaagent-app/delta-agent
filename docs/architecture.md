@@ -1243,8 +1243,10 @@ the username or password.
   tools (Claude `--allowedTools=mcp__<name>`, Codex
   `default_tools_approval_mode="approve"`, OpenCode a `"<name>_*": "allow"`
   permission). Every run records `connections.loaded` with what it loaded,
-  what it skipped (and why) and which connections were `auto_approved`. A custom agent kind loads API connections
-  only. A sandboxed run gets none of these values: its CLI talks MCP to its own
+  what it skipped (and why) and which connections were `auto_approved`. A custom agent
+  over ACP gets its MCP servers, and records them, when its session opens
+  (`acpBridged.connect`); any other custom kind loads API connections only.
+  A sandboxed run gets none of these values: its CLI talks MCP to its own
   gateway and the server makes the call, held to the project's setting per tool
   (`connection_tool`; `docs/runtime-model.md`, Connections through the gateway).
 - **Secrets.** A shared secret is a `secret` row with an empty `project_id`.

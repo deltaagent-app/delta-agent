@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"deltaagent.app/delta-agent/internal/acp"
@@ -16,15 +17,18 @@ import (
 )
 
 // In a project with the sandbox an ACP agent runs in there, in the home that
-// its tasks share, and its session's log stays outside it.
+// its tasks share, and its session's log stays outside it. It gets no MCP
+// server: their values never go into the sandbox.
 func TestACPSessionInTheSandbox(t *testing.T) {
 	needBubblewrap(t)
 	c := newACPTest(t)
 	_, change := bridgeInSandbox(t, c, acpKind, fakeacp.EnvLog, model.PermissionAsk)
+	c.connections()
 	home := taskhome.AgentDir(c.deps.Config.Storage.DataDir, acpKind)
 	const id = "tsk_acp_box"
 	c.start(id, "say hello", func(task *model.Task) {
 		change(task)
+		task.AgentModel = "fake/two"
 		c.log = filepath.Join(home, "agent.log")
 	})
 	waitTaskStatus(t, c.st, id, model.TaskReview)
@@ -36,6 +40,16 @@ func TestACPSessionInTheSandbox(t *testing.T) {
 	if len(c.acpPrompts()) != 1 {
 		t.Errorf("the agent in the sandbox got %q", c.acpPrompts())
 	}
+	if got := c.opened("session/new"); got != "" {
+		t.Errorf("MCP servers = %s", got)
+	}
+	if got := c.models(); got != "fake/two" {
+		t.Errorf("models set = %q", got)
+	}
+	if got := strings.Join(c.timeline(id, "connections.loaded"), ""); !strings.Contains(got, "custom agents do not load MCP servers") {
+		t.Errorf("connections.loaded = %s", got)
+	}
+	c.noSecret(id)
 	h := c.o.localHost()
 	spec, err := agentbridge.ReadSpec(bridgeFiles(h, run.ID).Spec)
 	if err != nil {

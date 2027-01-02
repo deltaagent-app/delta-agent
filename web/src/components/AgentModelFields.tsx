@@ -113,11 +113,11 @@ function effortHint(
  * GET /api/agents/{kind}/models: the families first, each with the version it
  * means now, then every version as a pin. Models another subscription pays
  * for come last, under that plan's name. It falls back to free text only when
- * the list cannot be loaded. The effort select offers the levels of the chosen
+ * the list cannot be loaded or is empty, as a custom agent's is. The effort select offers the levels of the chosen
  * model, or of the version a family means now, when it is listed, else the
  * kind's general levels. Empty values mean "the
  * agent CLI's own default". Renders nothing for an agent without the model
- * capability (custom kinds, older servers).
+ * capability.
  */
 export function AgentModelFields({
   agent,
@@ -251,7 +251,7 @@ export function AgentModelFields({
       error: data.error,
       type: useSelect ? "no" : "yes",
     });
-  } else if (unlisted) {
+  } else if (unlisted && allModels.length) {
     modelHint = chosenFamily
       ? t("agentModelFields.family.none", { family: chosenFamily.label })
       : t("agentModelFields.unlisted", { model: unlisted });

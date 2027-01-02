@@ -29814,6 +29814,18 @@
     "defaultMessage": "Could not read the version: {error}.",
     "description": "First-run setup: an agent CLI's version command failed. {error} is the raw error."
   },
+  "server.status.acpConnectionsSkipped": {
+    "defaultMessage": "{agent} runs without the MCP {count, plural, one {connection} other {connections}} {names}: it does not support {count, plural, one {its} other {their}} transport.",
+    "description": "Status line in a task's conversation when a custom agent starts. {agent} is the agent's name, {names} lists the connections' names, separated by commas. The transport is how an MCP server is reached: http or sse."
+  },
+  "server.status.acpModelKept": {
+    "defaultMessage": "{agent} did not take the model {model}: the session goes on with {current}.",
+    "description": "Status line in a task's conversation when a custom agent resumes its session. {agent} is the agent's name, {model} the model id chosen for the task and {current} the model id the session had."
+  },
+  "server.status.acpModelUnsupported": {
+    "defaultMessage": "{agent} does not let Delta Agent choose its model, so it does not run on {model} but on the model of its own configuration.",
+    "description": "Status line in a task's conversation when a custom agent starts. {agent} is the agent's name, {model} the model id chosen for the task."
+  },
   "server.status.agentClosed": {
     "defaultMessage": "{agent} judged this task done and closed it{accepted, select, yes {, and a person accepted that} other {}}: “{reason}” {evidence, select, request {Its {provider, select, gitlab {merge request !{number}} other {pull request #{number}}} was merged into {base}.} merged {Its work is in {base}.} other {It changed no code.}}",
     "description": "Status line in the conversation of a task that an agent of Agent mode marked done because it judged it done. {agent} is the agent's name, {reason} its own words and {base} a branch."

@@ -353,8 +353,8 @@ the project's sandbox says what is wrong, with a command where there is one.
   its home directory, and an artifact's source file in the checkout, keep
   what it wrote. Task briefs are not masked, because the agent needs them as
   written, and a value added as a secret after it was printed stays until
-  `delta-agent secrets scrub` runs. Custom agent kinds load API connections
-  only, not MCP servers. Remote MCP servers that need an OAuth sign-in use
+  `delta-agent secrets scrub` runs. Custom agent kinds without `protocol = "acp"`
+  load API connections only, not MCP servers. Remote MCP servers that need an OAuth sign-in use
   the agent CLI's own flow; Delta Agent stores only static headers.
 - **Review never auto-completes.** A settled turn stays `review` (or
   `waiting`) until a human acts. Exiting the agent does not auto-complete

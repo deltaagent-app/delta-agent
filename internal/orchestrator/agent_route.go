@@ -42,6 +42,8 @@ type agentLaunch struct {
 	host   *host
 	scope  *taskScope
 	params herdr.AgentStartParams
+	// conns is what the run loads. An ACP agent gets its MCP servers from it.
+	conns runConnections
 	// planUsage has a Claude run report its account's plan usage.
 	planUsage bool
 	// ownSignIn: the run uses the machine's own sign-in, not a held one.

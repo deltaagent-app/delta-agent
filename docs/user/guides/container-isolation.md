@@ -243,7 +243,7 @@ and update checks). It connects only to
   `generativelanguage.googleapis.com`, and its `businessaicode`, `aiplatform`,
   `discoveryengine`, `cloudcode-pa`, `aicode` and `www.googleapis.com` API
   hosts. A custom agent has none: list its API
-  in `allow`;
+  in `allow`, and the hosts of the MCP connections it uses;
 - the hosts in `allow`:
 
 ```toml

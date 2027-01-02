@@ -104,3 +104,36 @@ func TestEventLogAppendsAndMendsAHalfLine(t *testing.T) {
 		t.Error("a session without an id got a log")
 	}
 }
+
+func TestModelOption(t *testing.T) {
+	for _, tt := range []struct{ name, options, id, current, values string }{
+		{"flat", `[{"id":"mode","category":"mode","currentValue":"ask"},{"id":"m","category":"model","currentValue":"a","options":[{"value":"a","name":"A"},{"value":"b","name":"B"}]}]`, "m", "a", "a b"},
+		{"groups", `[{"id":"model","currentValue":"b","options":[{"group":"g","name":"G","options":[{"value":"a","name":"A"}]},{"group":"h","name":"H","options":[{"value":"b","name":"B"}]}]}]`, "model", "b", "a b"},
+		{"no choice", `[{"id":"model","category":"model","currentValue":"a"}]`, "model", "a", ""},
+		{"another category", `[{"id":"model","category":"mode","currentValue":"a"}]`, "", "", ""},
+		{"none", `[]`, "", "", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var options []ConfigOption
+			if err := json.Unmarshal([]byte(tt.options), &options); err != nil {
+				t.Fatal(err)
+			}
+			o := ModelOption(options)
+			if o == nil {
+				o = &ConfigOption{}
+			}
+			if got := strings.Join(o.Values(), " "); o.ID != tt.id || o.Current() != tt.current || got != tt.values {
+				t.Errorf("model option = %q at %q of %q", o.ID, o.Current(), got)
+			}
+			logged := SessionUpdate{Type: UpdateConfig, ConfigOptions: options}.ForLog()
+			for i, l := range logged.ConfigOptions {
+				if l.Options != nil || string(l.CurrentValue) != string(options[i].CurrentValue) {
+					t.Errorf("logged = %+v", l)
+				}
+			}
+			if tt.values != "" && ModelOption(options).Options == nil {
+				t.Error("ForLog changed the update itself")
+			}
+		})
+	}
+}

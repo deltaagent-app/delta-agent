@@ -91,7 +91,16 @@ func (a *acpAgent) reply(cmd Command) any {
 	return m
 }
 
-func (a *acpAgent) answered(string, rpcMessage) {}
+// answered logs a changed setting, as the model of the session may be one: an
+// agent need not report what it was asked to change.
+func (a *acpAgent) answered(method string, m rpcMessage) {
+	var r acp.SessionResult
+	if method != acp.MethodSessionSetOption || m.Error != nil || json.Unmarshal(m.Result, &r) != nil || len(r.ConfigOptions) == 0 {
+		return
+	}
+	u := acp.SessionUpdate{Type: acp.UpdateConfig, ConfigOptions: r.ConfigOptions}
+	a.write(acp.LogEntry{Type: acp.LogUpdate, Update: u.ForLog()})
+}
 
 func (a *acpAgent) ended() {
 	a.write(acp.LogEntry{Type: acp.LogEnd})

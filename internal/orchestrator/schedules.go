@@ -904,10 +904,6 @@ func (o *Orchestrator) inheritScheduleAgentModel(ctx context.Context, sched *mod
 	if err != nil {
 		return err
 	}
-	if !supportsModelSelection(sched.AgentKind) {
-		// A schedule stores a model for the built-in agents only.
-		def = agentModelLayer{}
-	}
 	mdl, effort := resolveAgentModel(sched.AgentKind, reqModel, reqEffort, layers...)
 	sched.AgentModel, sched.AgentEffort = applyAccountModelDefault(def, reqModel, reqEffort, mdl, effort)
 	return nil
@@ -926,7 +922,7 @@ func (o *Orchestrator) validateSchedule(sched *model.Schedule, in ScheduleInput)
 	if sched.AgentKind != "" && !o.conf().AllowedAgent(sched.AgentKind) {
 		return errAgentNotEnabled(sched.AgentKind)
 	}
-	mdl, effort, err := validateDefaultAgentModel(sched.AgentKind, sched.AgentModel, sched.AgentEffort)
+	mdl, effort, err := validateDefaultAgentModel(o.conf(), sched.AgentKind, sched.AgentModel, sched.AgentEffort)
 	if err != nil {
 		return err
 	}

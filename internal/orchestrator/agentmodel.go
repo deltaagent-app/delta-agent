@@ -18,6 +18,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/modelcatalog"
 	"deltaagent.app/delta-agent/internal/transcript"
@@ -41,7 +42,8 @@ import (
 //	          (openai/<model>) or Claude Agent runs in Claude Code
 //	          (claude-agent/<model>) may be chosen.
 //
-// Custom agents have no descriptor, so they cannot take a model or effort.
+// A custom agent takes them by the flags of its descriptor, and a model over
+// ACP once its session is open (acp_session.go).
 //
 // The model may also be a family whose newest version is wanted
 // (modelcatalog.Choice, "claude-opus,newest"). It is stored as chosen and
@@ -163,11 +165,11 @@ func normalizeBuiltinModel(kind, mdl, effort string) (string, string, error) {
 // validateDefaultAgentModel checks the model/effort stored on a template,
 // profile or schedule. Those are defaults for a specific agent, so they need
 // one.
-func validateDefaultAgentModel(kind, mdl, effort string) (string, string, error) {
+func validateDefaultAgentModel(cfg *config.Config, kind, mdl, effort string) (string, string, error) {
 	if strings.TrimSpace(kind) == "" && (strings.TrimSpace(mdl) != "" || strings.TrimSpace(effort) != "") {
 		return "", "", fmt.Errorf("%w: agent_model and agent_effort require agent_kind", ErrInvalid)
 	}
-	return normalizeAgentModel(kind, mdl, effort)
+	return normalizeAgentModelIn(cfg, strings.TrimSpace(kind), mdl, effort)
 }
 
 // dropStaleAgentModel clears a stored model/effort when an update switches
@@ -895,6 +897,11 @@ func (o *Orchestrator) AgentModelsFor(ctx context.Context, q AgentModelsQuery) (
 	kind := strings.TrimSpace(q.Kind)
 	if !o.conf().AllowedAgent(kind) {
 		return nil, fmt.Errorf("%w: agent kind %q", ErrNotFound, kind)
+	}
+	if a, ok := o.adapterFor(kind); ok && !supportsModelSelection(kind) && a.SupportsModelSelection() {
+		// A custom agent lists its models to nobody, or only in a session of
+		// its own: the UI takes one as text.
+		return &AgentModels{Kind: kind, Models: []AgentModelOption{}, Families: []AgentModelFamily{}, Efforts: append([]string{}, a.Spec().Launch.Efforts...)}, nil
 	}
 	if !supportsModelSelection(kind) {
 		return nil, fmt.Errorf("%w: agent kind %q does not support model or effort selection", ErrInvalid, kind)
