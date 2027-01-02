@@ -15,8 +15,8 @@ mode onto each CLI's own flags at launch, and the CLI enforces it:
 | --- | --- | --- | --- | --- |
 | **Agent's own settings** (`cli`) | nothing added | nothing added | nothing added | nothing added |
 | **Read only** | `--permission-mode dontAsk`, edits denied | `-s read-only -a never` | edits, shell and web denied | `--mode plan`, file writes, shell, web and MCP denied through `--settings` |
-| **Ask first** | `--permission-mode default` | `-s read-only -a on-request` | edits, shell and web ask | no auto mode (`agentMode` cleared), `toolPermission: request-review` and an ask rule for every file write through `--settings` |
-| **Auto-edit** | `--permission-mode acceptEdits` | `-s workspace-write -a on-request` | edits allowed; shell and web ask | `--mode accept-edits`, `toolPermission: request-review` through `--settings` |
+| **Ask first** | `--permission-mode default` | `-s read-only -a on-request -c approvals_reviewer="user"` | edits, shell and web ask | no auto mode (`agentMode` cleared), `toolPermission: request-review` and an ask rule for every file write through `--settings` |
+| **Auto-edit** | `--permission-mode acceptEdits` | `-s workspace-write -a on-request -c approvals_reviewer="user"` | edits allowed; shell and web ask | `--mode accept-edits`, `toolPermission: request-review` through `--settings` |
 | **Sandboxed** | `--permission-mode dontAsk` with Claude's Bash sandbox on, no network, edits in the folder allowed | `-s workspace-write -a never`, no network | edits allowed; shell and web denied | `--sandbox --mode auto`: edits allowed, commands in its terminal sandbox without network, web and MCP denied through `--settings` |
 | **Full auto** | `--permission-mode bypassPermissions` | `-s danger-full-access -a never` | `--auto`, everything allowed | `--dangerously-skip-permissions --mode auto`, everything allowed through `--settings` |
 
@@ -76,6 +76,11 @@ Limits worth knowing:
 - **Full auto** on Claude shows Claude's one-time "Bypass Permissions mode"
   warning for each account. Delta Agent relays it to you like any dialog; it does
   not accept it for you.
+- Codex can let an automatic reviewer approve its requests
+  (`approvals_reviewer = "auto_review"` in your `config.toml` or in the
+  repository's `.codex/config.toml`). Ask first and Auto-edit override that,
+  so you are asked. With **Agent's own settings** the Codex setting applies
+  and you may not be asked.
 - OpenCode has no command sandbox, so its Read only and Sandboxed modes deny
   the shell outright.
 - Antigravity CLI's Read only mode is Plan mode, an instruction to the agent,
