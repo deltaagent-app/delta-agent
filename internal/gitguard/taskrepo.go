@@ -34,6 +34,7 @@ import (
 //	state.json  what the host knows; the agent does not see this folder
 //	dotgit      the .git file of a linked worktree, naming git/
 //	none        an empty file, put over the alternates of borrowed objects
+//	no-modules  an empty folder, put where submodules would be made
 //	git/        the Git folder the agent writes in
 
 // TasksFolder is the name of the folder of the tasks' Git folders, next to a
@@ -334,11 +335,8 @@ func borrowable(ctx context.Context, ws *workspace, r *repository) ([]setting, [
 	if err != nil {
 		return nil, nil, err
 	}
-	for _, set := range settings {
-		if set.key == "extensions.partialclone" || strings.HasPrefix(set.key, "remote.") && strings.HasSuffix(set.key, ".promisor") && set.value != "false" {
-			return nil, nil, unsupported("%s is a partial clone, which fetches missing files while Git works. "+
-				"Fetch them all first: git fetch --refetch --no-filter, then unset %s", ws.Path, set.key)
-		}
+	if err := refusePartial(ws.Path, settings); err != nil {
+		return nil, nil, err
 	}
 	stores, err := objectStores(filepath.Join(ws.Common, "objects"))
 	return settings, stores, err
@@ -635,16 +633,7 @@ func (s *Store) taskMounts(ws *workspace, spec TaskSpec, stores []string, settin
 	if err := putFile(root, "objects/info/alternates", alternates.Bytes()); err != nil {
 		return nil, err
 	}
-	// The repositories of submodules can be read, not written. A linked
-	// worktree's .git files name them where they are.
-	modules := filepath.Join(ws.GitDir, "modules")
-	if ws.Kind != kindFile {
-		return out, put(modules, "modules")
-	}
-	if info, err := os.Stat(modules); err == nil && info.IsDir() {
-		add(modules, modules, true)
-	}
-	return out, nil
+	return out, submoduleMounts(ws, dir, put, add)
 }
 
 // dir is where the host's git runs for the task: the workspace, or the

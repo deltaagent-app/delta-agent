@@ -122,6 +122,24 @@ func TestRunnerRunsNothingFromAWorkspace(t *testing.T) {
 			copyGit(t, filepath.Join(dir, "moved"), filepath.Join(dir, ".git"))
 			return plantGit(t, filepath.Join(dir, ".git"))
 		}},
+		{"submodule's .git file leads elsewhere", true, false, func(t *testing.T, repo, dir string) string {
+			nested, own := filepath.Join(dir, "nested"), filepath.Join(dir, "own")
+			git(t, dir, "init", "-q", nested)
+			git(t, nested, "-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "-q", "--allow-empty", "-m", "n")
+			if err := os.Rename(filepath.Join(nested, ".git"), own); err != nil {
+				t.Fatal(err)
+			}
+			for name, text := range map[string]string{
+				"nested/.git": "gitdir: ../own\n",
+				".gitmodules": "[submodule \"n\"]\n\tpath = nested\n\turl = ../own\n\tignore = none\n\tupdate = !false\n",
+			} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			git(t, dir, "add", "nested", ".gitmodules")
+			return plantGit(t, own)
+		}},
 		{"nested repository", true, false, func(t *testing.T, repo, dir string) string {
 			nested := filepath.Join(dir, "nested")
 			git(t, dir, "init", "-q", nested)

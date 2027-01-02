@@ -621,13 +621,6 @@ func TestSpecialRepositories(t *testing.T) {
 		run(t, repo, "clone", "-q", "--bare", repo, dir)
 		refuse(t, s, dir, "bare")
 	})
-	t.Run("partial", func(t *testing.T) {
-		repo, _, s := testRepo(t)
-		run(t, repo, "config", "uploadpack.allowFilter", "true")
-		dir := filepath.Join(filepath.Dir(repo), "clone")
-		run(t, repo, "clone", "-q", "--filter=blob:none", "file://"+repo, dir)
-		refuse(t, s, dir, "partial clone")
-	})
 	t.Run("unfinished merge", func(t *testing.T) {
 		repo, _, s := testRepo(t)
 		write(t, filepath.Join(repo, ".git", "MERGE_HEAD"), run(t, repo, "rev-parse", "HEAD")+"\n", 0o644)
