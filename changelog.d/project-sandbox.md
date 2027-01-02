@@ -83,10 +83,13 @@
   what an admin set for the project: allow, ask or refuse, and "only reads" for
   Read only. In Ask first a tool nobody decided about asks you, and a tool whose
   description or input changed counts as not decided again. A server that runs as a
-  program gets a sandbox of its own, and Antigravity CLI loads connections there
-  too. An API connection asks once per task in Ask first and opens only its own
-  host. Connections that sign in through the browser, or hold a sign-in for a Git
-  host, are not available in the sandbox. A runner needs this version. See
+  program gets a sandbox of its own, with the memory limit of a task: at the limit it
+  is stopped and the agent reads why. Without containers that needs a systemd user
+  session; where nothing can limit it, it does not start and the Connections page says
+  so. Antigravity CLI loads connections in the sandbox too. An API connection asks once
+  per task in Ask first and opens only its own host. Connections that sign in through
+  the browser, or hold a sign-in for a Git host, are not available in the sandbox. A
+  runner needs this version. See
   [Connections in the sandbox](docs/user/concepts/permissions.md#connections-in-the-sandbox).
 - **Checks run in the task's sandbox.** A check of a sandboxed task reaches only the
   hosts that task could, with its limits, and cannot commit or see a sign-in. It

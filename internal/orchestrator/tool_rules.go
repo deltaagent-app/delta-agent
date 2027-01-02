@@ -118,7 +118,8 @@ type ConnectionToolList struct {
 	Connection *model.ConnectionTool `json:"connection,omitempty"`
 	// Unavailable says why a sandboxed task does not get the connection.
 	Unavailable string `json:"unavailable,omitempty"`
-	// UnavailableCode names that reason: git_sign_in or browser_sign_in.
+	// UnavailableCode names that reason: git_sign_in, browser_sign_in or
+	// no_memory_limit.
 	UnavailableCode string `json:"unavailable_code,omitempty"`
 	// Dropped counts the tools left out of a fresh list because they have no
 	// usable name or input, or a name that comes twice.
@@ -205,7 +206,7 @@ func (o *Orchestrator) RefreshConnectionTools(ctx context.Context, projectID, co
 	}
 	defer link.close()
 	if err := o.listTools(ctx, link); err != nil {
-		return nil, conflict("the tools of %s could not be read: %s", c.Name, o.toolProblem(*c, err))
+		return nil, conflict("the tools of %s could not be read: %s", c.Name, o.toolProblem(*c, link.ended(err)))
 	}
 	o.bus.Publish(events.Event{Type: events.ConnectionUpdated})
 	out, err := o.connectionToolList(ctx, projectID, *c)

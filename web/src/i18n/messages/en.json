@@ -11988,6 +11988,10 @@
     "defaultMessage": "Not available in the sandbox: this connection holds a sign-in for a Git host, and a sandboxed task never gets one. Delta Agent pushes the task’s branch.",
     "description": "On a connection of a project whose tasks run in a sandbox."
   },
+  "connectionTools.unavailable.memory": {
+    "defaultMessage": "Not available in the sandbox: this connection is a program, and Delta Agent cannot limit its memory on this server. Settings › Health says what the server needs (Task memory limits).",
+    "description": "On a connection of a project whose tasks run in a sandbox. Settings › Health and Task memory limits are names in the app."
+  },
   "connectionTools.unavailable.other": {
     "defaultMessage": "Not available in the sandbox: {reason}",
     "description": "On a connection of a project whose tasks run in a sandbox. {reason} is in English."
@@ -28955,7 +28959,7 @@
     "description": "Settings › Health: a check's finding when Delta Agent itself runs in its Docker image."
   },
   "server.health.security.taskScope.image.explain": {
-    "defaultMessage": "There is no systemd in the container to cap each task, and the container may not write its own cgroup. A task's build or browser can use all the memory the container may; when that runs out, the kernel kills a task's build or browser before an agent or the server.",
+    "defaultMessage": "There is no systemd in the container to cap each task, and the container may not write its own cgroup. A task's build or browser can use all the memory the container may; when that runs out, the kernel kills a task's build or browser before an agent or the server. An MCP server that runs as a program does not start in the bubblewrap sandbox without such a limit.",
     "description": "Settings › Health: what running inside Delta Agent's container image without per-task cgroups means for task memory. A cgroup is the kernel's group of processes with its own limits."
   },
   "server.health.security.taskScope.image.fix": {
@@ -28971,7 +28975,7 @@
     "description": "Settings › Health: a check's finding. {high} and {max} are sizes such as 4G; high slows a task down, max is its limit."
   },
   "server.health.security.taskScope.ranks.explain": {
-    "defaultMessage": "Delta Agent starts each task in a systemd scope capped at {max} when a systemd user manager runs; without one, a task's build or browser can take the whole machine, though the kernel kills it before an agent or the server when memory runs out.",
+    "defaultMessage": "Delta Agent starts each task in a systemd scope capped at {max} when a systemd user manager runs; without one, a task's build or browser can take the whole machine, though the kernel kills it before an agent or the server when memory runs out. An MCP server that runs as a program does not start in the bubblewrap sandbox without such a limit.",
     "description": "Settings › Health: what tasks without a memory limit but with OOM ranks means. systemd is a program; a scope is its group of processes. {max} is a size such as 6G."
   },
   "server.health.security.taskScope.reason.noRuntimeDir": {
@@ -28995,7 +28999,7 @@
     "description": "Settings › Health: a check's finding. {reason} says why (such as no systemd user manager), worded by its own message."
   },
   "server.health.security.taskScope.unavailable.explain": {
-    "defaultMessage": "Delta Agent starts each task in a systemd scope capped at {max} when a systemd user manager runs; without one, a task's build or browser can take the whole machine.",
+    "defaultMessage": "Delta Agent starts each task in a systemd scope capped at {max} when a systemd user manager runs; without one, a task's build or browser can take the whole machine. An MCP server that runs as a program does not start in the bubblewrap sandbox without such a limit.",
     "description": "Settings › Health: what tasks without a memory limit means. systemd is a program; a scope is its group of processes. {max} is a size such as 6G."
   },
   "server.health.security.taskScope.unbounded.explain": {
@@ -30077,6 +30081,10 @@
   "server.status.toolsSignIn": {
     "defaultMessage": "{connection} is not available: it signs in through the browser, which a sandboxed task cannot do.",
     "description": "Status line in a task's conversation. {connection} is the name of a connection to an MCP server."
+  },
+  "server.status.toolsStopped": {
+    "defaultMessage": "{connection} stopped working: {reason}. Delta Agent starts it again when the agent calls it.",
+    "description": "Status line in a task's conversation. {connection} is the name of a connection to an MCP server that is a program; {reason} is in English."
   },
   "server.status.transcriptMissing": {
     "defaultMessage": "Delta Agent has not found {agent}'s conversation log for this run, so nothing is shown here yet. It keeps looking. To watch the agent now, open the terminal drawer, or run `herdr session attach {session}` and open workspace {workspace}.",

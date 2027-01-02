@@ -1474,7 +1474,8 @@ var (
 	msgScopeImageExplain = i18n.Define("server.health.security.taskScope.image.explain",
 		"There is no systemd in the container to cap each task, and the container may not write its own cgroup. "+
 			"A task's build or browser can use all the memory the container may; when that runs out, the kernel kills "+
-			"a task's build or browser before an agent or the server.",
+			"a task's build or browser before an agent or the server. "+
+			"An MCP server that runs as a program does not start in the bubblewrap sandbox without such a limit.",
 		"Settings › Health: what running inside Delta Agent's container image without per-task cgroups means for task memory. A cgroup is the kernel's group of processes with its own limits.")
 	msgScopeImageFix = i18n.Define("server.health.security.taskScope.image.fix",
 		"Give the container a memory limit (deploy.resources.limits.memory in compose, or docker run --memory); "+
@@ -1486,7 +1487,8 @@ var (
 	msgScopeRanksExplain = i18n.Define("server.health.security.taskScope.ranks.explain",
 		"Delta Agent starts each task in a systemd scope capped at {max} when a systemd user manager runs; "+
 			"without one, a task's build or browser can take the whole machine, though the kernel kills it "+
-			"before an agent or the server when memory runs out.",
+			"before an agent or the server when memory runs out. "+
+			"An MCP server that runs as a program does not start in the bubblewrap sandbox without such a limit.",
 		"Settings › Health: what tasks without a memory limit but with OOM ranks means. systemd is a program; a scope is its group of processes. {max} is a size such as 6G.")
 	msgScopeTitle = i18n.Define("server.health.security.taskScope.title", "Task memory limits",
 		"Settings › Health: the title of the check of each task's memory limit.")
@@ -1501,7 +1503,8 @@ var (
 		"Settings › Health: a check's finding. {reason} says why (such as no systemd user manager), worded by its own message.")
 	msgScopeUnavailableExplain = i18n.Define("server.health.security.taskScope.unavailable.explain",
 		"Delta Agent starts each task in a systemd scope capped at {max} when a systemd user manager runs; "+
-			"without one, a task's build or browser can take the whole machine.",
+			"without one, a task's build or browser can take the whole machine. "+
+			"An MCP server that runs as a program does not start in the bubblewrap sandbox without such a limit.",
 		"Settings › Health: what tasks without a memory limit means. systemd is a program; a scope is its group of processes. {max} is a size such as 6G.")
 	msgScopeFix = i18n.Define("server.health.security.taskScope.fix",
 		"Run the server inside a systemd user session (with XDG_RUNTIME_DIR set)",

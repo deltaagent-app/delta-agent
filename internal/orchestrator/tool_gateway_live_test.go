@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/mcp"
 	"deltaagent.app/delta-agent/internal/mcp/mcptest"
 	"deltaagent.app/delta-agent/internal/model"
@@ -86,7 +87,17 @@ echo "gateways $(find / -xdev -path '*/container/gw/*' -maxdepth 8 2>/dev/null |
 			at, _ := url.Parse(srv.URL)
 			probe := strings.NewReplacer("PATTERN", pattern, "LIVE_MCP_HOST", at.Host).Replace(script)
 			var notes, files *model.Connection
-			live := liveSandbox(t, engine, model.PermissionSandbox, probe, false, nil, nil, func(o *Orchestrator, task model.Task, run model.Run) {
+			runtimeDir := os.Getenv("XDG_RUNTIME_DIR")
+			slice := func(c *config.Config) { c.TaskScope.Slice = "platform-test.slice" }
+			live := liveSandbox(t, engine, model.PermissionSandbox, probe, false, nil, slice, func(o *Orchestrator, task model.Task, run model.Run) {
+				if engine == liveBubblewrap {
+					// A program needs the user manager, which liveServer hides.
+					// Without one it runs with limits switched off.
+					t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
+					if run, _ := TaskScopeRunner(); run == "" {
+						setConfig(o, func(c *config.Config) { c.TaskScope.Enabled = boolp(false) })
+					}
+				}
 				o.SetContainerAPI(liveToolAPI(o))
 				p, err := o.st.CreateProject(ctx, model.Project{Name: "Live", Path: task.RepoPath})
 				if err != nil {

@@ -437,6 +437,36 @@ keeps the short invariants; this is the full text they summarise.
       are in its environment, not in argv. In a container it uses the server's
       image, not the project's. A variable that would steer the engine (`PATH`,
       `HOME`, `DOCKER_*`, …) is refused.
+    - **A program's memory** (`tool_limit.go`). In a container and in bubblewrap
+      alike it is limited to `[task_scope] memory_max` and `memory_swap_max`, for
+      the program and all it starts together. In bubblewrap it runs in a systemd
+      scope `delta-agent-mcp-<id>.scope` in the tasks' slice, or in a cgroup of that
+      name of Delta Agent's own (Task memory scope, above). It has no `memory_high`:
+      that would slow the program down for minutes while the agent's call waits.
+      The launcher (`sandbox-exec`) starts nothing unless it is in that scope and
+      the scope has a limit, and sets `memory.oom.group`, so the kernel ends the
+      whole program and not one process of it. systemd records the scope's name,
+      limits and a description with the connection's id, no command line and no
+      variable; a variable that would steer `systemd-run` (`SYSTEMD_*`) is refused.
+    - **Without a scope no program.** Where there is neither a systemd user
+      manager nor a cgroup that Delta Agent may write (its own image without the
+      steps in `docs/guides/remote.md`), the connection is not available in
+      bubblewrap: a limit per process does not hold what several use together,
+      and OOM ranks are no limit. The Connections page (`no_memory_limit`), the
+      call's error and the Task memory limits check in Health say so. `[task_scope]
+      enabled = false` is a person's choice for no limits, in both engines.
+    - **A program at its limit.** The server watches the scope's `memory.events`,
+      since systemd removes the scope with its last process. The agent's call fails
+      with the cause and the limit, and the conversation says it once. The next call
+      starts the program again. From the second failure in a row on, of any kind,
+      a run's program waits first: 10 s, 30 s, 1, 2, then 5 minutes (`toolHolds`).
+      One that ran for 10 minutes before it failed starts at once again. In a
+      container none of this changed: the call says that the server closed the
+      connection.
+    - **Ending a program** closes its input, then SIGTERM and SIGKILL after 3 s
+      each, then ends what is left in its scope. bubblewrap dies with the server.
+      What a killed server left all the same is ended by the 20 s sweep, only in
+      scopes with a mark in `<data dir>/sandbox/scopes/` that holds its own path.
     - **API connections** allowed at the start are in the run's environment. For
       the others the context names the request to read a value, which checks the
       setting each time; in Ask first a person answers once per task. A yes opens the connection's host and port in the

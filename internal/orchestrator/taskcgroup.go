@@ -384,7 +384,7 @@ func (o *Orchestrator) sweepTaskCgroupsOn(ctx context.Context, h *host) {
 			return
 		}
 		if !e.dir || !strings.HasSuffix(e.name, ".scope") ||
-			!(strings.HasPrefix(e.name, taskScopePrefix) || strings.HasPrefix(e.name, checkScopePrefix)) {
+			!(strings.HasPrefix(e.name, taskScopePrefix) || strings.HasPrefix(e.name, checkScopePrefix) || strings.HasPrefix(e.name, toolScopePrefix)) {
 			continue
 		}
 		if !e.modTime.IsZero() && time.Since(e.modTime) < taskCgroupKeepAge {

@@ -32,6 +32,13 @@ func launch(args []string) error {
 	if err != nil {
 		return err
 	}
+	if spec.Limit != nil {
+		report := os.NewFile(3, "report")
+		if err := holdTo(*spec.Limit, "/proc", "/sys/fs/cgroup", report); err != nil {
+			return fmt.Errorf("memory limit: %w", err)
+		}
+		_ = report.Close()
+	}
 	filter, err := filterFile()
 	if err != nil {
 		return err

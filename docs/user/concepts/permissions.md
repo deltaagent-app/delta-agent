@@ -421,7 +421,12 @@ connection opens the list, and **Read the tools** asks the server for it.
 - **A server that is a program** runs in a sandbox of its own, apart from the
   agent's: it reaches public hosts and the project's listed hosts, and neither the
   workspace nor Delta Agent. It uses the server's own container image or the
-  tools installed on the machine, so a program must be available there.
+  tools installed on the machine, so a program must be available there. It may use
+  as much memory as `[task_scope] memory_max` says (6G). A program that uses more is
+  stopped, the agent reads why, and its next call starts it again; one that keeps
+  failing has to wait longer each time. Without containers this needs a systemd user
+  session, or a cgroup that Delta Agent may write. Where neither is there, the
+  program does not start, and the Connections page says so.
 - **An API connection** has one setting. A task that may use it reads the
   credentials itself when it needs them, and its sandbox opens only the
   connection's own host. So it does hold that token, unlike that of an MCP server.

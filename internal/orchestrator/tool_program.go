@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -30,7 +31,8 @@ import (
 // opens public hosts and those the project lists, without Delta Agent's API. In
 // containers it runs in the instance's image: a project's own image comes from
 // files its agents write. Where no sandbox starts, the connection is not
-// available; the program never runs on the machine itself.
+// available; the program never runs on the machine itself. Its memory is
+// limited in both (containerLimits, tool_limit.go).
 
 const (
 	// toolGatewayPrefix starts the key of a program's gateway. With 16 more
@@ -66,21 +68,40 @@ func toolProgramEnvRefused(name string) bool {
 // toolCommand is a program ready to start.
 type toolCommand struct {
 	argv, env []string
+	// limit is the program's scope in bubblewrap, nil for a container and with
+	// limits switched off.
+	limit *toolLimit
+	// boxed is set for a program in bubblewrap.
+	boxed bool
 	// cleanup removes what it was started with, after it ended.
 	cleanup func()
 }
 
-// startToolProgram starts an MCP server that is a program. said is what it
-// complained about so far.
-func (o *Orchestrator) startToolProgram(ctx context.Context, projectID string, c model.Connection, owner string) (pipes *mcp.Pipes, said func() string, err error) {
+// toolProgram is an MCP server that is a program, as it runs.
+type toolProgram struct {
+	pipes mcp.Pipes
+	// said is what it complained about so far.
+	said func() string
+	// boxed is set for one in bubblewrap, and limit is its scope there.
+	boxed bool
+	limit *toolLimit
+	// started is when.
+	started time.Time
+	// oom is why the kernel ended it, nil when it did not. It is known once
+	// pipes.Stop returned.
+	oom error
+}
+
+// startToolProgram starts an MCP server that is a program.
+func (o *Orchestrator) startToolProgram(ctx context.Context, projectID string, c model.Connection, owner string) (*toolProgram, error) {
 	names := slices.Sorted(maps.Keys(c.Env))
 	for _, name := range names {
 		if toolProgramEnvRefused(name) {
-			return nil, nil, fmt.Errorf("its variable %s cannot be set for a program in a sandbox", name)
+			return nil, fmt.Errorf("its variable %s cannot be set for a program in a sandbox", name)
 		}
 	}
 	if !o.countProgram(1) {
-		return nil, nil, errors.New("too many MCP programs run on this server; try again later")
+		return nil, errors.New("too many MCP programs run on this server; try again later")
 	}
 	id := make([]byte, 8)
 	_, _ = rand.Read(id)
@@ -92,7 +113,7 @@ func (o *Orchestrator) startToolProgram(ctx context.Context, projectID string, c
 	command, err := o.toolCommand(ctx, projectID, c, key, names)
 	if err != nil {
 		undo()
-		return nil, nil, err
+		return nil, err
 	}
 	end := func() {
 		command.cleanup()
@@ -106,35 +127,68 @@ func (o *Orchestrator) startToolProgram(ctx context.Context, projectID string, c
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		end()
-		return nil, nil, err
+		return nil, err
 	}
 	out, err := cmd.StdoutPipe()
 	if err == nil {
-		err = cmd.Start()
+		err = startInLimit(cmd, command.limit)
 	}
 	if err != nil {
 		end()
-		return nil, nil, fmt.Errorf("start the program: %w", err)
+		return nil, fmt.Errorf("start the program: %w", err)
 	}
 	o.log.Debug("mcp program started", "connection", c.ID, "owner", owner, "pid", cmd.Process.Pid)
-	stop := sync.OnceValue(func() error {
-		defer end()
-		ended := make(chan error, 1)
-		go func() { ended <- cmd.Wait() }()
-		for _, kill := range []bool{false, true} {
-			select {
-			case err := <-ended:
-				return err
-			case <-time.After(toolStopWait):
-				checkrun.SignalGroup(cmd, kill)
-			}
-		}
-		return <-ended
-	})
-	return &mcp.Pipes{In: in, Out: out, Stop: stop}, func() string {
+	p := &toolProgram{boxed: command.boxed, limit: command.limit, started: time.Now(), said: func() string {
 		text, _ := tail.Result()
 		return text
-	}, nil
+	}}
+	p.pipes = mcp.Pipes{In: in, Out: out, Stop: sync.OnceValue(func() error {
+		defer end()
+		err, told := stopToolProgram(cmd)
+		if command.limit != nil {
+			p.oom = command.limit.why(err, told)
+		}
+		return err
+	})}
+	return p, nil
+}
+
+// startInLimit starts cmd, whose launcher reports the scope it is in when it
+// has one.
+func startInLimit(cmd *exec.Cmd, l *toolLimit) error {
+	if l == nil {
+		return cmd.Start()
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	cmd.ExtraFiles = []*os.File{w}
+	err = cmd.Start()
+	_ = w.Close()
+	if err != nil {
+		_ = r.Close()
+		return err
+	}
+	l.watch(r)
+	return nil
+}
+
+// stopToolProgram waits for a program whose input was closed, and ends it when
+// it stays. told reports whether it had to.
+func stopToolProgram(cmd *exec.Cmd) (err error, told bool) {
+	ended := make(chan error, 1)
+	go func() { ended <- cmd.Wait() }()
+	for _, kill := range []bool{false, true} {
+		select {
+		case err := <-ended:
+			return err, told
+		case <-time.After(toolStopWait):
+			checkrun.SignalGroup(cmd, kill)
+			told = true
+		}
+	}
+	return <-ended, told
 }
 
 // countProgram counts a program in or out, and refuses one too many.
@@ -213,12 +267,28 @@ func (o *Orchestrator) toolBox(ctx context.Context, c model.Connection, home, ke
 		return nil, fmt.Errorf("gateway: %w", err)
 	}
 	box.Gateway = gw.dir
-	argv, done, err := o.boxArgv(ctx, box, nil, append([]string{program.Path}, c.Args...)...)
+	limit, err := o.prepareToolLimit(ctx, c, key)
 	if err != nil {
 		return nil, err
 	}
+	box.Limit = limit.box()
+	argv, done, err := o.boxArgv(ctx, box, nil, append([]string{program.Path}, c.Args...)...)
+	if err != nil {
+		if limit != nil {
+			limit.end()
+		}
+		return nil, err
+	}
 	env := append(checkrun.EnvironOnly(agentKeepEnv...), sandbox.EnvListVar+"="+strings.Join(names, ","))
-	return &toolCommand{argv: argv, env: withValues(env, c.Env), cleanup: done}, nil
+	if limit != nil {
+		argv, env = slices.Concat(limit.before, argv), append(env, limit.env...)
+	}
+	return &toolCommand{argv: argv, env: withValues(env, c.Env), limit: limit, boxed: true, cleanup: func() {
+		done()
+		if limit != nil {
+			limit.end()
+		}
+	}}, nil
 }
 
 func (o *Orchestrator) toolContainer(ctx context.Context, c model.Connection, home, key string, policy *egress.Policy, names []string) (*toolCommand, error) {
