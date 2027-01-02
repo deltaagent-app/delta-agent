@@ -77,6 +77,18 @@ func (o *Orchestrator) refuseRunnerStart(ctx context.Context, task model.Task) e
 			if r := (&model.SandboxRecipe{Mounts: home.mounts()}); !runnerMakesHome(hello, r.HomeShared()) {
 				return errTaskHomeOldRunner
 			}
+			column, err := sandboxMode(permissionModeOf(task))
+			if err != nil {
+				return err
+			}
+			if r := (&model.SandboxRecipe{WebSearch: sandboxWebSearch(task.AgentKind, column)}); !runnerHoldsSearch(hello.Has, task.AgentKind, r) {
+				return errSandboxSearchOldRunner
+			}
+			if rc := o.runnerConn(task.RunnerID); rc != nil {
+				if err := o.refuseRunnerEngine(ctx, rc); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	if o.runnerMachine(task.RunnerID) {

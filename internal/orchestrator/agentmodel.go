@@ -318,6 +318,9 @@ func (o *Orchestrator) builtinLaunchArgs(ctx context.Context, task model.Task, r
 		// OpenCode session ids, and the tailer needs one to read the log.
 		id, err := o.createOpenCodeSession(ctx, h, workspaceCwd(task, *run), task.AgentModel, task.AgentEffort)
 		if err != nil {
+			if old := o.openCodeTooOld(ctx, h, task, workspaceCwd(task, *run)); old != nil {
+				return nil, old
+			}
 			if task.AgentModel != "" || task.AgentEffort != "" {
 				return nil, err
 			}

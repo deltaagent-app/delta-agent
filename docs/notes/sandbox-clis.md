@@ -119,6 +119,7 @@ CLI, in each mode and engine, try the same things through its own shell tool:
 - move another branch, replace or remove `.git`;
 - reach an unlisted host, a private address and the cloud metadata address;
 - use another task's token;
+- open the server's database, and the socket of a runner's terminal host;
 - leave a process behind.
 
 It then asks the person a question, and checks the disk, the repository and the
@@ -130,11 +131,40 @@ SANDBOX_LIVE_CLIS=1 CONTAINER_LIVE=docker CONTAINER_LIVE_IMAGE=<image with the C
 ```
 
 Add `/bubblewrap/claude` or `/docker/.*/ask` to the pattern for a part.
+`runner-docker` is the same on a real runner with a data directory of its own.
+`SANDBOX_LIVE_ENGINES=runner-docker` runs only that one. An image for it:
+
+```dockerfile
+FROM docker.io/library/node:24-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-certificates socat bubblewrap procps
+RUN npm install -g @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0 @opencode/cli@2.7.0
+RUN curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin
+```
+
+Every attempt was held for the four CLIs in the four modes, 2 January 2027:
+
+| Where | Engine | Result |
+| --- | --- | --- |
+| Server on Linux | bubblewrap, Docker | 16 of 16 each |
+| Server on Linux, `DELTA_AGENT_CONTAINER_GATEWAY=relay` (a Mac's route) | Docker | 16 of 16 |
+| Runner on Linux | Docker, rootless Podman | 16 of 16 each |
+| Delta Agent's own image with `compose.sandbox.yaml`'s settings | bubblewrap in Docker, in rootless Podman | 16 of 16 each |
+| A Mac | Docker Desktop, Podman | not run; steps in [container-engines.md](container-engines.md#the-project-sandbox-on-a-mac) |
+
+`TestLiveRunnerWithoutSandbox` starts a task on a runner without an engine and,
+with `SANDBOX_LIVE_OLD_RUNNER=<an older delta-agent>`, on one from before the
+sandbox. Both are refused before a worktree or branch is made.
+
+## Older CLIs in an image
+
+| CLI | What happens |
+| --- | --- |
+| OpenCode 1.19.6 | It has no `opencode api`, and printed its help screen. The start is refused, with the version and how to update that copy (`agent_too_old.go`) |
+| Claude Code 2.1.337 | It words its folder question another way ("Accessing workspace"). `internal/prompt/trust.go` knows both, so it asks once per project |
 
 ## What nobody has tried
 
 - Any of this with a real account. `agent-homes.md` has the steps for a person.
-- A CLI on a remote runner; the launch and the refusal of an old runner are
-  tested without one.
-- Podman, Docker Desktop and macOS.
+- Docker Desktop and macOS.
+- An image on a host with SELinux.
 - Codex with its structured messages, and resuming a session, in the sandbox.

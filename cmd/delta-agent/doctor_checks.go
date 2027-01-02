@@ -58,6 +58,9 @@ type checkEnv struct {
 	// outbound reports webhooks, push devices and issue trackers from what
 	// the server stored; nil (doctor) leaves them out.
 	outbound func(context.Context) []health.Check
+	// runnerSandboxes reports which runners can start a project's sandbox.
+	// Only the server is connected to them; nil leaves them out.
+	runnerSandboxes func(context.Context) []health.Check
 	// configIssues are config.Check's findings for configPath (unknown,
 	// deprecated and invalid keys). configIssuesChecked distinguishes a clean
 	// file from a run that did not inspect it.
@@ -1274,9 +1277,14 @@ func checkSecurity(ctx context.Context, env checkEnv, rep health.Reporter) {
 	}
 	if !cfg.Container.Enabled {
 		checkAgentIsolation(ctx, cfg, rep)
+		checkProjectSandbox(ctx, env, rep)
 		if hostOS == "linux" {
-			checkProjectSandbox(ctx, env, rep)
 			checkSandboxSignIns(ctx, cfg, rep)
+		}
+	}
+	if env.runnerSandboxes != nil {
+		for _, c := range env.runnerSandboxes(ctx) {
+			rep.Check(c)
 		}
 	}
 }

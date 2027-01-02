@@ -2716,12 +2716,34 @@ type Runner struct {
 	// VersionMismatch is set while a connected runner runs another
 	// version than the server.
 	VersionMismatch bool `json:"version_mismatch,omitempty"`
+	// Sandbox says whether a connected runner can start the sandbox of a
+	// project; nil while it has not said.
+	Sandbox *RunnerSandbox `json:"sandbox,omitempty"`
 	// Active counts its tasks holding a queue slot now; Tasks the tasks
 	// that have not ended.
 	Active    int       `json:"active"`
 	Tasks     int       `json:"tasks"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// What keeps a runner from starting a project's sandbox.
+const (
+	RunnerSandboxContainersOff = "containers_off" // [container] is off on the server
+	RunnerSandboxOldRunner     = "old_runner"
+	RunnerSandboxNoEngine      = "no_engine"
+)
+
+// RunnerSandbox is whether a runner can start the sandbox of a project. Engine
+// is the container engine that does it; otherwise Problem says what is missing:
+// containers_off, old_runner or no_engine.
+type RunnerSandbox struct {
+	Engine  string `json:"engine,omitempty"`
+	Problem string `json:"problem,omitempty"`
+	// Detail is what the runner said about its missing engine. Bubblewrap
+	// says that bubblewrap works there, which a runner does not use yet.
+	Detail     string `json:"detail,omitempty"`
+	Bubblewrap bool   `json:"bubblewrap,omitempty"`
 }
 
 // RunnerToken is a runner with its connect token, returned once when the

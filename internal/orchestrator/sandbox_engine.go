@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"os/exec"
-	"runtime"
 	"time"
 
 	"deltaagent.app/delta-agent/internal/config"
@@ -34,6 +33,15 @@ var (
 	msgProjectSandboxKernel = i18n.Define("server.health.security.projectSandbox.kernel",
 		"this system's kernel settings do not allow user namespaces, which bubblewrap needs",
 		"Settings › Health: a check's finding. bubblewrap is a program; user namespaces are a Linux kernel feature.")
+	msgProjectSandboxContainer = i18n.Define("server.health.security.projectSandbox.container",
+		"the container Delta Agent runs in does not let bubblewrap start a sandbox",
+		"Settings › Health: a check's finding. bubblewrap is a program.")
+	msgProjectSandboxMac = i18n.Define("server.health.security.projectSandbox.mac",
+		"on a Mac the sandbox needs containers, and [container] is off",
+		"Settings › Health: a check's finding. [container] is a config.toml section: keep it.")
+	msgProjectSandboxNoneHere = i18n.Define("server.health.security.projectSandbox.otherSystem",
+		"on this system the sandbox needs containers, and [container] is off",
+		"Settings › Health: a check's finding. [container] is a config.toml section: keep it.")
 	msgProjectSandboxFailed = i18n.Define("server.health.security.projectSandbox.failed", "bubblewrap cannot start a sandbox here",
 		"Settings › Health: a check's finding; what the program said is shown beside it. bubblewrap is a program.")
 	msgProjectSandboxAgentUser = i18n.Define("server.health.security.projectSandbox.agentUser",
@@ -48,6 +56,15 @@ var (
 	msgProjectSandboxKernelFix = i18n.Define("server.health.security.projectSandbox.fix.kernel",
 		"Allow unprivileged user namespaces in the kernel's settings (sysctl), or turn on [container]",
 		"Settings › Health: a fix. sysctl is a program; [container] is a config.toml section: keep both.")
+	msgProjectSandboxContainerFix = i18n.Define("server.health.security.projectSandbox.fix.container",
+		"Add compose.sandbox.yaml to the compose files the container starts with; docs/guides/remote.md says what its settings open",
+		"Settings › Health: a fix. compose.sandbox.yaml and docs/guides/remote.md are files: keep both names.")
+	msgProjectSandboxMacFix = i18n.Define("server.health.security.projectSandbox.fix.mac",
+		"Install and start Docker Desktop or Podman, and turn on [container]",
+		"Settings › Health: a fix. Docker Desktop and Podman are programs; [container] is a config.toml section: keep them.")
+	msgProjectSandboxContainersFix = i18n.Define("server.health.security.projectSandbox.fix.containers",
+		"Install Docker or Podman, and turn on [container]",
+		"Settings › Health: a fix. Docker and Podman are programs; [container] is a config.toml section: keep them.")
 	msgProjectSandboxOtherFix = i18n.Define("server.health.security.projectSandbox.fix.other",
 		"Solve what bwrap reports, or turn on [container]",
 		"Settings › Health: a fix. bwrap is a program; [container] is a config.toml section: keep both.")
@@ -98,10 +115,20 @@ func apparmorProfileCommand() string {
 }
 
 // BubblewrapCheck is the finding of probe, which starts bubblewrap as a run
-// does (sandbox.Bubblewrap), on a server with cfg.
-func BubblewrapCheck(ctx context.Context, cfg config.Config, probe func(context.Context) error) health.Check {
+// does (sandbox.Bubblewrap), on a server with cfg and containers off. goos is
+// its system: off Linux only containers carry out the sandbox.
+func BubblewrapCheck(ctx context.Context, cfg config.Config, goos string, probe func(context.Context) error) health.Check {
 	c := health.Check{ID: "security.project_sandbox", Group: health.GroupSecurity, Status: health.Fail}
 	c.Title, c.TitleMsg = msgProjectSandboxTitle.Say(nil)
+	if goos != "linux" {
+		finding, fix := msgProjectSandboxNoneHere, msgProjectSandboxContainersFix
+		if goos == "darwin" {
+			finding, fix = msgProjectSandboxMac, msgProjectSandboxMacFix
+		}
+		c.Summary, c.SummaryMsg = finding.Say(nil)
+		c.Fix = health.NewFix(fix, nil)
+		return c
+	}
 	if cfg.AgentUser.Enabled() {
 		c.Summary, c.SummaryMsg = msgProjectSandboxAgentUser.Say(nil)
 		c.Fix = health.NewFix(msgProjectSandboxAgentUserFix, nil)
@@ -134,6 +161,9 @@ func BubblewrapCheck(ctx context.Context, cfg config.Config, probe func(context.
 	case sandbox.BwrapKernel:
 		c.Summary, c.SummaryMsg = msgProjectSandboxKernel.Say(nil)
 		c.Fix = health.NewFix(msgProjectSandboxKernelFix, nil)
+	case sandbox.BwrapContainer:
+		c.Summary, c.SummaryMsg = msgProjectSandboxContainer.Say(nil)
+		c.Fix = health.NewFix(msgProjectSandboxContainerFix, nil)
 	default:
 		c.Summary, c.SummaryMsg = msgProjectSandboxFailed.Say(nil)
 		c.Fix = health.NewFix(msgProjectSandboxOtherFix, nil)
@@ -143,9 +173,6 @@ func BubblewrapCheck(ctx context.Context, cfg config.Config, probe func(context.
 
 // What stops a project from moving into the sandbox, beside what doctor finds.
 var (
-	msgMoveNotLinux = i18n.Define("server.sandboxMove.notLinux",
-		"bubblewrap runs on Linux only, and agents do not run in containers here",
-		"The preview of moving a project into the sandbox: a finding, in lower case like those in Settings › Health. bubblewrap is a program.")
 	msgMoveDirect = i18n.Define("server.sandboxMove.direct",
 		"this project gives its tasks a direct network, which only a sandbox in containers has",
 		"The preview of moving a project into the sandbox: a finding, in lower case like those in Settings › Health.")
@@ -158,11 +185,6 @@ var (
 	msgMoveContainersFix = i18n.Define("server.sandboxMove.containers.fix",
 		"Turn on [container] in config.toml",
 		"The preview of moving a project into the sandbox: a fix. [container] and config.toml are a setting and a file: keep them.")
-	msgMoveRunnerOld = i18n.Define("server.sandboxMove.runnerOld",
-		"the project's remote runner has an older build that cannot start the sandbox",
-		"The preview of moving a project into the sandbox: a finding, in lower case like those in Settings › Health.")
-	msgMoveRunnerOldFix = i18n.Define("server.sandboxMove.runnerOld.fix", "Update the runner",
-		"The preview of moving a project into the sandbox: a fix.")
 	msgMoveRunnerUnknown = i18n.Define("server.sandboxMove.runnerUnknown",
 		"this project runs on remote runners, so whether the sandbox starts shows only when a task does",
 		"The preview of moving a project into the sandbox: a finding, in lower case like those in Settings › Health.")
@@ -201,8 +223,15 @@ func (o *Orchestrator) sandboxEngineCheck(ctx context.Context, p *model.Project)
 	case remote && !cfg.Container.Enabled:
 		return blocked(check(health.Fail, msgMoveRunner, nil), &msgMoveContainersFix)
 	case remote:
-		if hello, ok := o.runnerHello(p.RunnerID); ok && !runnerSandbox(hello) {
-			return blocked(check(health.Fail, msgMoveRunnerOld, nil), &msgMoveRunnerOldFix)
+		if rc := o.runnerConn(p.RunnerID); rc != nil {
+			// Asked now: a person who just started the engine there tries again.
+			if _, err := o.askRunnerSandbox(ctx, rc); err != nil {
+				o.log.Warn("ask a runner for its sandbox", "runner", rc.id, "err", err)
+			} else if c := runnerSandboxCheck(rc.id, o.runnerName(ctx, rc.id), true, o.runnerSandboxView(rc)); c.Status == health.Fail {
+				return blocked(c, nil)
+			} else if c.Status == health.OK {
+				return c
+			}
 		}
 		return check(health.Warn, msgMoveRunnerUnknown, nil)
 	case cfg.Container.Enabled:
@@ -211,10 +240,8 @@ func (o *Orchestrator) sandboxEngineCheck(ctx context.Context, p *model.Project)
 			return blocked(ContainerEngineMissing(err), nil)
 		}
 		return check(health.OK, msgMoveEngineOK, i18n.Args{"engine": rt.Name})
-	case runtime.GOOS != "linux":
-		return blocked(check(health.Fail, msgMoveNotLinux, nil), &msgMoveContainersFix)
 	}
-	c := BubblewrapCheck(ctx, *cfg, func(ctx context.Context) error {
+	c := BubblewrapCheck(ctx, *cfg, sandboxOS, func(ctx context.Context) error {
 		_, err := sandbox.Bubblewrap(ctx, sandboxBwrap)
 		return err
 	})

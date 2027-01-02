@@ -38,11 +38,12 @@ import (
 var (
 	sandboxBwrap = "bwrap"
 	sandboxSelf  = os.Executable
+	sandboxOS    = runtime.GOOS
 )
 
 // errSandboxNoEngine refuses a start in a switched project on a machine that
 // has no engine for it. The error around it says why and what to do.
-var errSandboxNoEngine = errors.New("this project runs its tasks in the sandbox, which cannot start here")
+var errSandboxNoEngine error = &StartRefusedError{Message: "this project runs its tasks in the sandbox, which cannot start here"}
 
 func noSandboxEngine(why error, remedy string) error {
 	return fmt.Errorf("%w: %w; %s, or have an admin move the project out of the sandbox", errSandboxNoEngine, why, remedy)
@@ -68,12 +69,19 @@ func (o *Orchestrator) sandboxBubblewrap(ctx context.Context, runnerID string) (
 	case cfg.AgentUser.Enabled():
 		return "", noSandboxEngine(errors.New("agents run as another user ([agent_user] name), and bubblewrap cannot start as that user"),
 			"take that name out of the configuration, or "+switchContainersOn)
-	case runtime.GOOS != "linux":
+	case sandboxOS == "darwin":
+		return "", noSandboxEngine(errors.New("on a Mac it needs containers, and [container] is off"),
+			"install and start Docker Desktop or Podman and "+switchContainersOn)
+	case sandboxOS != "linux":
 		return "", noSandboxEngine(errors.New("bubblewrap runs on Linux only"), switchContainersOn)
 	}
 	bwrap, err := sandbox.Bubblewrap(ctx, sandboxBwrap)
 	var unusable *sandbox.Unusable
 	if errors.As(err, &unusable) {
+		if unusable.Kind == sandbox.BwrapContainer {
+			// Its image has no container engine to switch to.
+			return "", noSandboxEngine(err, unusable.Remedy())
+		}
 		return "", noSandboxEngine(err, unusable.Remedy()+" (`delta-agent doctor` checks it), or "+switchContainersOn)
 	}
 	return bwrap, err

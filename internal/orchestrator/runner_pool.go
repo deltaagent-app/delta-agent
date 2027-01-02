@@ -447,6 +447,11 @@ func (o *Orchestrator) poolChoicesFor(ctx context.Context, t model.Task, runners
 		pressured []string
 	)
 	mayUseExtra := !force && o.extraUsage(ctx)(t)
+	sandboxed, err := o.projectSandboxed(ctx, t.ProjectID)
+	if err != nil {
+		o.log.Warn("queue: read a pooled task's project", "task", t.ID, "err", err)
+		return out
+	}
 	for _, r := range runners {
 		if !carriesLabels(r.labels, t.RunnerLabels) || !o.runnerHasAgentKind(r.conn, t.AgentKind) {
 			continue
@@ -460,7 +465,7 @@ func (o *Orchestrator) poolChoicesFor(ctx context.Context, t model.Task, runners
 			o.log.Debug("queue: probe pool folder", "task", t.ID, "runner", r.id, "repo", repo, "err", err)
 			continue
 		}
-		if !exists {
+		if !exists || sandboxed && o.cannotIsolate(ctx, r.conn) {
 			continue
 		}
 		extra := false
@@ -756,8 +761,9 @@ func (o *Orchestrator) placeForStart(ctx context.Context, t model.Task, force bo
 // queueing and says nothing.
 func (o *Orchestrator) poolWarning(ctx context.Context, t model.Task) (i18n.Message, i18n.Args, bool) {
 	labels := strings.Join(t.RunnerLabels, ", ")
-	connected, fits := 0, 0
+	connected, fits, open := 0, 0, 0
 	now := time.Now()
+	sandboxed, _ := o.projectSandboxed(ctx, t.ProjectID)
 	for _, r := range o.poolRunners(ctx) {
 		if !carriesLabels(r.labels, t.RunnerLabels) {
 			continue
@@ -773,6 +779,12 @@ func (o *Orchestrator) poolWarning(ctx context.Context, t model.Task) (i18n.Mess
 		if p, cached := o.cachedRunnerFolder(r.id+"\x00"+repo, now); cached && !p.exists {
 			continue
 		}
+		if sandboxed {
+			if v := o.runnerSandboxView(r.conn); v != nil && v.Problem != "" {
+				open++
+				continue
+			}
+		}
 		fits++
 	}
 	switch {
@@ -782,6 +794,8 @@ func (o *Orchestrator) poolWarning(ctx context.Context, t model.Task) (i18n.Mess
 		return msgWarnPoolOfflineLabels, i18n.Args{"labels": labels}, true
 	case fits > 0:
 		return i18n.Message{}, nil, false
+	case open > 0:
+		return msgWarnPoolNoSandbox, nil, true
 	case labels == "":
 		return msgWarnPoolNoFit, i18n.Args{"agent": t.AgentKind, "path": t.RepoPath}, true
 	default:

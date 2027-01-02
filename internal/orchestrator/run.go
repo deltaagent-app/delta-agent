@@ -841,6 +841,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			if o.startCheck(taskID, att) != startIntentNone || actx.Err() != nil {
 				return o.cancelStart(ctx, taskID, "")
 			}
+			if refused := (*StartRefusedError)(nil); errors.As(err, &refused) {
+				return o.failStart(ctx, task, run, att, err.Error(), err)
+			}
 			return o.failStart(ctx, task, run, att, "select model: "+err.Error(),
 				fmt.Errorf("select model: %w", err))
 		}

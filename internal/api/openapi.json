@@ -15768,6 +15768,25 @@
         },
         "type": "object"
       },
+      "RunnerSandbox": {
+        "description": "RunnerSandbox is whether a runner can start the sandbox of a project. Engine\nis the container engine that does it; otherwise Problem says what is missing:\ncontainers_off, old_runner or no_engine.",
+        "properties": {
+          "bubblewrap": {
+            "type": "boolean"
+          },
+          "detail": {
+            "description": "Detail is what the runner said about its missing engine. Bubblewrap\nsays that bubblewrap works there, which a runner does not use yet.",
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RunnerToken": {
         "description": "RunnerToken is a runner with its connect token, returned once when the\nrunner is created or its token replaced.",
         "properties": {
@@ -21854,6 +21873,10 @@
           },
           "os": {
             "type": "string"
+          },
+          "sandbox": {
+            "$ref": "#/components/schemas/RunnerSandbox",
+            "description": "Sandbox says whether a connected runner can start the sandbox of a\nproject; nil while it has not said."
           },
           "server_url": {
             "description": "ServerURL, Home and DataDir are what a connected runner reported:\nthe address its agents reach Delta Agent at, its home and data folder.",

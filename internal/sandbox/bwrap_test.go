@@ -53,6 +53,24 @@ func TestBubblewrapSaysWhatIsWrong(t *testing.T) {
 			}
 		})
 	}
+	// In Delta Agent's own image the container's settings come first, also on a
+	// host whose AppArmor limits user namespaces.
+	sysctlRoot = t.TempDir() + "/"
+	t.Setenv("DELTA_AGENT_IN_CONTAINER", "1")
+	for _, apparmor := range []string{"0", "1"} {
+		file := filepath.Join(sysctlRoot, "kernel", "apparmor_restrict_unprivileged_userns")
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(apparmor), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var u *Unusable
+		if err := error(blockedBy(errors.New("bwrap: Can't mount proc"))); !errors.As(err, &u) || u.Kind != BwrapContainer ||
+			!strings.Contains(u.Remedy(), "compose.sandbox.yaml") {
+			t.Errorf("in the image: %v", err)
+		}
+	}
 	var u *Unusable
 	if _, err := Bubblewrap(context.Background(), filepath.Join(t.TempDir(), "none")); !errors.As(err, &u) || u.Kind != BwrapMissing {
 		t.Errorf("without bwrap: %v", err)

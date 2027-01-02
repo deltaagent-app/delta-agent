@@ -1,0 +1,52 @@
+{
+  "defaultAction": "SCMP_ACT_ALLOW",
+  "syscalls": [
+    {
+      "names": [
+        "add_key",
+        "keyctl",
+        "request_key",
+        "bpf",
+        "perf_event_open",
+        "userfaultfd",
+        "io_uring_setup",
+        "io_uring_enter",
+        "io_uring_register",
+        "kcmp",
+        "name_to_handle_at",
+        "open_by_handle_at",
+        "lookup_dcookie",
+        "syslog",
+        "uselib",
+        "ustat",
+        "sysfs",
+        "_sysctl",
+        "vm86",
+        "vm86old",
+        "nfsservctl",
+        "create_module",
+        "get_kernel_syms",
+        "query_module",
+        "init_module",
+        "finit_module",
+        "delete_module",
+        "kexec_load",
+        "kexec_file_load",
+        "acct",
+        "swapon",
+        "swapoff",
+        "reboot",
+        "settimeofday",
+        "stime",
+        "clock_settime",
+        "clock_adjtime",
+        "quotactl",
+        "quotactl_fd",
+        "iopl",
+        "ioperm"
+      ],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1
+    }
+  ]
+}

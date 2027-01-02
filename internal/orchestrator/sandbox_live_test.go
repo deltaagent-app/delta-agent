@@ -20,6 +20,7 @@ import (
 
 	"deltaagent.app/delta-agent/internal/artifacts"
 	"deltaagent.app/delta-agent/internal/config"
+	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/sandbox"
@@ -386,7 +387,11 @@ echo renewed-by-`+name+` > "$HOME/new" && mv "$HOME/new" `+file+`
 	}
 	for kind := range signIns {
 		want := map[string]string{"shared": "no", "tasks": "no", "signins": "no", "signed": kind + "-stand-in",
-			"home": taskhome.AgentDir(dataDir, kind), "user": taskhome.AgentDir(dataDir, kind)}
+			"home": taskhome.AgentDir(dataDir, kind)}
+		if engine != container.Podman {
+			// Podman keeps the entry of an image that has the uid itself.
+			want["user"] = taskhome.AgentDir(dataDir, kind)
+		}
 		for other := range signIns {
 			want[other] = "no"
 		}
@@ -466,7 +471,7 @@ can change 'echo x >> "$HOME/.codex/AGENTS.md"'
 	}
 	// The passwd file of each names its own home, not the last one written.
 	for task, lines := range map[string]map[string]string{first.ID: got} {
-		if home := taskhome.Dir(dataDir, task); !strings.HasSuffix(lines["named"], " "+home) {
+		if home := taskhome.Dir(dataDir, task); engine != container.Podman && !strings.HasSuffix(lines["named"], " "+home) {
 			t.Errorf("%s: the user is %q, want the home %s", task, lines["named"], home)
 		}
 	}

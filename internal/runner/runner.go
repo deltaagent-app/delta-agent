@@ -221,15 +221,16 @@ func (r *Runner) makeHello() tunnel.Hello {
 	// merge of exactly the commit that was checked, where a branch stands
 	// against its Git host, exact moves of a main checkout, questions of a
 	// sandboxed run, its checks in the same sandbox, its web search switched off
-	// in its home, its commits that were kept apart, and the tools of its
-	// connections, which are called through the server.
+	// in its home, its commits that were kept apart, the tools of its
+	// connections, which are called through the server, and which sandbox this
+	// machine can start.
 	h.Features = append(h.Features, runnerapi.FeatureMachine, runnerapi.FeatureContainer, runnerapi.FeatureSandbox, runnerapi.FeatureSandboxHosts, runnerapi.FeatureTaskHome, runnerapi.FeatureAgentHome, runnerapi.FeatureEvents,
 		runnerapi.FeatureCheckIsolation, runnerapi.FeatureBranches, runnerapi.FeatureUpkeep, runnerapi.FeatureStartTarget,
 		runnerapi.FeatureScopeMemory, runnerapi.FeatureScopeEnd, runnerapi.FeaturePressure,
 		runnerapi.FeatureAgentVersions, runnerapi.FeatureAgentContainerVersion, runnerapi.FeatureOpenCodeCredential,
 		runnerapi.FeatureRequestStatuses, runnerapi.FeatureExactMerge, runnerapi.FeatureBranchPush, runnerapi.FeatureProjectGitRead,
 		runnerapi.FeatureCheckoutMove, runnerapi.FeatureGitGuard, runnerapi.FeatureGitTask, runnerapi.FeatureGitSubtasks, runnerapi.FeatureSandboxAsk,
-		runnerapi.FeatureSandboxCheck, runnerapi.FeatureSandboxSearch, runnerapi.FeatureGitKept, runnerapi.FeatureSandboxTools)
+		runnerapi.FeatureSandboxCheck, runnerapi.FeatureSandboxSearch, runnerapi.FeatureGitKept, runnerapi.FeatureSandboxTools, runnerapi.FeatureSandboxReport)
 	return h
 }
 

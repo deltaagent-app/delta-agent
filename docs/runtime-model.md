@@ -238,8 +238,14 @@ keeps the short invariants; this is the full text they summarise.
     `[agent_user]` (`sandboxBubblewrap`). A bubblewrap that is missing, older
     than 0.8.0 or not allowed to make namespaces, a runner without containers or
     the features `sandbox-1`, `sandbox-hosts-1` and `git-task-1`
-    (`runnerSandbox`), an unknown version or word and a link in place of
-    the artifact folder all fail the start. Nothing falls back to the host.
+    (`runnerSandbox`), a runner whose engine does not answer
+    (`refuseRunnerEngine`, asked of the runner in every start through
+    `sandbox-report-1`; a pool passes over it), an unknown version or word and a link in place of
+    the artifact folder all fail the start. Nothing falls back to the host, and
+    what a person can solve is a `StartRefusedError` (409 `start_refused`). In
+    Delta Agent's own image the engine is bubblewrap, and the outer container has
+    to be loosened for it (`deploy/compose.sandbox.yaml`; its profile is a copy
+    of `internal/container/sandbox-seccomp.json`, which a test holds equal).
   - **Hosts and limits** are combined when the run starts
     (`combineSandbox`, `sandbox_values.go`), so a change needs no restart and a
     live run keeps its own. `recipe.from` says where each comes from.

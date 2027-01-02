@@ -34,6 +34,7 @@ the isolation layers below.
 | The sandbox of a project | A task reaching your files, other tasks, other agents' sign-ins, or hosts you did not list | Docker or Podman, or bubblewrap on Linux; an admin moves the project | [Permissions](/docs/user/concepts/permissions.md#the-sandbox-of-a-project) |
 | Separate OS user | Agents reading your files, credentials, ssh keys and Delta Agent's database | Linux, sudo, systemd | [Agent user](/docs/user/guides/agent-user.md) |
 | Containers | Agents reaching your home directory or Delta Agent's state; also bounds task resources | Docker or Podman; Linux or macOS | [Container isolation](/docs/user/guides/container-isolation.md) |
+| [The sandbox of a project](/docs/user/concepts/permissions.md#the-sandbox-of-a-project) (still being built) | A task reaching your files, other tasks, or hosts and secrets nobody listed | Containers, or bubblewrap on Linux | [Permissions](/docs/user/concepts/permissions.md#the-sandbox-of-a-project) |
 | Remote access hardening | Strangers on the network reaching your API | A public URL, HTTPS, strong sign-in | [Remote access](/docs/guides/remote.md) |
 | Secrets key | Stored credentials being read off disk by an agent or other local process | `token_sha256` (default) or admin passwords/passkeys | [Secrets key](/docs/user/guides/secrets-key.md) |
 | Checks and commands | A command a task wrote running with your rights | Agent user or containers on | [Changes and review](/docs/user/concepts/changes-and-review.md#project-checks) |
