@@ -18,6 +18,14 @@
   Rules that are not enforced yet, such as the tools of a connection, are marked. The switch is
   off by default; on a runner it needs `[container]` and an up-to-date runner. See
   [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).
+- **The sandbox says where it cannot start.** A runner reports whether Docker or
+  Podman answers there; its card and Settings › Health show the reason when not, a
+  pool passes over it, and a task is refused before anything is made. On a Mac the
+  refusal names Docker Desktop and Podman (the sandbox is not tested on a Mac yet).
+  Delta Agent's own image can start the sandbox with the new `compose.sandbox.yaml`,
+  which loosens that container; see [Remote access](docs/guides/remote.md#the-project-sandbox-in-the-container).
+  An OpenCode older than 2.0.0 is refused with its version and how to update it, and
+  older Claude Code releases no longer ask in every task whether you trust the folder.
 - **A home folder per sandboxed task.** It holds no other agent's sign-in and
   nothing another task left behind. Claude Code without a sign-in Delta Agent
   holds, OpenCode without a provider key it holds and agents you added share one

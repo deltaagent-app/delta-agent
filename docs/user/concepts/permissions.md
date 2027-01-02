@@ -144,9 +144,18 @@ you trust the folder. Your yes counts for the later tasks of that agent there.
   [container isolation](/docs/user/guides/container-isolation.md#container-isolation)
   on, every sandbox is a container. With it off, a Linux server uses
   [bubblewrap](#the-sandbox-without-containers). On WSL 2 that is not tested yet.
+- Where it works:
+
+  | Delta Agent or its runner on | What the sandbox needs |
+  | --- | --- |
+  | Linux | Docker or Podman with `[container]` on, or bubblewrap |
+  | A Mac (not tested yet) | Docker Desktop or Podman, with `[container]` on |
+  | [Delta Agent's own image](../../guides/remote.md#the-project-sandbox-in-the-container) | `compose.sandbox.yaml`, which loosens the container |
+  | [A runner](/docs/user/guides/remote-runners.md) | Docker or Podman there, with `[container]` on, and an up-to-date Delta Agent |
+
 - Where neither works, new tasks fail to start with the reason and what to do.
-  They never run without the sandbox. A runner needs containers and an
-  up-to-date Delta Agent.
+  They never run without the sandbox, or on another machine instead. An agent
+  CLI that is too old to start is named too, with its version and how to update it.
 - Running tasks finish the way they started. Queued tasks follow the project
   when they start. You can switch back at any time.
 - An agent cannot change the switch, and an agent in Read only cannot start a

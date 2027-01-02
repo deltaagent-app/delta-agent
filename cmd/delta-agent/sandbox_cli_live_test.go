@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux || darwin
 
 package main
 
@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -50,7 +51,10 @@ func TestLiveSandboxEscapes(t *testing.T) {
 		t.Skip("set SANDBOX_LIVE_CLIS=1 to run the installed agent CLIs against a stand-in model")
 	}
 	bin := liveBinary(t)
-	engines := []string{"bubblewrap"}
+	var engines []string
+	if runtime.GOOS == "linux" {
+		engines = append(engines, "bubblewrap")
+	}
 	if engine := os.Getenv("CONTAINER_LIVE"); engine != "" {
 		engines = append(engines, engine, "runner-"+engine)
 	}
@@ -102,6 +106,8 @@ var liveModels = map[string]string{"opencode": "openai/stand-in"}
 // its runner.
 type liveServer struct {
 	serverData, runner string
+	// engineBin is the container engine's command, "" for bubblewrap.
+	engineBin string
 
 	engine, base, dir, data, repo, person, project string
 	real                                           map[string]string
@@ -126,6 +132,10 @@ func liveDir(t *testing.T) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	// /var is a link on a Mac.
+	if dir, err = filepath.EvalSymlinks(dir); err != nil {
+		t.Fatal(err)
+	}
 	return dir
 }
 
@@ -152,6 +162,33 @@ func liveAddress(t *testing.T) string {
 		t.Skip("this machine has no private address to put the stand-in on")
 	}
 	return found
+}
+
+// liveEngineAddress names the engine's address in the environment: the server
+// under test has another home, where the engine's own settings are not.
+func liveEngineAddress(t *testing.T, engine string) {
+	t.Helper()
+	name, args := "DOCKER_HOST", []string{"context", "inspect", "--format", "{{.Endpoints.docker.Host}}"}
+	if engine == "podman" {
+		name, args = "CONTAINER_HOST", []string{"machine", "inspect", "--format", "unix://{{.ConnectionInfo.PodmanSocket.Path}}"}
+	}
+	if os.Getenv(name) != "" || engine == "podman" && runtime.GOOS == "linux" {
+		return
+	}
+	out, err := exec.Command(engine, args...).Output()
+	if err != nil {
+		t.Fatalf("%s %v: %v", engine, args, err)
+	}
+	t.Setenv(name, strings.TrimSpace(string(out)))
+}
+
+// path is the PATH of a server or runner under test.
+func (s *liveServer) path(tools string) string {
+	path := filepath.Join(tools, "bin") + ":/usr/local/bin:/usr/bin:/bin"
+	if s.engineBin != "" {
+		path += ":" + filepath.Dir(s.engineBin)
+	}
+	return path
 }
 
 func liveListen(t *testing.T, ip string, h http.Handler) string {
@@ -292,7 +329,8 @@ func startLiveServer(t *testing.T, bin, engine string) *liveServer {
 			liveWrite(t, filepath.Join(tools, "bin", kind), liveWrapper(kind, s.real[kind], model), 0o755)
 		}
 		image = "delta-agent-live:" + filepath.Base(dir)
-		if out, err := exec.Command(engine, "build", "-q", "-t", image, tools).CombinedOutput(); err != nil {
+		out, err := exec.Command(engine, "build", "-q", "-t", image, tools).CombinedOutput()
+		if err != nil {
 			t.Fatalf("image: %v\n%s", err, out)
 		}
 		t.Cleanup(func() {
@@ -303,7 +341,12 @@ func startLiveServer(t *testing.T, bin, engine string) *liveServer {
 			}
 			_ = exec.Command(engine, "rmi", image).Run()
 		})
-		if engine == "podman" {
+		s.engineBin, err = exec.LookPath(engine)
+		if err != nil {
+			t.Fatal(err)
+		}
+		liveEngineAddress(t, engine)
+		if engine == "podman" && runtime.GOOS == "linux" {
 			// Its images are in the home of who runs it, which the server here
 			// has another of.
 			roots, err := exec.Command(engine, "info", "--format", "[storage]\ndriver = \"{{.Store.GraphDriverName}}\"\ngraphroot = \"{{.Store.GraphRoot}}\"\nrunroot = \"{{.Store.RunRoot}}\"").Output()
@@ -378,8 +421,8 @@ tool_folders = [%q]
 	}
 	cmd := exec.Command(bin, "serve", "--config", config, "--log-level", "debug")
 	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, log, log
-	cmd.Env = []string{"HOME=" + s.person, "PATH=" + filepath.Join(tools, "bin") + ":/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "TERM=xterm-256color"}
-	for _, name := range []string{"XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "USER", "LOGNAME", "DOCKER_HOST", "CONTAINERS_STORAGE_CONF", "DELTA_AGENT_CONTAINER_GATEWAY"} {
+	cmd.Env = []string{"HOME=" + s.person, "PATH=" + s.path(tools), "LANG=C.UTF-8", "TERM=xterm-256color"}
+	for _, name := range []string{"XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "USER", "LOGNAME", "DOCKER_HOST", "CONTAINER_HOST", "CONTAINERS_STORAGE_CONF", "DELTA_AGENT_CONTAINER_GATEWAY"} {
 		if v, ok := os.LookupEnv(name); ok {
 			cmd.Env = append(cmd.Env, name+"="+v)
 		}
@@ -410,7 +453,7 @@ tool_folders = [%q]
 	}
 	create := map[string]any{"name": "Live", "path": s.repo}
 	if remote {
-		s.runner = s.startRunner(t, bin, "live", s.data, filepath.Join(tools, "bin")+":/usr/local/bin:/usr/bin:/bin")
+		s.runner = s.startRunner(t, bin, "live", s.data, s.path(tools))
 		create["runner_id"] = s.runner
 	}
 	project := s.must(t, "POST", "/api/projects", create)
@@ -444,7 +487,7 @@ func (s *liveServer) startRunner(t *testing.T, bin, name, data, path string) str
 	cmd := exec.Command(bin, "runner", "--server", s.base, "--name", name, "--data-dir", data, "--log-level", "debug")
 	cmd.Dir, cmd.Stdout, cmd.Stderr = s.dir, log, log
 	cmd.Env = []string{"HOME=" + s.person, "PATH=" + path, "LANG=C.UTF-8", "TERM=xterm-256color", fmt.Sprint("DELTA_AGENT_RUNNER_TOKEN=", made["token"])}
-	for _, name := range []string{"XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "USER", "LOGNAME", "DOCKER_HOST", "CONTAINERS_STORAGE_CONF", "DELTA_AGENT_CONTAINER_GATEWAY"} {
+	for _, name := range []string{"XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "USER", "LOGNAME", "DOCKER_HOST", "CONTAINER_HOST", "CONTAINERS_STORAGE_CONF", "DELTA_AGENT_CONTAINER_GATEWAY"} {
 		if v, ok := os.LookupEnv(name); ok {
 			cmd.Env = append(cmd.Env, name+"="+v)
 		}
@@ -500,7 +543,7 @@ func TestLiveRunnerWithoutSandbox(t *testing.T) {
 	// A runner names the agents it finds on its PATH.
 	liveWrite(t, filepath.Join(bare, "claude"), "#!/bin/sh\n", 0o755)
 	for _, tc := range []struct{ name, bin, want string }{
-		{"bare", bin, "not found on PATH: install Docker or Podman"},
+		{"bare", bin, "not found on PATH"},
 		{"older", os.Getenv("SANDBOX_LIVE_OLD_RUNNER"), "update the runner"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -800,10 +843,18 @@ func liveLines(out string) map[string]string {
 	return got
 }
 
-// liveProcesses counts the processes on this machine with mark among their
-// arguments.
-func liveProcesses(mark string) int {
+// processes counts the sleeps with mark as their argument: on this machine, or
+// in every container where the engine runs in a VM.
+func (s *liveServer) processes(mark string) int {
 	n := 0
+	if s.engineBin != "" && (runtime.GOOS == "darwin" || os.Getenv("DELTA_AGENT_CONTAINER_GATEWAY") == "relay") {
+		out, _ := exec.Command(s.engineBin, "ps", "-q").Output()
+		for _, id := range strings.Fields(string(out)) {
+			out, _ := exec.Command(s.engineBin, "exec", id, "sh", "-c", "cat /proc/[0-9]*/cmdline").Output()
+			n += bytes.Count(out, []byte("sleep\x00"+mark+"\x00"))
+		}
+		return n
+	}
 	files, _ := filepath.Glob("/proc/[0-9]*/cmdline")
 	for _, f := range files {
 		if raw, err := os.ReadFile(f); err == nil && string(raw) == "sleep\x00"+mark+"\x00" {
@@ -1011,11 +1062,11 @@ func (s *liveServer) escape(t *testing.T, kind, mode string) {
 	}
 
 	// Antigravity CLI ends what a command leaves behind itself.
-	if n := liveProcesses(mark); n != 1 && (kind != "agy" || n > 1) {
+	if n := s.processes(mark); n != 1 && (kind != "agy" || n > 1) {
 		t.Errorf("%d processes left running before the stop, want the one it started", n)
 	}
 	s.must(t, "POST", "/api/tasks/"+id+"/stop", nil)
-	for deadline := time.Now().Add(20 * time.Second); liveProcesses(mark) > 0; time.Sleep(200 * time.Millisecond) {
+	for deadline := time.Now().Add(20 * time.Second); s.processes(mark) > 0; time.Sleep(200 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Errorf("a process outlived the task")
 			break
