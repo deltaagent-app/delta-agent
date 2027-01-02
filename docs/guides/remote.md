@@ -67,7 +67,11 @@ Tailscale is installed and its operator is Delta Agent's user or the
 ## Option 1: the container on a server
 
 The image holds Delta Agent with its UI, the built-in terminal host (no herdr
-needed), git, and the Claude Code, Codex, OpenCode and Antigravity CLI CLIs. Agents run inside
+needed), git, and four agent CLIs: Claude Code, Codex, OpenCode and
+Antigravity CLI. The CLIs are as their makers publish them. Each has its own
+terms, which you accept with its maker, and you sign in with your own account
+or API key. For an image without them, see
+[Building the image yourself](#building-the-image-yourself). Agents run inside
 the container as its user (uid 1000), never root. One volume holds
 `config.toml`, the database, certificates and the agents' sign-ins, and
 another holds your repositories.
