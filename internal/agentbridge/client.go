@@ -1,4 +1,4 @@
-package codexbridge
+package agentbridge
 
 import (
 	"bufio"
@@ -11,7 +11,7 @@ import (
 )
 
 // ErrClosed reports a connection to the bridge that ended.
-var ErrClosed = errors.New("the connection to the Codex bridge is closed")
+var ErrClosed = errors.New("the connection to the agent's bridge is closed")
 
 // Client is the server's side of one bridge.
 type Client struct {
@@ -48,10 +48,10 @@ func Connect(ctx context.Context, conn net.Conn) (*Client, error) {
 		err = ctx.Err()
 	}
 	if err == nil && first.State == nil {
-		err = errors.New("the Codex bridge did not say where it is")
+		err = errors.New("the agent's bridge did not say where it is")
 	}
 	if err == nil && first.State.Version != Version {
-		err = fmt.Errorf("the Codex bridge speaks version %d, this server %d", first.State.Version, Version)
+		err = fmt.Errorf("the agent's bridge speaks version %d, this server %d", first.State.Version, Version)
 	}
 	if err != nil {
 		conn.Close()
@@ -126,8 +126,8 @@ func (c *Client) Done() <-chan struct{} { return c.done }
 // Close ends the connection; the bridge and its agent go on.
 func (c *Client) Close() { c.conn.Close() }
 
-// Call calls a method of app-server. The state a call led to has been
-// received when it returns. An error of app-server is a *RPCError.
+// Call calls a method of the agent. The state a call led to has been
+// received when it returns. An error of the agent is a *RPCError.
 func (c *Client) Call(ctx context.Context, method string, params, result any) error {
 	raw, err := json.Marshal(params)
 	if err != nil {

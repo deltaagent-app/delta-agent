@@ -290,7 +290,7 @@ func (o *Orchestrator) runnerEvents(rc *runnerConn) {
 		}
 		d.PaneID = runnerScoped(rc.id, d.PaneID)
 		d.WorkspaceID = runnerScoped(rc.id, d.WorkspaceID)
-		if o.codexSession(d.PaneID) != nil {
+		if o.bridgeSession(d.PaneID) != nil {
 			// Its session reports for it.
 			continue
 		}
@@ -342,15 +342,15 @@ func (o *Orchestrator) reconcileRunner(rc *runnerConn) {
 	}
 	h := &host{o: o, rc: rc}
 	var bridges []string
-	if runnerBridges(rc) {
-		bridges = codexLeftovers(ctx, h)
+	if runnerBridges(rc, model.TransportAppServer) {
+		bridges = bridgeLeftovers(ctx, h)
 	}
 	active, err := o.st.ActiveRunnerRuns(ctx, rc.id)
 	if err != nil {
 		o.log.Warn("runner reconcile: active runs", "runner", rc.id, "err", err)
 		return
 	}
-	o.cleanCodexBridges(ctx, h, bridges, active)
+	o.cleanBridges(ctx, h, bridges, active)
 	groups, taskIDs := groupActiveRuns(active)
 	owned := workspaceOwnership{
 		ids:    make(map[string]bool, len(active)),
@@ -373,9 +373,9 @@ func (o *Orchestrator) reconcileRunner(rc *runnerConn) {
 			owned.own(run)
 			continue
 		}
-		if run.Transport == model.TransportAppServer && run.PaneID != "" {
+		if run.Transport != "" && run.PaneID != "" {
 			// The bridge answers for its agent, not the runtime.
-			agent, err = o.attachCodexSession(ctx, run)
+			agent, err = o.attachBridgeSession(ctx, run)
 			live = err == nil
 			if errors.Is(err, errBridgeUnreached) {
 				// That says nothing of the agent. The next connection tries
@@ -413,7 +413,7 @@ func (o *Orchestrator) reconcileRunner(rc *runnerConn) {
 		}
 	}
 	o.log.Info("runner reconcile complete", "runner", rc.id, "active_runs", len(active), "attached", attached, "live_agents", len(agents))
-	o.rejoinCodexSessions(ctx, rc.id)
+	o.rejoinBridgeSessions(ctx, rc.id)
 	// Attached runs lost their subscription with the old connection.
 	o.sweep(rc.ctx)
 	o.kickQueue()

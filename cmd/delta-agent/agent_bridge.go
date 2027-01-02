@@ -8,16 +8,16 @@ import (
 	"os/signal"
 	"syscall"
 
-	"deltaagent.app/delta-agent/internal/codexbridge"
+	"deltaagent.app/delta-agent/internal/agentbridge"
 )
 
-// codexBridgeCommand is the internal subcommand the server types into the
-// pane of a Codex task that runs over `codex app-server`. It is not meant to
+// agentBridgeCommand is the internal subcommand the server types into the
+// pane of a task whose agent runs over structured messages. It is not meant to
 // be run by hand.
-const codexBridgeCommand = codexbridge.Subcommand
+const agentBridgeCommand = agentbridge.Subcommand
 
-func runCodexBridge(args []string) {
-	fs := flag.NewFlagSet(codexBridgeCommand, flag.ExitOnError)
+func runAgentBridge(args []string) {
+	fs := flag.NewFlagSet(agentBridgeCommand, flag.ExitOnError)
 	path := fs.String("spec", "", "the description the server wrote")
 	_ = fs.Parse(args)
 	if *path == "" || fs.NArg() > 0 {
@@ -28,8 +28,8 @@ func runCodexBridge(args []string) {
 	signal.Ignore(os.Interrupt)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGHUP, syscall.SIGTERM)
 	defer stop()
-	if err := codexbridge.RunFile(ctx, *path, os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, "codex bridge:", err)
+	if err := agentbridge.RunFile(ctx, *path, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "agent bridge:", err)
 		os.Exit(1)
 	}
 }

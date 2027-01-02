@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"deltaagent.app/delta-agent/internal/codexbridge"
-	"deltaagent.app/delta-agent/internal/codexbridge/fakecodex"
+	"deltaagent.app/delta-agent/internal/agentbridge"
+	"deltaagent.app/delta-agent/internal/agentbridge/fakecodex"
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/events"
 	"deltaagent.app/delta-agent/internal/herdr"
@@ -45,6 +45,15 @@ type codexTest struct {
 
 func newCodexTest(t *testing.T) *codexTest {
 	t.Helper()
+	c := newBridgeTest(t, transcript.AgentCodex, fakecodex.EnvLog)
+	c.serve()
+	return c
+}
+
+// newBridgeTest makes the test for tasks of kind, whose agent this test binary
+// stands in for and logs to the file logEnv names. serve starts the server.
+func newBridgeTest(t *testing.T, kind, logEnv string) *codexTest {
+	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	// A socket path has to be short.
 	data, err := os.MkdirTemp("", "cx")
@@ -58,13 +67,13 @@ func newCodexTest(t *testing.T) *codexTest {
 		t.Fatal(err)
 	}
 	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "codex"), []byte("#!/bin/sh\nexec "+shellQuote(self)+" \"$@\"\n"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, kind), []byte("#!/bin/sh\nexec "+shellQuote(self)+" \"$@\"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	c := &codexTest{t: t, fake: newResumeFakeHerdr(t, false), st: newTestStore(t), log: filepath.Join(data, "codex.log")}
-	t.Setenv(fakecodex.EnvLog, c.log)
+	c := &codexTest{t: t, fake: newResumeFakeHerdr(t, false), st: newTestStore(t), log: filepath.Join(data, "agent.log")}
+	t.Setenv(logEnv, c.log)
 	c.fake.shell = "sh"
 	c.fake.onLine = c.run
 	c.fake.onClose = c.closePane
@@ -72,12 +81,11 @@ func newCodexTest(t *testing.T) *codexTest {
 
 	cfg := config.Defaults()
 	cfg.Storage.DataDir = data
-	cfg.Agents.Default = transcript.AgentCodex
-	cfg.Agents.CodexAppServer = true
+	cfg.Agents.Default = kind
+	cfg.Agents.CodexAppServer, cfg.Agents.ClaudeStreamJSON = true, true
 	cfg.Herdr.Session = "test"
 	cfg.TaskScope.Enabled = new(bool)
 	c.deps = Deps{Config: cfg, Store: c.st, Bus: events.New()}
-	c.serve()
 	return c
 }
 
@@ -105,10 +113,16 @@ func (c *codexTest) serve() {
 func (c *codexTest) run(line string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !strings.Contains(line, codexbridge.Subcommand) {
+	if !strings.Contains(line, agentbridge.Subcommand) {
 		return
 	}
 	cmd := exec.Command("/bin/sh", "-c", line)
+	cmd.Env = os.Environ()
+	if envs := c.fake.workspaceEnvs(); len(envs) > 0 {
+		for k, v := range envs[len(envs)-1] {
+			cmd.Env = append(cmd.Env, k+"="+v)
+		}
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		c.t.Errorf("run the typed line: %v", err)
@@ -133,7 +147,7 @@ func (c *codexTest) start(id, text string, change func(*model.Task)) {
 	c.t.Helper()
 	task := model.Task{
 		ID: id, Title: "test " + id, Prompt: text, RepoPath: c.t.TempDir(),
-		AgentKind: transcript.AgentCodex, Status: model.TaskQueued,
+		AgentKind: c.deps.Config.Agents.Default, Status: model.TaskQueued,
 	}
 	if change != nil {
 		change(&task)
@@ -166,7 +180,7 @@ func (c *codexTest) until(what string, done func() bool) {
 	deadline := time.Now().Add(min(testWaitBound(c.t), 30*time.Second))
 	for !done() {
 		if time.Now().After(deadline) {
-			c.t.Fatalf("no %s; Codex received:\n%s", what, c.received())
+			c.t.Fatalf("no %s; the agent received:\n%s", what, c.received())
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
@@ -249,7 +263,7 @@ func TestCodexSessionStartFollowUpAndStop(t *testing.T) {
 			t.Fatalf("turn/start = %v", turn)
 		}
 	}
-	files := codexFiles(c.o.localHost(), run.ID)
+	files := bridgeFiles(c.o.localHost(), run.ID)
 	if info, err := os.Stat(files.Spec); err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("spec: %v, %v", info, err)
 	}
@@ -262,7 +276,7 @@ func TestCodexSessionStartFollowUpAndStop(t *testing.T) {
 			t.Errorf("%s is still there: %v", filepath.Base(path), err)
 		}
 	}
-	if c.o.codexSession(run.PaneID) != nil {
+	if c.o.bridgeSession(run.PaneID) != nil {
 		t.Error("the session outlived its run")
 	}
 	c.noScreen()
@@ -393,9 +407,8 @@ func TestCodexSessionRestartFindsAgentGone(t *testing.T) {
 		task, err := c.st.GetTask(context.Background(), id)
 		return err == nil && task.Status != model.TaskRunning && task.Status != model.TaskStarting
 	})
-	if run := c.lastRun(id); run.EndedAt == nil {
-		t.Fatalf("run = %+v, want ended", run)
-	}
+	// The run is stored right after its task.
+	c.until("the run's end", func() bool { return c.lastRun(id).EndedAt != nil })
 }
 
 func TestCodexSessionCrashFailsAndRetryResumes(t *testing.T) {

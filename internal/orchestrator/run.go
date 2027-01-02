@@ -616,6 +616,19 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		launch := *task
 		launch.AgentModel = run.AgentModel
 
+		// Claude Code without its terminal app starts a repository's hooks
+		// and MCP servers unasked. Where it would ask the person about them
+		// first, the run uses the terminal app, which does.
+		if run.Transport == model.TransportStreamJSON {
+			if asks := o.claudeAsksFirst(actx, mh, launch, run); asks != nil {
+				run.Transport = ""
+				if err := o.st.SetRunTransport(ctx, run.ID, ""); err != nil {
+					return o.failStart(ctx, task, run, att, "choose the terminal app: "+err.Error(), err)
+				}
+				o.appendRunStatus(ctx, taskID, run.ID, *asks, nil)
+			}
+		}
+
 		// Every attempt gets its own transient scope and wrapper: a fallback
 		// creates a new run id, so its unit cannot collide with the one whose
 		// start just failed.
@@ -865,8 +878,8 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 				args, settings = append(args, hook...), nil
 			}
 		}
-		if run.RunnerID != "" && run.Transport == "" && o.wantsAppServer(run.AgentKind) {
-			o.appendRunStatus(ctx, taskID, run.ID, msgAppServerRunner, nil)
+		if want := o.wantedTransport(run.AgentKind); run.RunnerID != "" && want != "" && !runnerBridges(o.runnerConn(run.RunnerID), want) {
+			o.appendRunStatus(ctx, taskID, run.ID, msgAppServerRunner, i18n.Args{"agent": bridgeAgentOf(want).name()})
 		}
 		if run.PermissionMode != "" && run.PermissionMode != model.PermissionCLI {
 			o.appendStatusLine(ctx, taskID, run.ID, permissionStartStatus(run.PermissionMode))
@@ -917,6 +930,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		}
 		for k, v := range perm.Env {
 			env[k] = v
+		}
+		if run.Transport == model.TransportStreamJSON {
+			env[envClaudeStates] = "1"
 		}
 		if w := o.compactionWindow(launch, run); w > 0 {
 			switch run.AgentKind {
@@ -1031,6 +1047,7 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		}
 		agent, err := o.routeOf(run.Transport).start(actx, agentLaunch{
 			task: launch, run: run, host: mh, scope: scope, params: startParams,
+			planUsage: login != nil && login.method == model.LoginOAuthToken,
 		})
 		if err != nil && run.Transport != "" && o.startCheck(taskID, att) == startIntentNone && actx.Err() == nil {
 			// The reason is in the error, not on a screen that closes.
@@ -2070,7 +2087,7 @@ func (o *Orchestrator) closeWorkspace(ctx context.Context, workspaceID string) {
 		return
 	}
 	// First, or a session would take the end of its pane for a crash.
-	o.dropCodexSessions(func(s *codexSession) bool { return s.workspaceID == workspaceID })
+	o.dropBridgeSessions(func(s *bridgeSession) bool { return s.workspaceID == workspaceID })
 	if err := o.client().WorkspaceClose(ctx, workspaceID); err != nil {
 		o.log.Warn("close workspace", "workspace", workspaceID, "err", err)
 	}
