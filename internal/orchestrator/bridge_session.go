@@ -155,8 +155,11 @@ type bridgeKept struct {
 	// Mode is the permission mode a Claude run was started in.
 	Mode string `json:"mode,omitempty"`
 	// Usage has the plan usage a Claude run reports stored for its account.
-	Usage bool      `json:"usage,omitempty"`
-	Pages *askPages `json:"pages,omitempty"`
+	Usage bool `json:"usage,omitempty"`
+	// OwnSignIn says that usage is of the machine's own sign-in, not of a
+	// token Delta Agent holds.
+	OwnSignIn bool      `json:"own_sign_in,omitempty"`
+	Pages     *askPages `json:"pages,omitempty"`
 }
 
 // opened reports whether the conversation was opened and its limits
@@ -647,7 +650,8 @@ func (s *bridgeSession) observe(c *agentbridge.Client) {
 		}
 	}
 	s.noteFailedTurn(ctx, st)
-	s.drive.noted(ctx, s, st)
+	// Last: it may read a file on the runner, and the status must not wait.
+	defer s.drive.noted(ctx, s, st)
 
 	ask := s.asks(st)
 	status, asked := bridgeStatus(st, ask), ""

@@ -179,6 +179,11 @@ func TestAssessUsage(t *testing.T) {
 			return p
 		}()}},
 		{name: "stale fails open", task: task, ok: true, providers: []limits.Provider{func() limits.Provider {
+			p := claudeUsage("default", limits.Window{Key: "session", Percent: 95, ResetsAt: &soon})
+			p.UpdatedAt = &stale
+			return p
+		}()}},
+		{name: "stale but still used up", task: task, ok: true, wantKnown: true, wantHold: true, wantReset: &soon, providers: []limits.Provider{func() limits.Provider {
 			p := claudeUsage("default", fullWindow(soon))
 			p.UpdatedAt = &stale
 			return p
@@ -534,7 +539,7 @@ func TestQueueFailsOpenOnUnknownUsage(t *testing.T) {
 	stale := time.Now().Add(-2 * time.Hour)
 	unavailable := claudeUsage("default", fullWindow(soon))
 	unavailable.Status = limits.StatusUnavailable
-	old := claudeUsage("default", fullWindow(soon))
+	old := claudeUsage("default", limits.Window{Key: "session", Percent: 95, ResetsAt: &soon})
 	old.UpdatedAt = &stale
 
 	for name, providers := range map[string][]limits.Provider{
@@ -620,6 +625,36 @@ func enableAutostart(t *testing.T, st *store.Store, ids ...string) {
 		task.AutoStart = true
 		if err := st.UpdateTask(ctx, *task); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// Claude's reading is as old as the account's last run. What it still proves
+// is a window that was used up and has not reset.
+func TestTrustedProviderOldClaudeReading(t *testing.T) {
+	now := time.Now()
+	old, later, passed := now.Add(-3*time.Hour), now.Add(time.Hour), now.Add(-time.Minute)
+	full := limits.Window{Key: "weekly", Percent: 100, ResetsAt: &later}
+	for _, tc := range []struct {
+		name, kind string
+		at         time.Time
+		windows    []limits.Window
+		want       int // windows it is trusted with
+	}{
+		{"fresh", limits.KindClaude, now, []limits.Window{{Key: "session", Percent: 20}, full}, 2},
+		{"old and used up", limits.KindClaude, old, []limits.Window{{Key: "session", Percent: 20, ResetsAt: &later}, full}, 1},
+		{"old with room", limits.KindClaude, old, []limits.Window{{Key: "weekly", Percent: 95, ResetsAt: &later}}, 0},
+		{"old and reset since", limits.KindClaude, old, []limits.Window{{Key: "weekly", Percent: 100, ResetsAt: &passed}}, 0},
+		{"old without a reset time", limits.KindClaude, old, []limits.Window{{Key: "weekly", Percent: 100}}, 0},
+		{"another agent", limits.KindCodex, old, []limits.Window{full}, 0},
+	} {
+		snap := limits.Snapshot{Providers: []limits.Provider{{Kind: tc.kind, Status: limits.StatusOK, UpdatedAt: &tc.at, Windows: tc.windows}}}
+		p, ok := trustedProvider(snap, tc.kind, "", now)
+		if ok != (tc.want > 0) || (ok && len(p.Windows) != tc.want) {
+			t.Errorf("%s = %+v, %v; want %d windows", tc.name, p.Windows, ok, tc.want)
+		}
+		if len(snap.Providers[0].Windows) != len(tc.windows) {
+			t.Errorf("%s: the snapshot changed", tc.name)
 		}
 	}
 }

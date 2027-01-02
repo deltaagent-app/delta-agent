@@ -862,8 +862,8 @@ Subscriptions → Advanced; a task or [template](#template) picks one, and a
 task may run it on Claude Code or OpenCode. Accounts with
 stored sign-ins can share one config folder, and an account can be added with
 only a stored sign-in and no config folder at all; such an account runs only
-on that sign-in, never on `~/.claude`. Each account reports its own plan usage
-from its stored token or folder. A task that hits a usage limit can be
+on that sign-in, never on `~/.claude`. Each account shows the plan usage that
+Claude Code reported in its last run. A task that hits a usage limit can be
 switched to another subscription and model.
 
 ### Claude Agent
@@ -880,11 +880,7 @@ against its plan. Connect it once per [runtime](#runtime) with
 A [Claude account](#claude-account)'s sign-in that Delta Agent stores (the token
 from `claude setup-token`, or an API key) and gives to every run of that
 account, on this machine, in a [container](#container-isolation) or as the
-agent user; the stored token is also what reads that account's plan usage and
-redeems its resets, even when the config folder has no sign-in of its own.
-Anthropic does not let a `claude setup-token` token read usage, so then the
-config folder's own sign-in for the same account reads it, or the account's
-own Claude Code runs report it.
+agent user.
 An account added with only a held sign-in has no config folder. A
 Mistral or Gemini API key that every OpenCode run gets for
 that provider's models (a Gemini key spends a Google AI Pro or Ultra plan's

@@ -61,11 +61,8 @@ import (
 //     reads when that file lacks it; folder trust stays a dialog for the
 //     human.
 //
-// A held token is also authoritative for the account's plan usage and
-// resets: the usage reader sends it directly to Anthropic (limits.HeldLogins).
-// Anthropic refuses usage to a setup token (user:inference only); the reader
-// then uses the config directory's own sign-in, when Anthropic names the same
-// organization for the token (ClaudeUsageSignInCheck).
+// A held sign-in goes to the runs that use it and nowhere else: plan usage is
+// what Claude Code reports during them (claude_run_usage.go).
 //
 // Codex keeps its own sign-in per runtime: its TUI ignores OPENAI_API_KEY
 // and CODEX_API_KEY. So does OpenCode for its own account (OpenCode Go);
@@ -516,29 +513,18 @@ func (o *Orchestrator) agentLoginChanged(ctx context.Context, action, kind, acco
 	o.bus.Publish(events.Event{Type: events.AgentLoginUpdated})
 }
 
-// HeldClaudeLogins maps each Claude account ("default" or an id) to the
-// sign-in Delta Agent holds for it, for the usage reader. The method is
-// always present; the opened value is included when this instance's key can
-// open it, and omitted otherwise (the collector then says it cannot be
-// opened). A read failure answers none.
-func (o *Orchestrator) HeldClaudeLogins() map[string]limits.HeldLogin {
-	stored, err := o.st.ListAgentLogins(context.Background())
+// heldClaudeMethods maps each Claude account ("default" or an id) Delta Agent
+// holds a sign-in for to its method. A read failure answers none.
+func (o *Orchestrator) heldClaudeMethods(ctx context.Context) map[string]string {
+	stored, err := o.st.ListAgentLogins(ctx)
 	if err != nil {
 		return nil
 	}
-	box, boxErr := o.sealer()
-	out := map[string]limits.HeldLogin{}
+	out := map[string]string{}
 	for _, r := range stored {
-		if r.Kind != transcript.AgentClaude {
-			continue
+		if r.Kind == transcript.AgentClaude {
+			out[r.Account] = r.Method
 		}
-		login := limits.HeldLogin{Method: r.Method}
-		if boxErr == nil {
-			if value, err := box.Open(r.Sealed); err == nil {
-				login.Value = value
-			}
-		}
-		out[r.Account] = login
 	}
 	return out
 }

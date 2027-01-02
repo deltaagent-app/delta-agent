@@ -276,9 +276,18 @@ keeps the short invariants; this is the full text they summarise.
   `delta-agent container login` signs an agent in, and `delta-agent doctor`
   probes isolation, the gateway and the allowlist from inside a container.
   A Claude account whose sign-in Delta Agent holds needs no container login.
-- **Held sign-ins.** Storing a `claude setup-token` token and reading usage
-  directly are decided to go ([why](notes/claude-sign-in-policy.md)); build
-  nothing new on them. Today Delta Agent can hold a Claude account's sign-in (the
+- **Claude plan usage** comes only from Claude Code: a run's status line
+  (`claude_run_usage.go`), the stream of an Agent chat or of a run over
+  structured messages (`claudeBridged.noted`), or Claude Code's own
+  `/usage` once a run that reported nothing rests (`claude_usage_ask.go`). Never
+  send Anthropic a usage, profile or reset request, name Claude Code's user
+  agent, or read its session token for one ([why](notes/claude-sign-in-policy.md);
+  `TestNoDirectClaudeUsageRequests`). The server asks no runner about Claude and
+  sends it no sign-in for usage. A reading belongs to a machine and a sign-in.
+  Use only rises within a window, so one older than 15 minutes counts only for
+  windows that were used up and have not reset (`trustedProvider`).
+- **Held sign-ins.** Storing a `claude setup-token` token is decided to go
+  ([why](notes/claude-sign-in-policy.md)); build nothing new on it. Today Delta Agent can hold a Claude account's sign-in (the
   `claude setup-token` token or an API key, sealed, write-only;
   `agent_logins.go`) and give it to every run of that account in every
   runtime, by name only: `CLAUDE_CODE_OAUTH_TOKEN`, or
@@ -288,21 +297,13 @@ keeps the short invariants; this is the full text they summarise.
   agent user through its keep list; `seedClaudeOnboarding` marks the run's
   `.claude.json` onboarded. A held sign-in that cannot be opened fails the
   start, never falls back to the runtime's own files, and every held value
-  is in the run's masker. The held token is also authoritative for the
-  account's plan usage and resets (`claude.go`, `claude_resets.go`): a stored
-  OAuth token is sent to Anthropic directly without local file fallback or a
-  Claude Code refresh, a stored API key has no plan usage, and an unopenable
-  token reports that instead of reading local credentials. The server sends
-  held credentials to runners with plan-usage requests (`runnerapi.LimitsRequest`
-  `HeldCredentials`, beside the legacy `HeldLogins` methods) so a runner uses
-  them too. Identity is checked against the account's config directory
+  is in the run's masker. Identity is checked against the account's config directory
   (`claude_login_identity.go`); several accounts may share one directory
   (migration 0090), and the identity check is skipped there because the
   directory no longer names one account. An added account may have an empty
   `config_dir`: it starts without `CLAUDE_CONFIG_DIR` (as Default does) and
   only with its held sign-in, never reading `~/.claude`; without one the
-  start fails clearly, its limits row is unavailable without reading
-  `~/.claude`, identity checking is skipped, and removing the account removes
+  start fails clearly, identity checking is skipped, and removing the account removes
   the held sign-in so its existing tasks cannot start until switched. Codex, OpenCode and Antigravity CLI's own sign-in
   stay per runtime; Delta Agent holds no Antigravity CLI credential. Its host
   sign-in is probed with `agy login --status` (for Settings sign-ins and

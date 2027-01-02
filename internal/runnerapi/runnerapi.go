@@ -391,22 +391,16 @@ type FileReadResponse struct {
 }
 
 // LimitsRequest asks for the plan usage of the agents signed in on the
-// runner. Kinds are the agent kinds the server runs (the runner
-// reports those it has); HeldLogins maps a Claude account to the method of
-// the sign-in the server holds for it, as limits.Options.HeldLogins did
-// before credentials travelled too (older servers send only this), and
-// HeldCredentials carries the method and opened value so the runner can read
-// plan usage with the held token instead of a local config directory.
-// Refresh reads every provider again, within the collector's own spacing.
+// runner. Kinds are the agent kinds the server runs; the runner reports those
+// it has, except Claude, which the server never asks for: an older runner
+// would ask Anthropic. An older server also sends sign-ins (held_logins,
+// held_credentials), which are ignored. Refresh reads every provider again.
 type LimitsRequest struct {
-	Kinds           []string                    `json:"kinds,omitempty"`
-	HeldLogins      map[string]string           `json:"held_logins,omitempty"`
-	HeldCredentials map[string]limits.HeldLogin `json:"held_credentials,omitempty"`
-	Refresh         bool                        `json:"refresh,omitempty"`
+	Kinds   []string `json:"kinds,omitempty"`
+	Refresh bool     `json:"refresh,omitempty"`
 }
 
-// Limits is limits.Snapshot on the wire: the runner's own sign-ins, the
-// default Claude account only.
+// Limits is limits.Snapshot on the wire: the runner's own sign-ins.
 type Limits = limits.Snapshot
 
 // FoldersRequest lists the folders in one directory on the runner; "" or

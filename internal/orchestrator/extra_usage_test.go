@@ -106,8 +106,8 @@ func TestExtraUsagePlacesPooledTaskOnExhaustedRunner(t *testing.T) {
 	project := createTestProject(t, o, "Pool", t.TempDir())
 	r := mustRunner(t, st, "a", 2, "gpu")
 	api := &fakeRunnerAPI{folders: map[string]bool{"/srv/app": true}}
-	api.setUsage(claudeUsage("default", limits.Window{Key: "session", Percent: 100}))
 	connectFakeRunnerAPI(t, o, r.ID, "/home/a", api)
+	setRunnerClaudeUsage(t, o, r.ID, claudeUsage("default", limits.Window{Key: "session", Percent: 100}))
 	if err := st.CreateTask(ctx, model.Task{
 		ID: "tsk_pool", ProjectID: project.ID, Title: "pool", Prompt: "do it", RepoPath: "/srv/app",
 		AgentKind: "claude", Status: model.TaskQueued, AutoStart: true, RunnerPool: true, RunnerLabels: []string{"gpu"},

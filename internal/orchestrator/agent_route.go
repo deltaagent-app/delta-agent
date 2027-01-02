@@ -44,6 +44,8 @@ type agentLaunch struct {
 	params herdr.AgentStartParams
 	// planUsage has a Claude run report its account's plan usage.
 	planUsage bool
+	// ownSignIn: the run uses the machine's own sign-in, not a held one.
+	ownSignIn bool
 }
 
 // routeOf is the route a run uses.

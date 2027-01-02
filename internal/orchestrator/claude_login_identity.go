@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"deltaagent.app/delta-agent/internal/model"
-	"deltaagent.app/delta-agent/internal/transcript"
 )
 
 // Claude Code stores an account's identity in the .claude.json in its config
@@ -51,6 +50,8 @@ type claudeIdentity struct {
 	AccountUUID string
 	OrgUUID     string
 	Email       string
+	// Plan is the subscription's name ("Max"), empty when it is not recorded.
+	Plan string
 }
 
 func (id claudeIdentity) known() bool {
@@ -99,21 +100,7 @@ func claudeAccountIdentity(dir string) claudeIdentity {
 		if err != nil {
 			continue
 		}
-		var cfg struct {
-			OAuthAccount struct {
-				AccountUUID      string `json:"accountUuid"`
-				OrganizationUUID string `json:"organizationUuid"`
-				EmailAddress     string `json:"emailAddress"`
-			} `json:"oauthAccount"`
-		}
-		if json.Unmarshal(raw, &cfg) != nil {
-			continue
-		}
-		id.fill(claudeIdentity{
-			AccountUUID: strings.TrimSpace(cfg.OAuthAccount.AccountUUID),
-			OrgUUID:     strings.TrimSpace(cfg.OAuthAccount.OrganizationUUID),
-			Email:       strings.TrimSpace(cfg.OAuthAccount.EmailAddress),
-		})
+		id.fill(parseClaudeIdentity(raw))
 	}
 	if raw, err := os.ReadFile(filepath.Join(dir, claudeCredentialsName)); err == nil {
 		var creds struct {
@@ -128,6 +115,30 @@ func claudeAccountIdentity(dir string) claudeIdentity {
 				OrgUUID:     strings.TrimSpace(creds.OAuth.OrganizationUUID),
 			})
 		}
+	}
+	return id
+}
+
+// parseClaudeIdentity reads the account a .claude.json records.
+func parseClaudeIdentity(raw []byte) claudeIdentity {
+	var cfg struct {
+		OAuthAccount struct {
+			AccountUUID      string `json:"accountUuid"`
+			OrganizationUUID string `json:"organizationUuid"`
+			OrganizationType string `json:"organizationType"`
+			EmailAddress     string `json:"emailAddress"`
+		} `json:"oauthAccount"`
+	}
+	if json.Unmarshal(raw, &cfg) != nil {
+		return claudeIdentity{}
+	}
+	id := claudeIdentity{
+		AccountUUID: strings.TrimSpace(cfg.OAuthAccount.AccountUUID),
+		OrgUUID:     strings.TrimSpace(cfg.OAuthAccount.OrganizationUUID),
+		Email:       strings.TrimSpace(cfg.OAuthAccount.EmailAddress),
+	}
+	if plan, ok := strings.CutPrefix(cfg.OAuthAccount.OrganizationType, "claude_"); ok && plan != "" {
+		id.Plan = strings.ToUpper(plan[:1]) + plan[1:]
 	}
 	return id
 }
@@ -165,56 +176,6 @@ func (o *Orchestrator) checkClaudeLoginAccount(ctx context.Context, account mode
 		return nil
 	}
 	return o.claudeLoginAccountMismatch(ctx, account, owner, method)
-}
-
-// ClaudeUsageSignInCheck answers, for the usage reader
-// (limits.Options.SameAccountSignIn), whether dir is signed in to the Claude
-// account that owns the OAuth token Delta Agent holds for account: nil when
-// it is, otherwise why not. Anthropic refuses plan usage to a token from
-// `claude setup-token` (user:inference only), so the reader falls back to
-// dir's own sign-in, which has user:profile. Only a positive match counts:
-// the organization Anthropic names for the token must be the one dir's
-// .claude.json records. A token that is not an OAuth token, cannot be opened
-// or identified, or a directory without a recorded organization does not
-// match, so a row never shows another account's plan. The probe is cached by
-// the token's hash, as for runs. The answer never carries the credential.
-func (o *Orchestrator) ClaudeUsageSignInCheck(ctx context.Context, account, dir string) error {
-	dir = strings.TrimSpace(dir)
-	if dir == "" {
-		return errors.New("the account has no config directory")
-	}
-	want := claudeAccountIdentity(dir)
-	if want.OrgUUID == "" {
-		return fmt.Errorf("%s records no Claude organization", dir)
-	}
-	id := firstNonEmpty(strings.TrimSpace(account), DefaultClaudeAccountID)
-	r, err := o.st.GetAgentLogin(ctx, transcript.AgentClaude, id)
-	if err != nil {
-		return errors.New("Delta Agent holds no token for this account")
-	}
-	if r.Method != model.LoginOAuthToken {
-		return errors.New("Delta Agent holds no token for this account")
-	}
-	box, err := o.sealer()
-	if err != nil {
-		return errors.New("the token Delta Agent holds cannot be opened")
-	}
-	value, err := box.Open(r.Sealed)
-	if err != nil {
-		return errors.New("the token Delta Agent holds cannot be opened")
-	}
-	owner, err := o.claudeTokenOwnerFor(ctx, r.Method, value)
-	if err != nil || owner.OrgUUID == "" {
-		return errors.New("Anthropic did not say which account the token Delta Agent holds belongs to; Delta Agent tries again at the next read")
-	}
-	if strings.EqualFold(owner.OrgUUID, want.OrgUUID) && !want.conflicts(owner) {
-		return nil
-	}
-	acct, err := o.claudeAccount(ctx, id)
-	if err != nil {
-		return fmt.Errorf("the token Delta Agent holds belongs to another Claude organization than the one signed in at %s", dir)
-	}
-	return o.claudeLoginAccountMismatch(ctx, acct, owner, r.Method)
 }
 
 // claudeConfigDirShared reports whether more than one configured Claude

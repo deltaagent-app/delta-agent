@@ -32,9 +32,9 @@ func TestLimitsEndpointReportsUnavailableProviders(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	collector := limits.New(limits.Options{
 		Home:             home,
-		ClaudeDir:        filepath.Join(home, ".claude"),
 		CodexHome:        filepath.Join(home, ".codex"),
 		OpenCodeStateDir: filepath.Join(home, ".local", "state", "opencode"),
+		Claude:           orch.ClaudeUsageRows,
 	})
 	srv := httptest.NewServer(NewWithOptions(orch, nil, "test", Options{Limits: collector}).Handler())
 	t.Cleanup(srv.Close)
@@ -69,7 +69,7 @@ func TestLimitsEndpointReportsUnavailableProviders(t *testing.T) {
 	input.Kind, input.Account = "claude", "removed"
 	if code := doJSON(t, "POST", srv.URL+"/api/limits/reset", input, &refusal); code != http.StatusConflict ||
 		refusal.Error.Code != "reset_unavailable" {
-		t.Fatalf("missing account reset returned %d, %+v", code, refusal)
+		t.Fatalf("a Claude reset returned %d, %+v; want it pointed to Claude", code, refusal)
 	}
 }
 

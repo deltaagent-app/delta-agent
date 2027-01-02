@@ -1050,7 +1050,8 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		}
 		agent, err := o.routeOf(run.Transport).start(actx, agentLaunch{
 			task: launch, run: run, host: mh, scope: scope, params: startParams,
-			planUsage: login != nil && login.method == model.LoginOAuthToken,
+			planUsage: login == nil || login.method == model.LoginOAuthToken,
+			ownSignIn: login == nil,
 		})
 		if err != nil && run.Transport != "" && o.startCheck(taskID, att) == startIntentNone && actx.Err() == nil {
 			// The reason is in the error, not on a screen that closes.

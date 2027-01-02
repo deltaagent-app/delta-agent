@@ -42,7 +42,6 @@ var networkSites = map[string]string{
 	"internal/orchestrator/bridge_session.go":        "Runtime Dial",
 	"internal/herdr/session.go":                      "Runtime DialContext DialContext cmd.--remote",
 	"internal/issuetracker/issuetracker.go":          "Trackers Do http.Client http.Client http.Client http.NewRequestWithContext",
-	"internal/limits/claude.go":                      "Limits Do http.NewRequestWithContext",
 	"internal/limits/limits.go":                      "Limits cmd.app-server http.Client http.Client http.Client",
 	"internal/limits/opencode.go":                    "Limits Do http.NewRequestWithContext",
 	"internal/oidc/oidc.go":                          "OIDC Do http.Client http.Client http.Client http.NewRequestWithContext http.NewRequestWithContext",
@@ -231,6 +230,47 @@ func TestOutboundInventory(t *testing.T) {
 		if !seen[path] {
 			t.Errorf("stale registration for %s", path)
 		}
+	}
+}
+
+// Delta Agent reads Claude's plan usage only through Claude Code
+// (docs/notes/claude-sign-in-policy.md): nothing it ships names Anthropic's
+// usage, profile or reset addresses, or presents itself as Claude Code.
+func TestNoDirectClaudeUsageRequests(t *testing.T) {
+	banned := []string{"oauth/usage", "oauth/profile", "reset_rate_limits", "rate_limits/reset", "cedar_ember", "claude-cli/", "(external, cli)"}
+	scanned := 0
+	for _, dir := range []string{"cmd", "internal", "scripts", "web/src", "web/public"} {
+		err := fs.WalkDir(os.DirFS("../.."), dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				if path == "internal/api/dist" || d.Name() == "testdata" {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if strings.HasSuffix(path, "_test.go") || strings.Contains(path, ".test.") || !d.Type().IsRegular() {
+				return nil
+			}
+			data, err := os.ReadFile(filepath.Join("../..", path))
+			if err != nil {
+				return err
+			}
+			scanned++
+			for _, b := range banned {
+				if strings.Contains(string(data), b) {
+					t.Errorf("%s names %q: plan usage comes from Claude Code only", path, b)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if scanned < 500 {
+		t.Fatalf("looked at %d files only", scanned)
 	}
 }
 

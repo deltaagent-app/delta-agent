@@ -12,7 +12,7 @@ answer from Anthropic.
 | One person, own server: a stored `claude setup-token` token | **Stop offering it** | An Anthropic API key, or a config directory per account that Claude Code itself signed in |
 | A server with several people | **Everyone brings their own subscription**, used for their own tasks only. Nobody's subscription runs work for somebody else | An API key may be shared by the key owner's authorized users |
 | Remote runners | **A subscription only on your own machines**, for your own tasks | On a runner others use or manage: an API key |
-| Reading plan usage and using resets | **Only through Claude Code**, never with a request of Delta Agent's own | Claude Code's status line reports the 5-hour and weekly windows; use a reset in Claude |
+| Reading plan usage and using resets | **Only through Claude Code**, never with a request of Delta Agent's own | Claude Code's status line reports the 5-hour and weekly windows, and its `/usage` command answers for a run without one; use a reset in Claude |
 | The published container image | **Keeps Claude Code, Codex, OpenCode and Antigravity CLI**, each from its maker's own package or installer, unmodified ([why, and what is open](#the-container-images)) | An image without them: `--build-arg AGENTS=` |
 | The image built on the person's own machine | **Keeps all four**: nothing is published | |
 
@@ -55,15 +55,17 @@ a personal account.
 machine is the one-person case; one that others use or manage is the
 several-people case.
 
-**Usage.** Anthropic refuses plan usage to a setup token, so the reading really
-comes from Claude Code's own session token, taken from its sign-in folder or
-the macOS Keychain. Delta Agent sends it to an undocumented endpoint with
-Claude Code's user agent, and the Help Center prohibits tools that misrepresent
-their identity. The status line gives the same two windows through a documented
-route.
+**Usage.** Delta Agent used to take Claude Code's own session token from its
+sign-in folder or the macOS Keychain and send it to an undocumented endpoint
+with Claude Code's user agent. The Help Center prohibits tools that
+misrepresent their identity, so that is gone. The status line gives the same
+two windows through a documented route. A run without one (`disableAllHooks`,
+Windows, OpenCode's Claude Agent) has the unmodified Claude Code asked with
+`claude -p /usage`, which makes its own request and calls no model. Anthropic
+documents that command for the Agent SDK, not for `claude -p`, so it can change.
 
 What that costs: a reading is as old as the account's last answer in Delta
-Agent, there are no separate windows per model, and resets are not listed.
+Agent, windows per model show only through `/usage`, and resets are not listed.
 
 ## The container images
 
@@ -111,10 +113,8 @@ no managed setting that removes a sign-in method.
 | Gap | Where |
 | --- | --- |
 | Settings still takes a setup token, and runs still get a stored one | `internal/orchestrator/agent_logins.go`, `web/src/components/AgentLoginSettings.tsx` |
-| A runner gets the stored token of its task's account, and with each usage reading every stored Claude credential, API keys included | `readRunnerLimits` in `internal/orchestrator/runner_pool.go` |
-| Usage and resets are requested directly, as `claude-cli` | `internal/limits/claude.go`, `claude_resets.go` |
+| A runner gets the stored token of its task's account | `internal/orchestrator/agent_logins.go` |
 | Which organization a stored token belongs to is asked directly | `internal/orchestrator/claude_login_identity.go` |
-| The status line is read only for runs on a stored token | `internal/orchestrator/claude_run_usage.go` |
 | A Claude account has no owner | `claude_account`, `internal/orchestrator/project_cost.go` |
 
 Check Anthropic's pages again before building on this note: they carry no

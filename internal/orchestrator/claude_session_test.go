@@ -7,10 +7,13 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"deltaagent.app/delta-agent/internal/agentbridge/fakeclaude"
+	"deltaagent.app/delta-agent/internal/limits"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/transcript"
@@ -240,6 +243,25 @@ func TestClaudeSessionUsageLimit(t *testing.T) {
 		task, err := c.st.GetTask(context.Background(), id)
 		return err == nil && task.UsageLimited
 	})
+	c.usageShown("")
+	key := claudeUsageKey{"", DefaultClaudeAccountID}
+	if asks := c.o.claudeUsageAsks(context.Background(), time.Now().Add(time.Hour)); slices.Contains(asks, key) {
+		t.Errorf("Claude Code is asked for usage the run reported")
+	}
+}
+
+// usageShown waits for the plan usage a run reported for the own sign-in of
+// the machine it ran on.
+func (c *claudeTest) usageShown(runnerID string) {
+	c.t.Helper()
+	h, err := c.o.hostFor(runnerID)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	c.until("plan usage", func() bool {
+		rows := c.o.claudeUsageRows(context.Background(), h)
+		return len(rows) == 1 && rows[0].Status == limits.StatusOK && rows[0].Windows[0].Percent == 100 && rows[0].Windows[1].Percent == 40
+	})
 }
 
 // The permission mode is what limits the run, so one Claude does not confirm
@@ -402,6 +424,13 @@ func TestClaudeOnRunner(t *testing.T) {
 	}
 	r.choose(id, d, 0, "")
 	waitTaskStatus(t, r.st, id, model.TaskReview)
+	if _, err := r.o.SendMessage(context.Background(), id, "reach the limit", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	c.usageShown(r.id)
+	if row := c.o.ClaudeUsageRows(context.Background())[0]; row.Status == limits.StatusOK {
+		t.Errorf("the runner's usage shows for this machine: %+v", row)
+	}
 	r.noScreen()
 }
 
