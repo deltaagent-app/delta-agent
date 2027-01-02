@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/config"
+	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/mcp"
 	"deltaagent.app/delta-agent/internal/mcp/mcptest"
 	"deltaagent.app/delta-agent/internal/model"
