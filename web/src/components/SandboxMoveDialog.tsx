@@ -75,7 +75,7 @@ export function SandboxChanges({ changes, from, to, chosen, onChoose, missing, d
                           <span className="sr-only">{t("sandboxMove.row.now")} </span>
                           <ModeName change={change} mode={change.from} sandboxed={from === "sandbox"} />
                         </span>
-                        {picks ? null : (
+                        {picks || (!change.from && !change.to && change.effect === "inherits") ? null : (
                           <>
                             <Icon name="arrow-right" size={12} />
                             <strong>
@@ -88,7 +88,7 @@ export function SandboxChanges({ changes, from, to, chosen, onChoose, missing, d
                     ) : null}
                   </div>
                   <div className="sandbox-changes__means">
-                    <p>{effectText(change)}</p>
+                    <p>{effectText(change, !onChoose)}</p>
                     {picks ? (
                       <Selector
                         label={t("sandboxMove.choose.label", { name })}
@@ -226,7 +226,6 @@ export function SandboxMoveDialog({ project, to, onClose, onMoved }: {
       title={titleOf(to, project.name)}
       description={to === "sandbox" ? t("sandboxMove.intro.sandbox") : to === "back" ? t("sandboxMove.intro.back") : t("sandboxMove.intro.outside")}
       width={760}
-      footerNote={plan ? t("sandboxMove.tasks", { queued: plan.queued, live: plan.live }) : undefined}
       footer={
         <>
           <Button label={t("common.cancel")} variant="ghost" onClick={onClose} isDisabled={busy} />
@@ -276,6 +275,7 @@ export function SandboxMoveDialog({ project, to, onClose, onMoved }: {
             {plan.restores ? (
               <p className="sandbox-move__lead">{t("sandboxMove.restores")} <ExceptionFacts exception={plan.restores} /></p>
             ) : null}
+            <p className="sandbox-move__lead">{t("sandboxMove.tasks", { queued: plan.queued, live: plan.live })}</p>
             {plan.changes.length ? (
               <SandboxChanges
                 changes={plan.changes}

@@ -597,6 +597,9 @@ func (o *Orchestrator) MoveProjectSandbox(ctx context.Context, c Caller, id stri
 	}
 	o.log.Info("project sandbox moved", "project", id, "from", move.From, "to", move.To, "by", move.ByID, "changes", len(move.Changes))
 	o.bus.Publish(events.Event{Type: events.SettingsUpdated})
+	// Every queued task of the project now shows another state: lists and open
+	// task pages read again on this one.
+	o.publish(events.QueueUpdated, "", "", 0)
 	return o.GetProject(ctx, id)
 }
 

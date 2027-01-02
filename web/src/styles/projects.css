@@ -1209,3 +1209,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.sandbox-field__state > strong {
+  display: block;
+  color: var(--text);
+  font-size: var(--fs-13);
+}

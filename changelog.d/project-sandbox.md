@@ -1,8 +1,7 @@
 ### Added
 
-- **A sandbox per project (still being built).** An admin can switch on **Run new
-  tasks in Delta Agent's sandbox** in the project's settings. Each new task then
-  starts with its own list of what it may reach, and the task page shows that
+- **A sandbox per project.** An admin can move a project into Delta Agent's
+  sandbox. Each new task then starts with its own list of what it may reach, and the task page shows that
   list. A container carries the list out or, on Linux without `[container]`,
   bubblewrap with the agent CLIs and tools already installed; folders with more
   tools go in `[sandbox] tool_folders`. `delta-agent doctor` says whether
@@ -17,9 +16,24 @@
   change a submodule, and a partial clone is refused with the command that makes it
   a full one. An agent that started subtasks can diff and merge their branches by
   name; on a runner that needs this version. A rule that cannot be enforced, such
-  as the push rule of a task with an API connection, is marked. The switch is off by
-  default; on a runner it needs `[container]` and an up-to-date runner. See
+  as the push rule of a task with an API connection, is marked. Nothing moves by
+  itself; on a runner it needs `[container]` and an up-to-date runner. See
   [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).
+- **See everything that changes before a project moves, and go back.** **Project
+  settings → Sandbox → Move into the sandbox…** lists each mode of the project, its
+  templates, schedules, triggers and agent profiles, and each approval rule: what
+  it is now, what it becomes and what that means. For a schedule or trigger on
+  Agent's own settings you choose the mode. A sandbox that cannot start here is
+  shown first, with what to do. **Go back…** restores what the move changed and
+  says what it leaves. The settings keep a record of each move. See
+  [Permissions](docs/user/concepts/permissions.md#moving-a-project-into-the-sandbox).
+- **Four modes in the sandbox.** Read only, Ask first, Unattended and Full auto,
+  each with what the sandbox allows, wherever you choose or see a mode. Projects
+  that have not moved keep their six modes.
+- **An exception outside the sandbox.** For work that needs the graphics card,
+  Docker or a local service, an admin can let a project run outside the sandbox,
+  with a reason. Every task it covers shows that. No agent can set it. See
+  [Permissions](docs/user/concepts/permissions.md#the-exception-outside-the-sandbox).
 - **A home folder per sandboxed task.** It holds no other agent's sign-in and
   nothing another task left behind. Claude Code without a sign-in Delta Agent
   holds, OpenCode without a provider key it holds and agents you added share one
@@ -45,7 +59,7 @@
   **Waiting on me**. A command waits up to 30 seconds for it; after that the agent
   gets a message when you answer. Allow a host for the task or, as an admin, for the
   project. Delta Agent pushes the commits you allow to the task's own branch, never
-  forced, and the agent never gets the Git sign-in. Sandboxed and Read only refuse
+  forced, and the agent never gets the Git sign-in. Unattended and Read only refuse
   without asking. A runner needs this version to ask. See
   [Questions from the sandbox](docs/user/concepts/permissions.md#questions-from-the-sandbox).
 - **Connections without their token in the sandbox.** A sandboxed task's agent calls
@@ -69,7 +83,7 @@
 - **No more permission questions inside the sandbox.** Claude Code, Codex, OpenCode
   and Antigravity CLI start there with their own checks off in every mode, and the
   sandbox alone holds the mode. An agent's own questions and plans still come to you.
-  Agents you added can use every mode there. In Read only and Sandboxed the web search
+  Agents you added can use every mode there. In Read only and Unattended the web search
   that Claude, Codex and Antigravity CLI do at their provider is switched off; that
   rests on the agent's own setting, and the task page says so. You trust a project's
   folder once per agent, not for every task. On a runner, Antigravity CLI in those two

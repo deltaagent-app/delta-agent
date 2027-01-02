@@ -12,6 +12,7 @@ import (
 
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/container"
+	"deltaagent.app/delta-agent/internal/events"
 	"deltaagent.app/delta-agent/internal/health"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/store"
@@ -186,10 +187,20 @@ func TestMoveIntoTheSandboxAndBack(t *testing.T) {
 	ctx = model.WithActor(ctx, model.Actor{ID: "usr_1", Name: "Robin"})
 	in := SandboxMoveInput{To: model.SandboxStateOn, Revision: plan.Revision, Choices: choices(plan, model.PermissionReadOnly),
 		AcceptClaudeWarning: true, Trust: []string{"claude"}}
+	frames, unsubscribe := m.o.bus.Subscribe()
+	defer unsubscribe()
 	p, err := m.o.MoveProjectSandbox(ctx, Human, m.p.ID, in)
 	if err != nil || !p.Sandbox || p.PermissionMode != "ask" || p.UnattendedPermissionMode != "sandbox" ||
 		!slices.Equal(p.SandboxSettings.Hosts, []string{"docs.example.org", "*.example.org"}) {
 		t.Fatalf("moved = %+v, %v", p, err)
+	}
+	// Settings follow the one, lists and pages of queued tasks the other.
+	seen := map[events.Type]bool{}
+	for len(frames) > 0 {
+		seen[(<-frames).Type] = true
+	}
+	if !seen[events.SettingsUpdated] || !seen[events.QueueUpdated] {
+		t.Errorf("published %v", seen)
 	}
 	history, err := m.o.SandboxMoves(ctx, Human, m.p.ID)
 	if err != nil || history.Back != model.SandboxStateOff {

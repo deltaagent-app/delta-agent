@@ -323,6 +323,8 @@ interface TaskView extends Task {
   secret_requests?: SecretRequest[]; // this task's consent requests, newest first; GET /api/tasks/{id}
   pending_sandbox_questions?: number; // what the sandboxed run asks a person (list and detail)
   sandbox_questions?: SandboxQuestion[]; // those of the latest run, newest first; GET /api/tasks/{id}
+  sandbox_state?: "off" | "sandbox" | "outside"; // where its latest run works, or before the first one its project (list and detail)
+  sandbox_exception?: SandboxException; // with "outside": why, by whom and when; GET /api/tasks/{id}
   spend?: TaskSpend;             // spend against its task limit; GET /api/tasks/{id}, only when a task limit applies (see Spend limits)
 }
 
@@ -476,7 +478,8 @@ interface Project {
   unattended_permission_mode: PermissionMode; // default for new schedules and triggers; new projects "sandbox"
   container_image_source: "auto" | "default" | "image"; // task container image (see Project container image); default "auto"
   container_image: string;      // the image for "image"; kept while another source is chosen
-  sandbox: boolean;             // default false; true starts new runs from a sandbox recipe (see Project sandbox)
+  sandbox: boolean;             // default false; true starts new runs from a sandbox recipe; only a move changes it (see Project sandbox)
+  sandbox_exception?: SandboxException; // why an admin lets it run outside the sandbox; absent = no exception
   sandbox_settings: SandboxSettings; // the project's own hosts and limits there (see Project sandbox)
   sandbox_personal: boolean;    // default false; true brings the person's own instructions and skills into it, read-only
   protected_branches: string[]; // branches no agent merges into by itself; * stands for any text; [] = none
@@ -1438,7 +1441,7 @@ interface PullRequestStatus {
   ci?: "success" | "failure" | "pending" | "none";
   ci_url?: string;              // the pipeline or build, when the provider names one
   conflicts?: boolean;          // cannot merge cleanly into its target
-  blocked?: boolean;            // open, and GitLab refuses to merge it until somebody acts; other hosts say conflicts only
+  blocked: boolean;             // open, and GitLab refuses to merge it until somebody acts; other hosts say conflicts only
   updated_at?: string;
   source_repo?: string;         // the repository source_branch is in, "group/name"; GitHub and GitLab
   head_commit?: string;         // the request's last commit, of a merged one that at its merge; GitHub and GitLab
@@ -2242,7 +2245,10 @@ fails or the redemption outcome is uncertain.
 | GET | `/api/projects/{id}/cost-policy` | – | `ProjectCostStatus` |
 | PUT | `/api/projects/{id}/cost-policy` | `ProjectCostUpdate` | 204 (human gate) |
 | GET | `/api/projects/{id}/sandbox` | – | `SandboxView` (see Project sandbox) |
-| PUT | `/api/projects/{id}/sandbox` | `{enabled?, hosts?, cpus?, memory?, network?}` | `Project` (human gate; 400 without any field) |
+| PUT | `/api/projects/{id}/sandbox` | `{hosts?, cpus?, memory?, network?}` | `Project` (human gate; 400 without any field, and for `enabled`: a move switches it) |
+| GET | `/api/projects/{id}/sandbox/move?to=` | – | `SandboxPreview` (admin, human gate; `to`: `sandbox`, `outside` or `back`) |
+| POST | `/api/projects/{id}/sandbox/move` | `SandboxMoveInput` | `Project` (admin, human gate; 409 when something changed since the preview) |
+| GET | `/api/projects/{id}/sandbox/moves` | – | `{moves: SandboxMove[], back?: "off"\|"outside"}` (admin, human gate; newest first; `back` absent = it cannot go back) |
 | PUT | `/api/projects/{id}/sandbox/personal` | `{enabled}` | `Project` (admin, human gate; 400 without `enabled`) |
 | GET | `/api/projects/{id}/container-image` | – | `ProjectContainerImage` (see Project container image) |
 | GET | `/api/spend-policy` | – | `SpendStatus` (see Spend limits) |
@@ -3440,6 +3446,10 @@ it; `GET /api/permission-modes` returns the exact mapping, which
 | `sandbox` | Edits in the working folder and runs commands in the CLI's sandbox (no network, nothing outside the folder) without asking. |
 | `full` | Everything, without asking. |
 
+In a project that runs in the sandbox there are four: `read_only`, `ask`,
+`sandbox` (named **Unattended**) and `full`; `edit` and `cli` stand for `ask`,
+and what follows does not apply (see Project sandbox).
+
 The CLI's own allow and deny rules still apply on top of a mode. Custom
 agents always run in `cli`; naming another mode for one is `400
 invalid_input`. An unknown mode is `400 invalid_input` everywhere.
@@ -4224,11 +4234,71 @@ and `outdated` when set.
 
 ### Project sandbox
 
-`PUT /api/projects/{id}/sandbox` with `{"enabled": true|false}` switches the
-sandbox of a project's new runs on or off, and the other fields change its hosts
-and limits. Only an admin can, and never an
-agent: `PATCH /api/projects/{id}` ignores the fields. Running tasks finish the
-way they started; queued tasks follow the project when they start. With it on,
+A project is in one of three states: `off` (it has not moved), `sandbox`, or
+`outside`, the exception an admin set with a reason. Only a move changes it:
+
+```ts
+type SandboxException = { reason: string; by?: string; by_id?: string; at: string };
+type SandboxChange = {
+  kind: "project_default" | "project_unattended" | "template" | "profile" | "schedule"
+      | "trigger" | "rule" | "folder_trust" | "agent_notice";
+  id?: string; name?: string; agent?: string;
+  off?: boolean;                // a paused schedule or trigger, a rule that is off
+  from: string; to: string;     // permission modes; "" follows the project
+  choose?: boolean;             // an admin has to choose `to`
+  effect: string;               // what it means, as a code (SandboxEffect… in internal/model/sandbox_move.go)
+  rule_kind?: string; rule_match?: string;
+  host?: string;                // what the rule puts on the project's list, or takes off it
+  tools?: { connection_id: string; tool: string; fingerprint: string }[]; // what it allows, or no longer does
+};
+type SandboxPreview = {
+  project_id: string; from: string; to: string;
+  back: boolean;                // it undoes the last move
+  revision: string;             // what the move has to name
+  changes: SandboxChange[];
+  hosts: string[];              // the project's list after the move
+  exception?: SandboxException; // in force now
+  restores?: SandboxException;  // what going back puts back
+  undoes?: SandboxMove;
+  trust?: { agent: string; path: string; trusted: boolean }[]; // agents that ask about the folder
+  claude_warning?: AgentNotice;
+  queued: number; live: number; // tasks that follow the project, and that finish as they started
+  engine?: Check;               // whether the sandbox can start, as `delta-agent doctor` says it; only towards `sandbox`
+  blocked: boolean;             // it cannot, and the move is refused
+};
+type SandboxMoveInput = {
+  to: "sandbox" | "outside" | "back";
+  revision: string;
+  choices?: { kind: string; id: string; mode: "read_only" | "ask" | "sandbox" | "full" }[]; // one per change with `choose`
+  reason?: string;              // required for `outside`
+  accept_claude_warning?: boolean;
+  trust?: string[];             // agents from `trust`
+};
+type SandboxMove = {            // the record of a move
+  id: string; project_id: string; from: string; to: string; reason?: string;
+  exception?: SandboxException; // in force before it
+  changes: SandboxChange[];
+  by?: string; by_id?: string; at: string;
+  undoes?: string;              // the move it took back
+  undone_at?: string;
+};
+```
+
+- The preview and the move come from one function. The move is one transaction
+  and is refused with `409` when `revision` is no longer the current one or the
+  sandbox cannot start on the project's machine, and with `400 invalid_input` for a
+  missing or unknown choice. A runner that is offline, or a pool, is only a
+  warning.
+- `back` restores each value the last move into the sandbox changed, where it
+  still holds what the move wrote, and the earlier state. Without such a move it
+  is refused.
+- All three need an admin. An agent gets `403 human_gate`, whatever its token, and
+  `PATCH /api/projects/{id}` ignores the fields.
+- A move publishes `settings.updated` and `queue.updated`.
+
+`PUT /api/projects/{id}/sandbox` changes the project's hosts and limits, which
+only an admin can, and never an agent. Running tasks finish the
+way they started; queued tasks follow the project when they start. In the sandbox
 a start runs in a container, or with `[container]` off in bubblewrap on a Linux
 server. It fails where neither works, and on a runner without containers or
 without `sandbox-1`, `sandbox-hosts-1` and `git-task-1`, `task-home-1` for a

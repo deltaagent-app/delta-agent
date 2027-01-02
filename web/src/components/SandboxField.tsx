@@ -103,7 +103,7 @@ export function SandboxField({ project, value, onChange, personal, onPersonalCha
     <section className="sandbox-field" aria-labelledby={titleId}>
       <h3 className="sandbox-field__title" id={titleId}>{t("sandboxField.title")}</h3>
       <p className="sandbox-field__state">
-        <strong>{stateText(state)}</strong>{" "}
+        <strong>{stateText(state)}</strong>
         {state === "sandbox" ? t("sandboxField.state.sandbox") : state === "outside" ? t("sandboxField.state.outside") : t("sandboxField.state.off")}
       </p>
       {project.sandbox_exception ? <p className="sandbox-field__state"><ExceptionFacts exception={project.sandbox_exception} /></p> : null}

@@ -169,13 +169,32 @@ keeps the short invariants; this is the full text they summarise.
   and the keeper raises its descendants by parent pid (`tree` mode). Either
   falls back rather than fail a start. `[task_scope] enabled = false` runs
   exactly as before; the session scope (`kitty-….scope`) is never limited.
-- **Sandbox recipe.** With a project's sandbox switched on (`project.sandbox`,
+- **Moving a project into the sandbox** (`sandbox_move.go`, migration 0153). A
+  project is `off`, in the `sandbox` or `outside` it (`Project.SandboxState`), and
+  only `MoveProjectSandbox` changes that, for a human admin (`errSandboxMoveGate`
+  on top of the API's gates).
+  - `planSandboxMove` is pure and makes the preview and the move: the move reads
+    the facts again in its transaction and is refused when the plan's revision (a
+    hash of everything but the task counts) is another. Whatever a move has to
+    change goes into that plan, never beside it.
+  - The record (`sandbox_move`) holds each old and new value. Going back
+    restores a value only where it still holds what the move wrote, so somebody's
+    later choice stays.
+  - The engine is checked before the transaction, as `doctor` does
+    (`sandbox_engine.go`). A start that finds no engine still fails; it never runs
+    outside.
+  - `outside` is the exception: `project.sandbox_exception`, copied to the run
+    (`run.sandbox_exception`) at its start, so a task keeps showing what it
+    started under. Such a run is launched as in a project that has not moved.
+  - `newProjectsInSandbox` starts every new project in the sandbox. It is off
+    until the CLIs have passed there with real sign-ins.
+- **Sandbox recipe.** In a project that runs in the sandbox (`project.sandbox`,
   off by default), every new run starts from a recipe (`model.SandboxRecipe`):
   mounts, hosts, commits, push, credentials, rights on Delta Agent's API and
   limits. `sandboxRecipe` (`sandbox_recipe.go`) makes it from the permission
   mode, the project and the task before the start; it is stored with the run
   (`run.sandbox`, names only) and never made again: a running task keeps its
-  own when the switch changes, and a queued one follows the project.
+  own when the project moves, and a queued one follows the project.
   - **Modes.** Read only, Ask first, Unattended (`sandbox`) and Full auto each
     have a column. `edit` and `cli` follow Ask first.
   - **One start per CLI** (`sandbox_cli.go`). A run with a recipe starts Claude

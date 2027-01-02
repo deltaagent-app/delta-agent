@@ -194,6 +194,12 @@ export function ProjectDialog(): ReactNode {
     ? poolName(placement.runner_labels)
     : (runners?.find((runner) => runner.id === placement.runner_id)?.name ?? placement.runner_id);
 
+  /** Back in the form, at the field the move was opened from. */
+  const closeMove = () => {
+    setMoving(null);
+    window.setTimeout(() => showSetting("sandbox"), 200);
+  };
+
   const close = () => {
     // Closing the form stops its clone, which removes the half-written folder.
     if (clone.running) void clone.cancel().catch(() => undefined);
@@ -696,13 +702,13 @@ export function ProjectDialog(): ReactNode {
         <SandboxMoveDialog
           project={editing}
           to={moving}
-          onClose={() => setMoving(null)}
+          onClose={closeMove}
           onMoved={(project) => {
             setMoved(project);
             setPermissionMode(project.permission_mode);
             setUnattendedMode(project.unattended_permission_mode);
             setSandbox(sandboxDraft(project.sandbox_settings));
-            setMoving(null);
+            closeMove();
             void reload();
           }}
         />

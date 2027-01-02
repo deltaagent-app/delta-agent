@@ -41,13 +41,14 @@ export function changeName(change: SandboxChange): string {
   return change.name || change.id || "";
 }
 
-/** What changes, in plain words. */
-export function effectText(change: SandboxChange): string {
+/** What changes, in plain words; of a move that was made, a choice is no longer asked. */
+export function effectText(change: SandboxChange, made = false): string {
   const host = change.host ?? "";
   const tools = formatList((change.tools ?? []).map(({ tool }) => tool));
   switch (change.effect) {
     case "own_rules":
-      return change.choose ? t("sandboxMove.effect.ownRulesChoose") : t("sandboxMove.effect.ownRules");
+      if (!change.choose) return t("sandboxMove.effect.ownRules");
+      return made ? t("sandboxMove.effect.ownRulesChosen") : t("sandboxMove.effect.ownRulesChoose");
     case "commands":
       return t("sandboxMove.effect.commands");
     case "no_questions":

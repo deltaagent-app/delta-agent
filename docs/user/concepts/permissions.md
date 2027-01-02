@@ -8,8 +8,18 @@ agent, each run records the one it launched with, and the conversation says
 so when it is anything other than the agent's own settings. On the dashboard
 (call cards, running rows, the queue) and in the Tasks list, a yellow-lettered
 **Full auto** chip marks the tasks that run unconfined; the other modes stay
-on the task page, so those rows stay quiet. Delta Agent maps the
-mode onto each CLI's own flags at launch, and the CLI enforces it:
+on the task page, so those rows stay quiet.
+
+Who holds the agent to its mode depends on the project:
+
+| The project | Modes | Who enforces them |
+| --- | --- | --- |
+| Runs in [Delta Agent's sandbox](#the-sandbox-of-a-project) | Four: **Read only**, **Ask first**, **Unattended**, **Full auto** | The sandbox around the agent |
+| Has not moved there, or is an [exception](#the-exception-outside-the-sandbox) | The six below | Each agent CLI, by its own flags |
+
+Nothing moves by itself: a project keeps the six modes until an admin
+[moves it](#moving-a-project-into-the-sandbox). In such a project Delta Agent maps
+the mode onto each CLI's own flags at launch:
 
 | Mode | Claude Code | Codex | OpenCode | Antigravity CLI |
 | --- | --- | --- | --- | --- |
@@ -90,12 +100,12 @@ Limits worth knowing:
 
 ### The sandbox of a project
 
-An admin can switch on **Project settings → Run new tasks in Delta Agent's
-sandbox**. It is off by default and still being built. Each new task then gets
-its own list of what it may reach, which Delta Agent enforces around the agent,
-whatever the agent's own settings say:
+In a project that runs in the sandbox, each new task gets its own list of what it
+may reach. Delta Agent enforces it around the agent, whatever the agent's own
+settings say. An admin [moves a project there](#moving-a-project-into-the-sandbox);
+until then nothing changes. There are four modes:
 
-| | Read only | Ask first | Sandboxed | Full auto |
+| | Read only | Ask first | Unattended | Full auto |
 | --- | --- | --- | --- | --- |
 | Workspace | Read only, except the folder for artifacts | Can be changed | Can be changed | Can be changed |
 | Commits | None | On the task's own branch | On the task's own branch | On the task's own branch |
@@ -107,8 +117,11 @@ whatever the agent's own settings say:
 | API connections | None | Ask you once per task | The allowed ones | All, except those set to ask or refuse |
 | Delta Agent itself | Reads only | What a task may do | What a task may do | What a task may do |
 
-Auto-edit and Agent's own settings follow Ask first. One rule cannot always be
-enforced: a task with an API connection, or a secret it can read without asking,
+**Full auto** is sandboxed too. It reaches the public internet, but not your home
+folder, the services of this machine or your local network.
+
+Auto-edit and Agent's own settings do not exist here. A task or a request that
+still names one follows Ask first. One rule cannot always be enforced: a task with an API connection, or a secret it can read without asking,
 may hold a Git sign-in of its own, so its push rule is marked as not enforced.
 The task page shows the list under **Sandbox**, with that mark.
 
@@ -134,7 +147,7 @@ comes to you. Agents you added get all modes too.
 
 **Web search.** Claude Code, Codex and Antigravity CLI search the web at their
 provider, past the list of hosts. Delta Agent switches that off in Read only and
-Sandboxed with the agent's own setting. This is the one rule the sandbox cannot
+Unattended with the agent's own setting. This is the one rule the sandbox cannot
 hold by itself, and the task page says so.
 
 **Trusting the folder.** The first task of an agent in a project may ask whether
@@ -147,10 +160,7 @@ you trust the folder. Your yes counts for the later tasks of that agent there.
 - Where neither works, new tasks fail to start with the reason and what to do.
   They never run without the sandbox. A runner needs containers and an
   up-to-date Delta Agent.
-- Running tasks finish the way they started. Queued tasks follow the project
-  when they start. You can switch back at any time.
-- An agent cannot change the switch, and an agent in Read only cannot start a
-  task that changes files.
+- An agent in Read only cannot start a task that changes files.
 
 **Home folder.** No task sees another agent's sign-in, or what is in your own home
 folder. Most tasks have a home folder of their own, which stays until the task is
@@ -222,6 +232,71 @@ addresses included, and the list of hosts holds nothing back. Read only keeps
 reaching its model alone. This needs containers: without them, a task of such a
 project fails to start, except in Read only.
 
+#### Moving a project into the sandbox
+
+Only an admin can do this, under **Project settings → Sandbox → Move into the
+sandbox…**. Delta Agent first shows everything that changes, each with its value
+now, its value after the move and what that means. Nothing changes until you
+confirm.
+
+| Mode now | Becomes | What changes |
+| --- | --- | --- |
+| Agent's own settings | Ask first. For a schedule or trigger, you choose | The agent's own rules no longer decide |
+| Read only | Read only | Commands now run with every agent |
+| Ask first, Auto-edit | Ask first | Edits and commands no longer ask |
+| Sandboxed | Unattended | Commits work, and OpenCode can run commands |
+| Full auto | Full auto | No home folder, machine services or local network |
+
+That covers the project's two defaults, its templates, schedules, triggers and
+agent profiles. Its [approval rules](#approval-rules) change too:
+
+| Approval rule for | In the sandbox |
+| --- | --- |
+| A web address | Goes on the project's list of hosts. One that names this machine or your private network does not; add it yourself if you want it |
+| A command or an edit | Stops working: the sandbox does not ask about those |
+| Tools of an MCP server | Allows the tools Delta Agent has read and nobody decided about. Before the tools are read, or for a server that is no connection of the project, it stops working |
+
+- **The sandbox must be able to start.** The preview says so when it cannot on the
+  project's machine, with what to do, and the move is refused until it can. A
+  runner that is offline cannot be checked; the preview says that.
+- **If something changed since you opened the preview**, nothing moves and you see
+  the new preview.
+- **Settle first questions.** In the same step you can accept Claude Code's warning
+  about skipping its permission checks, for the whole server, and trust the
+  project's folder for each agent that asks. Otherwise a task can stop there.
+- Running tasks finish the way they started. Queued tasks follow the project.
+- The project's settings keep a record of each move: who made it, when, and every
+  value it changed.
+
+**Going back.** **Go back…** first shows what it does, in the same way.
+
+| Goes back | Stays |
+| --- | --- |
+| Each mode the move changed, unless somebody changed it since | A mode somebody changed since the move |
+| The project's earlier state, and the reason of an exception if it had one | Templates, schedules and triggers made since, with their mode |
+| Hosts and tools the move allowed, unless somebody changed them since | Hosts and limits that an admin set for the sandbox, for a next move |
+| Trust for the folder that you gave with the move | The accepted warning of Claude Code. Take it back under **Agent warnings** |
+| Approval rules answer again | Running tasks: they finish in the sandbox |
+
+An agent you added has only its own settings outside the sandbox, so a row that
+gave it a mode since gets those.
+
+#### The exception outside the sandbox
+
+Some work needs the graphics card, Docker or a service on the machine. For that an
+admin can let a project run outside the sandbox: **Project settings → Sandbox →
+Make an exception…**, with a reason.
+
+- Its tasks run as in a project that has not moved: each agent CLI's own flags hold
+  the mode.
+- Every task it covers shows **Outside the sandbox**: on its page, with the reason,
+  who decided and when, and in the lists. A task keeps what it started with.
+- It ends when an admin moves the project into the sandbox.
+- No agent can set it or move a project, not through the API, the command line, MCP
+  or Agent mode, and not for a task it starts.
+
+It is an exception for a whole project, so put such work in a project of its own.
+
 #### Questions from the sandbox
 
 In Ask first, work that would leave the sandbox waits for you. The question
@@ -252,7 +327,7 @@ your devices get the usual notification.
   lead somewhere else, and what the task can read can be sent there.
 - A task can have five questions open and ask twenty per run. More is refused.
 - Cloud metadata, link-local addresses and Delta Agent's own port are refused
-  without a question. So is every new host in Read only and Sandboxed, and a
+  without a question. So is every new host in Read only and Unattended, and a
   private one that is not listed in Full auto. The agent is told why.
 - To say whether a host is private, Delta Agent looks its name up before it asks
   you. Whoever runs that name's DNS can see that.
@@ -272,7 +347,7 @@ flowchart LR
 An admin decides per project, on the **Connections** page: **Set tools** on a
 connection opens the list, and **Read the tools** asks the server for it.
 
-| Setting | Read only | Ask first | Sandboxed | Full auto |
+| Setting | Read only | Ask first | Unattended | Full auto |
 | --- | --- | --- | --- | --- |
 | **Allow** | Only when marked "only reads" | Goes through | Goes through | Goes through |
 | **Ask** | Refused | Asks you | Refused | Asks you |
@@ -452,8 +527,10 @@ be small. Choose one:
 ### Approval rules
 
 A project can let Delta Agent answer some approvals for you: **Project
-settings → Approval rules**, or straight from a waiting approval. A rule
-allows one of:
+settings → Approval rules**, or straight from a waiting approval. In a project that
+runs in [the sandbox](#the-sandbox-of-a-project) rules have no effect: its agents
+ask no such questions, and [the move](#moving-a-project-into-the-sandbox) turns web
+addresses and tools into settings of the project. A rule allows one of:
 
 - **This command, exactly**: `go test ./...` allows that text and nothing else.
   A rule is one line, so a command that spans several lines is never

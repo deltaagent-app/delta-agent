@@ -733,23 +733,33 @@ approval.
 
 ### Permission mode
 
-What the agent may do before it has to ask: Agent's own settings, Read only,
-Ask first, Auto-edit, Sandboxed or Full auto. Delta Agent passes it to the
-[agent platform](#agent-platform) at launch and the CLI enforces it.
+What the agent may do before it has to ask. In a project in the
+[sandbox](#sandbox) there are four, which the sandbox enforces: Read only, Ask
+first, Unattended and Full auto. In any other project there are six: Agent's own
+settings, Read only, Ask first, Auto-edit, Sandboxed and Full auto. Delta Agent
+passes those to the [agent platform](#agent-platform) at launch and the CLI
+enforces them.
 [Docs: Permission modes](user/concepts/permissions.md#permission-modes)
 
 ### Sandbox
 
-What one task may reach: files, hosts, secrets and memory. An admin switches it
-on for a project; the [permission mode](#permission-mode) decides the rules, and
+What one task may reach: files, hosts, secrets and memory. An admin moves a
+project into it, sees every change first and can go back; the [permission mode](#permission-mode) decides the rules, and
 the task page lists them. The project, and a person for one task, set the hosts
 it reaches and its memory and processor limits. A container carries them out, or
 bubblewrap on a Linux server without containers. The task commits in a Git
 folder of its own, and Delta Agent brings its commits into the repository. It has
 a home folder of its own too, without other agents' sign-ins, where its agent
-allows that, and no token of an [MCP server](#connection). It is still being
-built: a rule that Delta Agent does not enforce is marked.
+allows that, and no token of an [MCP server](#connection). A rule that Delta
+Agent does not enforce is marked.
 [Docs: The sandbox of a project](user/concepts/permissions.md#the-sandbox-of-a-project)
+
+### Outside the sandbox
+
+An exception that lets a project work without the [sandbox](#sandbox), for work
+that needs the graphics card, Docker or a local service. Only an admin sets it,
+with a reason, and every task it covers shows it. An agent never can.
+[Docs: The exception outside the sandbox](user/concepts/permissions.md#the-exception-outside-the-sandbox)
 
 ### Sandbox question
 

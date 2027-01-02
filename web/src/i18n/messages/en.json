@@ -25323,6 +25323,10 @@
     "defaultMessage": "It now follows each agent’s own settings, which the sandbox does not use. Choose what it becomes.",
     "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
   },
+  "sandboxMove.effect.ownRulesChosen": {
+    "defaultMessage": "It followed each agent’s own settings. An admin chose what it became.",
+    "description": "History of a project's moves into the sandbox: what changed for a schedule or trigger."
+  },
   "sandboxMove.effect.restored": {
     "defaultMessage": "Gets back the mode it had before the move.",
     "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
@@ -25468,7 +25472,7 @@
     "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: under the reason field."
   },
   "sandboxMove.reason.label": {
-    "defaultMessage": "Why it needs to run outside the sandbox",
+    "defaultMessage": "Reason",
     "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: field for the reason of an exception."
   },
   "sandboxMove.reason.missing": {
@@ -25541,7 +25545,7 @@
   },
   "sandboxMove.tasks": {
     "defaultMessage": "{live, plural, =0 {No task runs now.} one {1 running task finishes the way it started.} other {{live} running tasks finish the way they started.}} {queued, plural, =0 {} one {1 queued task follows the project.} other {{queued} queued tasks follow the project.}}",
-    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: note beside the buttons."
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what happens to its tasks."
   },
   "sandboxMove.title.back": {
     "defaultMessage": "Take {name} back out of the sandbox",

@@ -31,6 +31,7 @@ the isolation layers below.
 
 | Layer | Protects against | Needs | Guide |
 | --- | --- | --- | --- |
+| The sandbox of a project | A task reaching your files, other tasks, other agents' sign-ins, or hosts you did not list | Docker or Podman, or bubblewrap on Linux; an admin moves the project | [Permissions](/docs/user/concepts/permissions.md#the-sandbox-of-a-project) |
 | Separate OS user | Agents reading your files, credentials, ssh keys and Delta Agent's database | Linux, sudo, systemd | [Agent user](/docs/user/guides/agent-user.md) |
 | Containers | Agents reaching your home directory or Delta Agent's state; also bounds task resources | Docker or Podman; Linux or macOS | [Container isolation](/docs/user/guides/container-isolation.md) |
 | Remote access hardening | Strangers on the network reaching your API | A public URL, HTTPS, strong sign-in | [Remote access](/docs/guides/remote.md) |
@@ -42,7 +43,8 @@ your machine. Enabling containers lets tasks and project checks run in a
 sandboxed home with only the workspace, the repository's git folder and the
 task's own container home visible. Enabling an agent user gives agents and
 checks a separate account with no route to root and no access to your
-credentials. Neither is required for a local personal install.
+credentials. Neither is required for a local personal install. The sandbox of a
+project uses containers when they are on, and bubblewrap when both are off.
 
 ## A practical hardening path
 
@@ -56,6 +58,10 @@ credentials. Neither is required for a local personal install.
    `delta-agent doctor`: its isolation probe expects your home files, ssh
    keys, Delta Agent's database and secrets key, and container-engine sockets
    to be out of reach.
+   Then move each project into
+   [the sandbox](/docs/user/concepts/permissions.md#moving-a-project-into-the-sandbox),
+   and look now and then at the projects with an
+   [exception](/docs/user/concepts/permissions.md#the-exception-outside-the-sandbox).
 3. **Isolate checks and commands.** With containers or the agent user on,
    project checks run as the agent user or in a container instead of as you.
    Set `[task_scope] enabled = true` (the default on Linux) so each run's
