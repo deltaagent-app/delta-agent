@@ -77,6 +77,9 @@ type RunnerInput struct {
 	MaxConcurrent *int    `json:"max_concurrent"`
 	// Labels replace the runner's labels: the words a pool asks for.
 	Labels *[]string `json:"labels"`
+	// OwnMachine marks a machine of the person whose Claude account is stored
+	// here (model.Runner).
+	OwnMachine *bool `json:"own_machine"`
 }
 
 func cleanRunnerName(name string) (string, error) {
@@ -124,7 +127,8 @@ func (o *Orchestrator) CreateRunner(ctx context.Context, in RunnerInput) (*model
 	if err != nil {
 		return nil, err
 	}
-	rec, err := o.st.CreateRunner(ctx, store.RunnerRecord{Name: name, TokenSHA256: hashRunnerToken(token), MaxConcurrent: limit, Labels: labels})
+	rec, err := o.st.CreateRunner(ctx, store.RunnerRecord{Name: name, TokenSHA256: hashRunnerToken(token), MaxConcurrent: limit, Labels: labels,
+		OwnMachine: in.OwnMachine != nil && *in.OwnMachine})
 	if err != nil {
 		if errors.Is(err, store.ErrDuplicate) {
 			return nil, &DuplicateNameError{Message: fmt.Sprintf("a runner named %q already exists", name)}
@@ -207,7 +211,11 @@ func (o *Orchestrator) UpdateRunner(ctx context.Context, id string, in RunnerInp
 			return nil, err
 		}
 	}
-	rec, err = o.st.UpdateRunner(ctx, id, name, limit, labels)
+	own := rec.OwnMachine
+	if in.OwnMachine != nil {
+		own = *in.OwnMachine
+	}
+	rec, err = o.st.UpdateRunner(ctx, id, name, limit, labels, own)
 	if err != nil {
 		if errors.Is(err, store.ErrDuplicate) {
 			return nil, &DuplicateNameError{Message: fmt.Sprintf("a runner named %q already exists", name)}
@@ -311,6 +319,7 @@ func (o *Orchestrator) runnerView(ctx context.Context, rec store.RunnerRecord, c
 		Name:          rec.Name,
 		MaxConcurrent: rec.MaxConcurrent,
 		Labels:        rec.Labels,
+		OwnMachine:    rec.OwnMachine,
 		Hostname:      rec.Hostname,
 		OS:            rec.OS,
 		Version:       rec.Version,

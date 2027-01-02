@@ -92,12 +92,15 @@ effort choice. A path under the server's data directory or home in the
 configuration is the same path under the runner's (the container home, the
 agent user's home view). An added Claude account is its folder of the same
 name under the runner's home (`~/.claude-work` on both): sign it in there,
-or let Delta Agent hold its sign-in; the start fails otherwise. Use a Claude
+or store an API key for it in Delta Agent; the start fails otherwise. Use a Claude
 subscription only on a runner that is your own machine, and an API key on one
 that others use or manage
 ([Which Claude sign-in to use](../concepts/sign-ins.md#which-claude-sign-in-to-use)). An account
-added with only a stored sign-in has no folder on either machine and runs
-only on its held sign-in, in every runtime. Auto-answer
+added with only an API key has no folder on either machine and runs
+only on that key, in every runtime. A `claude setup-token` token that an older
+version stored goes to a runner only when it is marked **This is my own machine**, until
+Delta Agent deletes it
+([A stored token from an older version](../concepts/sign-ins.md#a-stored-token-from-an-older-version)). Auto-answer
 rules that need the agent's log to name the tool read it on the runner. In a
 container on a runner, the agent reaches Delta Agent through the run's gateway
 on the runner, which forwards `/api/` to the server with the run's token

@@ -289,11 +289,6 @@ type Orchestrator struct {
 
 	// forgeTransport is nil outside recorded-response tests.
 	forgeTransport http.RoundTripper
-	// claudeLoginProbe learns which Claude account a held credential belongs
-	// to; nil asks Anthropic (claude_login_identity.go). Successful answers
-	// are cached in claudeLoginOwners by the credential's hash.
-	claudeLoginProbe  func(ctx context.Context, method, value string) (claudeTokenOwner, error)
-	claudeLoginOwners sync.Map
 	// prStatus caches the pull and merge request statuses read from gh,
 	// glab and az (see pullrequests.go). Its lock is a leaf.
 	prStatus     prStatusCache

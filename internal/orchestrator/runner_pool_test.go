@@ -137,7 +137,7 @@ func TestReadRunnerLimitsSendsNoSignIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := o.SetAgentLogin(ctx, AgentLoginInput{Kind: "claude", Account: work.ID, Method: model.LoginOAuthToken, Value: heldClaudeToken}); err != nil {
+	if _, err := seedLogin(ctx, o, AgentLoginInput{Kind: "claude", Account: work.ID, Method: model.LoginOAuthToken, Value: heldClaudeToken}); err != nil {
 		t.Fatal(err)
 	}
 	api := &fakeRunnerAPI{folders: map[string]bool{}}

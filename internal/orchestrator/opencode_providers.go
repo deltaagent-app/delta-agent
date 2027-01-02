@@ -134,12 +134,14 @@ func opencodeModelProviders() []string {
 // against OpenCode 2.3.0 and Claude Code 2.1.353:
 //
 //   - OpenCode spawns `claude` from OPENCODE_CLAUDE_PATH or its PATH, with its
-//     own environment, so Claude Code takes CLAUDE_CONFIG_DIR and
-//     CLAUDE_CODE_OAUTH_TOKEN from the run's pane: a token Delta Agent holds
-//     was sent as the OAuth bearer, and an empty config directory without
-//     one answered "Not logged in". The provider passes no apiKeyHelper or
-//     settings file (no setting sources), so a held API key does not reach
-//     it; such a run fails to start (runClaudeAgentLogin).
+//     own environment, so Claude Code takes CLAUDE_CONFIG_DIR from the run's
+//     pane and signs in from that folder. The provider passes no apiKeyHelper or
+//     settings file (no setting sources), so a held API key goes in
+//     ANTHROPIC_API_KEY (runClaudeAgentLogin): it was sent as x-api-key, before
+//     a sign-in in the folder, and asked nothing (OpenCode 2.7.0, Claude Code
+//     2.1.358). An empty folder without one answers "Not logged in".
+//   - The first start in a home that never listed its models can answer "Model
+//     unavailable": OpenCode asks Claude Code for the list in the background.
 //   - Claude Code's own tools are off (tools: []): OpenCode hands it its tools
 //     as an MCP server and lets it call only those, without asking
 //     (permissionMode dontAsk). Every tool call is OpenCode's, under the

@@ -47,10 +47,16 @@ func TestClaudeKeychainHostOnly(t *testing.T) {
 		if len(r) != 2 || !r[0].SignedIn || r[0].Source != model.LoginSourceFiles || r[0].Where != dir || r[1].Runtime != runtime || r[1].SignedIn || calls != 1 {
 			t.Fatalf("runtimes %+v, calls %d", r, calls)
 		}
-		entry.Method = model.LoginOAuthToken
+		entry.Method = model.LoginAPIKey
 		entry.Locked = true
 		if r := loginRuntimes(cfg, entry, dir, probe, false); calls != 1 || r[0].SignedIn {
 			t.Fatal("held sign-in fell back to Keychain")
+		}
+		// Beside a stored token the row says that Claude Code is signed in
+		// itself, and still does not call the run signed in by it.
+		entry.Method = model.LoginOAuthToken
+		if r := loginRuntimes(cfg, entry, dir, probe, false); calls != 2 || r[0].SignedIn || !r[0].OwnSignIn || r[1].OwnSignIn {
+			t.Fatalf("a token's runtimes %+v, calls %d", r, calls)
 		}
 	}
 }

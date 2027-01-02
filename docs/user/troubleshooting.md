@@ -62,20 +62,22 @@ Where you sign in depends on where the agent runs:
 
 - **On this machine as you** (the default): your own `~/.claude`,
   `~/.codex`, OpenCode config or `~/.gemini`. Additional Claude accounts use
-  their own config directories, can share one when each has a sign-in stored
-  in Delta Agent, or can have no directory and run only on a stored sign-in.
+  their own config directories, can share one when each has an API key stored
+  in Delta Agent, or can have no directory and run only on a stored API key.
 - **Agent user** (`[agent_user]`): sign in as that account, for example
   `sudo -u delta-agent-runner -i`, then run the CLI. The account has its own
-  logins and does not inherit yours.
+  logins and does not inherit yours. For Claude, `delta-agent agent-user login`
+  does this, with `--account <name>` for an added account.
 - **Containers** (`[container]`): use
   `delta-agent container login <claude|codex|opencode|agy>`. The container
-  has its own home. A Claude account whose sign-in Delta Agent holds needs
-  no container login; see
-  [Sign-ins Delta Agent holds](/docs/user/concepts/sign-ins.md).
+  has its own home. An added Claude account signs in there with
+  `delta-agent container login claude --account <name>`. One with an API key in
+  Delta Agent needs no container login; see
+  [Signing Claude Code in](/docs/user/concepts/sign-ins.md#signing-claude-code-in).
 
-Delta Agent can also hold sign-ins for Claude, Mistral, Gemini and OpenCode
+Delta Agent can also hold API keys for Claude, Mistral, Gemini and OpenCode
 Go so the same account works across runtimes. Open **Settings →
-Subscriptions → Advanced → Sign-ins** and store the token there; values are sealed and
+Subscriptions → Advanced → Sign-ins** and store the key there; values are sealed and
 write-only.
 
 ## A dialog is not recognised

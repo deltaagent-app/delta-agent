@@ -20,7 +20,8 @@ To enable it (once; Linux only):
 ```bash
 delta-agent agent-user setup --dry-run   # optional: print what it would change, change nothing
 delta-agent agent-user setup             # account, sudo rule, home view, WSL guard
-sudo -u delta-agent-runner -i            # sign the account in: run claude (and codex/opencode/agy) once
+delta-agent agent-user login             # sign Claude Code in as it (after the next step)
+sudo -u delta-agent-runner -i            # sign codex/opencode/agy in: run each once
 ```
 
 Run it as yourself, without `sudo` in front: it asks for your password through
@@ -155,10 +156,11 @@ database, logs a warning, and shows a red banner on the dashboard with how
 often and when. Delta Agent's own `doctor --fix-usage` and `secrets scrub` count
 too. Reading the database with `sqlite3` is not reported.
 
-The agent user signs in with its own CLI accounts, so the Claude account
-picker does not apply to its runs, except for a Claude account whose sign-in
-Delta Agent holds: that one reaches the agent user through sudo's keep list
-([Sign-ins Delta Agent holds](/docs/user/concepts/sign-ins.md)). `delta-agent doctor` probes the account as
+The agent user signs in with its own CLI accounts. An added Claude account uses
+that sign-in too, until you sign it in there itself with
+`delta-agent agent-user login --account <name>`, or store an API key for it,
+which reaches the agent user through sudo's keep list
+([Signing Claude Code in](/docs/user/concepts/sign-ins.md#signing-claude-code-in)). `delta-agent doctor` probes the account as
 itself and warns when it can become root (a root-capable group, passwordless
 sudo, a docker or Docker Desktop socket, WSL interop, a writable Windows drive)
 or read your state. Without `[agent_user]` it runs the same probe on your own

@@ -1278,13 +1278,14 @@ the username or password.
   and `secret.changed` rows; consent writes `secret.requested`,
   `secret.approved`, `secret.denied` and `secret.revoked` on the task.
 - **Sign-ins Delta Agent holds** (`agent_logins.go`, table `agent_login`,
-  migration 0062). A Claude account's `claude setup-token` token or API key,
-  sealed with the same key and write-only (`agent_login.changed` carries the
-  method, never the value; `heldLoginValues` adds every one to the masker).
-  `runAgentLogin` opens the run's account's sign-in after the run scope is
-  prepared: a token becomes `CLAUDE_CODE_OAUTH_TOKEN`, a key
+  migration 0062). An Anthropic API key for a Claude account, or a provider's
+  key for OpenCode, sealed with the same key and write-only
+  (`agent_login.changed` carries the method, never the value; `heldLoginValues`
+  adds every one to the masker). `runAgentLogin` opens the run's account's
+  sign-in after the run scope is prepared: a key becomes
   `DELTA_AGENT_CLAUDE_API_KEY` plus an `apiKeyHelper` merged into the run's last
-  `--settings` object (`withClaudeSettings`). The values join the run
+  `--settings` object (`withClaudeSettings`), or `ANTHROPIC_API_KEY` for
+  OpenCode's Claude Agent (`runClaudeAgentLogin`). The values join the run
   environment before `DELTA_AGENT_AGENT_ENV` and the agent user's keep list are
   built, so the three runtimes get them the same way connection values do: by
   value in `workspace.create`, by name through `--env` and sudo. The run's
@@ -1292,18 +1293,27 @@ the username or password.
   onboarded first (`seedClaudeOnboarding`). A locked key or an unopenable
   value fails the start; there is no fallback to the runtime's own files.
   The built-in host drops an inherited `CLAUDE_CODE_OAUTH_TOKEN` from panes,
-  like `CLAUDE_CONFIG_DIR`. Storing or running with a credential checks its account identity
-  (`claude_login_identity.go`: `.claude.json`/`.credentials.json` identity and
-  Anthropic's `anthropic-organization-id` response header on a rejected
-  `/v1/messages` request); an unshared config directory refuses a credential
-  confirmed for another account, while a config directory shared by several
-  accounts skips that check because it no longer names one account. Multiple
+  like `CLAUDE_CONFIG_DIR`. An account with a held API key has no plan usage.
+  Multiple
   `claude_account` rows may share a `config_dir` (migration 0090 drops the
   unique constraint); an added account may have an empty `config_dir` and
-  run only through a held sign-in without `CLAUDE_CONFIG_DIR` (the identity
-  check is skipped too). Wrong-account log/owner warnings
-  are skipped for a task with a held sign-in since its token decides the
-  spending account.
+  run only through a held key, without `CLAUDE_CONFIG_DIR`, until
+  `SetClaudeAccountFolder` gives it one. Wrong-account log/owner warnings
+  are skipped for a task with a held sign-in, since that decides who pays.
+- **Claude Code's own sign-in in a container or as the agent user**
+  (`claude_home_accounts.go`). Those have one home. `ClaudeHomeLoginScript`,
+  run by `delta-agent container login claude --account` and `delta-agent
+  agent-user login --account`, makes `<home>/.claude-accounts/<id>`, whose
+  `projects` links to `~/.claude/projects`, and a run of the account gets it as
+  `CLAUDE_CONFIG_DIR`. Without that folder the account uses the home's sign-in.
+- **The end of stored setup tokens** (`claude_token_retirement.go`, table
+  `claude_token_retirement`, migration 0141). No new one is stored. At boot and
+  daily `claudeTokenPass` gives each token an older version stored an end 30
+  days on and deletes those that reached it, with an `agent_login.changed`
+  (`expired`). Until then it goes to the run as `CLAUDE_CODE_OAUTH_TOKEN`, and
+  to a runner only with `runner.own_machine`. Once a token was
+  removed, an added account does not use the shared home's sign-in, which may be
+  another account's: its run fails and names the sign-in command.
 - **Claude plan usage** (`claude_run_usage.go`, `claude_usage_ask.go`). Delta
   Agent sends Anthropic no usage, profile or reset request
   ([why](notes/claude-sign-in-policy.md)); Claude Code reports instead:
@@ -1326,7 +1336,8 @@ the username or password.
   has no machine) or a hash of the account that the config directory's
   `.claude.json` names, so a reading never shows for another account. A reading
   from a run that started before the held token was stored is not used either.
-  `/usage` runs where the account's runs do (machine, container or agent user)
+  `/usage` runs where the account's runs do (machine, container or agent user),
+  in the account's own folder there if it has one,
   with `--safe-mode`; a held setup token has no right to it.
 
 ## Lifecycle

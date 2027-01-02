@@ -598,7 +598,7 @@ func TestChatSignsInWithTheChosenAccount(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := w.o.SetAgentLogin(ctx, AgentLoginInput{Kind: "claude", Account: a.ID, Method: method, Value: value}); err != nil {
+		if _, err := seedLogin(ctx, w.o, AgentLoginInput{Kind: "claude", Account: a.ID, Method: method, Value: value}); err != nil {
 			t.Fatal(err)
 		}
 		return a.ID

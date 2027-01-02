@@ -12,9 +12,11 @@ import (
 	"strings"
 	"time"
 
+	"deltaagent.app/delta-agent/internal/agentcheck"
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/orchestrator"
 )
 
 // containerUsage is `delta-agent container`'s help.
@@ -25,10 +27,12 @@ const containerUsage = `Usage:
                                       build the image project P's tasks run in again: its
                                       devcontainer or named image with the agents added
                                       (--pull: with its newest base image, without the cache)
-  delta-agent container login [AGENT]    sign AGENT (claude, codex, opencode, agy; default claude)
-                                      in inside a container, into the container home; not
-                                      needed for a Claude account Delta Agent holds a sign-in
-                                      for (Settings › Subscriptions › Advanced)
+  delta-agent container login [AGENT] [--account A]
+                                      sign AGENT (claude, codex, opencode, agy; default claude)
+                                      in inside a container, into the container home; with
+                                      --account, one added Claude account (its name or id) in a
+                                      folder of its own there. Not needed for a Claude account
+                                      with a stored API key
   delta-agent container shell [--project P]
                                       open a shell in a container with the container home,
                                       in project P's image when given
@@ -36,6 +40,7 @@ const containerUsage = `Usage:
 Flags:
   --config PATH   configuration file (default ~/.config/delta-agent/config.toml)
   --project P     a project's id, name or folder
+  --account A     login: an added Claude account's name or id
 `
 
 // runContainer is `delta-agent container`: the setup a task container needs
@@ -52,6 +57,12 @@ func runContainer(args []string) {
 	cfgPath := fs.String("config", "", "configuration file")
 	pull := fs.Bool("pull", false, "rebuild with the newest base image and agent releases")
 	projectArg := fs.String("project", "", "a project's id, name or folder")
+	accountArg := fs.String("account", "", "an added Claude account's name or id")
+	// The agent may come before the flags: `login claude --account work`.
+	agentArg := ""
+	if sub == "login" && len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+		agentArg, rest = rest[0], rest[1:]
+	}
 	_ = fs.Parse(rest)
 
 	fail := func(format string, a ...any) {
@@ -116,11 +127,22 @@ func runContainer(args []string) {
 			fail("login signs in to the container home every project shares; it takes no --project")
 		}
 		kind := "claude"
-		if fs.NArg() > 1 {
+		if fs.NArg() > 1 || (fs.NArg() == 1 && agentArg != "") {
 			fail("login takes one agent")
 		}
-		if fs.NArg() == 1 {
-			kind = strings.TrimSpace(fs.Arg(0))
+		if arg := strings.TrimSpace(agentArg + fs.Arg(0)); arg != "" {
+			kind = arg
+		}
+		if *accountArg != "" && kind != agentcheck.Claude {
+			fail("--account is for claude: %s has one sign-in", kind)
+		}
+		account, err := claudeAccountRef(ctx, cfg, *accountArg)
+		if err != nil {
+			fail("%v", err)
+		}
+		if account != "" {
+			fmt.Println("Claude Code starts in the account's own folder in the container home. Sign in when it asks, then leave it with /exit.")
+			os.Exit(runInteractiveContainer(ctx, cfg, rt, plan, "", claudeAccountLoginArgs(account)))
 		}
 		bin := kind
 		if custom, ok := cfg.CustomAgent(kind); ok {
@@ -156,6 +178,12 @@ func runContainer(args []string) {
 		fmt.Fprint(os.Stderr, containerUsage)
 		os.Exit(2)
 	}
+}
+
+// claudeAccountLoginArgs signs Claude Code in for an added account in the home
+// the command runs in.
+func claudeAccountLoginArgs(account string) []string {
+	return []string{"/bin/sh", "-lc", orchestrator.ClaudeHomeLoginScript, "delta-agent", account}
 }
 
 // containerImage is the configured image and whether it is the built-in

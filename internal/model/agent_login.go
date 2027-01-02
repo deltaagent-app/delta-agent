@@ -7,9 +7,9 @@ import "time"
 // as the agent user.
 const (
 	// LoginOAuthToken is Claude Code's long-lived token from
-	// `claude setup-token`, passed as CLAUDE_CODE_OAUTH_TOKEN. It runs
-	// models on the account's plan and is used directly for the account's
-	// plan usage and resets.
+	// `claude setup-token`, passed as CLAUDE_CODE_OAUTH_TOKEN. Delta Agent
+	// takes no new one: one stored before runs until TokenRetiresAt, when it
+	// is deleted (docs/notes/claude-sign-in-policy.md).
 	LoginOAuthToken = "oauth_token"
 	// LoginAPIKey is an API key: Anthropic's for a Claude account, billed by
 	// the token, a model provider's for OpenCode (Mistral's, which draws on
@@ -62,6 +62,15 @@ type AgentLogin struct {
 	// Method is the held sign-in's method, "" when Delta Agent holds none.
 	Method    string     `json:"method,omitempty"`
 	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+	// TokenRetiresAt is when Delta Agent deletes the token from
+	// `claude setup-token` it still holds for a Claude account.
+	TokenRetiresAt *time.Time `json:"token_retires_at,omitempty"`
+	// TokenRemovedAt is when it deleted that token, while nothing signs the
+	// account in where new runs start.
+	TokenRemovedAt *time.Time `json:"token_removed_at,omitempty"`
+	// NoFolder marks an added Claude account without a config directory: it
+	// runs on a held sign-in until it gets a folder.
+	NoFolder bool `json:"no_folder,omitempty"`
 	// Locked: the secrets key is locked, so runs of this account cannot
 	// start until it opens. Unreadable: this instance's key does not open
 	// the stored credential; it must be entered again.
@@ -89,10 +98,17 @@ type AgentLoginRuntime struct {
 	// in, for LoginSourceFiles. Empty for an added Claude account with no
 	// config directory and no held sign-in, whose runs read no local files.
 	Where string `json:"where,omitempty"`
-	// Shared marks a Claude account that has no held sign-in in a runtime
-	// with one home for every account (a container, the agent user): its
-	// runs sign in with that home's sign-in, whichever account they chose.
+	// Shared marks a Claude account with neither a held sign-in nor a folder
+	// of its own in a runtime with one home (a container, the agent user):
+	// its runs sign in with that home's sign-in, whichever account they chose.
 	Shared bool `json:"shared,omitempty"`
+	// OwnSignIn is set while Delta Agent holds a token from
+	// `claude setup-token`: Claude Code itself is signed in for the account in
+	// this runtime too, so its runs no longer need the token.
+	OwnSignIn bool `json:"own_sign_in,omitempty"`
+	// LoginCommand signs Claude Code in for the account in this runtime, run
+	// in a terminal on the machine. Empty for other agents.
+	LoginCommand string `json:"login_command,omitempty"`
 	// Overridden marks an OpenCode provider whose key Delta Agent holds while
 	// OpenCode in this runtime stores a credential of its own for it, in
 	// Where: OpenCode uses that one first, so a task that chose the

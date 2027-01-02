@@ -2661,6 +2661,10 @@ type Runner struct {
 	// Labels are the words a runner pool asks for ("gpu", "macos"):
 	// lowercase, sorted, never nil.
 	Labels []string `json:"labels"`
+	// OwnMachine: an admin marked it as a machine of the person whose Claude
+	// account is stored here. Only such a runner gets a token from
+	// `claude setup-token` that is still stored.
+	OwnMachine bool `json:"own_machine"`
 	// What the runner said about itself when it last connected.
 	Hostname string   `json:"hostname,omitempty"`
 	OS       string   `json:"os,omitempty"`

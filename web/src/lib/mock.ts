@@ -509,6 +509,7 @@ const mockRunners: import("./api").Runner[] = [
     id: MOCK_RUNNER_WORKSTATION,
     name: "workstation",
     labels: ["gpu", "linux"],
+    own_machine: true,
     max_concurrent: 2,
     hostname: "ws-01",
     os: "linux/amd64",
@@ -530,6 +531,7 @@ const mockRunners: import("./api").Runner[] = [
     id: "rnr_58f17361786cc82c235584a0",
     name: "gpu-box",
     labels: ["cuda", "gpu", "linux"],
+    own_machine: false,
     max_concurrent: 0,
     hostname: "gpu-01",
     os: "linux/amd64",
@@ -547,6 +549,7 @@ const mockRunners: import("./api").Runner[] = [
     id: MOCK_RUNNER_MAC,
     name: "mac-mini",
     labels: ["macos"],
+    own_machine: false,
     max_concurrent: 1,
     hostname: "mini-01",
     os: "darwin/arm64",
@@ -972,6 +975,7 @@ function mockRunnerInput(
     if (typeof labels === "string") return labels;
     draft.labels = labels;
   }
+  if ("own_machine" in input) draft.own_machine = input.own_machine === true;
   return null;
 }
 
@@ -979,7 +983,10 @@ function mockRunnerInput(
 const agentLogins = new Map<
   string,
   { method: import("./api").AgentLoginMethod; updated_at: string }
->([["claude:default", { method: "oauth_token", updated_at: daysAgo(2) }]]);
+>([["claude:default", { method: "oauth_token", updated_at: daysAgo(40) }]]);
+
+/** Claude accounts whose stored token was removed, by account id, with when. */
+const claudeTokensRemoved = new Map<string, string>();
 
 /**
  * A Claude account as GET /api/claude/accounts returns it. A config-less
@@ -1014,22 +1021,32 @@ function agentLoginList(): import("./api").AgentLogin[] {
     const held = agentLogins.get(`${kind}:${account}`);
     // A Claude account with no config directory has no local files to read.
     const configLess = kind === "claude" && !where;
+    const token = held?.method === "oauth_token";
+    const removedAt = kind === "claude" && !held && !signedIn ? claudeTokensRemoved.get(account) : undefined;
+    const login =
+      kind !== "claude" || configLess
+        ? {}
+        : { login_command: account === "default" ? "claude" : `CLAUDE_CONFIG_DIR=${where} claude` };
     const platform: import("./api").AgentLoginRuntime = {
       runtime: "host",
       active: true,
       source: "platform",
       signed_in: true,
+      ...(token && signedIn ? { own_sign_in: true } : {}),
+      ...login,
     };
     const local: import("./api").AgentLoginRuntime = configLess
       ? { runtime: "host", active: true, source: "files", signed_in: false }
-      : { runtime: "host", active: true, source: "files", signed_in: signedIn, where };
+      : { runtime: "host", active: true, source: "files", signed_in: signedIn, where, ...login };
     return {
       kind,
       account,
       label,
-      methods:
-        kind === "claude" ? ["oauth_token", "api_key"] : kind === "opencode" && account ? ["api_key"] : [],
+      methods: kind === "claude" || (kind === "opencode" && account) ? ["api_key"] : [],
       ...(held ? { method: held.method, updated_at: held.updated_at } : {}),
+      ...(token ? { token_retires_at: daysAgo(-28) } : {}),
+      ...(removedAt ? { token_removed_at: removedAt } : {}),
+      ...(configLess ? { no_folder: true } : {}),
       runtimes: [held ? platform : local],
     };
   };
@@ -14787,6 +14804,22 @@ export async function mockRequest(
     return { status: 201, body: claudeAccountView(account) };
   }
 
+  const claudeFolderMatch = pathname.match(/^\/api\/claude\/accounts\/([^/]+)\/folder$/);
+  if (method === "PUT" && claudeFolderMatch) {
+    const id = decodeURIComponent(claudeFolderMatch[1]);
+    const account = claudeAccounts.find((item) => item.id === id);
+    if (!account) return fail(404, "not_found", `Claude account ${id} not found`);
+    const input = bodyObject(body);
+    const configDir = typeof input.config_dir === "string" ? input.config_dir.trim() : "";
+    if (account.default || !configDir) return fail(400, "invalid_input", "config_dir is required");
+    if (account.config_dir.trim()) {
+      return fail(409, "illegal_transition", `Claude account ${account.label} already has a config directory`);
+    }
+    Object.assign(account, { config_dir: configDir, signed_in: true });
+    emit("agent_login.updated");
+    return { status: 200, body: claudeAccountView(account) };
+  }
+
   const claudeAccountMatch = pathname.match(/^\/api\/claude\/accounts\/([^/]+)$/);
   if (method === "DELETE" && claudeAccountMatch) {
     const id = decodeURIComponent(claudeAccountMatch[1]);
@@ -14839,6 +14872,7 @@ export async function mockRequest(
         name: "",
         max_concurrent: 0,
         labels: [],
+        own_machine: false,
         agents: [],
         connected: false,
         active: 0,
@@ -14910,35 +14944,24 @@ export async function mockRequest(
     if (!known.methods.length) {
       return fail(400, "invalid_input", `Delta Agent cannot hold ${known.label}'s sign-in yet; sign it in in each runtime.`);
     }
-    if (loginMethod !== "oauth_token" && loginMethod !== "api_key") {
-      return fail(400, "invalid_input", "method must be one of oauth_token, api_key");
-    }
-    if (!value) return fail(400, "invalid_input", "value is required");
-    if (/\s/.test(value)) {
-      return fail(400, "invalid_input", "value cannot contain spaces, line breaks or control characters");
-    }
-    if (loginMethod === "oauth_token" && value.startsWith("sk-ant-api")) {
+    if (kind === "claude" && (loginMethod === "oauth_token" || value.startsWith("sk-ant-oat"))) {
       return fail(
         400,
         "invalid_input",
-        "this is an Anthropic API key, not a token from `claude setup-token`; store it as an API key",
+        "Delta Agent no longer stores a token from `claude setup-token`; sign Claude Code in, or store an Anthropic API key",
       );
     }
-    if (!known.methods.includes(loginMethod)) {
-      return fail(400, "invalid_input", `method must be one of ${known.methods.join(", ")}`);
+    if (loginMethod !== "api_key") return fail(400, "invalid_input", "method must be one of api_key");
+    if (!value) return fail(400, "invalid_input", "value is required");
+    if (/\s/.test(value)) {
+      return fail(400, "invalid_input", "value cannot contain spaces, line breaks or control characters");
     }
     const foreignKey =
       account === "opencode-go" ? /^sk-(ant|proj|svcacct)-/.test(value) : value.startsWith("sk-");
     if (kind === "opencode" && foreignKey) {
       return fail(400, "invalid_input", "this looks like an Anthropic or OpenAI key, not the provider's API key");
     }
-    if (loginMethod === "api_key" && value.startsWith("sk-ant-oat")) {
-      return fail(
-        400,
-        "invalid_input",
-        "this is a Claude Code token from `claude setup-token`, not an API key; store it as a token",
-      );
-    }
+    if (kind === "claude") claudeTokensRemoved.delete(account);
     agentLogins.set(`${kind}:${account}`, { method: loginMethod, updated_at: nowIso() });
     emit("agent_login.updated");
     return {
@@ -14951,9 +14974,10 @@ export async function mockRequest(
     const kind = url.searchParams.get("kind")?.trim() ?? "";
     let account = url.searchParams.get("account")?.trim() ?? "";
     if (kind === "claude" && account === "") account = "default";
-    if (!agentLogins.delete(`${kind}:${account}`)) {
-      return fail(404, "not_found", "Delta Agent holds no sign-in for this account.");
-    }
+    const held = agentLogins.get(`${kind}:${account}`);
+    if (!held) return fail(404, "not_found", "Delta Agent holds no sign-in for this account.");
+    agentLogins.delete(`${kind}:${account}`);
+    if (held.method === "oauth_token") claudeTokensRemoved.set(account, nowIso());
     emit("agent_login.updated");
     return { status: 200, body: { deleted: true, kind, account } };
   }

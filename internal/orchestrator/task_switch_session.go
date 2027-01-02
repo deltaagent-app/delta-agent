@@ -123,8 +123,8 @@ func (o *Orchestrator) claudeLogHome(ctx context.Context, h *host, task model.Ta
 // before and after the switch.
 func (o *Orchestrator) shareClaudeSession(ctx context.Context, from, to model.Task, session string) error {
 	if o.agentReadHome() != "" {
-		// A separate agent user or a container has one config folder, whatever
-		// the account.
+		// A separate agent user or a container keeps every account's sessions
+		// in one place (claude_home_accounts.go).
 		return nil
 	}
 	if !claudeSessionID.MatchString(session) {

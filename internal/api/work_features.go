@@ -766,6 +766,7 @@ var workFeatures = []workFeature{
 		routes: []string{
 			"GET /api/claude/accounts",
 			"POST /api/claude/accounts",
+			"PUT /api/claude/accounts/{id}/folder",
 			"DELETE /api/claude/accounts/{id}",
 			"GET /api/agent-logins",
 			"PUT /api/agent-logins",
