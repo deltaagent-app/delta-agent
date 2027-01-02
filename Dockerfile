@@ -77,7 +77,9 @@ RUN apt-get update \
 # variant. OpenCode 2 is @opencode/cli (opencode-ai stopped at 1.x); its
 # postinstall picks the binary for the architecture. Each step is a command of
 # its own, since set -e ignores a failure inside "a && b" and "a | b", and an
-# image without its agents must not build.
+# image without its agents must not build. Install them as their makers publish
+# them: no patches, no credentials, no setting that removes a sign-in method
+# (docs/notes/claude-sign-in-policy.md, The container images).
 ARG AGENTS="claude codex opencode agy"
 RUN set -e; pkgs=""; install_agy=; \
     for agent in $AGENTS; do \
