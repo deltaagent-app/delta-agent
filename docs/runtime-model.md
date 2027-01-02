@@ -612,6 +612,23 @@ keeps the short invariants; this is the full text they summarise.
   - **Refused** (`ErrUnsupported`): bare, a partial clone, an unfinished merge,
     rebase, cherry-pick or revert, and alternates that lead to no Git folder.
     A folder without Git gets no Git mount.
+  - **Partial clones** (`partial.go`) are not completed by the host: Git has no
+    limit on the size of a fetch, every move of the target would need another
+    one with the operator's sign-in, and it fills a clone that was kept small on
+    purpose. The refusal has the command for a person. A
+    `remote.*.partialclonefilter` that is left alone keeps a clone partial, so it
+    counts too. A submodule that is a partial clone is not detected: what it
+    lacks cannot be read.
+  - **No commits in submodules** (`submodules.go`). The checkout's `modules`
+    folder is mounted read-only, and an empty one wherever Git would make a new
+    repository. Otherwise an agent that initialises a submodule (a new worktree
+    has none) commits where nobody takes it, and leaves a `.git` file that makes
+    `git add` fail in the checkout on the host. Support would need the commits
+    taken into the submodule's repository of every checkout, a push to its own
+    remote before the parent's, and Git in nested repositories. The agent is told
+    in its context (`sandboxSubmoduleSection`). One that it clones by hand, or
+    whose `.git` is a folder in the workspace, stays writable; commits there are
+    not taken.
   - A parent does not see its subtasks' branches by name; their commits are
     there by id.
 - **Context snapshot.** Skills, memories, rubric and any

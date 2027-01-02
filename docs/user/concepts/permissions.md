@@ -308,10 +308,39 @@ Some repositories need a word:
 | Repository | In the sandbox |
 | --- | --- |
 | Shallow clone, Git LFS, a clone that borrows from another, a detached HEAD, no commits yet | Works |
-| Submodules | Can be read and used; a commit inside a submodule needs a task of its own |
-| Partial clone, bare repository | The start is refused, with what to do |
+| Submodules | Those checked out before the start can be read and used. [Changing one](#submodules-in-the-sandbox) is not supported |
+| [Partial clone](#partial-clones-in-the-sandbox), bare repository | The start is refused, with what to do |
 | A merge or rebase that is not finished | The start is refused until you finish or abort it |
 | A folder without Git | Works, without commits |
+
+##### Submodules in the sandbox
+
+A submodule is a repository of its own, with its own remote. A task in the
+sandbox commits to one repository, the project's. So in the sandbox
+`git submodule update` and a commit inside a submodule fail with "Read-only file
+system", and the agent is told so at its start.
+
+- **To change a submodule**, add a checkout of its own repository as a project
+  and start the task there. Merge and push that first. Then set the parent to the
+  new commit in your own checkout: check it out in the submodule's folder, and
+  commit the folder in the parent.
+- **To let the agent read submodules**, check them out before the task starts. In
+  the project's own folder, run `git submodule update --init --recursive` once. A
+  new worktree starts without them: run it in the task's folder and retry the
+  task. The agent can also clone one into its folder itself when the sandbox
+  reaches its host and it needs no sign-in. Commits in such a clone are not
+  brought in.
+
+##### Partial clones in the sandbox
+
+A partial clone (`git clone --filter=…`) downloads missing files while Git works.
+That needs your Git sign-in, which the agent does not get. Delta Agent does not
+download them for you: it can be the whole history, and your clone would no longer
+be small. Choose one:
+
+- **Use a full clone** as the project's folder.
+- **Make this clone full** with the command in the message. It downloads
+  everything and then removes the settings that make the clone partial.
 
 ### Approval rules
 

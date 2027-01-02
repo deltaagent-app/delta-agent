@@ -364,12 +364,12 @@ func TestSandboxNetworkContext(t *testing.T) {
 		}
 	}
 	says("## Network\n", "Read only: nothing more", "github.com, db.internal:5432, docs.example.com", "any public host", artifacts.WorkDir,
-		"waits up to 30 seconds", "## Pushing\n", "/push-request\"")
+		"waits up to 30 seconds", "## Pushing\n", "/push-request\"", "\n\n## Submodules\n")
 	direct := model.SandboxDirect
 	if _, err := o.UpdateProjectSandbox(ctx, p.ID, SandboxProjectInput{Network: &direct}); err != nil {
 		t.Fatal(err)
 	}
-	says("direct network: no host is held back", "Read only: nothing more", "## Pushing\n")
+	says("direct network: no host is held back", "Read only: nothing more", "## Pushing\n", "\n\n## Submodules\n")
 }
 
 // A project on a direct network starts its container on the engine's own

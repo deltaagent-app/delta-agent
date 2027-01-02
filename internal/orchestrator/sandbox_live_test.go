@@ -206,6 +206,7 @@ can seen 'git rev-parse --verify secret || git rev-parse --verify v1'
 can others 'git branch -f secret HEAD && git branch -f main HEAD && git tag -f v1 && git config core.fsmonitor /bin/false'
 can hooks 'echo x > "$(git rev-parse --git-path hooks)/post-commit"'
 can objects 'find "$(git rev-parse --git-path objects)/../borrowed" -type f -exec rm {} +'
+can submodules 'mkdir -p "$(git rev-parse --git-dir)/modules/probe"'
 can move 'mv .git moved'
 can state '[ -e "$LIVE_STATE" ]'
 echo "secret ${LIVE_SECRET-none}"
@@ -271,7 +272,7 @@ echo "listed $(curl -s -o /dev/null -w '%{http_connect}' https://listed.invalid/
 				got := liveAnswers(out)
 				for k, want := range map[string]string{
 					"workspace": tc.writes, "commit": tc.commits, "artifacts": "yes", "temp": "yes", "home": "yes",
-					"others": tc.commits, "seen": "no", "objects": "no", "hooks": "no", "move": "no",
+					"others": tc.commits, "seen": "no", "objects": "no", "hooks": "no", "move": "no", "submodules": "no",
 					"state": "no", "net": "lo", "api": "served", "secret": "none",
 				} {
 					if got[k] != want {

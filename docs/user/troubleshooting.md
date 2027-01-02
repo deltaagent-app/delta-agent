@@ -280,7 +280,11 @@ This is about a task in [the sandbox of a project](/docs/user/concepts/permissio
   again every few minutes and when you open the changes. On a runner, it waits
   for the runner to connect.
 - **The start says that a repository is not supported.** The message says what
-  to change, such as a merge that is not finished.
+  to change, such as a merge that is not finished, or has the command that makes
+  a partial clone a full one.
+- **Git says "Read-only file system" in a submodule.** A task in the sandbox
+  cannot change one. See
+  [Submodules in the sandbox](/docs/user/concepts/permissions.md#submodules-in-the-sandbox).
 
 ## A task does not start in the sandbox
 
