@@ -108,22 +108,22 @@ func sandboxRecipe(mode model.PermissionMode, values sandboxValues, task sandbox
 		r.Push = held(model.SandboxNone)
 		r.API = held(model.SandboxReading)
 		r.AskSecrets = held(model.SandboxNone)
-		r.Tools = model.SandboxRule{Want: model.SandboxReading, Now: model.SandboxAgent}
+		r.Tools = held(model.SandboxReading)
 	case model.PermissionAsk:
 		r.Hosts.Other = held(model.SandboxAsk)
 		r.Commits = held(model.SandboxOwnBranch)
 		r.Push = held(model.SandboxAsk)
-		r.Tools = model.SandboxRule{Want: model.SandboxAllowedAsk, Now: model.SandboxAgent}
+		r.Tools = held(model.SandboxAllowedAsk)
 	case model.PermissionSandbox:
 		r.Commits = held(model.SandboxOwnBranch)
 		r.Push = held(model.SandboxNone)
 		r.AskSecrets = held(model.SandboxRefuse)
-		r.Tools = model.SandboxRule{Want: model.SandboxAllowed, Now: model.SandboxAgent}
+		r.Tools = held(model.SandboxAllowed)
 	case model.PermissionFull:
 		r.Hosts.Other = held(model.SandboxPublic)
 		r.Commits = held(model.SandboxOwnBranch)
 		r.Push = held(model.SandboxOwnBranch)
-		r.Tools = model.SandboxRule{Want: model.SandboxAllButAsk, Now: model.SandboxAgent}
+		r.Tools = held(model.SandboxAllButAsk)
 	}
 	r.WebSearch = sandboxWebSearch(task.AgentKind, column)
 	if r.Network == model.SandboxDirect {
@@ -298,6 +298,9 @@ func (o *Orchestrator) projectRecipe(ctx context.Context, project *model.Project
 	if err := o.holdAsking(ctx, task, r); err != nil {
 		return nil, err
 	}
+	if err := o.holdTools(ctx, task, run, r); err != nil {
+		return nil, err
+	}
 	if err := sandbox.Check(r); err != nil {
 		return nil, fmt.Errorf("sandbox: %w", err)
 	}
@@ -330,25 +333,12 @@ func (o *Orchestrator) holdAsking(ctx context.Context, task model.Task, r *model
 }
 
 // pushByAgent says that nothing holds the agent to its push rule: it was given
-// a secret or a connection, which may be a Git sign-in. In Read only it has
+// a secret or an API connection, which may be a Git sign-in. In Read only it has
 // neither, and no host that takes a push.
 func pushByAgent(r *model.SandboxRecipe) {
 	if r.Mode != model.PermissionReadOnly {
 		r.Push.Now = model.SandboxAgent
 	}
-}
-
-// withConnections is r with the connections the run was given, by name.
-func withConnections(r *model.SandboxRecipe, names []string) *model.SandboxRecipe {
-	out := *r
-	out.Credentials = slices.Clone(r.Credentials)
-	for _, name := range names {
-		out.Credentials = append(out.Credentials, model.SandboxCredential{Kind: model.SandboxConnection, Name: name})
-	}
-	if len(names) > 0 {
-		pushByAgent(&out)
-	}
-	return &out
 }
 
 // sandboxNetworkSection is the "## Network" block of a task in a project with

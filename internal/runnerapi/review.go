@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/projectfs"
 	"deltaagent.app/delta-agent/internal/worktree"
@@ -79,6 +80,8 @@ var sentinels = []struct {
 	{"base_ahead", worktree.ErrBaseAhead},
 	{"bundle_unusable", worktree.ErrBundle},
 	{"repository_changed", worktree.ErrRepositoryChanged},
+	{"kept_moved", gitguard.ErrKeptMoved},
+	{"kept_refused", gitguard.ErrKeptRefused},
 	{"no_upstream", worktree.ErrNoUpstream},
 	{"pull_failed", worktree.ErrPullFailed},
 	{"request_url", worktree.ErrRequestURL},

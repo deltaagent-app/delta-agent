@@ -65,6 +65,8 @@ func (r *Runner) gitTask(w http.ResponseWriter, req *http.Request) {
 		out.Taken, err = r.guard.Take(ctx, in.Task)
 	case runnerapi.GitTaskOffer:
 		err = r.guard.Offer(ctx, in.Task)
+	case runnerapi.GitTaskSubtasks:
+		out.Left, err = r.guard.OfferSubtasks(ctx, in.Task, in.Branches)
 	case runnerapi.GitTaskRelease:
 		out.Taken, err = r.guard.Release(ctx, in.Task, in.Force)
 	default:

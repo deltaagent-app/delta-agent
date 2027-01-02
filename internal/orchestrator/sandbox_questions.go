@@ -172,7 +172,9 @@ func (o *Orchestrator) createQuestion(ctx context.Context, task model.Task, q mo
 	}
 	event := map[string]any{"question": stored.ID, "kind": string(stored.Kind)}
 	dialog := &model.Dialog{ID: stored.ID}
-	if stored.Kind == model.SandboxQuestionPush {
+	if aboutConnection(*stored) {
+		o.askedConnection(ctx, *stored, event, dialog)
+	} else if stored.Kind == model.SandboxQuestionPush {
 		event["branch"], event["commit"] = stored.Branch, stored.Commit
 		dialog.Title, dialog.Context = "Push", stored.Branch
 		dialog.Question = "May this task push its branch?"
@@ -278,6 +280,8 @@ func (o *Orchestrator) AnswerSandboxQuestion(ctx context.Context, c Caller, id s
 		} else {
 			o.appendRunStatus(ctx, q.TaskID, run.ID, msgSandboxPushRefused, i18n.Args{"branch": q.Branch})
 		}
+	case aboutConnection(*q):
+		heard = o.connectionAnswered(actx, *q, *run)
 	default:
 		answer := egress.Answer{Open: allowed, Private: q.Private}
 		if heard, err = o.answerGateway(actx, *run, q.Host, q.Port, answer); err != nil {
@@ -303,7 +307,7 @@ func (o *Orchestrator) AnswerSandboxQuestion(ctx context.Context, c Caller, id s
 	}
 	o.timeline(ctx, q.TaskID, q.RunID, "sandbox.answered", map[string]any{
 		"question": q.ID, "kind": string(q.Kind), "host": q.Host, "port": q.Port, "branch": q.Branch,
-		"commit": q.Commit, "answer": in.Answer, "outcome": q.Outcome, "notified": heard,
+		"commit": q.Commit, "connection": q.ConnectionID, "name": q.Connection, "tool": q.Tool, "answer": in.Answer, "outcome": q.Outcome, "notified": heard,
 	})
 	o.publish(events.TaskUpdated, q.TaskID, q.RunID, 0)
 	return &SandboxAnswered{Question: *q, Notified: heard}, nil
@@ -347,9 +351,15 @@ func (o *Orchestrator) decideQuestion(ctx context.Context, id string, in Sandbox
 		toProject := in.Answer == SandboxAnswerProject
 		if toProject {
 			if !in.Admin {
-				return nil, nil, humanGate("only an admin adds a host to a project's list; allow it for this task instead")
+				return nil, nil, humanGate("only an admin changes what a project allows; allow it for this task instead")
 			}
 			scope = model.SandboxScopeProject
+		}
+		if aboutConnection(*q) {
+			if err := o.decideConnection(ctx, *q, run, toProject); err != nil {
+				return nil, nil, err
+			}
+			break
 		}
 		if err := o.listHost(ctx, *q, toProject); err != nil {
 			return nil, nil, err
@@ -374,7 +384,8 @@ func (o *Orchestrator) decideQuestion(ctx context.Context, id string, in Sandbox
 }
 
 // listHost puts the host of a question in the project's list or the task's own.
-// A task that an agent held down to some hosts gets it on top of those.
+// A task that an agent held down to some hosts gets it on top of those, as with
+// a person's edit (setTaskHosts).
 func (o *Orchestrator) listHost(ctx context.Context, q model.SandboxQuestion, toProject bool) error {
 	rule, err := egress.ParseRule(hostPortOf(q))
 	if err != nil {
@@ -409,9 +420,7 @@ func (o *Orchestrator) listHost(ctx context.Context, q model.SandboxQuestion, to
 			return err
 		}
 	}
-	if own.OnlyHosts != nil && coveringHost(*own.OnlyHosts, host) == "" {
-		*own.OnlyHosts = append(*own.OnlyHosts, host)
-	}
+	openToTask(own, []string{host})
 	if err := o.st.SetTaskSandbox(ctx, q.TaskID, own); err != nil {
 		return err
 	}
@@ -550,6 +559,9 @@ func (o *Orchestrator) tellAnswers(ctx context.Context, taskID string) bool {
 
 // sandboxAnswerLine is an answer as its agent reads it.
 func sandboxAnswerLine(q model.SandboxQuestion) string {
+	if aboutConnection(q) {
+		return connectionAnswerLine(q)
+	}
 	allowed := q.Status == model.SandboxQuestionAllowed
 	if q.Kind == model.SandboxQuestionPush {
 		what := fmt.Sprintf("Pushing %s at %s: ", q.Branch, shortCommit(q.Commit))

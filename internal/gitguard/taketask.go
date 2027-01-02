@@ -92,7 +92,7 @@ func (s *Store) Release(ctx context.Context, key string, force bool) (*Taken, er
 		if taken, err = s.take(ctx, st); err != nil && !force {
 			return taken, err
 		}
-		for _, name := range []string{"branch", "target", "index"} {
+		for _, name := range st.holds() {
 			if _, err := hostGit(ctx, st.dir(), nil, "update-ref", "-d", holdRefs+key+"/"+name); err != nil && !force {
 				return taken, err
 			}
@@ -181,7 +181,10 @@ func (s *Store) take(ctx context.Context, st *taskState) (*Taken, error) {
 		}
 	}
 	if refs.head != "" && refs.head != refs.own {
-		known := false
+		known, err := ofSubtask(ctx, dir, st, refs.head)
+		if err != nil {
+			return nil, err
+		}
 		for _, c := range []string{out.To, refs.own} {
 			if c == "" {
 				continue

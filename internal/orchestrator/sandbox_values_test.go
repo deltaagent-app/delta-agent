@@ -306,6 +306,17 @@ func TestAgentCannotWidenItsSandbox(t *testing.T) {
 		t.Errorf("an edit that asks for no more than its own: %v", err)
 	}
 	reaches("a subtask edited to more than it had", tighter.ID, "0.5")
+	// Taking a restriction off is a person's, also for work the agent started
+	// itself and where there is none.
+	all := &SandboxInput{AllHosts: true}
+	_, err = o.EditTaskAs(ctx, agent, tighter.ID, EditTaskInput{Sandbox: all})
+	gate("its own subtask's restriction", err)
+	_, err = make(agent, CreateTaskInput{Sandbox: all})
+	gate("a new task without its restriction", err)
+	_, err = o.FollowUpAs(ctx, agent, held.ID, FollowupInput{Prompt: "go on", Sandbox: all})
+	gate("a follow-up without its restriction", err)
+	_, err = o.EditTaskAs(ctx, Human.forThread(model.PermissionSandbox).inSandbox(true), tighter.ID, EditTaskInput{Sandbox: all})
+	gate("Agent mode taking a restriction off", err)
 	gate("a retry", o.authorizeTaskAction(ctx, agent, wide.ID, taskActionRetry))
 	wideTask, err := o.st.GetTask(ctx, wide.ID)
 	if err != nil {
@@ -401,6 +412,84 @@ func TestAgentCannotWidenItsSandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	reaches("a held task a person edited", tighter.ID, "2", "docs.test")
+	// And a person takes the restriction off.
+	if _, err := o.EditTask(ctx, tighter.ID, EditTaskInput{Sandbox: all}); err != nil {
+		t.Fatal(err)
+	}
+	reaches("a task a person freed", tighter.ID, "2", "github.com", "db.internal:5432", "docs.test")
+}
+
+// What a person's edit leaves of a restriction: absent keeps it, all_hosts
+// takes it off, an empty list is no hosts, and hosts come and go on top of it.
+func TestPersonEditsAHeldTask(t *testing.T) {
+	o, p := projectWithHosts(t)
+	ctx := context.Background()
+	view, err := o.CreateTask(ctx, CreateTaskInput{Prompt: "x", ProjectID: p.ID, Autostart: boolp(false),
+		Sandbox: &SandboxInput{OnlyHosts: hostList("github.com")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		name string
+		in   SandboxInput
+		want *model.TaskSandbox
+	}{
+		{"a limit keeps it", SandboxInput{CPUs: strp("2")}, &model.TaskSandbox{CPUs: "2", OnlyHosts: hostList("github.com")}},
+		{"a host on top", SandboxInput{Hosts: hostList("a.test")},
+			&model.TaskSandbox{Hosts: []string{"a.test"}, CPUs: "2", OnlyHosts: hostList("github.com", "a.test")}},
+		{"another, and one of the project", SandboxInput{Hosts: hostList("a.test", "b.test", "db.internal:5432")},
+			&model.TaskSandbox{Hosts: []string{"a.test", "b.test", "db.internal:5432"}, CPUs: "2",
+				OnlyHosts: hostList("github.com", "a.test", "b.test", "db.internal:5432")}},
+		{"taken off again", SandboxInput{Hosts: hostList("b.test"), CPUs: strp("")},
+			&model.TaskSandbox{Hosts: []string{"b.test"}, OnlyHosts: hostList("github.com", "b.test", "db.internal:5432")}},
+		{"all hosts", SandboxInput{AllHosts: true}, &model.TaskSandbox{Hosts: []string{"b.test"}}},
+		{"none", SandboxInput{Hosts: hostList(), OnlyHosts: hostList()}, &model.TaskSandbox{OnlyHosts: hostList()}},
+		{"all hosts and nothing else", SandboxInput{AllHosts: true}, nil},
+	} {
+		got, err := o.EditTask(ctx, view.ID, EditTaskInput{Sandbox: &step.in})
+		if err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		if !reflect.DeepEqual(got.Sandbox.Clone(), step.want.Clone()) {
+			t.Errorf("%s: %+v, want %+v", step.name, got.Sandbox, step.want)
+		}
+	}
+	if _, err := o.EditTask(ctx, view.ID, EditTaskInput{Sandbox: &SandboxInput{AllHosts: true, OnlyHosts: hostList()}}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("both at once: %v", err)
+	}
+}
+
+// An edit and a yes to a question open a host the same way.
+func TestEditAndAnswerOpenTheSame(t *testing.T) {
+	o, p := projectWithHosts(t)
+	ctx := context.Background()
+	var got []*model.TaskSandbox
+	for _, answer := range []bool{false, true} {
+		view, err := o.CreateTask(ctx, CreateTaskInput{Prompt: "x", ProjectID: p.ID, Autostart: boolp(false),
+			Sandbox: &SandboxInput{OnlyHosts: hostList("github.com")}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 2 { // the second time changes nothing
+			if answer {
+				err = o.listHost(ctx, model.SandboxQuestion{ProjectID: p.ID, TaskID: view.ID, Host: "a.test", Port: 8443}, false)
+			} else {
+				_, err = o.EditTask(ctx, view.ID, EditTaskInput{Sandbox: &SandboxInput{Hosts: hostList("a.test:8443")}})
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		task, err := o.st.GetTask(ctx, view.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, task.Sandbox)
+	}
+	want := &model.TaskSandbox{Hosts: []string{"a.test:8443"}, OnlyHosts: hostList("github.com", "a.test:8443")}
+	if !reflect.DeepEqual(got[0], want) || !reflect.DeepEqual(got[1], want) {
+		t.Errorf("edit = %+v, answer = %+v", got[0], got[1])
+	}
 }
 
 // A project raised later gives a held task no more than the agent had.

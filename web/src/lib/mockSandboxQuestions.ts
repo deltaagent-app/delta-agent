@@ -1,6 +1,6 @@
 import type { SandboxQuestion, ServerEventType } from "./api";
 
-/** The sandbox questions of the preview: one task asks for a host and a push. */
+/** The sandbox questions of the preview: one task asks for a host, a push and a tool. */
 export function createSandboxQuestionsMock(deps: {
   taskId: string;
   projectId: string;
@@ -12,6 +12,8 @@ export function createSandboxQuestionsMock(deps: {
   live(taskId: string): boolean;
   /** Adds a host to a project's sandbox. */
   addHost(projectId: string, host: string): void;
+  /** Allows a tool, or an API connection with an empty one, in a project. */
+  allowTool(projectId: string, connectionId: string, tool: string): void;
 }) {
   const { taskId: task_id, projectId: project_id, runId: run_id, minutesAgo } = deps;
   const of = { task_id, project_id, run_id };
@@ -26,6 +28,16 @@ export function createSandboxQuestionsMock(deps: {
       ...of, id: "sbq_mock_host", kind: "host", host: "logs.internal", port: 9200, private: true, address: "10.20.0.14",
       doing: "Bash: curl -s http://logs.internal:9200/_cluster/health",
       status: "pending", created_at: minutesAgo(0.2),
+    },
+    {
+      ...of, id: "sbq_mock_tool", kind: "tool", connection_id: "con_mock_github", connection: "github", tool: "add_issue_comment",
+      input: '{"owner":"acme","repo":"atlas","issue_number":214,"body":"Log lines are JSON now. <b>Please</b> check the shipper."}',
+      doing: "github: issue_read 214", status: "pending", created_at: minutesAgo(0.3),
+    },
+    {
+      ...of, id: "sbq_mock_connection", kind: "connection", connection_id: "con_mock_stripe", connection: "stripe",
+      reason: "To read the test-mode events that the log lines name.", status: "allowed", scope: "task",
+      created_at: minutesAgo(15), decided_at: minutesAgo(14), told_at: minutesAgo(14),
     },
     {
       ...of, id: "sbq_mock_allowed", kind: "host", host: "crates.io", port: 443, doing: "Bash: cargo add tracing-subscriber",
@@ -57,7 +69,10 @@ export function createSandboxQuestionsMock(deps: {
       question.scope = answer === "no" ? undefined : answer;
       question.decided_at = deps.nowIso();
       question.told_at = question.decided_at;
-      if (answer === "project") deps.addHost(question.project_id, `${question.host}:${question.port}`);
+      if (answer === "project") {
+        if (question.kind === "host") deps.addHost(question.project_id, `${question.host}:${question.port}`);
+        else deps.allowTool(question.project_id, question.connection_id ?? "", question.tool ?? "");
+      }
       deps.emit("task.updated", question.task_id);
       return { status: 200, body: { question: structuredClone(question), notified: true } };
     },

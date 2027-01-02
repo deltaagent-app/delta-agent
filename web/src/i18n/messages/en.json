@@ -7842,7 +7842,7 @@
   },
   "agentWaiting.sandbox.line": {
     "defaultMessage": "Asks for something outside its sandbox",
-    "description": "One line for a closed request in a chat: the task's agent wants to reach a new host or to push its branch."
+    "description": "One line for a closed request in a chat: the task's agent wants something from outside its sandbox, such as a new host, a push or a tool."
   },
   "agentWaiting.secret.line": {
     "defaultMessage": "Asks to read a secret",
@@ -11792,6 +11792,194 @@
     "defaultMessage": "The catalogue is unavailable: {error}",
     "description": "{error} is the reason, already worded."
   },
+  "connectionTools.api.description": {
+    "defaultMessage": "A task that may use it gets the connection’s credentials, and its sandbox opens the connection’s own host. Not decided: Ask first asks you once per task, Sandboxed refuses, Full auto allows. Read only never gets it.",
+    "description": "Explains the setting of an API connection."
+  },
+  "connectionTools.api.label": {
+    "defaultMessage": "May a sandboxed task use it?",
+    "description": "Label of the one setting of an API connection."
+  },
+  "connectionTools.changed": {
+    "defaultMessage": "Changed since it was set to “{setting}”",
+    "description": "On a tool whose server describes it differently than when a person decided. {setting} is Allow, Ask, Refuse or Not decided."
+  },
+  "connectionTools.description.label": {
+    "defaultMessage": "What the server says about {tool}",
+    "description": "Name of a scrolling text, for a screen reader."
+  },
+  "connectionTools.dialog.description": {
+    "defaultMessage": "For the tasks of {project} that run in a sandbox. Other tasks are not affected.",
+    "description": "Under the title of a dialog. {project} is the project's name."
+  },
+  "connectionTools.dialog.title": {
+    "defaultMessage": "{connection} in the sandbox",
+    "description": "Title of a dialog. {connection} is the connection's name."
+  },
+  "connectionTools.dropped": {
+    "defaultMessage": "{count, plural, one {# tool was left out: it has no usable name or input, or its name comes twice.} other {# tools were left out: they have no usable name or input, or a name that comes twice.}}",
+    "description": "Under the button that reads the tools."
+  },
+  "connectionTools.empty": {
+    "defaultMessage": "No tools are known yet. Read them to decide about them.",
+    "description": "In the dialog with a connection's tools."
+  },
+  "connectionTools.gone": {
+    "defaultMessage": "no longer offered",
+    "description": "Badge on a tool that its server does not have any more. Lowercase."
+  },
+  "connectionTools.inputs": {
+    "defaultMessage": "Called with: {names}",
+    "description": "On a tool. {names} are the names of its inputs, separated by commas."
+  },
+  "connectionTools.modes.ask": {
+    "defaultMessage": "Ask first: the allowed tools; you are asked about the rest.",
+    "description": "What a permission mode does with a connection's tools."
+  },
+  "connectionTools.modes.full": {
+    "defaultMessage": "Full auto: every tool, except those set to Ask or Refuse.",
+    "description": "What a permission mode does with a connection's tools."
+  },
+  "connectionTools.modes.readOnly": {
+    "defaultMessage": "Read only: the tools marked “Only reads”.",
+    "description": "What a permission mode does with a connection's tools."
+  },
+  "connectionTools.modes.sandbox": {
+    "defaultMessage": "Sandboxed: the allowed tools; the rest is refused.",
+    "description": "What a permission mode does with a connection's tools."
+  },
+  "connectionTools.noMatch": {
+    "defaultMessage": "No tool matches.",
+    "description": "Under the search field."
+  },
+  "connectionTools.open.api": {
+    "defaultMessage": "Change",
+    "description": "Button on an API connection: opens its setting for the sandbox."
+  },
+  "connectionTools.open.label": {
+    "defaultMessage": "Set what sandboxed tasks may do with {connection}",
+    "description": "Name of a button, for a screen reader. {connection} is the connection's name."
+  },
+  "connectionTools.open.tools": {
+    "defaultMessage": "Set tools",
+    "description": "Button on a connection: opens the settings of its tools."
+  },
+  "connectionTools.read": {
+    "defaultMessage": "Read the tools",
+    "description": "Button: asks the MCP server which tools it has."
+  },
+  "connectionTools.readAgain": {
+    "defaultMessage": "Read again",
+    "description": "Button: asks the MCP server again which tools it has."
+  },
+  "connectionTools.reading": {
+    "defaultMessage": "Reading…",
+    "description": "The same button while the server answers."
+  },
+  "connectionTools.reads": {
+    "defaultMessage": "Only reads",
+    "description": "Checkbox on a tool: a person's word that it changes nothing. Tasks in the mode Read only get such tools."
+  },
+  "connectionTools.saved": {
+    "defaultMessage": "Saved what sandboxed tasks in {project} may do with {connection}.",
+    "description": "Toast."
+  },
+  "connectionTools.saysReads": {
+    "defaultMessage": "The server says that this tool only reads. Delta Agent cannot check that.",
+    "description": "On a tool of a connection."
+  },
+  "connectionTools.search": {
+    "defaultMessage": "Search tools",
+    "description": "Label and placeholder of a search field."
+  },
+  "connectionTools.seen": {
+    "defaultMessage": "Read {when}",
+    "description": "When the tools were last read. {when} is a time such as “5 minutes ago”."
+  },
+  "connectionTools.setting.allow": {
+    "defaultMessage": "Allow",
+    "description": "Setting of a tool of a connection: sandboxed tasks may call it."
+  },
+  "connectionTools.setting.ask": {
+    "defaultMessage": "Ask",
+    "description": "Setting of a tool of a connection: a person is asked first."
+  },
+  "connectionTools.setting.label": {
+    "defaultMessage": "Setting of {tool}",
+    "description": "Name of the field, for a screen reader. {tool} is a tool's name."
+  },
+  "connectionTools.setting.open": {
+    "defaultMessage": "Not decided",
+    "description": "Setting of a tool of a connection that nobody decided about."
+  },
+  "connectionTools.setting.refuse": {
+    "defaultMessage": "Refuse",
+    "description": "Setting of a tool of a connection: sandboxed tasks never call it."
+  },
+  "connectionTools.suggest": {
+    "defaultMessage": "{count, plural, one {Allow # tool that says it only reads} other {Allow # tools that say they only read}}",
+    "description": "Button: fills in the settings of those tools; a person still saves them."
+  },
+  "connectionTools.suggest.note": {
+    "defaultMessage": "That is the server’s own word. Look at those tools before you save.",
+    "description": "Under the button that allows the tools that say they only read."
+  },
+  "connectionTools.summary.allow": {
+    "defaultMessage": "{count, plural, one {# tool allowed} other {# tools allowed}}",
+    "description": "Part of a list, lowercase."
+  },
+  "connectionTools.summary.api.allow": {
+    "defaultMessage": "In the sandbox: allowed.",
+    "description": "Line on an API connection, in a project whose tasks run in a sandbox."
+  },
+  "connectionTools.summary.api.ask": {
+    "defaultMessage": "In the sandbox: asks you once per task.",
+    "description": "Line on an API connection, in a project whose tasks run in a sandbox."
+  },
+  "connectionTools.summary.api.open": {
+    "defaultMessage": "In the sandbox: not decided, so the task’s permission mode does.",
+    "description": "Line on an API connection, in a project whose tasks run in a sandbox."
+  },
+  "connectionTools.summary.api.refuse": {
+    "defaultMessage": "In the sandbox: refused.",
+    "description": "Line on an API connection, in a project whose tasks run in a sandbox."
+  },
+  "connectionTools.summary.ask": {
+    "defaultMessage": "{count, plural, one {# asks} other {# ask}}",
+    "description": "Part of a list, lowercase: tools that ask a person first."
+  },
+  "connectionTools.summary.none": {
+    "defaultMessage": "In the sandbox: its tools are not read yet, so nothing is decided.",
+    "description": "Line on a connection, in a project whose tasks run in a sandbox."
+  },
+  "connectionTools.summary.open": {
+    "defaultMessage": "{count, plural, other {# not decided}}",
+    "description": "Part of a list, lowercase: tools nobody decided about."
+  },
+  "connectionTools.summary.refuse": {
+    "defaultMessage": "{count, plural, other {# refused}}",
+    "description": "Part of a list, lowercase: tools that are refused."
+  },
+  "connectionTools.summary.tools": {
+    "defaultMessage": "In the sandbox: {parts}.",
+    "description": "Line on a connection. {parts} is a list such as “3 tools allowed, 1 asks and 2 not decided”."
+  },
+  "connectionTools.unavailable.browser": {
+    "defaultMessage": "Not available in the sandbox: the agent’s CLI signs in to this connection through the browser. Set it up with a token instead.",
+    "description": "On a connection of a project whose tasks run in a sandbox."
+  },
+  "connectionTools.unavailable.git": {
+    "defaultMessage": "Not available in the sandbox: this connection holds a sign-in for a Git host, and a sandboxed task never gets one. Delta Agent pushes the task’s branch.",
+    "description": "On a connection of a project whose tasks run in a sandbox."
+  },
+  "connectionTools.unavailable.other": {
+    "defaultMessage": "Not available in the sandbox: {reason}",
+    "description": "On a connection of a project whose tasks run in a sandbox. {reason} is in English."
+  },
+  "connectionTools.unsaved": {
+    "defaultMessage": "{count, plural, one {# change not saved} other {# changes not saved}}",
+    "description": "Beside the Save button."
+  },
   "connections.sharing": {
     "defaultMessage": "Sharing in Settings",
     "description": "Button linking to the Settings section where connections are shared with projects."
@@ -12198,6 +12386,10 @@
   },
   "credentials.connections.projectIntro": {
     "defaultMessage": "Defined once for this instance and shared with every project or only some; who gets each one is set in <link>Settings</link>. {project} uses each enabled connection shared with it unless you switch it off here. MCP servers load into the agent at launch; an API connection puts its variables in the agent’s shell. Changes reach runs started afterwards."
+  },
+  "credentials.connections.projectIntroSandbox": {
+    "defaultMessage": "Defined once for this instance and shared with every project or only some; who gets each one is set in <link>Settings</link>. {project} uses each enabled connection shared with it unless you switch it off here. Its tasks run in a sandbox: the agent calls a tool through Delta Agent, which keeps the token and holds each tool to its setting here.",
+    "description": "Above the connections of a project whose tasks run in a sandbox."
   },
   "credentials.connections.tag": {
     "defaultMessage": "instance-wide",
@@ -17464,6 +17656,174 @@
   "issues.views.saveChanges": {
     "defaultMessage": "Save changes",
     "description": "Button: save changes to the saved view."
+  },
+  "keptCommits.announce": {
+    "defaultMessage": "{count, plural, one {A commit of this task waits for your choice.} other {# commits of this task wait for your choice.}}",
+    "description": "Read out by a screen reader when commits that were kept apart from the task's branch appear."
+  },
+  "keptCommits.busy": {
+    "defaultMessage": "The agent is at work. You can choose when its turn has ended.",
+    "description": "Notice in the dialog about a commit that was kept apart: its buttons are disabled meanwhile."
+  },
+  "keptCommits.changed": {
+    "defaultMessage": "The commits changed while you looked, and nothing was done. This is the new state: {branch} is on {tip}.",
+    "description": "Notice in the dialog about a commit that was kept apart. {branch} is a Git branch, {tip} a short commit id."
+  },
+  "keptCommits.choose": {
+    "defaultMessage": "Compare and choose",
+    "description": "Button: open the dialog that compares a commit that was kept apart with the branch, to use or drop it."
+  },
+  "keptCommits.choose.aria": {
+    "defaultMessage": "Compare and choose: commit {commit}",
+    "description": "Accessible name of the Compare and choose button. {commit} is a short commit id."
+  },
+  "keptCommits.dialog.title": {
+    "defaultMessage": "Use or drop commit {commit}",
+    "description": "Title of a dialog. {commit} is a short commit id."
+  },
+  "keptCommits.diff.label": {
+    "defaultMessage": "Changed files",
+    "description": "Heading of the file changes between the branch and a commit that was kept apart, while they load."
+  },
+  "keptCommits.diff.same": {
+    "defaultMessage": "The files are the same on both.",
+    "description": "The branch and the kept commit hold the same files."
+  },
+  "keptCommits.diff.title": {
+    "defaultMessage": "{count, plural, =0 {No changed files} one {# changed file} other {# changed files}}",
+    "description": "Heading above the file changes between the branch and a commit that was kept apart."
+  },
+  "keptCommits.diff.truncated": {
+    "defaultMessage": "The list of changes is cut off here.",
+    "description": "Below file changes that are too long to show."
+  },
+  "keptCommits.drop": {
+    "defaultMessage": "Drop it",
+    "description": "Button: delete a commit that was kept apart from the task's branch."
+  },
+  "keptCommits.effect.both": {
+    "defaultMessage": "To keep the work of both, cancel and ask the agent to merge {tip} into its branch.",
+    "description": "Hint in the dialog about a commit that was kept apart. {tip} is the short commit id the branch is on."
+  },
+  "keptCommits.effect.drop": {
+    "defaultMessage": "<b>Drop it</b> leaves {branch} on {tip} and deletes this commit for good.",
+    "description": "What a button does. <b> surrounds the button's label. {branch} is a Git branch, {tip} a short commit id."
+  },
+  "keptCommits.effect.files": {
+    "defaultMessage": "Either way, the files in the task's folder stay as they are.",
+    "description": "In the dialog about a commit that was kept apart."
+  },
+  "keptCommits.effect.use": {
+    "defaultMessage": "<b>Use this commit</b> puts {branch} on {commit}. It is on {tip} now.",
+    "description": "What a button does. <b> surrounds the button's label. {branch} is a Git branch, {commit} and {tip} are short commit ids."
+  },
+  "keptCommits.gains.none": {
+    "defaultMessage": "No commit is added.",
+    "description": "Under the heading of the commits a branch gets."
+  },
+  "keptCommits.gains.title": {
+    "defaultMessage": "{count, plural, =0 {New on the branch} one {New on the branch: # commit} other {New on the branch: # commits}}",
+    "description": "Heading of the commits the task's branch gets when a person uses a kept commit."
+  },
+  "keptCommits.gone": {
+    "defaultMessage": "This commit was settled already, by you or someone else. {branch} is on {tip}.",
+    "description": "The dialog about a kept commit, when the commit is no longer kept. {branch} is a Git branch, {tip} a short commit id."
+  },
+  "keptCommits.held": {
+    "defaultMessage": "The branch was left as it is. Merging, pushing and moving this task wait for your choice.",
+    "description": "On the card about commits that were kept apart from the task's branch."
+  },
+  "keptCommits.held.busy": {
+    "defaultMessage": "The branch was left as it is. Merging, pushing and moving this task wait for your choice, which you can make when the agent's turn has ended.",
+    "description": "On the card about commits that were kept apart, while the agent is at work."
+  },
+  "keptCommits.look": {
+    "defaultMessage": "Compare",
+    "description": "Button for a person who may only look: open the comparison of a kept commit with the branch."
+  },
+  "keptCommits.look.aria": {
+    "defaultMessage": "Compare commit {commit} with the branch",
+    "description": "Accessible name of the Compare button. {commit} is a short commit id."
+  },
+  "keptCommits.loses.none": {
+    "defaultMessage": "Nothing disappears from the branch.",
+    "description": "Under the heading of the commits that leave a branch."
+  },
+  "keptCommits.loses.title": {
+    "defaultMessage": "{count, plural, =0 {No longer on the branch} one {No longer on the branch: # commit} other {No longer on the branch: # commits}}",
+    "description": "Heading of the commits that disappear from the task's branch when a person uses a kept commit."
+  },
+  "keptCommits.more": {
+    "defaultMessage": "{count, plural, one {and # earlier commit} other {and # earlier commits}}",
+    "description": "Last line of a list of commits that is cut off."
+  },
+  "keptCommits.pushRefused": {
+    "defaultMessage": "{branch} was pushed with commits that this one lacks. If you use it, the next push is refused, because Delta Agent never forces one. Push it yourself with force, or delete the branch on the Git host first.",
+    "description": "Warning in the dialog about a kept commit. {branch} is a Git branch."
+  },
+  "keptCommits.reason.detached": {
+    "defaultMessage": "The agent committed this without a branch.",
+    "description": "Why a commit was kept apart from the task's branch."
+  },
+  "keptCommits.reason.diverged": {
+    "defaultMessage": "The branch got other commits while the agent worked, so this commit does not follow on it.",
+    "description": "Why a commit was kept apart from the task's branch."
+  },
+  "keptCommits.reason.earlier": {
+    "defaultMessage": "From an earlier turn. The agent went on without it, and nothing waits for it.",
+    "description": "About a kept commit that no longer holds the task back."
+  },
+  "keptCommits.reason.elsewhere": {
+    "defaultMessage": "The agent committed this on {other}, not on the task's branch.",
+    "description": "Why a commit was kept apart. {other} is a Git branch."
+  },
+  "keptCommits.reason.inUse": {
+    "defaultMessage": "The branch is checked out in another folder, so this commit was not put on it.",
+    "description": "Why a commit was kept apart from the task's branch."
+  },
+  "keptCommits.reason.rewritten": {
+    "defaultMessage": "The agent rewrote the branch, so this commit does not follow on what the branch holds.",
+    "description": "Why a commit was kept apart from the task's branch."
+  },
+  "keptCommits.refused.inUse": {
+    "defaultMessage": "{branch} is checked out in {folder}. You can use this commit once that folder is on another branch.",
+    "description": "Why Use this commit is disabled. {branch} is a Git branch, {folder} a folder path."
+  },
+  "keptCommits.refused.noBranch": {
+    "defaultMessage": "The task's branch no longer exists, so this commit can only be dropped here.",
+    "description": "Why Use this commit is disabled."
+  },
+  "keptCommits.refused.protected": {
+    "defaultMessage": "{branch} is a protected branch of this project, and Delta Agent never rewrites one. You can still drop this commit.",
+    "description": "Why Use this commit is disabled. {branch} is a Git branch."
+  },
+  "keptCommits.refused.switched": {
+    "defaultMessage": "The task started without a branch, and its folder is on one now. You can only drop this commit here.",
+    "description": "Why Use this commit is disabled."
+  },
+  "keptCommits.title.earlier": {
+    "defaultMessage": "{count, plural, one {An earlier commit is kept apart from {branch}} other {# earlier commits are kept apart from {branch}}}",
+    "description": "Title of a card on a task. Nothing waits for these commits. {branch} is the task's Git branch."
+  },
+  "keptCommits.title.waiting": {
+    "defaultMessage": "{count, plural, one {A commit is kept apart from {branch}} other {# commits are kept apart from {branch}}}",
+    "description": "Title of a card on a task: its agent made commits that do not follow on the branch. {branch} is the task's Git branch."
+  },
+  "keptCommits.toast.dropped": {
+    "defaultMessage": "Dropped {commit}.",
+    "description": "{commit} is a short commit id."
+  },
+  "keptCommits.toast.used": {
+    "defaultMessage": "{branch} is on {commit} now.",
+    "description": "Toast after a person used a kept commit. {branch} is a Git branch, {commit} a short commit id."
+  },
+  "keptCommits.unreadable": {
+    "defaultMessage": "The commits that were kept apart from the branch could not be read: {error}",
+    "description": "On a task. {error} is an error message."
+  },
+  "keptCommits.use": {
+    "defaultMessage": "Use this commit",
+    "description": "Button: put the task's branch on a commit that was kept apart."
   },
   "keptSettings.core": {
     "defaultMessage": "Core",
@@ -24295,6 +24655,10 @@
     "defaultMessage": "a token for this run",
     "description": "Task page, sandbox: in a list of credentials: the token for Delta Agent’s API."
   },
+  "sandbox.credentials.service": {
+    "defaultMessage": "the connection {name}, without its token",
+    "description": "Task page, sandbox: in a list of what the sandbox holds. The token of this connection stays with Delta Agent."
+  },
   "sandbox.credentials.signIn": {
     "defaultMessage": "{agent} sign-in",
     "description": "Task page, sandbox: {agent} is an agent CLI’s name."
@@ -24549,11 +24913,23 @@
   },
   "sandboxAsk.chip.label": {
     "defaultMessage": "asks to leave its sandbox",
-    "description": "Small chip on a task: it waits for a person to allow a new host or a push. Lowercase fragment after an icon."
+    "description": "Small chip on a task: it waits for a person to allow a new host, a push, a tool or a connection. Lowercase fragment after an icon."
   },
   "sandboxAsk.chip.title": {
-    "defaultMessage": "{count, plural, one {The agent asks for a host or a push. Open the task to answer.} other {The agent asks # questions about hosts or pushes. Open the task to answer.}}",
+    "defaultMessage": "{count, plural, one {The agent asks for something outside its sandbox. Open the task to answer.} other {The agent asks for # things outside its sandbox. Open the task to answer.}}",
     "description": "Tooltip of a chip on a task whose sandbox asks something."
+  },
+  "sandboxAsk.connection.note": {
+    "defaultMessage": "Delta Agent asks this once per task.",
+    "description": "Beside the buttons of a question about an API connection."
+  },
+  "sandboxAsk.connection.title": {
+    "defaultMessage": "This task wants to use {connection}",
+    "description": "{connection} is the name of an API connection, set in a code style."
+  },
+  "sandboxAsk.connection.what": {
+    "defaultMessage": "The agent gets the connection’s credentials, and its sandbox opens the connection’s own host.",
+    "description": "Line in a question about an API connection: what a yes does."
   },
   "sandboxAsk.doing.label": {
     "defaultMessage": "What the agent was doing",
@@ -24561,11 +24937,11 @@
   },
   "sandboxAsk.forProject": {
     "defaultMessage": "Always in this project",
-    "description": "Button: allow the host for every task of the project, by adding it to the project's sandbox hosts."
+    "description": "Button: allow the host, the tool or the connection for every task of the project."
   },
   "sandboxAsk.forTask": {
     "defaultMessage": "For this task",
-    "description": "Button: allow the host for this task only."
+    "description": "Button: allow the host, the tool or the connection for this task only."
   },
   "sandboxAsk.host.note": {
     "defaultMessage": "The command waits up to 30 seconds. After that it fails, and the agent gets your answer as a message.",
@@ -24589,7 +24965,7 @@
   },
   "sandboxAsk.no": {
     "defaultMessage": "No",
-    "description": "Button: refuse the host or the push."
+    "description": "Button: refuse what a sandboxed task asks for."
   },
   "sandboxAsk.push.note": {
     "defaultMessage": "Delta Agent pushes it, never forced. A later commit asks again.",
@@ -24609,7 +24985,15 @@
   },
   "sandboxAsk.reason.label": {
     "defaultMessage": "Reason the agent gave",
-    "description": "Label of the agent's own words in a question about a push."
+    "description": "Label of the agent's own words in a question about a push or a connection."
+  },
+  "sandboxAsk.status.allowedProject": {
+    "defaultMessage": "allowed, always in this project",
+    "description": "Lowercase, after a connection or a tool in the sandbox panel."
+  },
+  "sandboxAsk.status.allowedTask": {
+    "defaultMessage": "allowed for this task",
+    "description": "Lowercase, after a connection or a tool in the sandbox panel."
   },
   "sandboxAsk.status.denied": {
     "defaultMessage": "refused",
@@ -24635,6 +25019,14 @@
     "defaultMessage": "open for this task",
     "description": "Lowercase, after a host in the sandbox panel."
   },
+  "sandboxAsk.toast.granted": {
+    "defaultMessage": "{what} is allowed for this task.",
+    "description": "{what} is the name of a tool or a connection."
+  },
+  "sandboxAsk.toast.grantedLater": {
+    "defaultMessage": "{what} is allowed. The agent hears it as soon as it can take a message.",
+    "description": "{what} is the name of a tool or a connection."
+  },
   "sandboxAsk.toast.open": {
     "defaultMessage": "{host} is open for this task.",
     "description": "{host} is a host and port."
@@ -24658,6 +25050,26 @@
   "sandboxAsk.toast.refused": {
     "defaultMessage": "{host} stays closed for this task.",
     "description": "Toast after a no. {host} is a host and port."
+  },
+  "sandboxAsk.toast.withheld": {
+    "defaultMessage": "{what} is not allowed for this task.",
+    "description": "Toast after a no. {what} is the name of a tool or a connection."
+  },
+  "sandboxAsk.tool.input": {
+    "defaultMessage": "What it sends",
+    "description": "Label above the input of a tool, in a question of a sandboxed task."
+  },
+  "sandboxAsk.tool.inputCut": {
+    "defaultMessage": "What it sends (only the start is shown)",
+    "description": "Label above the input of a tool, in a question of a sandboxed task, when it is too long to show."
+  },
+  "sandboxAsk.tool.note": {
+    "defaultMessage": "The call waits up to 30 seconds. After that it fails, and the agent gets your answer as a message. A yes counts for every call of this tool, until the tool changes.",
+    "description": "Beside the buttons of a question about a tool."
+  },
+  "sandboxAsk.tool.title": {
+    "defaultMessage": "This task wants to call {tool} of {connection}",
+    "description": "{tool} is the name of an MCP server's tool and {connection} the name of the connection, both set in a code style."
   },
   "sandboxField.cpus.label": {
     "defaultMessage": "Processors",
@@ -28769,8 +29181,8 @@
     "description": "Status line in a task's conversation. {actual} and {selected} are Claude account labels; {selectedDir} is a folder; CLAUDE_CODE_OAUTH_TOKEN is an environment variable."
   },
   "server.status.commitsAside": {
-    "defaultMessage": "{reason, select, rewritten {The agent rewrote its branch {branch}, so its last commit ({commit}) does not follow on what the branch holds here} diverged {The branch {branch} got other commits while the agent worked, so the agent''s commit ({commit}) does not follow on it} in_use {The branch {branch} is checked out in another folder, so the agent''s commit ({commit}) was not put on it} other {The agent committed ({commit}) outside its branch {branch}}}. The branch was left as it is and the commit is kept as {ref}. To use it, run `{use}` in the task''s folder; to drop it, `git update-ref -d {ref}`.",
-    "description": "Status line in a task's conversation. {branch} is a branch, {commit} a short commit id, {ref} a git ref and {use} a git command."
+    "defaultMessage": "{reason, select, rewritten {The agent rewrote its branch {branch}, so its last commit ({commit}) does not follow on what the branch holds here} diverged {The branch {branch} got other commits while the agent worked, so the agent''s commit ({commit}) does not follow on it} in_use {The branch {branch} is checked out in another folder, so the agent''s commit ({commit}) was not put on it} other {The agent committed ({commit}) outside its branch {branch}}}. The branch was left as it is and the commit is kept as {ref}. Nothing merges or pushes this task until you choose on this page to use the commit or to drop it.",
+    "description": "Status line in a task's conversation. {branch} is a branch, {commit} a short commit id and {ref} a git ref."
   },
   "server.status.commitsNotTaken": {
     "defaultMessage": "The agent''s commits could not be brought into the repository: {error}. They stay in the task''s own Git folder, and Delta Agent tries again.",
@@ -28823,6 +29235,14 @@
   "server.status.issuesNoProject": {
     "defaultMessage": "Issue blocks are ignored: this task has no project.",
     "description": "Status line in a task's conversation."
+  },
+  "server.status.keptDropped": {
+    "defaultMessage": "The agent''s commit {commit} was dropped. {branch} stays on {from}.",
+    "description": "Status line in a task's conversation, after a person chose to drop a commit that was kept apart. {branch} is a branch, {commit} and {from} are short commit ids."
+  },
+  "server.status.keptUsed": {
+    "defaultMessage": "{branch} is now on the agent''s commit {commit}. It was on {from}{count, plural, =0 {} one {, and # commit is no longer on it} other {, and # commits are no longer on it}}.",
+    "description": "Status line in a task's conversation, after a person chose to use a commit that was kept apart. {branch} is a branch, {commit} and {from} are short commit ids."
   },
   "server.status.learningsProposed": {
     "defaultMessage": "{count, plural, one {# learning proposal} other {# learning proposals}} waiting in the library for review.",
@@ -28912,6 +29332,10 @@
     "defaultMessage": "Resumed the previous agent session.",
     "description": "Status line in a task's conversation."
   },
+  "server.status.sandboxAskedConnection": {
+    "defaultMessage": "Waiting for a person: this task wants to use {connection}.",
+    "description": "Status line in a task's conversation. {connection} is the name of an API connection."
+  },
   "server.status.sandboxAskedHost": {
     "defaultMessage": "Waiting for a person: this task wants to reach {destination}.",
     "description": "Status line in a task's conversation. {destination} is a host and port."
@@ -28919,6 +29343,14 @@
   "server.status.sandboxAskedPush": {
     "defaultMessage": "Waiting for a person: this task wants to push {branch}, commit {commit}.",
     "description": "Status line in a task's conversation. {branch} is a Git branch, {commit} a short commit id."
+  },
+  "server.status.sandboxAskedTool": {
+    "defaultMessage": "Waiting for a person: this task wants to call {tool} of {connection}.",
+    "description": "Status line in a task's conversation. {tool} is the name of an MCP server's tool, {connection} the name of the connection."
+  },
+  "server.status.sandboxGranted": {
+    "defaultMessage": "{what} is allowed for this task.",
+    "description": "Status line in a task's conversation, after a person allowed it. {what} is a connection, or a tool of one."
   },
   "server.status.sandboxHomeChanged": {
     "defaultMessage": "This task has another home folder than before, so the agent starts a new session and gets the conversation so far with its brief.",
@@ -28951,6 +29383,10 @@
   "server.status.sandboxRefused": {
     "defaultMessage": "{destination} stays closed for this task.",
     "description": "Status line in a task's conversation, after a person refused it. {destination} is a host and port."
+  },
+  "server.status.sandboxWithheld": {
+    "defaultMessage": "{what} is not allowed for this task.",
+    "description": "Status line in a task's conversation, after a person refused it. {what} is a connection, or a tool of one."
   },
   "server.status.skillFilesNotWritten": {
     "defaultMessage": "Could not write skill files: {problems}.",
@@ -29027,6 +29463,14 @@
   "server.status.taskMoved": {
     "defaultMessage": "Moved from {from} to {to}. The agent starts a new session there; its brief carries the conversation so far.",
     "description": "Status line in a task's conversation after a person moved the task to another machine. {from} and {to} are machine names: a runner's name, or \"this server\"."
+  },
+  "server.status.toolsFailed": {
+    "defaultMessage": "{connection} is not available: {reason}.",
+    "description": "Status line in a task's conversation. {connection} is the name of a connection to an MCP server; {reason} is in English."
+  },
+  "server.status.toolsSignIn": {
+    "defaultMessage": "{connection} is not available: it signs in through the browser, which a sandboxed task cannot do.",
+    "description": "Status line in a task's conversation. {connection} is the name of a connection to an MCP server."
   },
   "server.status.transcriptMissing": {
     "defaultMessage": "Delta Agent has not found {agent}'s conversation log for this run, so nothing is shown here yet. It keeps looking. To watch the agent now, open the terminal drawer, or run `herdr session attach {session}` and open workspace {workspace}.",
@@ -33339,6 +33783,42 @@
     "defaultMessage": "The project chose a direct network: every host is reachable, without control per host.",
     "description": "New task form, sandbox: what the task reaches."
   },
+  "taskSandbox.held": {
+    "defaultMessage": "This task is held down to less than its project gives.",
+    "description": "Edit form of a queued task, sandbox: above a list of what it gets at most."
+  },
+  "taskSandbox.held.hint": {
+    "defaultMessage": "Whoever started the task set this, usually an agent. Hosts you add below come on top.",
+    "description": "Edit form of a queued task, sandbox: hint beside the button Remove restriction."
+  },
+  "taskSandbox.held.hosts": {
+    "defaultMessage": "Hosts",
+    "description": "Edit form of a queued task, sandbox: label in the list of what the task gets at most."
+  },
+  "taskSandbox.held.hosts.none": {
+    "defaultMessage": "None besides its model’s",
+    "description": "Edit form of a queued task, sandbox: the task reaches no hosts but those of its agent’s model."
+  },
+  "taskSandbox.held.hosts.only": {
+    "defaultMessage": "No more than {hosts}",
+    "description": "Edit form of a queued task, sandbox: {hosts} is a list such as “github.com and db.internal:5432”."
+  },
+  "taskSandbox.held.most": {
+    "defaultMessage": "At most {value}",
+    "description": "Edit form of a queued task, sandbox: {value} is a number of processors, or an amount of memory such as 4G."
+  },
+  "taskSandbox.held.remove": {
+    "defaultMessage": "Remove restriction",
+    "description": "Edit form of a queued task, sandbox: button; the task then gets what its project gives again, once the form is saved."
+  },
+  "taskSandbox.held.removed": {
+    "defaultMessage": "Removed when you save. The task then gets what its project gives.",
+    "description": "Edit form of a queued task, sandbox: shown after Remove restriction was pressed."
+  },
+  "taskSandbox.held.undo": {
+    "defaultMessage": "Keep restriction",
+    "description": "Edit form of a queued task, sandbox: button that undoes Remove restriction before saving."
+  },
   "taskSandbox.hint": {
     "defaultMessage": "For this task only, on top of the project’s. Read only reaches its model alone.",
     "description": "New task form, sandbox: hint under the heading."
@@ -35858,6 +36338,10 @@
     "defaultMessage": "To review",
     "description": "Section title on Waiting on me: tasks whose turn settled in review."
   },
+  "waitingOnMe.sandbox.connection": {
+    "defaultMessage": "Wants to use {connection}",
+    "description": "One line for a task that waits for a person. {connection} is the name of an API connection."
+  },
   "waitingOnMe.sandbox.host": {
     "defaultMessage": "Wants to reach {host}",
     "description": "One line for a task that waits for a person. {host} is a host and port."
@@ -35865,6 +36349,10 @@
   "waitingOnMe.sandbox.push": {
     "defaultMessage": "Wants to push {branch}",
     "description": "One line for a task that waits for a person. {branch} is a Git branch."
+  },
+  "waitingOnMe.sandbox.tool": {
+    "defaultMessage": "Wants to call {tool} of {connection}",
+    "description": "One line for a task that waits for a person. {tool} is the name of an MCP server's tool, {connection} the name of the connection."
   },
   "waitingOnMe.scope.all": {
     "defaultMessage": "Every project",

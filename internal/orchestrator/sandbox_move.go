@@ -76,14 +76,25 @@ type sandboxMoveServer struct {
 	custom func(kind string) bool
 	// agents are the kinds the server runs.
 	agents []string
+	// servers are the ids of the MCP connections that reach the project, by
+	// the name agents and approval rules know them by.
+	servers map[string]string
 }
 
-func (o *Orchestrator) sandboxMoveServer() sandboxMoveServer {
+func (o *Orchestrator) sandboxMoveServer(ctx context.Context, projectID string) (sandboxMoveServer, error) {
 	cfg := o.conf()
-	return sandboxMoveServer{
-		custom: func(kind string) bool { _, ok := cfg.CustomAgent(strings.TrimSpace(kind)); return ok },
-		agents: cfg.AgentKinds(),
+	srv := sandboxMoveServer{
+		custom:  func(kind string) bool { _, ok := cfg.CustomAgent(strings.TrimSpace(kind)); return ok },
+		agents:  cfg.AgentKinds(),
+		servers: map[string]string{},
 	}
+	conns, err := o.projectConnections(ctx, projectID)
+	for _, c := range conns {
+		if c.Kind == model.ConnectionMCP {
+			srv.servers[c.Name] = c.ID
+		}
+	}
+	return srv, err
 }
 
 // planSandboxMove is the move of a project to to. It only reads f.
@@ -160,6 +171,7 @@ func planIntoSandbox(srv sandboxMoveServer, f *store.SandboxFacts, plan *model.S
 		c.To, c.Effect, c.Choose = modeIntoSandbox(r.Kind, r.Mode)
 		plan.Changes = append(plan.Changes, c)
 	}
+	tools := slices.Clone(f.Tools)
 	for _, r := range f.Rules {
 		c := model.SandboxChange{Kind: model.SandboxChangeRule, ID: r.ID, Name: r.Pattern, RuleKind: r.Kind, RuleMatch: r.Match}
 		switch {
@@ -171,7 +183,7 @@ func planIntoSandbox(srv sandboxMoveServer, f *store.SandboxFacts, plan *model.S
 				plan.Hosts = append(plan.Hosts, c.Host)
 			}
 		case r.Kind == model.DialogRuleTool:
-			c.Effect = toolRuleEffect(r)
+			c.Tools, c.Effect = toolsOfRule(r.Pattern, srv.servers, tools)
 		default:
 			c.Effect = model.SandboxEffectRuleStops
 		}
@@ -224,11 +236,46 @@ func modeIntoSandbox(kind, mode string) (to, effect string, choose bool) {
 	return model.PermissionAsk, model.SandboxEffectNoQuestions, false
 }
 
-// toolRuleEffect is what becomes of a rule for the tools of an MCP server. A
-// rule answers a question on the agent's screen, and in the sandbox no agent
-// asks one. Once tools have a setting per project of their own, this is where
-// such a rule turns into one.
-func toolRuleEffect(model.DialogRule) string { return model.SandboxEffectToolStops }
+// toolsOfRule is what becomes of an approval rule for the tools of an MCP
+// server: it allows those of tools that it covers and nobody decided about,
+// each in the form its server last described. A tool that is not known yet
+// waits for a person, which a rule for a whole server did not say. What it
+// allows counts as decided for the rules after it.
+func toolsOfRule(pattern string, servers map[string]string, tools []model.ConnectionTool) (allow []model.SandboxTool, effect string) {
+	server, _, _ := strings.Cut(pattern, "/")
+	id, ok := servers[server]
+	if !ok {
+		return nil, model.SandboxEffectToolStops
+	}
+	effect = model.SandboxEffectToolUnknown
+	for i, t := range tools {
+		if t.ConnectionID != id || t.Tool == "" || t.Seen == "" || !toolAllowed(pattern, server, t.Tool) {
+			continue
+		}
+		if t.Setting != model.ToolUnset || t.Reads {
+			if effect == model.SandboxEffectToolUnknown {
+				effect = model.SandboxEffectToolDecided
+			}
+			continue
+		}
+		allow, effect = append(allow, model.SandboxTool{ConnectionID: id, Tool: t.Tool, Fingerprint: t.Seen}), model.SandboxEffectToolAllowed
+		tools[i].Setting = model.ToolAllow
+	}
+	return allow, effect
+}
+
+// stillAllowed are those of allowed whose setting is as a move left it.
+func stillAllowed(allowed []model.SandboxTool, tools []model.ConnectionTool) []model.SandboxTool {
+	var out []model.SandboxTool
+	for _, a := range allowed {
+		if slices.ContainsFunc(tools, func(t model.ConnectionTool) bool {
+			return t.ConnectionID == a.ConnectionID && t.Tool == a.Tool && t.Setting == model.ToolAllow && !t.Reads && t.Decided == a.Fingerprint
+		}) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
 
 // hostOfRule is the host an approval rule for a web address puts on the
 // project's list, and what happens to it.
@@ -313,6 +360,11 @@ func planOutOfSandbox(srv sandboxMoveServer, f *store.SandboxFacts, plan *model.
 			}
 			plan.Hosts = slices.Delete(plan.Hosts, at, at+1)
 			c.RuleKind, c.RuleMatch, c.Host, c.Effect = b.RuleKind, b.RuleMatch, b.Host, model.SandboxEffectHostRemoved
+		case model.SandboxEffectToolAllowed:
+			if c.Tools = stillAllowed(b.Tools, f.Tools); len(c.Tools) == 0 {
+				continue
+			}
+			c.RuleKind, c.RuleMatch, c.Effect = b.RuleKind, b.RuleMatch, model.SandboxEffectToolUnset
 		case model.SandboxEffectTrusted:
 			if !f.Trusts(store.SandboxTrust{Agent: b.Agent, Path: b.Name}) {
 				continue
@@ -407,8 +459,13 @@ func settleSandboxMove(f *store.SandboxFacts, plan *model.SandboxPlan, in Sandbo
 		}
 	}
 	for _, c := range plan.Changes {
-		if c.Effect == model.SandboxEffectTrustRemoved {
+		switch c.Effect {
+		case model.SandboxEffectTrustRemoved:
 			w.Untrust = append(w.Untrust, store.SandboxTrust{Agent: c.Agent, Path: c.Name})
+		case model.SandboxEffectToolAllowed:
+			w.Allow = append(w.Allow, c.Tools...)
+		case model.SandboxEffectToolUnset:
+			w.Unset = append(w.Unset, c.Tools...)
 		}
 	}
 	w.Changes = plan.Changes
@@ -467,7 +524,11 @@ func (o *Orchestrator) PreviewSandboxMove(ctx context.Context, c Caller, id, to 
 	if err != nil {
 		return nil, err
 	}
-	plan, err := planSandboxMove(o.sandboxMoveServer(), f, to)
+	srv, err := o.sandboxMoveServer(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := planSandboxMove(srv, f, to)
 	if err != nil {
 		return nil, err
 	}
@@ -510,7 +571,10 @@ func (o *Orchestrator) MoveProjectSandbox(ctx context.Context, c Caller, id stri
 	}
 	who, _ := model.ActorFrom(ctx)
 	who.ID, who.Name = cmp.Or(who.ID, model.ActorOperator), cmp.Or(who.Name, model.OperatorActorName)
-	srv := o.sandboxMoveServer()
+	srv, err := o.sandboxMoveServer(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 
 	// An edit of the project writes its whole row (writeProject).
 	o.protectedBranches.Lock()

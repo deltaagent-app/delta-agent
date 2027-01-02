@@ -103,6 +103,7 @@ import type {
   Run,
   RunContext,
   RuntimeHealth,
+  SandboxInput,
   Schedule,
   ScheduleKind,
   ScheduleMissedRun,
@@ -137,7 +138,7 @@ import type {
   WebhookDeliveryState,
   WebhookDestination,
 } from "./api";
-import { mockDirectRecipe, mockSandboxRecipe, mockSandboxView } from "./sandboxMock";
+import { mockDirectRecipe, mockSandboxRecipe, mockSandboxView, mockTaskSandbox } from "./sandboxMock";
 import { textHash } from "./agentProposals";
 import { memoryCategoryLabel } from "./knowledge";
 import { TERMINAL_SIZE_BOUNDS } from "./terminalSize";
@@ -173,6 +174,7 @@ import { createPullRequestsMock, type PullRequestsMock } from "./mockPullRequest
 import { mockCrossProjectInsights, mockProjectInsights } from "./mockInsights";
 import { createCredentialActionsMock } from "./mockCredentialActions";
 import { createConnectionsMock, type ConnectionsMock } from "./mockConnections";
+import { createKeptCommitsMock } from "./mockKeptCommits";
 import { createSandboxQuestionsMock } from "./mockSandboxQuestions";
 import { waitingQuestions } from "./sandboxAsk";
 import { createSkillSourcesMock, type SkillSourcesMock } from "./mockSkillSources";
@@ -344,6 +346,7 @@ const TASK_IDS = {
   limiters: "tsk_01JCNQ9W2G5J3Y0S7Z9W2Y6A8E",
   timeouts: "tsk_01JCNR0X3H6K4Z1T8A0X3Z7B9F",
   webhooks: "tsk_01JCNS1Y4J7M5A2V9B1Y4A8C0G",
+  pool: "tsk_01JCNT2Z5K8N6B3W0C2Z5B9D1J",
   /** Only with `?threads=many`. */
   spend: "tsk_01JCNT2Z5K8N6B3W0C2Z5B9D1H",
 };
@@ -4384,6 +4387,24 @@ makeRecord({
   ],
 });
 
+/** A task whose agent amended a commit that was on the branch already. */
+const runPool: Run = {
+  ...runTimeouts, id: `run_${TASK_IDS.pool.slice(4)}`, task_id: TASK_IDS.pool, workspace_id: "w62", pane_id: "w62:p1",
+  worktree_path: `${WORKTREE_ROOT}/${TASK_IDS.pool}`, branch: "close-idle-database-connections-b9d1h", sandbox: mockSandboxRecipe("edit", "claude"),
+};
+makeRecord({
+  task: {
+    id: TASK_IDS.pool, title: "Close idle database connections", prompt: "Close a database connection that was idle for 5 minutes.",
+    repo_path: REPO_ATLAS, agent_kind: "claude", permission_mode: "edit", status: "review", worktree: true,
+    created_at: minutesAgo(55), updated_at: minutesAgo(24), run: runPool,
+  },
+  run: runPool,
+  messages: [
+    { role: "user", kind: "text", content: "Close a database connection that was idle for 5 minutes.", at: minutesAgo(55) },
+    { role: "assistant", kind: "text", content: "The pool now closes a connection after 5 idle minutes. I amended my commit to add a test, and left a try with one pool per tenant on a branch of its own.", at: minutesAgo(24) },
+  ],
+});
+
 const promptChecklist = md(
   "Write the release checklist for the 1.4 cut: migration order, rollback steps, the",
   "smoke commands to run, and who signs off each stage. Keep it to one page and link",
@@ -4489,6 +4510,8 @@ makeRecord({
     ],
     parent_id: TASK_IDS.oauth,
     subtask_key: "login-error-copy",
+    // Its agent gave it less than the project has.
+    sandbox: { only_hosts: ["github.com"], max_cpus: "1", max_memory: "4G" },
     profile_id: PROFILE_IDS.jules,
     context: CONTEXT_JULES_SUBTASK,
     created_at: minutesAgo(4),
@@ -7164,7 +7187,16 @@ function mockEditTask(record: MockRecord, input: Record<string, unknown>): MockR
   const permission = mockPermissionInput(input.permission_mode);
   if (permission.error) return fail(400, "invalid_input", permission.error);
 
+  const sandbox = input.sandbox as SandboxInput | undefined;
+  if (sandbox && !mockProjectById(taskProjectId(task))?.sandbox) {
+    return fail(400, "invalid_input", "the project does not run its tasks in the sandbox, so a task has no hosts or limits of its own there");
+  }
+  if (sandbox?.all_hosts && sandbox.only_hosts) {
+    return fail(400, "invalid_input", "only_hosts and all_hosts exclude each other");
+  }
+
   const previousAccount = task.agent_account ?? "";
+  if (sandbox) task.sandbox = mockTaskSandbox(task.sandbox, sandbox);
   if (typeof input.title === "string") task.title = input.title.trim();
   if (permission.mode) task.permission_mode = permission.mode;
   if (typeof input.prompt === "string") task.prompt = input.prompt.trim();
@@ -7570,6 +7602,7 @@ function taskDetail(record: MockRecord): Task {
     spend: mockTaskSpend(record),
     ...connectionsMock().taskFields(record.task.id, true),
     ...sandboxAsks().taskFields(record.task.id),
+    ...keptCommits().taskFields(record.task.id),
   });
 }
 
@@ -7958,8 +7991,27 @@ function sandboxAsks() {
       const project = mockProjectById(projectId);
       if (project) project.sandbox_settings = { ...project.sandbox_settings, hosts: [...(project.sandbox_settings?.hosts ?? []), host] };
     },
+    allowTool: (projectId, connectionId, tool) => connectionsMock().allowTool(projectId, connectionId, tool),
   });
   return sandboxAsksInstance;
+}
+
+let keptCommitsInstance: ReturnType<typeof createKeptCommitsMock<Task>> | undefined;
+function keptCommits() {
+  const record = records.get(TASK_IDS.pool);
+  keptCommitsInstance ??= createKeptCommitsMock<Task>({
+    taskId: TASK_IDS.pool,
+    branch: runPool.branch ?? "",
+    minutesAgo,
+    busy: () => ["starting", "running", "needs_input", "waiting"].includes(record?.task.status ?? ""),
+    settled: (content) => {
+      if (!record) throw new Error("the preview lacks its task");
+      appendMessage(record, "system", "status", content);
+      emit("task.updated", TASK_IDS.pool);
+      return taskDetail(record);
+    },
+  });
+  return keptCommitsInstance;
 }
 
 /** The questions that wait, oldest first, as a dashboard entry has them. */
@@ -13144,6 +13196,8 @@ export async function mockRequest(
   // the selected project, so another project lists none of its own.
   const sandboxResponse = sandboxAsks().route(method, pathname, body);
   if (sandboxResponse) return sandboxResponse;
+  const keptResponse = keptCommits().route(method, pathname, body, url.searchParams);
+  if (keptResponse) return keptResponse as MockResponse;
   const connectionResponse = connectionsMock().route(method, pathname, body, scope, url.searchParams);
   if (connectionResponse) return connectionResponse;
 
@@ -14731,6 +14785,7 @@ export async function mockRequest(
       agent_config_dir: account?.config_dir,
       choice,
       permission_mode: permissionMode,
+      sandbox: input.sandbox ? mockTaskSandbox(undefined, input.sandbox as SandboxInput) : undefined,
       platform_core: platformCore ? MOCK_DELTA_AGENT_CORE : undefined,
       autocompact_tokens: taskAutocompact.value || undefined,
       status: "queued",

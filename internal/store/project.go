@@ -444,6 +444,7 @@ var projectTables = []string{
 	"secret_project",
 	"connection_opt_out",
 	"connection_project",
+	"connection_tool",
 	"registry_login_project",
 	"skill_source",
 	"pause",

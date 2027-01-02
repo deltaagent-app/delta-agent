@@ -30,7 +30,8 @@ error; `503` means herdr is unreachable or the client is shut down, and
 `503 secrets_locked` means the secrets key has not opened since the server
 started (see [Secrets key](#secrets-key)). `409` codes
 include `illegal_transition`, `queue_full`, `usage_exhausted`,
-`worktree_dirty`, `merge_conflict` and `rubric_incomplete`; deleting a task adds
+`worktree_dirty`, `merge_conflict`, `kept_commit_changed` and
+`rubric_incomplete`; deleting a task adds
 `task_in_use` and `worktree_exists` (see [Editing and deleting
 tasks](#editing-and-deleting-tasks)). Diff, cleanup and pull/merge requests also
 return `worktree_exists` when a recorded worktree path cannot be inspected.
@@ -2280,6 +2281,9 @@ fails or the redemption outcome is uncertain.
 | POST | `/api/tasks/{id}/terminal/size` | `{rows: number, cols: number}` | `{rows, cols}` (human gate; the size the pane now has; see Terminal size) |
 | GET | `/api/tasks/{id}/diff` | – | `DiffResult` |
 | GET | `/api/tasks/{id}/branch` | – | `TaskBranch` (409 `no_branch` when the task has none or ran on the base; see Branches) |
+| GET | `/api/tasks/{id}/kept-commits` | – | `KeptCommits` (see [Kept commits](#kept-commits)) |
+| GET | `/api/tasks/{id}/kept-commits/{commit}/diff?tip=` | – | `DiffResult` with `mode: "commits"` (409 `kept_commit_changed`) |
+| POST | `/api/tasks/{id}/kept-commits/{commit}` | `{action, branch, tip}`: `use` or `drop` | `TaskView` (human gate; 409 `kept_commit_changed`, `illegal_transition`) |
 | POST | `/api/tasks/{id}/merge` | `{base?: string}` | `MergeResult` (human gate; worktree or shared-checkout branch) |
 | POST | `/api/tasks/{id}/cleanup` | `{force?: boolean}` | `CleanupResult` |
 | GET | `/api/tasks/{id}/pr` | – | `PullRequestTarget` (read-only: remote, detected provider, installed CLIs) |
@@ -2397,6 +2401,12 @@ fails or the redemption outcome is uncertain.
 | PATCH | `/api/connections/{id}` | any subset of `ConnectionInput` (`env`/`headers` merge; a `null` value removes that key) | `Connection` |
 | DELETE | `/api/connections/{id}` | – | `{deleted: true, id}` |
 | PATCH | `/api/projects/{id}/connections/{connection_id}` | `{enabled: boolean}` | `Connection` (`false` opts the project out; `true` for a project the connection is not shared with is 409 `conflict`) |
+| GET | `/api/projects/{id}/connections/{connection_id}/tools` | – | `ConnectionToolList` (as last read; connects to nothing) |
+| POST | `/api/projects/{id}/connections/{connection_id}/tools/refresh` | `{}` | `ConnectionToolList` (admin, human gate; asks the MCP server now; 400 for an API connection, 409 `conflict` with the reason when it cannot be read) |
+| PUT | `/api/projects/{id}/connections/{connection_id}/tools` | `{tools: ToolSettingInput[]}` | `ConnectionToolList` (admin, human gate; all or none; 409 `conflict` when a tool changed since it was listed) |
+| POST | `/api/tasks/{id}/mcp/{connection}` | one JSON-RPC message | MCP over HTTP for a sandboxed run, by its own run token; see [Connection tools](#connection-tools). GET is 405 |
+| POST | `/api/tasks/{id}/connections/{connection}/request` | `{reason}` | `ConnectionRequest` (a sandboxed run's own token; 200 allowed, 202 a person is asked) |
+| GET | `/api/tasks/{id}/connections/{connection}/values/{variable}` | – | the value as `text/plain` (a sandboxed run's own token, once it may use the API connection) |
 | GET | `/api/secrets-key` | – | `SecretsKeyStatus` (the key's state, and whether the caller's own password or passkey opens it; never key material) |
 | GET | `/api/secrets` | – | `{secrets: Secret[], shared: Secret[]}`: the project's own secrets and the shared secrets that reach it, by name; never the value (400 without a project) |
 | GET | `/api/secrets?shared=true` | – | `{secrets: Secret[]}`: every shared secret, by name (no project needed) |
@@ -3150,9 +3160,13 @@ interface HandbackResult {
   subtask's latest run, capped at 8 KiB with a truncation marker, or a note
   that the run has no reply or never ran), `### Artifacts` it published,
   `### Changed files` when a diff is available (omitted, never an error, when
-  it is not; at most 20 files), and `### Definition of done` with the human's
-  verdict per criterion when the subtask has a rubric. Several subtasks give
-  one message with a section each.
+  it is not; at most 20 files), `### Definition of done` with the human's
+  verdict per criterion when the subtask has a rubric, and `### Branch` when
+  the parent has a Git folder of its own (the sandbox) and the subtask a
+  worktree: how to name its branch there, or why it is missing. Several
+  subtasks give one message with a section each; the last one ends with
+  `### Branches left out` when the folder has room for fewer branches than
+  there are subtasks.
 - `add_ready=1` (preview only) adds the parent's other ready subtasks
   (`review` or `done`, never sent) to the named ones, which stay first, in
   delegation order up to 8; `ready` lists those left out. It never stands in
@@ -4236,10 +4250,11 @@ type SandboxView = {            // GET; every member of the project and its agen
 };
 type SandboxInput = {           // `sandbox` of a request that starts or edits a task
   hosts?: string[];             // added to the project's
-  only_hosts?: string[];        // no more than these of all the hosts
+  only_hosts?: string[];        // no more than these of all the hosts; [] = none
+  all_hosts?: true;             // takes only_hosts off again; 400 together with it, 403 human_gate for any agent
   cpus?: string; memory?: string; // in place of the project's; "" = back to them
 };
-type TaskSandbox = SandboxInput & { max_cpus?: string; max_memory?: string }; // max_*: what the agent that started it held it down to
+type TaskSandbox = Omit<SandboxInput, "all_hosts"> & { max_cpus?: string; max_memory?: string }; // max_*: what the agent that started it held it down to
 ```
 
 `POST /api/tasks`, `PATCH /api/tasks/{id}` (queued), `POST
@@ -4249,7 +4264,9 @@ it is `400 invalid_input`, as is a value above the maximum. An agent only
 tightens: a host its own task does not reach or a higher limit is `403
 human_gate`, and so is a message to, an edit of or a retry of a task that
 reaches more than it, and a schedule or trigger set up from a task held below
-its project. See [the rules](../runtime-model.md).
+its project. When a person edits a queued task, an absent `only_hosts` stays, and
+the `hosts` they name come on top of it. `cpus` and `memory` take the place of
+`max_cpus` and `max_memory`. See [the rules](../runtime-model.md).
 
 `PUT /api/projects/{id}/sandbox/personal` with `{"enabled": true|false}` switches whether
 those tasks get a read-only copy of the agent instructions and skills of the
@@ -4289,7 +4306,7 @@ type SandboxRecipe = {
   ask_secrets: SandboxRule;     // secrets set to "always ask": none | ask | refuse
   tools: SandboxRule;           // connection tools: read | allowed_ask | allowed | all_but_ask | agent
   web_search?: SandboxRule;     // the search the agent runs at its provider, past the hosts: none | provider; now agent = switched off by a setting of the agent's own program; absent = the agent has none, or an older run
-  credentials: { kind: "sign_in" | "run_token" | "connection"; name?: string }[]; // names, never values
+  credentials: { kind: "sign_in" | "run_token" | "connection" | "service"; name?: string }[]; // names, never values; service = an MCP connection, whose token is not in the sandbox
   limits: { cpus?: string; memory_max?: string; memory_high?: string; swap_max?: string };
   network?: "direct";           // no control per host; absent = through the gateway
   from?: {                      // server | project | task | maximum | agent; absent on older runs
@@ -4306,7 +4323,46 @@ The task's timeline then has `commits.taken` (`branch`, `from`, `to`, `commits`)
 `commits.aside` (`branch`, `reason`: `rewritten | diverged | elsewhere | in_use`,
 `commit`, `ref`, `on`: the other branch) and `commits.not_taken` (`error`). While
 a commit is kept aside, merge, publish, opening a request and moving the task
-answer `409 conflict` with its ref.
+answer `409 illegal_transition` with its ref.
+
+### Kept commits
+
+Commits of a sandboxed agent that do not follow on the task's branch.
+`TaskView.kept_commits` is `true` while one of them was not settled.
+
+```ts
+type KeptCommits = {
+  branch?: string;     // the task's branch; absent = a detached HEAD
+  tip?: string;        // the commit it is on
+  refused?: "in_use" | "switched" | "no_branch" | "protected"; // why "use" is refused
+  refused_by?: string; // the folder or branch in the way
+  busy?: boolean;      // the agent is at work: nothing can be settled
+  commits: KeptCommit[]; // those that wait first, then at most 50 earlier ones
+};
+type KeptCommit = {
+  commit: string; ref: string;
+  reason?: "rewritten" | "diverged" | "elsewhere" | "in_use"; // absent for an earlier one
+  branch?: string;     // elsewhere: the branch the agent committed on
+  waiting: boolean;    // holds back merge, push, request, move and automatic done
+  subject: string; author?: string; at: string;
+  gains: CommitLine[]; gain_count: number; // what the branch gets with "use"; at most 30 listed
+  loses: CommitLine[]; lose_count: number; // what is no longer on it then
+  push_refused?: boolean; // the branch was pushed with commits this one lacks
+};
+type CommitLine = { id: string; subject: string; author?: string; at: string };
+```
+
+- `POST …/{commit}` takes the `branch` and `tip` the person saw. If the commit,
+  the branch or its tip changed, it answers `409 kept_commit_changed` and changes
+  nothing; read the list again. `use` puts the task's branch on the commit, `drop`
+  deletes it. Both leave the files of the folder alone and never push.
+- It answers `409 illegal_transition` while the agent is at work, and for `use`
+  when `refused` is set.
+- On a runner all three need `git-kept-1`, else `409` with the runner's name.
+- The timeline gets `commits.used` (`branch`, `commit`, `from`, `lost`) or
+  `commits.dropped` (`branch`, `commit`, `from`).
+- Nothing deletes a kept commit but this route: retention and deleting the task
+  leave it.
 
 ### Project cost policy
 
@@ -9533,7 +9589,7 @@ interface SandboxQuestion {
   project_id: string;
   task_id: string;
   run_id: string;
-  kind: "host" | "push";
+  kind: "host" | "push" | "tool" | "connection";
   host?: string;                // as the agent asked for it; untrusted text
   port?: number;
   private?: boolean;            // the name leads to a private network, at address
@@ -9542,7 +9598,12 @@ interface SandboxQuestion {
   branch?: string;              // a push: the task's own branch
   commit?: string;              // a yes pushes this commit and no later one
   commits?: number;             // how many it adds; absent when unknown
-  reason?: string;              // a push: the agent's words; untrusted text
+  connection_id?: string;       // a tool or an API connection
+  connection?: string;
+  tool?: string;                // the MCP server's name for it; untrusted text
+  input?: string;               // what the agent wants to call it with (masked, at most 4000 characters); untrusted text
+  input_cut?: boolean;          // there was more of it
+  reason?: string;              // a push or a connection: the agent's words; untrusted text
   doing?: string;               // what the agent was busy with (masked); untrusted text
   status: "pending" | "allowed" | "denied";
   scope?: "task" | "project";   // what a yes holds for
@@ -9569,7 +9630,9 @@ interface SandboxPush {
   no Agent-mode agent passes it. `task` adds a host to the task's sandbox
   hosts, `project` to the project's (403 without the admin role, 400 for a
   push), `no` refuses. It opens the host in the live run at once. A yes to a
-  push pushes before it answers; what went wrong is in `question.outcome`.
+  push pushes before it answers; what went wrong is in `question.outcome`. For a
+  tool, `task` allows this form of it in the task and `project` sets it to
+  `allow`; for an API connection likewise.
 - `POST /api/tasks/{id}/push-request` takes `{reason}` (required, at most 1000
   characters) from the task's own run token. While a push waits for an
   answer, asking again returns that question, for the commit it names. 403 `human_gate` in Sandboxed and after a no
@@ -9579,6 +9642,58 @@ interface SandboxPush {
   for a person, or history that the Git host's branch does not lead to.
 - Asking and answering write `sandbox.asked` and `sandbox.answered`, a push
   `sandbox.pushed`, and each publishes `task.updated`.
+
+#### Connection tools
+
+What the sandboxed tasks of a project may do with each tool of a connection
+(`docs/runtime-model.md`, Connections through the gateway). Other tasks do not
+follow it.
+
+```ts
+interface ConnectionTool {
+  tool: string;                 // the MCP server's name; "" = the API connection itself
+  setting: "" | "allow" | "ask" | "refuse"; // "" = not decided
+  reads: boolean;               // a person's word that it only reads
+  says_reads: boolean;          // the server's; only a suggestion
+  title?: string;               // title, description and inputs are the server's words: untrusted text
+  description?: string;
+  inputs?: string;              // names, the required ones first
+  fingerprint?: string;         // the form the server last described
+  changed?: boolean;            // another form than the one decided about: allow and reads no longer hold
+  gone?: boolean;               // the server no longer has it
+  decided_by?: string;
+  decided_at?: string;
+  seen_at?: string;
+}
+interface ConnectionToolList {
+  tools: ConnectionTool[];
+  connection?: ConnectionTool;  // the one setting of an API connection
+  unavailable?: string;         // why a sandboxed task does not get the connection
+  unavailable_code?: "git_sign_in" | "browser_sign_in";
+  dropped?: number;             // tools left out of a fresh list: no usable name or input, or a name twice
+}
+interface ToolSettingInput {
+  tool: string;
+  setting: "" | "allow" | "ask" | "refuse";
+  reads: boolean;
+  fingerprint: string;          // of the tool as it was shown
+}
+interface ConnectionRequest {
+  status: "allowed" | "asked";
+  variables?: string[];         // when allowed: read each with GET …/values/{variable}
+  message: string;              // for the agent
+  question?: SandboxQuestion;   // when asked
+}
+```
+
+- `POST /api/tasks/{id}/mcp/{connection}` is what a sandboxed run's CLI gets in
+  place of the MCP server. It takes one message per request (a batch is refused),
+  keeps no session and opens no stream. A refused tool answers a tool result with
+  `isError`, so that the model reads why.
+- Writes `connections.loaded`, `connection.tool` (`tool`, `outcome`),
+  `connection.used` and `connection.unavailable` on the task's timeline: names,
+  never an input, a result or a value. A change of settings is
+  `connection.changed` with `tools_set`.
 
 #### Registry logins
 
@@ -9887,7 +10002,7 @@ mutating route needs `operator`, and these need `admin`: `/api/users` and
 checks and dialog rules, `POST /api/skill-sources` and `…/{id}/pull`, `GET
 /api/tasks/{id}/secrets/{name}` (a value in plain text), `POST/PATCH/DELETE`
 secrets and connections, `POST /api/connections/catalog/{template}`, `PATCH
-/api/projects/{id}/connections/{connection_id}`, `POST
+/api/projects/{id}/connections/{connection_id}`, its `PUT …/tools` and `POST …/tools/refresh`, `POST
 /api/secret-requests/{id}/*`, `POST /api/sandbox-questions/{id}/*`, registry logins, `POST/DELETE
 /api/claude/accounts`, `PUT /api/agent-accounts`, `PUT /api/agent-billing`, `PUT/DELETE
 /api/agent-logins`, `PUT/DELETE /api/issues/tracker` and `PATCH
@@ -10472,10 +10587,11 @@ sign-in is on.
   /api/issues/tracker/test|sync`, `POST /api/issues/{id}/external|comments`,
   `DELETE /api/issue-views/{id}`, `POST/PATCH/DELETE`
   checks and dialog rules, `POST /api/secret-requests/{id}/approve|deny|revoke`,
-  `POST /api/sandbox-questions/{id}/answer`,
+  `POST /api/sandbox-questions/{id}/answer`, `POST
+  /api/tasks/{id}/kept-commits/{commit}`,
   `POST/PATCH/DELETE` secrets and connections, `POST
   /api/connections/catalog/{template}`, `PATCH
-  /api/projects/{id}/connections/{connection_id}`, every `/api/admin/*` route,
+  /api/projects/{id}/connections/{connection_id}`, its `PUT …/tools` and `POST …/tools/refresh`, every `/api/admin/*` route,
   `POST/DELETE /api/claude/accounts`, `PATCH /api/settings`, `POST
   /api/settings/reset`, `POST /api/webhooks/test`, every `/api/push/devices`
   route, `GET/PUT /api/me/model-preferences`, `GET

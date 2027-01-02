@@ -554,6 +554,30 @@
         ],
         "type": "object"
       },
+      "CommitLine": {
+        "description": "CommitLine is one commit in a list.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "id",
+          "subject"
+        ],
+        "type": "object"
+      },
       "EffectivePreferences": {
         "description": "What a person's settings mean for work in one project with one agent.",
         "properties": {
@@ -615,6 +639,136 @@
           "families",
           "families_scope",
           "blocks"
+        ],
+        "type": "object"
+      },
+      "KeptCommit": {
+        "description": "KeptCommit is a commit that is kept apart, compared with the task's branch. Subject and author are the agent's own words.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "branch": {
+            "description": "The branch the agent made it on, for elsewhere.",
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "gain_count": {
+            "type": "integer"
+          },
+          "gains": {
+            "description": "The newest commits the branch gets with it, at most 30.",
+            "items": {
+              "$ref": "#/components/schemas/CommitLine"
+            },
+            "type": "array"
+          },
+          "lose_count": {
+            "type": "integer"
+          },
+          "loses": {
+            "description": "The newest commits that are no longer on the branch with it, at most 30.",
+            "items": {
+              "$ref": "#/components/schemas/CommitLine"
+            },
+            "type": "array"
+          },
+          "push_refused": {
+            "description": "The Git host had commits of the branch that are not in this one, so a push, which is never forced, is refused once the branch is here.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why it was kept apart: rewritten, diverged, elsewhere or in_use. Empty for one that no longer waits.",
+            "type": "string"
+          },
+          "ref": {
+            "description": "The Git ref that holds it.",
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "waiting": {
+            "description": "Nothing merges or publishes the task before a person settled it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "at",
+          "commit",
+          "gain_count",
+          "gains",
+          "lose_count",
+          "loses",
+          "reason",
+          "ref",
+          "subject",
+          "waiting"
+        ],
+        "type": "object"
+      },
+      "KeptCommitInput": {
+        "description": "KeptCommitInput is a person's choice, with the branch and its commit as they saw them.",
+        "properties": {
+          "action": {
+            "enum": [
+              "use",
+              "drop"
+            ],
+            "type": "string"
+          },
+          "branch": {
+            "description": "KeptCommits.branch",
+            "type": "string"
+          },
+          "tip": {
+            "description": "KeptCommits.tip",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "KeptCommits": {
+        "description": "KeptCommits are the commits of a task that are kept apart from its branch, those that wait for a person first.",
+        "properties": {
+          "branch": {
+            "description": "The task's branch, absent for a detached HEAD.",
+            "type": "string"
+          },
+          "busy": {
+            "description": "The agent is at work: a person chooses after its turn.",
+            "type": "boolean"
+          },
+          "commits": {
+            "items": {
+              "$ref": "#/components/schemas/KeptCommit"
+            },
+            "type": "array"
+          },
+          "refused": {
+            "description": "Why the branch cannot be put on any of them: in_use, switched, no_branch or protected. They can be dropped.",
+            "type": "string"
+          },
+          "refused_by": {
+            "description": "The folder that has the branch, for in_use, or the branch the task's folder is on, for switched.",
+            "type": "string"
+          },
+          "tip": {
+            "description": "The branch's commit.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "commits"
         ],
         "type": "object"
       },
@@ -8617,7 +8771,7 @@
             "type": "array"
           },
           "mode": {
-            "description": "Mode is worktree or snapshot.",
+            "description": "Mode is worktree, snapshot or commits.",
             "type": "string"
           },
           "patch": {
@@ -15839,6 +15993,10 @@
       "SandboxInput": {
         "description": "SandboxInput is what a request changes about a task's sandbox. Absent\nfields keep what the task has or takes over from the task it follows.",
         "properties": {
+          "all_hosts": {
+            "description": "AllHosts takes OnlyHosts off the task, which then follows its project\nagain. Only a person can. An empty OnlyHosts is something else: no hosts.",
+            "type": "boolean"
+          },
           "cpus": {
             "description": "CPUs and Memory take the place of the project's limits, \"\" goes back to\nthem. An agent can only lower them.",
             "type": "string"
@@ -16724,6 +16882,160 @@
         ],
         "type": "object"
       },
+      "ConnectionTool": {
+        "description": "ConnectionTool is a tool of a connection in one project. Title, description and inputs are the MCP server's words: nobody checked them.",
+        "properties": {
+          "changed": {
+            "description": "The server describes the tool otherwise than when a person decided, so the setting does not hold.",
+            "type": "boolean"
+          },
+          "decided_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decided_by": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "The form in which the server last described the tool; send it back with a decision.",
+            "type": "string"
+          },
+          "gone": {
+            "description": "The server no longer has the tool.",
+            "type": "boolean"
+          },
+          "inputs": {
+            "type": "string"
+          },
+          "reads": {
+            "description": "A person's word that the tool only reads, which is what Read only goes by.",
+            "type": "boolean"
+          },
+          "says_reads": {
+            "description": "The server's own label, a suggestion only.",
+            "type": "boolean"
+          },
+          "seen_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "setting": {
+            "description": "What the project decided; empty for a tool nobody decided about.",
+            "enum": [
+              "",
+              "allow",
+              "ask",
+              "refuse"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reads",
+          "says_reads",
+          "setting",
+          "tool"
+        ],
+        "type": "object"
+      },
+      "ConnectionToolList": {
+        "description": "ConnectionToolList is what a project's settings show about a connection.",
+        "properties": {
+          "connection": {
+            "$ref": "#/components/schemas/ConnectionTool"
+          },
+          "dropped": {
+            "description": "Tools left out because of an unusable or repeated name or input.",
+            "type": "integer"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectionTool"
+            },
+            "type": "array"
+          },
+          "unavailable": {
+            "description": "Why a sandboxed task does not get the connection.",
+            "type": "string"
+          },
+          "unavailable_code": {
+            "description": "Names that reason: git_sign_in or browser_sign_in.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tools"
+        ],
+        "type": "object"
+      },
+      "ToolSettingInput": {
+        "description": "ToolSettingInput is one decision about a tool. An API connection has one, with an empty tool.",
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "reads": {
+            "type": "boolean"
+          },
+          "setting": {
+            "description": "What the project decided; empty for a tool nobody decided about.",
+            "enum": [
+              "",
+              "allow",
+              "ask",
+              "refuse"
+            ],
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "setting",
+          "tool"
+        ],
+        "type": "object"
+      },
+      "ConnectionRequest": {
+        "description": "ConnectionRequest answers an agent that asked for an API connection.",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "question": {
+            "$ref": "#/components/schemas/SandboxQuestion"
+          },
+          "status": {
+            "enum": [
+              "allowed",
+              "asked"
+            ],
+            "type": "string"
+          },
+          "variables": {
+            "description": "The names of its values.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "message",
+          "status"
+        ],
+        "type": "object"
+      },
       "SandboxPush": {
         "description": "SandboxPush answers an agent that asked for a push.",
         "properties": {
@@ -16757,7 +17069,7 @@
         "type": "object"
       },
       "SandboxQuestion": {
-        "description": "SandboxQuestion is a run in the sandbox asking a person for something that\nwould leave it. Host, Address, Reason and Doing come from the agent or from\nwhat it ran: text nobody checked, to be shown as it is and never as markup.",
+        "description": "SandboxQuestion is a run in the sandbox asking a person for something that\nwould leave it. Host, Address, Tool, Input, Reason and Doing come from the agent or from\nwhat it ran: text nobody checked, to be shown as it is and never as markup.",
         "properties": {
           "address": {
             "type": "string"
@@ -16772,6 +17084,13 @@
           "commits": {
             "description": "Commits counts what the push adds, 0 when unknown.",
             "type": "integer"
+          },
+          "connection": {
+            "description": "Connection, with connection_id, is what a tool or connection question is about.",
+            "type": "string"
+          },
+          "connection_id": {
+            "type": "string"
           },
           "created_at": {
             "format": "date-time",
@@ -16796,6 +17115,13 @@
           "id": {
             "type": "string"
           },
+          "input": {
+            "description": "Input is what the agent wants to call the tool with, masked; input_cut says that there was more of it.",
+            "type": "string"
+          },
+          "input_cut": {
+            "type": "boolean"
+          },
           "kind": {
             "$ref": "#/components/schemas/SandboxQuestionKind"
           },
@@ -16817,7 +17143,7 @@
             "type": "string"
           },
           "reason": {
-            "description": "Reason is the agent's own, for a push.",
+            "description": "Reason is the agent's own, for a push or a connection.",
             "type": "string"
           },
           "run_id": {
@@ -16837,6 +17163,9 @@
             "description": "ToldAt is when the agent heard the answer.",
             "format": "date-time",
             "type": "string"
+          },
+          "tool": {
+            "type": "string"
           }
         },
         "required": [
@@ -16854,7 +17183,9 @@
         "description": "SandboxQuestionKind is what a sandboxed task asks for.",
         "enum": [
           "host",
-          "push"
+          "push",
+          "tool",
+          "connection"
         ],
         "type": "string"
       },
@@ -19014,6 +19345,10 @@
           "issue_id": {
             "description": "IssueID links the task to the work item it advances: an attempt started\nfrom the issue, or a follow-up or subtask of such a task. Empty for work\nthat belongs to no issue.",
             "type": "string"
+          },
+          "kept_commits": {
+            "description": "KeptCommits says that commits of the agent may be kept apart from the\ntask's branch: GET /api/tasks/{id}/kept-commits has those that still\nare. Detail response only.",
+            "type": "boolean"
           },
           "limit_stop": {
             "$ref": "#/components/schemas/LimitStop",
@@ -38936,6 +39271,320 @@
         "x-required-role": "operator"
       }
     },
+    "/api/projects/{id}/connections/{connection_id}/tools": {
+      "get": {
+        "description": "**Documented contract:** Returns: `ConnectionToolList`, as the MCP server last described its tools. Connects to nothing.",
+        "operationId": "getProjectsByIDConnectionsByConnectionIDTools",
+        "parameters": [
+          {
+            "description": "Connection id.",
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionToolList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "List a connection's tools with the project's settings",
+        "tags": [
+          "Projects"
+        ],
+        "x-human-gate": false,
+        "x-required-role": "viewer"
+      },
+      "put": {
+        "description": "**Documented contract:** Body: `{tools: [{tool, setting, reads, fingerprint}]}` · Returns: `ConnectionToolList`. All or none; 409 `conflict` when a tool changed since the fingerprint was read.",
+        "operationId": "putProjectsByIDConnectionsByConnectionIDTools",
+        "parameters": [
+          {
+            "description": "Connection id.",
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "tools": {
+                    "items": {
+                      "$ref": "#/components/schemas/ToolSettingInput"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "tools"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionToolList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Decide what sandboxed tasks may do with a connection's tools",
+        "tags": [
+          "Projects"
+        ],
+        "x-human-gate": true,
+        "x-required-role": "admin"
+      }
+    },
+    "/api/projects/{id}/connections/{connection_id}/tools/refresh": {
+      "post": {
+        "description": "**Documented contract:** Body: `{}` · Returns: `ConnectionToolList`. Asks the MCP server for its tools; 409 `conflict` when it does not answer.",
+        "operationId": "postProjectsByIDConnectionsByConnectionIDToolsRefresh",
+        "parameters": [
+          {
+            "description": "Connection id.",
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionToolList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Read a connection's tools from its MCP server",
+        "tags": [
+          "Projects"
+        ],
+        "x-human-gate": true,
+        "x-required-role": "admin"
+      }
+    },
     "/api/projects/{id}/connections/{connection_id}": {
       "patch": {
         "description": "**Documented contract:** Body: `{enabled: boolean}` · Returns: `Connection` (`false` opts the project out; `true` for a project the connection is not shared with is 409 `conflict`)",
@@ -48410,6 +49059,292 @@
         "x-required-role": "operator"
       }
     },
+    "/api/tasks/{id}/kept-commits": {
+      "get": {
+        "description": "**Documented contract:** Returns: `KeptCommits`, the commits of the task's agent that are kept apart from its branch. It changes nothing.",
+        "operationId": "getTasksByIDKeptCommits",
+        "parameters": [
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeptCommits"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "List a task's kept commits",
+        "tags": [
+          "Tasks"
+        ],
+        "x-human-gate": false,
+        "x-required-role": "viewer"
+      }
+    },
+    "/api/tasks/{id}/kept-commits/{commit}": {
+      "post": {
+        "description": "**Documented contract:** Body: `{action, branch, tip}`, where `action` is `use` or `drop` and the others are what the person saw · Returns: `TaskView` (human gate; 409 `kept_commit_changed` when the commit or the branch changed, and then nothing is done)",
+        "operationId": "postTasksByIDKeptCommitsByCommit",
+        "parameters": [
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Full id of the kept commit.",
+            "in": "path",
+            "name": "commit",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeptCommitInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Use or drop a kept commit",
+        "tags": [
+          "Tasks"
+        ],
+        "x-human-gate": true,
+        "x-required-role": "operator"
+      }
+    },
+    "/api/tasks/{id}/kept-commits/{commit}/diff": {
+      "get": {
+        "description": "**Documented contract:** Query: `tip`, the branch's commit as `KeptCommits` gave it · Returns: `DiffResult` from that commit to the kept one, `mode` `commits` (409 `kept_commit_changed` when either changed)",
+        "operationId": "getTasksByIDKeptCommitsByCommitDiff",
+        "parameters": [
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Full id of the kept commit.",
+            "in": "path",
+            "name": "commit",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The branch's commit as KeptCommits gave it.",
+            "in": "query",
+            "name": "tip",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiffResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Compare a kept commit with the task's branch",
+        "tags": [
+          "Tasks"
+        ],
+        "x-human-gate": false,
+        "x-required-role": "viewer"
+      }
+    },
     "/api/tasks/{id}/keys": {
       "post": {
         "description": "**Documented contract:** Body: `{keys: string[]}` · Returns: `TaskView`",
@@ -49660,6 +50595,429 @@
           }
         },
         "summary": "Request a task secret",
+        "tags": [
+          "Tasks"
+        ],
+        "x-human-gate": false,
+        "x-required-role": "operator"
+      }
+    },
+    "/api/tasks/{id}/connections/{connection}/request": {
+      "post": {
+        "description": "**Documented contract:** Body: `{reason}` · Returns: `ConnectionRequest` (202 when a person is asked; 200 when it is allowed). Only for the run token of the sandboxed task itself.",
+        "operationId": "postTasksByIDConnectionsByConnectionRequest",
+        "parameters": [
+          {
+            "description": "Connection id or name.",
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "reason": {
+                    "description": "What the task needs it for.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionRequest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionRequest"
+                }
+              }
+            },
+            "description": "A person is asked."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Ask for an API connection for a sandboxed task",
+        "tags": [
+          "Tasks"
+        ],
+        "x-human-gate": false,
+        "x-required-role": "operator"
+      }
+    },
+    "/api/tasks/{id}/connections/{connection}/values/{variable}": {
+      "get": {
+        "description": "**Documented contract:** Returns: the value as `text/plain` (403 `consent_required`, `human_gate`; 409 `task_not_live`). Only for the run token of the sandboxed task itself. Never cached and never logged.",
+        "operationId": "getTasksByIDConnectionsByConnectionValuesByVariable",
+        "parameters": [
+          {
+            "description": "Connection id or name.",
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Name of the variable.",
+            "in": "path",
+            "name": "variable",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "description": "The value.",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The bare value as UTF-8 text, never cached or logged."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Read one value of an API connection",
+        "tags": [
+          "Tasks"
+        ],
+        "x-human-gate": false,
+        "x-required-role": "admin"
+      }
+    },
+    "/api/tasks/{id}/mcp/{connection}": {
+      "get": {
+        "description": "No stream is offered: always 405.",
+        "operationId": "getTasksByIDMcpByConnection",
+        "parameters": [
+          {
+            "description": "Connection id or name.",
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "405": {
+            "description": "Only POST is answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Refuse an MCP stream",
+        "tags": [
+          "Tasks"
+        ],
+        "x-human-gate": false,
+        "x-required-role": "viewer"
+      },
+      "post": {
+        "description": "The MCP server (streamable HTTP, one JSON-RPC request at a time) that the agent of a sandboxed task talks to in place of the connection's own. Delta Agent holds the credentials and checks each call against the project's settings.\n\n**Documented contract:** Only for the run token of the task itself, while its run goes on.",
+        "operationId": "postTasksByIDMcpByConnection",
+        "parameters": [
+          {
+            "description": "Connection id or name.",
+            "in": "path",
+            "name": "connection",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "A JSON-RPC answer."
+          },
+          "202": {
+            "description": "A notification was taken."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Call a connection's tools for a sandboxed task",
         "tags": [
           "Tasks"
         ],

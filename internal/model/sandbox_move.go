@@ -62,6 +62,12 @@ const (
 	SandboxEffectHostInvalid = "host_invalid"
 	SandboxEffectHostFull    = "host_full"
 	SandboxEffectRuleStops   = "rule_stops"
+	// A rule for the tools of an MCP server allows those the project knows and
+	// has not decided about; or all of them are decided, none is known yet, or
+	// the server is no connection of the project and the rule stops.
+	SandboxEffectToolAllowed = "tool_allowed"
+	SandboxEffectToolDecided = "tool_decided"
+	SandboxEffectToolUnknown = "tool_unknown"
 	SandboxEffectToolStops   = "tool_stops"
 	SandboxEffectRuleOff     = "rule_off"
 
@@ -73,6 +79,7 @@ const (
 	SandboxEffectMadeSince   = "made_since"
 	SandboxEffectCustomAgent = "custom_agent"
 	SandboxEffectHostRemoved = "host_removed"
+	SandboxEffectToolUnset   = "tool_unset"
 	SandboxEffectRuleWorks   = "rule_works"
 
 	// What an admin settled with the move, and what going back does with it.
@@ -103,6 +110,15 @@ type SandboxChange struct {
 	RuleKind  string `json:"rule_kind,omitempty"`
 	RuleMatch string `json:"rule_match,omitempty"`
 	Host      string `json:"host,omitempty"`
+	// Tools are those a tool rule allows, or that lose the setting again.
+	Tools []SandboxTool `json:"tools,omitempty"`
+}
+
+// SandboxTool is a tool of a connection in the form that is allowed.
+type SandboxTool struct {
+	ConnectionID string `json:"connection_id"`
+	Tool         string `json:"tool"`
+	Fingerprint  string `json:"fingerprint"`
 }
 
 // SandboxTrustAsk is an agent that asks whether it may trust the project's

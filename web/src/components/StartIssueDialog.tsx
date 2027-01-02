@@ -37,7 +37,7 @@ import { Icon } from "./Icon";
 import { KeyHint } from "./KeyHint";
 import { PermissionModeField, inheritedPermission } from "./PermissionModeField";
 import { TaskSandboxFields } from "./TaskSandboxFields";
-import { emptyTaskSandbox, taskSandboxInput } from "../lib/sandbox";
+import { emptyTaskSandbox, taskSandboxInput } from "../lib/taskSandbox";
 import { Button } from "@astryxdesign/core/Button";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";

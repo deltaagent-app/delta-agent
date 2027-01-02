@@ -194,3 +194,26 @@ func ReadRemoteHosts(ctx context.Context, dirs []string) RemoteHosts {
 	}
 	return out
 }
+
+// RemoteHostNames are the hosts of a repository's remotes, however Git reaches
+// them. None when dir is no repository on this machine.
+func RemoteHostNames(ctx context.Context, dir string) []string {
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return nil
+	}
+	text, err := git(ctx, dir, "remote", "-v")
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		_, address, _ := strings.Cut(line, "\t")
+		if at := strings.LastIndex(address, " ("); at >= 0 {
+			address = address[:at]
+		}
+		if host := remoteHost(address); host != "" && !slices.Contains(out, host) {
+			out = append(out, host)
+		}
+	}
+	return out
+}

@@ -44,6 +44,9 @@ type SandboxInput struct {
 	Hosts *[]string `json:"hosts"`
 	// OnlyHosts leaves no more than these of all the hosts.
 	OnlyHosts *[]string `json:"only_hosts"`
+	// AllHosts takes OnlyHosts off the task, which then follows its project
+	// again. Only a person can. An empty OnlyHosts is something else: no hosts.
+	AllHosts bool `json:"all_hosts,omitempty"`
 	// CPUs and Memory take the place of the project's limits, "" goes back to
 	// them. An agent can only lower them.
 	CPUs   *string `json:"cpus"`
@@ -373,6 +376,14 @@ func (o *Orchestrator) taskSandbox(ctx context.Context, c Caller, project *model
 	if in == nil {
 		in = &SandboxInput{}
 	}
+	if in.AllHosts {
+		if in.OnlyHosts != nil {
+			return nil, fmt.Errorf("%w: only_hosts and all_hosts exclude each other", ErrInvalid)
+		}
+		if c.Agent {
+			return nil, humanGate("only the human gives a task all the hosts of its project again")
+		}
+	}
 	if !project.Sandbox && base.IsZero() {
 		// Nothing to hand on, unless the agent's own task was held down:
 		// the switch can go on before the new task starts.
@@ -414,14 +425,11 @@ func (o *Orchestrator) taskSandbox(ctx context.Context, c Caller, project *model
 	if !c.Agent {
 		// What an agent held down was its own work; a person starts from
 		// the project, and from what people gave the task before.
+		if in.AllHosts {
+			out.OnlyHosts = nil
+		}
 		if in.Hosts != nil {
-			out.Hosts = hosts
-			if out.OnlyHosts != nil {
-				// What an agent held the task down to stays; the hosts a
-				// person names come on top.
-				both := slices.Concat(*out.OnlyHosts, hosts)
-				out.OnlyHosts = &both
-			}
+			setTaskHosts(out, hosts, slices.Concat(cfg.Container.Allow, project.SandboxSettings.Hosts))
 		}
 		if in.OnlyHosts != nil {
 			out.OnlyHosts = &only
@@ -483,6 +491,32 @@ func (o *Orchestrator) taskSandbox(ctx context.Context, c Caller, project *model
 		out.MaxMemory = config.MinSize(out.MaxMemory, ownTask.MaxMemory)
 	}
 	return orNil(out), nil
+}
+
+// setTaskHosts replaces the hosts a person gave a task. What the task is held
+// down to stays, with these on top; a host taken off goes from there too,
+// unless the levels above (listed) give it.
+func setTaskHosts(t *model.TaskSandbox, hosts, listed []string) {
+	gone := slices.DeleteFunc(slices.Clone(t.Hosts), func(h string) bool {
+		return slices.Contains(hosts, h) || coveringHost(listed, h) != ""
+	})
+	t.Hosts = hosts
+	if t.OnlyHosts != nil {
+		*t.OnlyHosts = slices.DeleteFunc(*t.OnlyHosts, func(h string) bool { return slices.Contains(gone, h) })
+	}
+	openToTask(t, hosts)
+}
+
+// openToTask adds hosts to those a task is held down to, if it is.
+func openToTask(t *model.TaskSandbox, hosts []string) {
+	if t.OnlyHosts == nil {
+		return
+	}
+	for _, h := range hosts {
+		if coveringHost(*t.OnlyHosts, h) == "" {
+			*t.OnlyHosts = append(*t.OnlyHosts, h)
+		}
+	}
 }
 
 func orNil(t *model.TaskSandbox) *model.TaskSandbox {

@@ -23,6 +23,8 @@ type SandboxFacts struct {
 	Rules []model.DialogRule
 	// Trust holds the folders people trusted for an agent in the project.
 	Trust []SandboxTrust
+	// Tools are what the project knows and decided about its connections' tools.
+	Tools []model.ConnectionTool
 	// Notices are the agents' warnings accepted for the server, by id.
 	Notices map[string]model.AgentNotice
 	// Last is the move that going back would undo, nil for none. Born is set
@@ -55,7 +57,10 @@ type SandboxWrite struct {
 	Changes []model.SandboxChange
 	// Trust is added and Untrust removed.
 	Trust, Untrust []SandboxTrust
-	Accept         []model.AgentNotice
+	// Allow are tools nobody decided about; Unset those that only a move
+	// allowed.
+	Allow, Unset []model.SandboxTool
+	Accept       []model.AgentNotice
 	// Undo is the move this one takes back. Move is its own record.
 	Undo string
 	Move model.SandboxMove
@@ -124,6 +129,9 @@ func sandboxFacts(ctx context.Context, tx *sql.Tx, projectID string) (*SandboxFa
 		f.Notices[n.ID] = n
 		return nil
 	}); err != nil {
+		return nil, err
+	}
+	if f.Tools, err = connectionTools(ctx, tx, projectID, ""); err != nil {
 		return nil, err
 	}
 	moves, err := sandboxMoves(ctx, tx, projectID, 0)
@@ -244,6 +252,20 @@ func writeSandboxMove(ctx context.Context, tx *sql.Tx, w *SandboxWrite) error {
 	for _, t := range w.Untrust {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM folder_trust WHERE project_id = ? AND agent_kind = ? AND repo_path = ?`,
 			m.ProjectID, t.Agent, t.Path); err != nil {
+			return err
+		}
+	}
+	for _, t := range w.Allow {
+		if _, err := tx.ExecContext(ctx, `UPDATE connection_tool SET setting = ?, fingerprint = ?, decided_by = ?, decided_at = ?
+			WHERE project_id = ? AND connection_id = ? AND tool = ? AND setting = '' AND reads = 0 AND seen_fingerprint = ?`,
+			string(model.ToolAllow), t.Fingerprint, m.ByID, at, m.ProjectID, t.ConnectionID, t.Tool, t.Fingerprint); err != nil {
+			return err
+		}
+	}
+	for _, t := range w.Unset {
+		if _, err := tx.ExecContext(ctx, `UPDATE connection_tool SET setting = '', fingerprint = '', decided_by = '', decided_at = NULL
+			WHERE project_id = ? AND connection_id = ? AND tool = ? AND setting = ? AND reads = 0 AND fingerprint = ?`,
+			m.ProjectID, t.ConnectionID, t.Tool, string(model.ToolAllow), t.Fingerprint); err != nil {
 			return err
 		}
 	}

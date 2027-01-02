@@ -77,6 +77,7 @@ var adminRoutes = []struct{ method, pattern string }{
 	// Credentials: secrets and their consent, connections, registry and
 	// agent sign-ins, billing, the issue tracker's configuration.
 	{http.MethodGet, "/api/tasks/*/secrets/*"},
+	{http.MethodGet, "/api/tasks/*/connections/*/values/*"},
 	{http.MethodPost, "/api/secrets"},
 	{http.MethodPatch, "/api/secrets/*"},
 	{http.MethodDelete, "/api/secrets/*"},
@@ -86,6 +87,8 @@ var adminRoutes = []struct{ method, pattern string }{
 	{http.MethodPatch, "/api/connections/*"},
 	{http.MethodDelete, "/api/connections/*"},
 	{http.MethodPatch, "/api/projects/*/connections/*"},
+	{http.MethodPut, "/api/projects/*/connections/*/tools"},
+	{http.MethodPost, "/api/projects/*/connections/*/tools/refresh"},
 	{http.MethodPost, "/api/registry-logins"},
 	{http.MethodPatch, "/api/registry-logins/*"},
 	{http.MethodDelete, "/api/registry-logins/*"},

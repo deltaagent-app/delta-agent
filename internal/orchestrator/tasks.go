@@ -812,6 +812,7 @@ func (o *Orchestrator) GetTask(ctx context.Context, id string) (*model.TaskView,
 		o.log.Debug("task secret requests", "task", id, "err", err)
 	}
 	o.viewQuestions(ctx, view)
+	view.KeptCommits = o.mayHaveKept(ctx, id)
 	return view, nil
 }
 

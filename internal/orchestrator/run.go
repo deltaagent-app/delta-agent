@@ -857,21 +857,12 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			// A connection can change things outside the checkout, where no
 			// read-only mode reaches.
 			conns = o.prepareConnectionsOn(actx, mh, launch, run)
-			if run.Sandbox != nil && len(conns.loaded) > 0 {
-				run.Sandbox = withConnections(recipe, conns.loaded)
-				if err := o.startSetSandbox(ctx, taskID, att, run.ID, run.Sandbox); err != nil {
-					if errors.Is(err, errStartCancelled) {
-						return o.cancelStart(ctx, taskID, "")
-					}
-					return o.failStart(ctx, task, run, att, "save sandbox recipe: "+err.Error(), err)
-				}
-			}
 		}
 		args = append(args, conns.args...)
 		// The permission mode maps onto the CLI's own flags (and, for
 		// OpenCode, an inline config). A resumed Claude session is passed its
 		// mode again; it would otherwise restore the one it ended in.
-		perm := o.runPermissionLaunch(run)
+		perm := agyToolsLaunch(o.runPermissionLaunch(run), run)
 		args = append(args, perm.Args...)
 		// Claude's MCP approvals name no tool: a hook records each MCP call
 		// so that a rule for some of a server's tools can answer them
@@ -948,6 +939,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		}
 		for k, v := range perm.Env {
 			env[k] = v
+		}
+		if conns.opencodeServers != "" {
+			env[envOpenCodeConfigContent] = opencodeGatewayConfig(env[envOpenCodeConfigContent], conns)
 		}
 		if w := o.compactionWindow(launch, run); w > 0 {
 			switch run.AgentKind {

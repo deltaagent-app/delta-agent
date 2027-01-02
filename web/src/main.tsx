@@ -30,6 +30,7 @@ import "./styles/pullrequests.css";
 import "./styles/connections.css";
 import "./styles/agent.css";
 import "./styles/agent-finish.css";
+import "./styles/kept-commits.css";
 import "./styles/agent-limits.css";
 import "./styles/agent-notes.css";
 import "./styles/agent-plans.css";

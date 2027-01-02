@@ -249,6 +249,9 @@ func taskCallerAllowed(c caller, method, p string) (code, message string, ok boo
 	if seg := pathSegments(p); len(seg) == 4 && seg[1] == "tasks" && seg[3] == "push-request" && (c.taskID == "" || seg[2] != c.taskID) {
 		return "task_scope", "an agent asks for a push of its own task only", false
 	}
+	if id, ok := taskConnectionRoute(p); ok && (c.taskID == "" || id != c.taskID) {
+		return "task_scope", "an agent's token uses the connections of its own task only", false
+	}
 	return "", "", true
 }
 
@@ -265,7 +268,10 @@ func (s *Server) questionMayCall(w http.ResponseWriter, r *http.Request, c calle
 	}
 	question, err := s.orch.IsQuestion(r.Context(), c.taskID)
 	sandbox := false
-	if err == nil && !question {
+	// A call of a connection's tool has rules of its own, for Read only too.
+	seg := pathSegments(p)
+	tool := r.Method == http.MethodPost && len(seg) == 5 && seg[3] == "mcp" && seg[2] == c.taskID
+	if err == nil && !question && !tool {
 		sandbox, err = s.orch.SandboxReadsOnly(r.Context(), c.taskID)
 	}
 	switch {
@@ -293,6 +299,17 @@ func taskSecretRoute(p string) (string, bool) {
 	return "", false
 }
 
+// taskConnectionRoute reports whether p is one of the routes through which a
+// sandboxed task uses its connections (connection_tools.go), and returns the
+// task id in it.
+func taskConnectionRoute(p string) (string, bool) {
+	seg := pathSegments(p)
+	if len(seg) >= 4 && seg[0] == "api" && seg[1] == "tasks" && (seg[3] == "mcp" || seg[3] == "connections") {
+		return seg[2], true
+	}
+	return "", false
+}
+
 // humanGateRoutes are the routes only the human may call: deciding,
 // completing, merging, publishing outside Delta Agent, consenting to secrets,
 // writing credentials and operator configuration. "*" matches one path
@@ -312,6 +329,8 @@ var humanGateRoutes = []struct{ method, pattern string }{
 	{http.MethodPost, "/api/tasks/*/keys"},
 	{http.MethodPost, "/api/tasks/*/merge"},
 	{http.MethodPost, "/api/tasks/*/cleanup"},
+	// An agent's rewritten history goes on its branch only by a person's hand.
+	{http.MethodPost, "/api/tasks/*/kept-commits/*"},
 	{http.MethodPost, "/api/tasks/*/pr"},
 	{http.MethodPost, "/api/tasks/*/handback"},
 	// Moving a task carries its branch to another machine and removes its
@@ -365,6 +384,8 @@ var humanGateRoutes = []struct{ method, pattern string }{
 	{http.MethodPatch, "/api/connections/*"},
 	{http.MethodDelete, "/api/connections/*"},
 	{http.MethodPatch, "/api/projects/*/connections/*"},
+	{http.MethodPut, "/api/projects/*/connections/*/tools"},
+	{http.MethodPost, "/api/projects/*/connections/*/tools/refresh"},
 	// A registry login is a credential the server sends to a registry.
 	{http.MethodPost, "/api/registry-logins"},
 	{http.MethodPatch, "/api/registry-logins/*"},

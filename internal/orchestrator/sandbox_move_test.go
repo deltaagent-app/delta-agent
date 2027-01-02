@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -58,8 +59,16 @@ func newMovingProject(t *testing.T) *movingProject {
 		must(err)
 		m.ids[name] = r.ID
 	}
+	// The project knows the tools of one connection and has decided about one.
+	conn := mustCreateConnection(t, o, ConnectionInput{Name: strp("tickets"), Kind: strp("mcp"), Command: strp("tickets-mcp")})
+	mustCreateConnection(t, o, ConnectionInput{Name: strp("wiki"), Kind: strp("mcp"), Command: strp("wiki-mcp")})
+	must(st.SeeConnectionTools(ctx, m.p.ID, conn.ID, []model.ConnectionTool{
+		{Tool: "get_one", Seen: "f1"}, {Tool: "get_all", Seen: "f2"}, {Tool: "add", Seen: "f3"}, {Tool: "delete", Seen: "f4"}}))
+	must(st.DecideConnectionTools(ctx, m.p.ID, conn.ID, "", []model.ConnectionTool{{Tool: "delete", Setting: model.ToolRefuse, Decided: "f4"}}))
+	m.ids["connection"] = conn.ID
 	for _, r := range [][3]string{
 		{"command", "prefix", "go test"}, {"edit", "path", "docs/**"}, {"tool", "server", "github"},
+		{"tool", "server", "tickets/get_*"}, {"tool", "server", "tickets"}, {"tool", "server", "wiki"},
 		{"fetch", "domain", "docs.example.org"}, {"fetch", "domain", "*.example.org"}, {"fetch", "domain", "wiki.internal"},
 	} {
 		rule, err := o.CreateDialogRule(ctx, m.p.ID, DialogRuleInput{Kind: strp(r[0]), Match: strp(r[1]), Pattern: strp(r[2])})
@@ -120,6 +129,9 @@ func (m *movingProject) stored(t *testing.T) []string {
 	for _, tr := range f.Trust {
 		out = append(out, "trust "+tr.Agent)
 	}
+	for _, tool := range f.Tools {
+		out = append(out, fmt.Sprintf("tool %s %q", tool.Tool, tool.Setting))
+	}
 	slices.Sort(out)
 	return out
 }
@@ -152,7 +164,9 @@ func TestMoveIntoTheSandboxAndBack(t *testing.T) {
 		"trg box":  {From: "sandbox", To: "sandbox", Effect: model.SandboxEffectUnattended},
 		// Rules: commands, edits and tools stop, a web address is a host.
 		"go test": {Effect: model.SandboxEffectRuleStops}, "docs/**": {Effect: model.SandboxEffectRuleStops},
-		"github":           {Effect: model.SandboxEffectToolStops},
+		// A rule for tools becomes a setting of those nobody decided about.
+		"github": {Effect: model.SandboxEffectToolStops}, "wiki": {Effect: model.SandboxEffectToolUnknown},
+		"tickets/get_*": {Effect: model.SandboxEffectToolAllowed}, "tickets": {Effect: model.SandboxEffectToolAllowed},
 		"docs.example.org": {Effect: model.SandboxEffectHostAdded, Host: "docs.example.org"},
 		"*.example.org":    {Effect: model.SandboxEffectHostAdded, Host: "*.example.org"},
 		"wiki.internal":    {Effect: model.SandboxEffectHostPrivate, Host: "wiki.internal"},
@@ -190,9 +204,18 @@ func TestMoveIntoTheSandboxAndBack(t *testing.T) {
 		if c.Choose {
 			c.To = model.PermissionReadOnly
 		}
-		if got != c {
+		if !reflect.DeepEqual(got, c) {
 			t.Errorf("stored %+v, previewed %+v", got, c)
 		}
+	}
+	tools, err := m.st.ConnectionTools(ctx, m.p.ID, m.ids["connection"])
+	for _, tool := range tools {
+		if want := map[bool]model.ToolSetting{true: model.ToolRefuse, false: model.ToolAllow}[tool.Tool == "delete"]; tool.Setting != want || tool.Decided != tool.Seen {
+			t.Errorf("tool %s = %+v, want %s", tool.Tool, tool, want)
+		}
+	}
+	if err != nil || len(tools) != 4 {
+		t.Errorf("tools = %+v, %v", tools, err)
 	}
 	if sch, err := m.st.GetSchedule(ctx, m.ids["sch cli"]); err != nil || sch.PermissionMode != "read_only" {
 		t.Errorf("the chosen schedule = %+v, %v", sch, err)
@@ -241,6 +264,10 @@ func TestBackKeepsWhatChangedSince(t *testing.T) {
 	if _, err := m.o.UpdateProjectSandbox(ctx, m.p.ID, SandboxProjectInput{Hosts: hostList("*.example.org", "new.test")}); err != nil {
 		t.Fatal(err)
 	}
+	// The admin looks at one tool again and asks for it.
+	if err := m.st.DecideConnectionTools(ctx, m.p.ID, m.ids["connection"], "", []model.ConnectionTool{{Tool: "get_one", Setting: model.ToolAsk, Decided: "f1"}}); err != nil {
+		t.Fatal(err)
+	}
 	plan := m.preview(t, model.SandboxBack)
 	for id, want := range map[string]string{
 		m.ids["tpl edit"]: model.SandboxEffectEdited, m.ids["tpl cli"]: model.SandboxEffectRestored,
@@ -251,6 +278,9 @@ func TestBackKeepsWhatChangedSince(t *testing.T) {
 		}
 	}
 	p := m.move(t, SandboxMoveInput{To: model.SandboxBack})
+	if got := m.stored(t); !slices.Contains(got, `tool get_one "ask"`) || !slices.Contains(got, `tool get_all ""`) || !slices.Contains(got, `tool delete "refuse"`) {
+		t.Errorf("tools after going back: %v", got)
+	}
 	if !slices.Equal(p.SandboxSettings.Hosts, []string{"new.test"}) {
 		t.Errorf("hosts = %v", p.SandboxSettings.Hosts)
 	}

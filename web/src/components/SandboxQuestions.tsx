@@ -9,9 +9,10 @@ import { isAdmin, useViewer } from "../lib/viewer";
 import { Icon } from "./Icon";
 
 /*
- * What a sandboxed task asks: a host nobody listed, or a push of its branch.
- * The host, the reason and what the agent was doing are text that nobody
- * checked, so they show as plain text in a mono face, never as markup or a link.
+ * What a sandboxed task asks: a host nobody listed, a push of its branch, a
+ * call of a connection's tool, or an API connection. The host, the tool, its
+ * input, the reason and what the agent was doing are text that nobody checked,
+ * so they show as plain text in a mono face, never as markup or a link.
  */
 
 function answeredText(question: SandboxQuestion, notified: boolean): string {
@@ -21,9 +22,35 @@ function answeredText(question: SandboxQuestion, notified: boolean): string {
       ? t("sandboxAsk.toast.pushFailed", { branch: question.branch ?? "", reason: question.outcome })
       : t("sandboxAsk.toast.pushed", { branch: question.branch ?? "" });
   }
+  if (question.kind === "tool" || question.kind === "connection") {
+    const what = question.kind === "tool" ? question.tool ?? "" : question.connection ?? "";
+    if (question.status === "denied") return t("sandboxAsk.toast.withheld", { what });
+    return notified ? t("sandboxAsk.toast.granted", { what }) : t("sandboxAsk.toast.grantedLater", { what });
+  }
   const host = askedHost(question);
   if (question.status === "denied") return t("sandboxAsk.toast.refused", { host });
   return notified ? t("sandboxAsk.toast.open", { host }) : t("sandboxAsk.toast.openLater", { host });
+}
+
+const ICON = { host: "globe", push: "branch", tool: "toolbox", connection: "plug" } as const;
+
+function questionTitle(question: SandboxQuestion): ReactNode {
+  const name = (text: string | undefined) => <bdi className="mono secret-request__name">{text}</bdi>;
+  switch (question.kind) {
+    case "push": return tRich("sandboxAsk.push.title", { branch: name(question.branch) });
+    case "tool": return tRich("sandboxAsk.tool.title", { tool: name(question.tool), connection: name(question.connection) });
+    case "connection": return tRich("sandboxAsk.connection.title", { connection: name(question.connection) });
+    case "host": return tRich("sandboxAsk.host.title", { host: name(askedHost(question)) });
+  }
+}
+
+function questionNote(kind: SandboxQuestion["kind"]): string {
+  switch (kind) {
+    case "push": return t("sandboxAsk.push.note");
+    case "tool": return t("sandboxAsk.tool.note");
+    case "connection": return t("sandboxAsk.connection.note");
+    case "host": return t("sandboxAsk.host.note");
+  }
 }
 
 /** Text of the agent's, in a well of its own; it scrolls by keyboard too. */
@@ -57,11 +84,9 @@ function Question({ question, busy, onAnswer }: {
   return (
     <div className="secret-request sandbox-ask" role="group" aria-labelledby={titleId} tabIndex={-1} data-question={question.id}>
       <div className="secret-request__head">
-        <Icon name={push ? "branch" : "globe"} size={14} />
+        <Icon name={ICON[question.kind] ?? "globe"} size={14} />
         <p className="secret-request__title" id={titleId}>
-          {push
-            ? tRich("sandboxAsk.push.title", { branch: <bdi className="mono secret-request__name">{question.branch}</bdi> })
-            : tRich("sandboxAsk.host.title", { host: <bdi className="mono secret-request__name">{askedHost(question)}</bdi> })}
+          {questionTitle(question)}
         </p>
         <span className="secret-request__when" title={formatDateTime(question.created_at)}>
           {formatRelative(question.created_at)}
@@ -82,13 +107,18 @@ function Question({ question, busy, onAnswer }: {
           {t("sandboxAsk.push.what", { commit: (question.commit ?? "").slice(0, 8), count: question.commits ?? 0 })}
         </p>
       ) : null}
+      {question.kind === "connection" ? <p className="sandbox-ask__line">{t("sandboxAsk.connection.what")}</p> : null}
+      <Untrusted
+        label={question.input_cut ? t("sandboxAsk.tool.inputCut") : t("sandboxAsk.tool.input")}
+        text={question.input}
+      />
       <Untrusted label={t("sandboxAsk.reason.label")} text={question.reason} />
       <Untrusted label={t("sandboxAsk.doing.label")} text={question.doing} />
       <div className="secret-request__actions">
         {choice("task", push ? t("sandboxAsk.push.yes") : t("sandboxAsk.forTask"), "check")}
         {!push && admin ? choice("project", t("sandboxAsk.forProject")) : null}
         {choice("no", t("sandboxAsk.no"), "close")}
-        <span className="secret-request__note">{push ? t("sandboxAsk.push.note") : t("sandboxAsk.host.note")}</span>
+        <span className="secret-request__note">{questionNote(question.kind)}</span>
       </div>
     </div>
   );
@@ -186,6 +216,9 @@ export function sandboxAnswerText({ kind, status, scope, outcome }: SandboxQuest
     case "denied": return t("sandboxAsk.status.denied");
     case "allowed":
       if (kind === "push") return outcome ? t("sandboxAsk.status.notPushed", { reason: outcome }) : t("sandboxAsk.status.pushed");
+      if (kind === "tool" || kind === "connection") {
+        return scope === "project" ? t("sandboxAsk.status.allowedProject") : t("sandboxAsk.status.allowedTask");
+      }
       return scope === "project" ? t("sandboxAsk.status.project") : t("sandboxAsk.status.task");
   }
   return status;
