@@ -131,6 +131,8 @@ type RunRef struct {
 	// provider whose list prices apply when the task's model names another
 	// provider (opencode-go for Claude Code and Codex on opencode-go/<model>).
 	PricingProvider string `json:"pricing_provider,omitempty"`
+	// ACPLogDir is transcript.RunRef.ACPLogDir, on the runner.
+	ACPLogDir string `json:"acp_log_dir,omitempty"`
 }
 
 // TranscriptRef converts a RunRef for the transcript package.
@@ -142,6 +144,7 @@ func (r RunRef) TranscriptRef() transcript.RunRef {
 		Cwd:             r.Cwd,
 		ConfigDir:       r.ConfigDir,
 		PricingProvider: r.PricingProvider,
+		ACPLogDir:       r.ACPLogDir,
 	}
 }
 

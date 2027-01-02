@@ -27,8 +27,8 @@ import (
 // of its agent's terminal app. A bridge (internal/agentbridge) runs the agent
 // in the run's pane and serves a private socket; the session here is the
 // server's end of it, and bridgeAgent what differs per agent (codex_session.go,
-// claude_session.go). The pane, and so the agent, outlives this server: a new
-// one connects again and reads from the bridge where the agent is.
+// claude_session.go, acp_session.go). The pane, and so the agent, outlives this
+// server: a new one connects again and reads from the bridge where the agent is.
 //
 // For a run on a remote runner all of that is on the runner: the pane, the
 // bridge and its files. The socket is reached through the runner's connection
@@ -107,17 +107,25 @@ type bridgeAgent interface {
 	noted(ctx context.Context, s *bridgeSession, st agentbridge.State)
 }
 
-// bridgeAgentOf is the agent of a run's transport.
-func bridgeAgentOf(transport string) bridgeAgent {
-	if transport == model.TransportStreamJSON {
+// bridgeAgentOf is the agent of a run of kind with transport.
+func (o *Orchestrator) bridgeAgentOf(transport, kind string) bridgeAgent {
+	switch transport {
+	case model.TransportStreamJSON:
 		return claudeBridged{}
+	case model.TransportACP:
+		return acpBridged{agentKind: kind, label: o.agentLabel(kind)}
 	}
 	return codexBridged{}
 }
 
 // runTransport is the transport of a new run of task (model.Run.Transport).
+// An ACP agent has no other: a runner that is too old for it refuses the
+// start (refuseRunnerStart, bridgeRoute.start).
 func (o *Orchestrator) runTransport(task model.Task, kind string) string {
 	transport := o.wantedTransport(kind)
+	if transport == model.TransportACP {
+		return transport
+	}
 	if transport == "" || (task.RunnerID != "" && !runnerBridges(o.runnerConn(task.RunnerID), transport)) {
 		return ""
 	}
@@ -128,6 +136,9 @@ func (o *Orchestrator) runTransport(task model.Task, kind string) string {
 // kind, "" for the terminal app.
 func (o *Orchestrator) wantedTransport(kind string) string {
 	if _, custom := o.conf().CustomAgent(kind); custom {
+		if o.isACP(kind) {
+			return model.TransportACP
+		}
 		return ""
 	}
 	switch agents := o.conf().Agents; {
@@ -142,8 +153,11 @@ func (o *Orchestrator) wantedTransport(kind string) string {
 // runnerBridges reports whether a runner can run the bridge of transport.
 func runnerBridges(rc *runnerConn, transport string) bool {
 	feature := runnerapi.FeatureCodexBridge
-	if transport == model.TransportStreamJSON {
+	switch transport {
+	case model.TransportStreamJSON:
 		feature = runnerapi.FeatureClaudeBridge
+	case model.TransportACP:
+		feature = runnerapi.FeatureACPBridge
 	}
 	return rc != nil && rc.facts != nil && rc.facts.Executable != "" && rc.hello.Has(feature)
 }
@@ -154,6 +168,8 @@ type bridgeKept struct {
 	Policy codexPolicy `json:"policy"`
 	// Mode is the permission mode a Claude run was started in.
 	Mode string `json:"mode,omitempty"`
+	// ACP is set for a run over ACP, which has no limits to confirm.
+	ACP bool `json:"acp,omitempty"`
 	// Usage has the plan usage a Claude run reports stored for its account.
 	Usage bool `json:"usage,omitempty"`
 	// OwnSignIn says that usage is of the machine's own sign-in, not of a
@@ -164,7 +180,7 @@ type bridgeKept struct {
 
 // opened reports whether the conversation was opened and its limits
 // confirmed.
-func (k bridgeKept) opened() bool { return k.Policy.Sandbox != nil || k.Mode != "" }
+func (k bridgeKept) opened() bool { return k.Policy.Sandbox != nil || k.Mode != "" || k.ACP }
 
 // bridgeFiles are the files of run's bridge on h, the machine it runs on.
 func bridgeFiles(h *host, runID string) agentbridge.Files {
@@ -239,7 +255,7 @@ type bridgeSession struct {
 
 func (o *Orchestrator) newBridgeSession(run model.Run) *bridgeSession {
 	s := &bridgeSession{
-		o: o, drive: bridgeAgentOf(run.Transport), taskID: run.TaskID, runID: run.ID, name: run.AgentName, paneID: run.PaneID,
+		o: o, drive: o.bridgeAgentOf(run.Transport, run.AgentKind), taskID: run.TaskID, runID: run.ID, name: run.AgentName, paneID: run.PaneID,
 		workspaceID: run.WorkspaceID, runnerID: run.RunnerID, poke: make(chan struct{}, 1),
 	}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
@@ -717,6 +733,9 @@ func (r bridgeRoute) session(target string) (*bridgeSession, error) {
 }
 
 func (r bridgeRoute) start(ctx context.Context, l agentLaunch) (*herdr.Agent, error) {
+	if l.run.RunnerID != "" && !runnerBridges(r.o.runnerConn(l.run.RunnerID), l.run.Transport) {
+		return nil, errRunnerBridge(r.o.bridgeAgentOf(l.run.Transport, l.run.AgentKind).name())
+	}
 	s := r.o.newBridgeSession(l.run)
 	spec, err := s.drive.spec(l.params.Args)
 	if err != nil {
@@ -736,6 +755,11 @@ func (r bridgeRoute) start(ctx context.Context, l agentLaunch) (*herdr.Agent, er
 		return nil, err
 	}
 	return s.found()
+}
+
+// errRunnerBridge refuses a run on a runner that cannot drive the agent.
+func errRunnerBridge(agent string) error {
+	return runnerUnsupported(agent + " over structured messages on a runner of an older build: update the runner")
 }
 
 // bridgeBinary is the delta-agent binary on h, which runs the bridge.
@@ -773,6 +797,7 @@ func (s *bridgeSession) launch(ctx context.Context, l agentLaunch, spec agentbri
 		command = filepath.Join(l.scope.Dir, filepath.Base(command))
 	}
 	spec.Version, spec.Socket, spec.Exit, spec.Command = agentbridge.Version, files.Socket, files.Exit, command
+	spec.LogDir = acpLogDir(l.host, l.run)
 	spec.ClientName, spec.ClientTitle = "delta_agent", "Delta Agent"
 	if spec.ClientVersion = s.o.build.Version; spec.ClientVersion == "" {
 		spec.ClientVersion = "dev"

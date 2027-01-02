@@ -2,6 +2,8 @@ package prompt
 
 import (
 	"encoding/json"
+	"reflect"
+	"strings"
 	"testing"
 
 	"deltaagent.app/delta-agent/internal/acp"
@@ -9,68 +11,82 @@ import (
 	"deltaagent.app/delta-agent/internal/model"
 )
 
-func TestFromACPPermissionAndResolveOutcome(t *testing.T) {
-	req := acp.RequestPermissionParams{
-		SessionID: "ses-1",
-		ToolCall: acp.ToolCallSummary{
-			ToolCallID: "tc-cmd",
-			Title:      "Run shell command",
-			Kind:       "execute",
-			RawInput:   json.RawMessage(`{"command":"go test ./..."}`),
+var acpOptions = []acp.PermissionOption{
+	{OptionID: "always", Name: "Always allow", Kind: acp.PermissionAllowAlways},
+	{OptionID: "once", Name: "Allow once", Kind: acp.PermissionAllowOnce},
+	{OptionID: "no", Name: "Reject", Kind: acp.PermissionRejectOnce},
+}
+
+func TestFromACPPermission(t *testing.T) {
+	command := func(c string) *model.DialogRequest {
+		return &model.DialogRequest{Kind: model.DialogRequestCommand, Command: c, Allow: 1}
+	}
+	edit := func(paths ...string) *model.DialogRequest {
+		return &model.DialogRequest{Kind: model.DialogRequestEdit, Paths: paths, Allow: 1}
+	}
+	for name, tc := range map[string]struct {
+		call  string
+		shows string
+		want  *model.DialogRequest
+	}{
+		"command": {
+			`{"kind":"execute","title":"x","rawInput":{"command":"go test ./...","cwd":"/repo","description":"Runs tests"}}`,
+			"$ go test ./...\n\nRuns tests\n\nIn /repo", command("go test ./..."),
 		},
-		Options: []acp.PermissionOption{
-			{OptionID: "opt-allow", Name: "Allow once", Kind: acp.PermissionAllowOnce},
-			{OptionID: "opt-always", Name: "Always allow", Kind: acp.PermissionAllowAlways},
-			{OptionID: "opt-reject", Name: "Reject", Kind: acp.PermissionRejectOnce},
+		"command with more to it": {
+			`{"kind":"execute","rawInput":{"command":"ls","sandbox":false}}`, `"sandbox": false`, nil,
 		},
-	}
-	d := FromACPPermission(req)
-	if d == nil {
-		t.Fatal("expected dialog")
-	}
-	if d.Request == nil {
-		t.Fatal("expected structured DialogRequest")
-	}
-	if d.Request.Kind != model.DialogRequestCommand || d.Request.Command != "go test ./..." || d.Request.Allow != 0 {
-		t.Fatalf("unexpected command request: %+v", d.Request)
-	}
-	outcome := ResolveACPPermissionOutcome(req, d.Request.Allow)
-	if outcome.Outcome != acp.OutcomeSelected || outcome.OptionID != "opt-allow" {
-		t.Fatalf("unexpected outcome: %+v", outcome)
-	}
-	cancelled := ResolveACPPermissionOutcome(req, -1)
-	if cancelled.Outcome != acp.OutcomeCancelled {
-		t.Fatalf("expected cancelled, got %+v", cancelled)
+		"two commands":          {`{"kind":"execute","rawInput":{"command":"ls","cmd":"rm -rf /"}}`, "rm -rf /", nil},
+		"command of two lines":  {`{"kind":"execute","rawInput":{"command":"ls\nrm -rf /"}}`, "rm -rf /", nil},
+		"command as words":      {`{"kind":"execute","rawInput":{"command":["bash","-lc","ls"]}}`, "$ bash -lc ls", nil},
+		"command only in title": {`{"kind":"execute","title":"rm -rf build"}`, "rm -rf build", nil},
+		"edit": {
+			`{"kind":"edit","title":"Edit main.go","locations":[{"path":"main.go","line":3}],"content":[{"type":"diff","path":"main.go","oldText":"a\n","newText":"b\nc\n"}]}`,
+			"main.go\n- a\n+ b\n+ c", edit("main.go"),
+		},
+		"edit of a file only the input names": {
+			`{"kind":"edit","locations":[{"path":"a.go"}],"rawInput":{"filePath":"/etc/passwd","content":"x"}}`, "/etc/passwd", edit("a.go", "/etc/passwd"),
+		},
+		"patch":  {`{"kind":"edit","locations":[{"path":"a.go"}],"rawInput":{"patchText":"*** Update File: b.go"}}`, "b.go", nil},
+		"move":   {`{"kind":"move","locations":[{"path":"a.go"}],"rawInput":{"to":"/etc/x"}}`, "/etc/x", nil},
+		"nobody": {`{"kind":"edit","title":"Edit something"}`, "Edit something", nil},
+		"fetch": {
+			`{"kind":"fetch","rawInput":{"url":"https://example.com/docs"}}`, "https://example.com/docs",
+			&model.DialogRequest{Kind: model.DialogRequestFetch, URL: "https://example.com/docs", Allow: 1},
+		},
+		"fetch that sends":                {`{"kind":"fetch","rawInput":{"url":"https://example.com","body":"secret"}}`, "secret", nil},
+		"arguments that look like a tool": {`{"kind":"other","name":"run","rawInput":{"server":"github","tool":"get_me"}}`, "github", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var call acp.PermissionCall
+			if err := json.Unmarshal([]byte(tc.call), &call); err != nil {
+				t.Fatal(err)
+			}
+			d := FromACPPermission(call, acpOptions)
+			if d == nil || len(d.Options) != 3 || d.Options[2].Label != "Reject" || d.Title == "" || d.Question == "" {
+				t.Fatalf("dialog = %+v", d)
+			}
+			if !strings.Contains(d.Context, tc.shows) {
+				t.Errorf("context = %q, want %q in it", d.Context, tc.shows)
+			}
+			if !reflect.DeepEqual(d.Request, tc.want) {
+				t.Errorf("request = %+v, want %+v", d.Request, tc.want)
+			}
+		})
 	}
 
-	// Edit permission request.
-	edit := acp.RequestPermissionParams{
-		ToolCall: acp.ToolCallSummary{
-			ToolCallID: "tc-edit",
-			Title:      "Edit file",
-			Kind:       "edit",
-			Locations:  []acp.ToolLocation{{Path: "main.go", Line: 10}},
-		},
-		Options: []acp.PermissionOption{{OptionID: "a", Name: "Allow once", Kind: acp.PermissionAllowOnce}},
+	call := acp.PermissionCall{ToolCall: acp.ToolCall{Kind: "execute", RawInput: json.RawMessage(`{"command":"ls"}`)}}
+	if d := FromACPPermission(call, acpOptions[:1]); d == nil || d.Request != nil {
+		t.Errorf("without an option to allow it once: %+v", d)
 	}
-	ed := FromACPPermission(edit)
-	if ed == nil || ed.Request == nil || ed.Request.Kind != model.DialogRequestEdit || ed.Request.Paths[0] != "main.go" {
-		t.Fatalf("unexpected edit dialog: %+v", ed)
+	if d := FromACPPermission(call, nil); d != nil {
+		t.Errorf("without options: %+v", d)
 	}
-
-	// Fetch permission request.
-	fetch := acp.RequestPermissionParams{
-		ToolCall: acp.ToolCallSummary{
-			ToolCallID: "tc-fetch",
-			Title:      "Fetch URL",
-			Kind:       "fetch",
-			RawInput:   json.RawMessage(`{"url":"https://example.com/docs"}`),
-		},
-		Options: []acp.PermissionOption{{OptionID: "a", Name: "Allow once", Kind: acp.PermissionAllowOnce}},
+	if got := ResolveACPPermissionOutcome(acpOptions, 1); got.Outcome != acp.OutcomeSelected || got.OptionID != "once" {
+		t.Errorf("outcome = %+v", got)
 	}
-	fd := FromACPPermission(fetch)
-	if fd == nil || fd.Request == nil || fd.Request.Kind != model.DialogRequestFetch || fd.Request.URL != "https://example.com/docs" {
-		t.Fatalf("unexpected fetch dialog: %+v", fd)
+	if got := ResolveACPPermissionOutcome(acpOptions, -1); got.Outcome != acp.OutcomeCancelled || got.OptionID != "" {
+		t.Errorf("outcome = %+v", got)
 	}
 }
 

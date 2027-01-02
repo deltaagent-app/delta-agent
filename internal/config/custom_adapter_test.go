@@ -60,51 +60,29 @@ adapter_file = "` + filepath.ToSlash(adapterPath) + `"
 	}
 }
 
-func TestCustomAgentRejectsACP(t *testing.T) {
+func TestCustomAgentACP(t *testing.T) {
+	const only = `has no use with protocol "acp"`
 	tests := []struct {
 		name        string
 		settings    string
 		adapterFile string
 		adapter     string
-		want        string
+		want        string // the error, "" for none
 	}{
-		{
-			name:     "protocol",
-			settings: `protocol = " ACP "`,
-			want:     `protocol "acp" must be "terminal"`,
-		},
-		{
-			name:     "transcripts",
-			settings: `transcripts = "acp"`,
-			want:     `transcripts must be "terminal" or "native", got "acp"`,
-		},
-		{
-			name:     "transcript format",
-			settings: `transcript = {format = "acp"}`,
-			want:     `transcript.format "acp" must be "jsonl" or empty`,
-		},
-		{
-			name:     "goose preset",
-			settings: `preset = "goose"`,
-			want:     `unknown preset "goose"`,
-		},
-		{
-			name:     "copilot preset",
-			settings: `preset = "copilot"`,
-			want:     `unknown preset "copilot"`,
-		},
-		{
-			name:        "JSON adapter",
-			adapterFile: "adapter.json",
-			adapter:     `{"kind":"mycli","protocol":"acp"}`,
-			want:        `protocol "acp" must be "terminal"`,
-		},
-		{
-			name:        "TOML adapter",
-			adapterFile: "adapter.toml",
-			adapter:     "kind = \"mycli\"\nprotocol = \"acp\"\n",
-			want:        `protocol "acp" must be "terminal"`,
-		},
+		{name: "protocol", settings: `protocol = " ACP "`},
+		{name: "native transcripts", settings: "protocol = \"acp\"\ntranscripts = \"native\""},
+		{name: "model flag", settings: "protocol = \"acp\"\nmodel_flag = \"--model\""},
+		{name: "goose preset", settings: `preset = "goose"`},
+		{name: "copilot preset", settings: `preset = "copilot"`},
+		{name: "JSON adapter", adapterFile: "adapter.json", adapter: `{"kind":"mycli","protocol":"acp"}`},
+		{name: "TOML adapter", adapterFile: "adapter.toml", adapter: "kind = \"mycli\"\nprotocol = \"acp\"\n"},
+		{name: "unknown protocol", settings: `protocol = "mcp"`, want: `protocol "mcp" must be "terminal" or "acp"`},
+		{name: "terminal transcripts", settings: "protocol = \"acp\"\ntranscripts = \"terminal\"", want: `transcripts must be "native" or unset`},
+		{name: "old transcripts", settings: "protocol = \"acp\"\ntranscripts = \"acp\"", want: `transcripts must be "terminal" or "native", got "acp"`},
+		{name: "format alone", settings: `transcript = {format = "acp"}`, want: `transcript.format "acp" needs protocol "acp"`},
+		{name: "resume args", settings: "protocol = \"acp\"\nresume_args = [\"--resume\"]", want: "launch.resume_args " + only},
+		{name: "session flag", settings: "protocol = \"acp\"\nsession_id_flag = \"--session\"", want: "launch.session_id_flag " + only},
+		{name: "dialog", settings: "protocol = \"acp\"\ndialog = {allow_labels = [\"Yes\"]}", want: "dialog " + only},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -122,8 +100,19 @@ func TestCustomAgentRejectsACP(t *testing.T) {
 			if err := os.WriteFile(cfgPath, []byte(raw), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := Load(cfgPath); err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("Load error = %v, want %q", err, tc.want)
+			cfg, err := Load(cfgPath)
+			if tc.want != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("Load error = %v, want %q", err, tc.want)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			ca, _ := cfg.CustomAgent("mycli")
+			if spec := ca.AdapterSpec(); !spec.IsACP() || !spec.HasResume() || !spec.HasApprovals() || ca.Transcripts != "native" {
+				t.Fatalf("agent = %+v", ca)
 			}
 		})
 	}

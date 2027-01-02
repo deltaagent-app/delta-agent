@@ -505,7 +505,8 @@ type Run struct {
 	AgentCompat string `json:"agent_compat,omitempty"`
 	// Transport is how Delta Agent drives the run's agent, fixed when the run
 	// is created: empty is its terminal app, TransportAppServer the messages
-	// of `codex app-server`, TransportStreamJSON those of `claude --print`.
+	// of `codex app-server`, TransportStreamJSON those of `claude --print`,
+	// TransportACP those of a custom agent's Agent Client Protocol.
 	Transport string `json:"transport,omitempty"`
 }
 
@@ -516,6 +517,10 @@ const TransportAppServer = "app-server"
 // TransportStreamJSON is the Run.Transport of a Claude Code run that is driven
 // over stream-json messages (`claude --print`), without a screen likewise.
 const TransportStreamJSON = "stream-json"
+
+// TransportACP is the Run.Transport of a custom agent's run that is driven
+// over the Agent Client Protocol.
+const TransportACP = "acp"
 
 // Where an agent CLI's version falls in the range Delta Agent was tested with
 // (internal/agentcheck's Compatibility).

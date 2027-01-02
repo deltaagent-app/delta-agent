@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"deltaagent.app/delta-agent/internal/agentbridge"
+	"deltaagent.app/delta-agent/internal/agentbridge/fakeacp"
 	"deltaagent.app/delta-agent/internal/agentbridge/fakeclaude"
 	"deltaagent.app/delta-agent/internal/agentbridge/fakecodex"
 	"deltaagent.app/delta-agent/internal/secretbox"
@@ -27,6 +28,9 @@ func TestMain(m *testing.M) {
 		case "app-server":
 			fakecodex.Main(os.Stdin, os.Stdout)
 			os.Exit(0)
+		}
+		if fakeacp.IsCall(os.Args[1:]) {
+			os.Exit(fakeacp.Main(os.Args[1:], os.Stdin, os.Stdout))
 		}
 		if fakeclaude.IsCall(os.Args[1:]) {
 			os.Exit(fakeclaude.Main(os.Args[1:], os.Stdin, os.Stdout))

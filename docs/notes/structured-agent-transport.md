@@ -16,6 +16,7 @@ terminal route kept for all of them.
 | Codex | Keep the pilot; make it the default after a period of real use | `codex app-server` | Everything a task needs works without reading the screen |
 | Claude Code | Keep the pilot; make it the default after a period of real use | `claude --print`, `stream-json` both ways, permission prompts over stdio | Everything a task needs works without reading the screen, once the person trusts the folder |
 | OpenCode | **Next** | Its own HTTP server, not ACP | ACP cannot show its questions; the server offers them |
+| Custom agents | Built: `protocol = "acp"` | ACP | They have no route of their own here, and a terminal shows neither their tool calls nor their usage |
 | Antigravity CLI | Wait | Undecided: ACP or `stream-json` | Only the handshake is tested; the rest needs a signed-in account |
 
 Three reasons to go on, and two to go slowly:
@@ -91,6 +92,18 @@ prompts and interrupts, and sends events. It listens on a TCP port, so the
 password must stay out of argv and of the agent's own commands, and a container
 needs a way to reach it. Delta Agent already deals with that server for the
 terminal app, which attaches to it.
+
+### Custom agents over ACP
+
+Checked with OpenCode 2.7.0 as `opencode acp` on a scripted model: a permission
+approved and another rejected, a follow-up, an interrupt, a server restart with
+a request open, a resume in the same session, and the usage of every turn. In a
+podman container the same ran with a scripted agent. Goose and GitHub Copilot
+CLI were not run.
+
+Known limits: the agent gets none of the project's MCP connections, its model
+is not chosen through the protocol (`session/set_config_option`), and what it
+asks beside permissions is refused.
 
 ### Antigravity CLI
 

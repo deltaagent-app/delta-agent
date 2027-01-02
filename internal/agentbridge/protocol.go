@@ -1,6 +1,7 @@
 // Package agentbridge keeps an agent that speaks structured messages alive in
 // a task's pane and lets the server drive it over a private Unix socket:
-// `codex app-server`, or `claude --print` with stream-json both ways.
+// `codex app-server`, `claude --print` with stream-json both ways, or any
+// agent that speaks the Agent Client Protocol (ACP).
 //
 // The bridge runs in the pane (`delta-agent codex-bridge`), starts the agent
 // on plain pipes and is its only client. The pane outlives the server, so the
@@ -22,8 +23,11 @@ import "encoding/json"
 // Version is the protocol spoken over the socket.
 const Version = 1
 
-// AgentClaude is the Spec.Agent of Claude Code.
-const AgentClaude = "claude"
+// Spec.Agent of Claude Code, and of an agent that speaks ACP.
+const (
+	AgentClaude = "claude"
+	AgentACP    = "acp"
+)
 
 // Subcommand is the delta-agent command that runs a bridge: `--spec FILE`. It
 // has the name of the first agent, which older runners know it by.
@@ -37,16 +41,21 @@ type Spec struct {
 	// Exit is a file the bridge leaves saying how the agent ended, for a
 	// server that was not connected then.
 	Exit string `json:"exit,omitempty"`
-	// Agent is the protocol spoken with the agent: "" for Codex, or
-	// AgentClaude.
+	// Agent is the protocol spoken with the agent: "" for Codex, AgentClaude
+	// or AgentACP.
 	Agent string `json:"agent,omitempty"`
+	// Name is an ACP agent for a person, and LogDir the folder for the log of
+	// its session (internal/acp).
+	Name   string `json:"name,omitempty"`
+	LogDir string `json:"log_dir,omitempty"`
 	// Thread is the conversation where the command line names it already.
 	Thread string `json:"thread,omitempty"`
 	// Command and Args start the agent. Command is the run's wrapper when
 	// the run has one: isolation is the wrapper's, not the bridge's.
 	Command string   `json:"command"`
 	Args    []string `json:"args"`
-	// ClientName, ClientTitle and ClientVersion name Delta Agent to Codex.
+	// ClientName, ClientTitle and ClientVersion name Delta Agent to Codex and
+	// to an ACP agent.
 	ClientName    string `json:"client_name"`
 	ClientTitle   string `json:"client_title"`
 	ClientVersion string `json:"client_version"`
@@ -63,6 +72,8 @@ type State struct {
 	Exit   string `json:"exit,omitempty"`
 	// Thread is the conversation the server started or resumed.
 	Thread string `json:"thread,omitempty"`
+	// Info is what an ACP agent said about itself (acp.InitializeResult).
+	Info json.RawMessage `json:"info,omitempty"`
 	// Mode is Claude's permission mode, as it last said.
 	Mode string `json:"mode,omitempty"`
 	// Usage is the plan usage Claude last reported, as it sent it.
@@ -87,7 +98,8 @@ type Turn struct {
 	Status string `json:"status"`
 	Error  string `json:"error,omitempty"`
 	// ErrorKind is the agent's own name for the error (Codex:
-	// "usageLimitExceeded", Claude: "rate_limit").
+	// "usageLimitExceeded", Claude: "rate_limit", ACP: "auth_required" or
+	// why the turn stopped).
 	ErrorKind string `json:"error_kind,omitempty"`
 }
 
@@ -99,6 +111,9 @@ type Request struct {
 	// Changes are the files of the edit a file approval is about: the
 	// approval itself names only the item.
 	Changes []Change `json:"changes,omitempty"`
+	// Call is what an ACP agent told before of the tool call it asks about
+	// (acp.PermissionCall).
+	Call json.RawMessage `json:"call,omitempty"`
 }
 
 // Change is one file of an edit.
@@ -115,8 +130,10 @@ type Change struct {
 // set.
 type Command struct {
 	ID int64 `json:"id"`
-	// Method and Params are a call for the agent. Codex gets it as it is. For
-	// Claude it is a control request, or MethodUser with UserMessage.
+	// Method and Params are a call for the agent. Codex and an ACP agent get
+	// it as it is. For Claude it is a control request. MethodUser, with a
+	// UserMessage, is for Claude and ACP, and ACP's session/cancel takes no
+	// params.
 	Method string          `json:"method,omitempty"`
 	Params json.RawMessage `json:"params,omitempty"`
 	// Answer is the id of the request answered, with Result or Error.
@@ -127,11 +144,11 @@ type Command struct {
 	Keep json.RawMessage `json:"keep,omitempty"`
 }
 
-// MethodUser is the Command.Method that gives Claude a message, with a
+// MethodUser is the Command.Method that gives the agent a message, with a
 // UserMessage. It is answered once the message is written.
 const MethodUser = "user"
 
-// UserMessage is a message for Claude. ID is a UUID of its own.
+// UserMessage is a message for the agent. ID is a UUID of its own.
 type UserMessage struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`

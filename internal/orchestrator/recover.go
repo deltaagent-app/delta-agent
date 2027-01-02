@@ -102,7 +102,7 @@ func (o *Orchestrator) openLocalRecovery(task model.Task, run model.Run, until t
 			session, path, err = transcript.FindAgySessionByPrompt(home, repo, task.Prompt, run.StartedAt, until)
 		}
 	default:
-		if o.tr != nil && o.tr.Native(run.AgentKind) {
+		if o.tr != nil && (o.tr.Native(run.AgentKind) || run.Transport == model.TransportACP) {
 			ref := transcript.RunRef{
 				AgentKind:      run.AgentKind,
 				AgentSessionID: session,
@@ -110,6 +110,7 @@ func (o *Orchestrator) openLocalRecovery(task model.Task, run model.Run, until t
 				Cwd:            repo,
 				PaneID:         run.PaneID,
 				ConfigDir:      dir,
+				ACPLogDir:      acpLogDir(o.localHost(), run),
 			}
 			if session != "" {
 				var ok bool
@@ -131,6 +132,7 @@ func (o *Orchestrator) openLocalRecovery(task model.Task, run model.Run, until t
 		RepoPath: repo, Cwd: repo, PaneID: run.PaneID, ConfigDir: dir,
 		Since: contextSince(run), ContextUntil: run.EndedAt,
 		PricingProvider: pricingProviderForTaskRun(task, run),
+		ACPLogDir:       acpLogDir(o.localHost(), run),
 	})
 	if err != nil {
 		return nil, "", "", err
@@ -312,7 +314,7 @@ func recoveredMessages(native []model.Message, brief string) []model.Message {
 }
 
 // recoverEndedTranscripts rebuilds the conversations of ended Claude, Codex,
-// OpenCode and Agy runs whose session id was never recorded, or whose log
+// OpenCode, Agy and ACP runs whose session id was never recorded, or whose log
 // appeared only after the old terminal fallback had taken over. It runs once
 // at boot; a run whose log cannot be found is left as it is and tried again on
 // the next boot.
@@ -342,8 +344,14 @@ func (o *Orchestrator) recoverEndedTranscripts(ctx context.Context) {
 // from the agent's own log (store.RecoverableEndedRuns), of every agent
 // kind that keeps one.
 func (o *Orchestrator) recoverableEndedRuns(ctx context.Context) ([]model.Run, error) {
+	kinds := []string{transcript.AgentClaude, transcript.AgentCodex, transcript.AgentOpenCode, transcript.AgentAgy}
+	for _, ca := range o.conf().Agents.Custom {
+		if ca.AdapterSpec().IsACP() {
+			kinds = append(kinds, ca.Kind)
+		}
+	}
 	var runs []model.Run
-	for _, kind := range []string{transcript.AgentClaude, transcript.AgentCodex, transcript.AgentOpenCode, transcript.AgentAgy} {
+	for _, kind := range kinds {
 		list, err := o.st.RecoverableEndedRuns(ctx, kind)
 		if err != nil {
 			return nil, fmt.Errorf("list %s runs to recover: %w", kind, err)

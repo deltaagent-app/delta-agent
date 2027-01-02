@@ -9,26 +9,17 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"deltaagent.app/delta-agent/internal/acp"
-	"deltaagent.app/delta-agent/internal/agentadapter"
 	"deltaagent.app/delta-agent/internal/model"
-	"deltaagent.app/delta-agent/internal/pricing"
 )
 
-const defaultACPLogTemplate = "{{home}}/.local/share/delta-agent/acp/{{session_id}}.jsonl"
-
-// acpAdapter reads structured Agent Client Protocol (ACP) JSONL event logs
-// written by internal/acp.EventLog.
-type acpAdapter struct {
-	spec   agentadapter.Spec
-	home   string
-	prices *pricing.Catalog
-}
+// acpAdapter reads the log the bridge keeps of an Agent Client Protocol
+// session (acp.EventLog). RunRef.ACPLogDir says where it is.
+type acpAdapter struct{ kind string }
 
 var (
 	_ Adapter            = (*acpAdapter)(nil)
@@ -36,36 +27,28 @@ var (
 	_ CapabilityProvider = (*acpAdapter)(nil)
 )
 
-func (a *acpAdapter) Kind() string { return a.spec.Kind }
+func (a *acpAdapter) Kind() string { return a.kind }
 
 func (a *acpAdapter) Capabilities() []string {
 	return []string{"structured_tools", "thinking", "usage"}
 }
 
 func (a *acpAdapter) DetectLog(ref RunRef) (string, error) {
-	tmpl := a.spec.Transcript.PathTemplate
-	if tmpl == "" {
-		tmpl = defaultACPLogTemplate
+	if ref.ACPLogDir == "" || ref.AgentSessionID == "" {
+		return "", fmt.Errorf("%w: %s has no ACP session yet", ErrNoTranscript, a.kind)
 	}
-	path, err := agentadapter.ResolveTranscriptPath(tmpl, a.home, ref.ConfigDir, ref.RepoPath, ref.AgentSessionID)
-	if err != nil {
-		return "", fmt.Errorf("%w: acp %s: %v", ErrNoTranscript, a.spec.Kind, err)
-	}
+	path := acp.LogPath(ref.ACPLogDir, ref.AgentSessionID)
 	if !isRegularFile(path) {
-		return "", fmt.Errorf("%w: acp %s log not found at %s", ErrNoTranscript, a.spec.Kind, path)
+		return "", fmt.Errorf("%w: no ACP log of %s at %s", ErrNoTranscript, a.kind, path)
 	}
 	return path, nil
 }
 
+// FindSessionByPrompt only knows a session that has its id: the log is named
+// after it.
 func (a *acpAdapter) FindSessionByPrompt(ref RunRef, _ string, _, _ time.Time) (string, string, error) {
-	if ref.AgentSessionID == "" {
-		return "", "", fmt.Errorf("%w: acp %s requires a session id", ErrNoTranscript, a.spec.Kind)
-	}
 	path, err := a.DetectLog(ref)
-	if err != nil {
-		return "", "", err
-	}
-	return ref.AgentSessionID, path, nil
+	return ref.AgentSessionID, path, err
 }
 
 func (a *acpAdapter) Open(ctx context.Context, ref RunRef) (Source, error) {
@@ -79,42 +62,68 @@ func (a *acpAdapter) Open(ctx context.Context, ref RunRef) (Source, error) {
 	return &acpSource{path: path}, nil
 }
 
-// ACPLogPath returns the default ACP event-log path for sessionID under home.
-func ACPLogPath(home, sessionID string) (string, error) {
-	if home == "" {
-		var err error
-		home, err = resolveHome("")
-		if err != nil {
-			return "", err
-		}
-	}
-	return filepath.Clean(filepath.Join(home, ".local", "share", "delta-agent", "acp", sessionID+".jsonl")), nil
-}
-
+// acpSource turns the log into messages. The agent sends a message in pieces
+// and a tool call in steps, so what is not complete yet waits: the cursor
+// stays at the line where the first of that began.
 type acpSource struct {
 	path string
 
-	mu    sync.Mutex
-	usage Usage
+	mu sync.Mutex
+	// pos is how far the log was read, and next the cursor the last Read
+	// returned.
+	pos, next int64
+	behind    bool
+	items     []*acpItem // not returned yet, in the order they began
+	tools     map[string]*acpTool
+	plan      string
+	usage     Usage
+	// cost is the last the session reported, and costBefore what it had
+	// reached when it began to count anew.
+	cost, costBefore float64
 }
 
-var _ UsageReader = (*acpSource)(nil)
+// acpItem is a message that is being put together.
+type acpItem struct {
+	msg   model.Message
+	at    int64 // where its first line begins
+	id    string
+	ready bool
+}
+
+type acpTool struct {
+	acp.ToolCall
+	content json.RawMessage
+	use     *acpItem
+}
+
+var (
+	_ UsageReader   = (*acpSource)(nil)
+	_ BacklogReader = (*acpSource)(nil)
+)
 
 func (s *acpSource) Close() error { return nil }
 
-func (s *acpSource) Usage(_ context.Context) (Usage, error) {
+func (s *acpSource) Usage(context.Context) (Usage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.usage, nil
 }
 
+func (s *acpSource) Behind() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.behind
+}
+
+// Read returns what became complete since c. A cursor another source of the
+// same log returned is fine: usage and open tool calls need the log from its
+// start, so it is read again and what lies before c is left out.
 func (s *acpSource) Read(ctx context.Context, c Cursor) ([]model.Message, Cursor, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, c, err
 	}
-	if c.Path != "" && c.Path != s.path {
-		c = Cursor{Path: s.path, Offset: 0}
-	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	f, err := os.Open(s.path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -123,231 +132,259 @@ func (s *acpSource) Read(ctx context.Context, c Cursor) ([]model.Message, Cursor
 		return nil, c, err
 	}
 	defer f.Close()
-
 	info, err := f.Stat()
 	if err != nil {
 		return nil, c, err
 	}
-	offset := c.Offset
-	var out []model.Message
-	if info.Size() < offset {
-		offset = 0
-		s.mu.Lock()
-		s.usage = Usage{}
-		s.mu.Unlock()
-		out = append(out, statusMessage(model.RoleSystem, msgTranscriptRotated, "rotated:"+shortHash([]byte(s.path)), time.Now().UTC()))
+	if c.Path != s.path || info.Size() < c.Offset {
+		c = Cursor{Path: s.path}
 	}
-	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+	if c.Offset != s.next || info.Size() < s.pos {
+		s.pos, s.items, s.tools, s.plan, s.usage, s.cost, s.costBefore = 0, nil, nil, "", Usage{}, 0, 0
+	}
+	if _, err := f.Seek(s.pos, io.SeekStart); err != nil {
 		return nil, c, err
 	}
 
-	r := bufio.NewReaderSize(f, 64*1024)
-	consumed := int64(0)
-	for consumed < maxDeclarativeReadBytes {
+	r := bufio.NewReaderSize(f, 64<<10)
+	read := int64(0)
+	s.behind = false
+	for {
 		line, err := r.ReadBytes('\n')
-		if len(line) == 0 {
+		if err != nil {
+			// A line without its end is still being written.
+			if !errors.Is(err, io.EOF) {
+				return nil, c, err
+			}
 			break
 		}
-		if err == io.EOF && line[len(line)-1] != '\n' {
+		if read >= maxDeclarativeReadBytes {
+			s.behind = true
 			break
 		}
-		lineOffset := offset + consumed
-		consumed += int64(len(line))
-		trimmed := bytes.TrimSpace(line)
-		if len(trimmed) == 0 {
-			continue
-		}
-		var entry acp.LogEntry
-		if json.Unmarshal(trimmed, &entry) != nil {
-			continue
-		}
-		s.recordUsage(entry)
-		if msg, ok := convertACPEntry(entry, lineOffset); ok {
-			out = append(out, msg)
-		}
-		if err == io.EOF {
-			break
+		at := s.pos
+		s.pos += int64(len(line))
+		read += int64(len(line))
+		var e acp.LogEntry
+		if json.Unmarshal(bytes.TrimSpace(line), &e) == nil {
+			s.entry(e, at)
 		}
 	}
-	return out, Cursor{Path: s.path, Offset: offset + consumed}, nil
+
+	var out []model.Message
+	for len(s.items) > 0 && s.items[0].ready {
+		if it := s.items[0]; it.at >= c.Offset && it.msg.Content != "" {
+			out = append(out, it.msg)
+		}
+		s.items = s.items[1:]
+	}
+	// Re-reading stops short of c while the log before it takes several Reads.
+	s.next = s.pos
+	if len(s.items) > 0 {
+		s.next = s.items[0].at
+	}
+	if s.next < c.Offset {
+		s.next = c.Offset
+	}
+	return out, Cursor{Path: s.path, Offset: s.next}, nil
 }
 
-func (s *acpSource) recordUsage(entry acp.LogEntry) {
-	u := entry.Usage
-	if u == nil && entry.Model == "" {
-		return
+// add begins a message with the line at.
+func (s *acpSource) add(e acp.LogEntry, at int64, m model.Message) *acpItem {
+	m.CreatedAt = e.Time
+	if m.CreatedAt.IsZero() {
+		m.CreatedAt = time.Now().UTC()
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if entry.Model != "" {
-		s.usage.Model = entry.Model
+	if m.SourceKey == "" {
+		m.SourceKey = fmt.Sprintf("acp-%d", at)
 	}
-	if u == nil {
-		return
-	}
-	s.usage.Input += int64(u.InputTokens)
-	s.usage.Output += int64(u.OutputTokens)
-	s.usage.CacheRead += int64(u.CachedReadTokens)
-	s.usage.CacheWrite += int64(u.CachedWriteTokens)
-	s.usage.CostUSD += u.CostUSD
-	if u.ContextUsed > 0 {
-		s.usage.Last.Prompt = int64(u.ContextUsed)
-	}
-	if u.ContextLimit > 0 {
-		s.usage.ContextWindow = int64(u.ContextLimit)
+	it := &acpItem{msg: m, at: at}
+	s.items = append(s.items, it)
+	return it
+}
+
+// settle completes the messages, and with tools also the tool calls whose
+// input may still have come.
+func (s *acpSource) settle(tools bool) {
+	for _, it := range s.items {
+		if tools || it.msg.Kind != model.KindToolUse {
+			it.ready = true
+		}
 	}
 }
 
-func convertACPEntry(e acp.LogEntry, offset int64) (model.Message, bool) {
-	at := e.Time
-	if at.IsZero() {
-		at = time.Now().UTC()
-	}
-	key := fmt.Sprintf("acp-%d", offset)
+func (s *acpSource) entry(e acp.LogEntry, at int64) {
 	switch e.Type {
-	case "user":
-		if strings.TrimSpace(e.Text) == "" {
-			return model.Message{}, false
+	case acp.LogOpen:
+		s.settle(true)
+		s.tools = nil
+		if e.Model != "" {
+			s.usage.Model = e.Model
 		}
-		return model.Message{
-			Role:      model.RoleUser,
-			Kind:      model.KindText,
-			Content:   e.Text,
-			SourceKey: key,
-			CreatedAt: at,
-		}, true
-	case "update":
-		if e.Update == nil {
-			return model.Message{}, false
+	case acp.LogUser:
+		s.settle(true)
+		s.add(e, at, model.Message{Role: model.RoleUser, Kind: model.KindText, Content: strings.TrimSpace(e.Text)}).ready = true
+	case acp.LogUpdate:
+		if e.Update != nil {
+			s.update(e, *e.Update, at)
 		}
-		return convertACPUpdate(*e.Update, key, at)
-	case "permission_request":
-		if e.Permission == nil {
-			return model.Message{}, false
+	case acp.LogPermission:
+		if e.Call != nil {
+			s.settle(false)
+			s.tool(e, *e.Call, nil, at).use.ready = true
 		}
-		title := e.Permission.ToolCall.Title
-		if title == "" {
-			title = e.Permission.ToolCall.Kind
+	case acp.LogTurn, acp.LogEnd:
+		s.settle(true)
+		s.tools = nil
+		if e.Usage != nil {
+			s.addTurn(*e.Usage)
 		}
-		return model.Message{
-			Role:      model.RoleSystem,
-			Kind:      model.KindStatus,
-			Content:   "Permission requested: " + title,
-			SourceKey: key,
-			CreatedAt: at,
-		}, true
-	case "permission_response":
-		if e.PermissionOutcome == nil {
-			return model.Message{}, false
-		}
-		content := "Permission cancelled"
-		if e.PermissionOutcome.Outcome == acp.OutcomeSelected {
-			content = "Permission answered: " + e.PermissionOutcome.OptionID
-		}
-		return model.Message{
-			Role:      model.RoleSystem,
-			Kind:      model.KindStatus,
-			Content:   content,
-			SourceKey: key,
-			CreatedAt: at,
-		}, true
-	default:
-		return model.Message{}, false
 	}
 }
 
-func convertACPUpdate(u acp.SessionUpdate, key string, at time.Time) (model.Message, bool) {
+func (s *acpSource) update(e acp.LogEntry, u acp.SessionUpdate, at int64) {
 	switch u.Type {
 	case acp.UpdateAgentMessage:
-		if u.Content == nil || u.Content.Text == "" {
-			return model.Message{}, false
-		}
-		return model.Message{
-			Role:      model.RoleAssistant,
-			Kind:      model.KindText,
-			Content:   u.Content.Text,
-			SourceKey: key,
-			CreatedAt: at,
-		}, true
+		s.chunk(e, u, model.KindText, at)
 	case acp.UpdateAgentThought:
-		if u.Content == nil || u.Content.Text == "" {
-			return model.Message{}, false
+		s.chunk(e, u, model.KindThinking, at)
+	case acp.UpdateToolCall, acp.UpdateToolUpdate:
+		s.settle(false)
+		t := s.tool(e, u.ToolCall, u.Content, at)
+		if t.Status != "" && t.Status != acp.ToolPending {
+			t.use.ready = true
 		}
-		return model.Message{
-			Role:      model.RoleAssistant,
-			Kind:      model.KindThinking,
-			Content:   u.Content.Text,
-			SourceKey: key,
-			CreatedAt: at,
-		}, true
-	case acp.UpdateUserMessage:
-		if u.Content == nil || u.Content.Text == "" {
-			return model.Message{}, false
+		if t.Status != acp.ToolCompleted && t.Status != acp.ToolFailed {
+			return
 		}
-		return model.Message{
-			Role:      model.RoleUser,
-			Kind:      model.KindText,
-			Content:   u.Content.Text,
-			SourceKey: key,
-			CreatedAt: at,
-		}, true
-	case acp.UpdateToolCall:
-		name := firstNonEmpty(u.Title, u.Kind, u.ToolCallID)
-		content := string(u.RawInput)
-		if content == "" {
-			content = u.Title
+		delete(s.tools, t.ToolCallID)
+		result := model.Message{
+			Role: model.RoleTool, Kind: model.KindToolResult, ToolName: t.use.msg.ToolName,
+			Content: toolOutput(t), SourceKey: fmt.Sprintf("acp-%d-result", at),
 		}
-		return model.Message{
-			Role:      model.RoleAssistant,
-			Kind:      model.KindToolUse,
-			Content:   content,
-			ToolName:  name,
-			SourceKey: firstNonEmpty(u.ToolCallID, key),
-			CreatedAt: at,
-		}, true
-	case acp.UpdateToolUpdate:
-		if u.Status != "completed" && u.Status != "failed" && len(u.RawOutput) == 0 && len(u.Extra) == 0 {
-			return model.Message{}, false
+		if t.Status == acp.ToolFailed {
+			result.Kind = model.KindError
 		}
-		content := string(u.RawOutput)
-		if content == "" && len(u.Extra) > 0 {
-			var parts []string
-			for _, item := range u.Extra {
-				if item.Content != nil && item.Content.Text != "" {
-					parts = append(parts, item.Content.Text)
-				} else if item.NewText != "" {
-					parts = append(parts, item.NewText)
-				}
-			}
-			content = strings.Join(parts, "\n")
-		}
-		if content == "" {
-			content = u.Status
-		}
-		return model.Message{
-			Role:      model.RoleAssistant,
-			Kind:      model.KindToolResult,
-			Content:   content,
-			ToolName:  firstNonEmpty(u.Title, u.Kind),
-			SourceKey: key,
-			CreatedAt: at,
-		}, true
+		s.add(e, at, result).ready = true
 	case acp.UpdatePlan:
-		if len(u.Entries) == 0 {
-			return model.Message{}, false
-		}
 		var lines []string
-		for _, entry := range u.Entries {
-			lines = append(lines, fmt.Sprintf("- [%s] %s", entry.Status, entry.Content))
+		for _, p := range u.Entries {
+			lines = append(lines, fmt.Sprintf("- [%s] %s", p.Status, p.Content))
 		}
-		return model.Message{
-			Role:      model.RoleAssistant,
-			Kind:      model.KindStatus,
-			Content:   strings.Join(lines, "\n"),
-			SourceKey: key,
-			CreatedAt: at,
-		}, true
-	default:
-		return model.Message{}, false
+		if plan := strings.Join(lines, "\n"); plan != s.plan {
+			s.plan = plan
+			s.settle(true)
+			s.add(e, at, model.Message{Role: model.RoleAssistant, Kind: model.KindStatus, Content: plan}).ready = true
+		}
+	case acp.UpdateUsage:
+		s.usage.Last = LastCall{Prompt: u.Used, At: e.Time}
+		if u.Size > 0 {
+			s.usage.ContextWindow = u.Size
+		}
+		if u.Cost != nil && strings.EqualFold(u.Cost.Currency, "USD") {
+			// The cost is the session's so far. An agent that lost count
+			// starts again at nothing.
+			if u.Cost.Amount < s.cost {
+				s.costBefore += s.cost
+			}
+			s.cost = u.Cost.Amount
+			s.usage.CostUSD = s.costBefore + s.cost
+		}
+	case acp.UpdateConfig:
+		if m := acp.ModelOf(u.ConfigOptions); m != "" {
+			s.usage.Model = m
+		}
 	}
+}
+
+// chunk adds to the message the agent is writing, or begins the next one.
+func (s *acpSource) chunk(e acp.LogEntry, u acp.SessionUpdate, kind model.MessageKind, at int64) {
+	text := u.Text()
+	if text == "" {
+		return
+	}
+	if n := len(s.items); n > 0 {
+		last := s.items[n-1]
+		if !last.ready && last.msg.Kind == kind && (last.id == u.MessageID || last.id == "" || u.MessageID == "") {
+			last.msg.Content += text
+			return
+		}
+	}
+	s.settle(true)
+	s.add(e, at, model.Message{Role: model.RoleAssistant, Kind: kind, Content: text}).id = u.MessageID
+}
+
+// tool takes in what the agent tells of a tool call. Its message is only
+// changed until Read returned it.
+func (s *acpSource) tool(e acp.LogEntry, call acp.ToolCall, content json.RawMessage, at int64) *acpTool {
+	t := s.tools[call.ToolCallID]
+	if t == nil {
+		t = &acpTool{use: s.add(e, at, model.Message{Role: model.RoleAssistant, Kind: model.KindToolUse})}
+		if s.tools == nil {
+			s.tools = map[string]*acpTool{}
+		}
+		s.tools[call.ToolCallID] = t
+	}
+	t.Merge(call)
+	if acp.Given(content) {
+		t.content = content
+	}
+	kind := t.Kind
+	if kind == "other" {
+		kind = ""
+	}
+	t.use.msg.ToolName = firstNonEmpty(t.Name, kind, t.Title, "tool")
+	input := ""
+	if acp.Given(t.RawInput) {
+		input = string(t.RawInput)
+	}
+	t.use.msg.Content = firstNonEmpty(input, t.Title, t.use.msg.ToolName)
+	return t
+}
+
+// toolOutput is what a tool call that ended gave back.
+func toolOutput(t *acpTool) string {
+	var parts []string
+	for _, c := range acp.ToolContents(t.content) {
+		switch {
+		case c.Type == "diff" && c.Path != "":
+			parts = append(parts, c.Path)
+		case c.Content.Text != "":
+			parts = append(parts, c.Content.Text)
+		case c.Content.URI != "":
+			parts = append(parts, c.Content.URI)
+		}
+	}
+	if text := strings.Join(parts, "\n"); strings.TrimSpace(text) != "" {
+		return text
+	}
+	if acp.Given(t.RawOutput) {
+		var text string
+		if json.Unmarshal(t.RawOutput, &text) == nil {
+			return text
+		}
+		return string(t.RawOutput)
+	}
+	return t.Status
+}
+
+// addTurn adds the tokens of a turn. Agents differ in whether the cached
+// tokens are part of the input, and the thinking of the output, as the
+// protocol's draft has it; the total tells.
+func (s *acpSource) addTurn(u acp.Usage) {
+	cached := u.CachedReadTokens + u.CachedWriteTokens
+	in, out := u.InputTokens, u.OutputTokens
+	apart := u.TotalTokens > 0 && u.TotalTokens != in+out
+	if !apart && in >= cached {
+		in -= cached
+	}
+	thoughtApart := apart && u.TotalTokens != in+out+cached
+	if !thoughtApart && out >= u.ThoughtTokens {
+		out -= u.ThoughtTokens
+	}
+	s.usage.Input += in
+	s.usage.Output += out
+	s.usage.Reasoning += u.ThoughtTokens
+	s.usage.CacheRead += u.CachedReadTokens
+	s.usage.CacheWrite += u.CachedWriteTokens
 }

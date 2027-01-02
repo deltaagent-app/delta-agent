@@ -93,13 +93,13 @@ func (o *Orchestrator) normalizeAgentModelFor(kind, mdl, effort string) (string,
 }
 
 // resumeCandidateFor selects the latest resumable run using the kind's
-// AgentAdapter (including custom adapters with resume_args).
+// AgentAdapter (including custom adapters with resume_args or ACP).
 func (o *Orchestrator) resumeCandidateFor(task model.Task, runs []model.Run, opts startOptions) *model.Run {
 	if !opts.Resume || !task.Status.Terminal() || len(runs) == 0 {
 		return nil
 	}
 	latest := runs[len(runs)-1]
-	if len(o.resumeArgsFor(task.AgentKind, latest.AgentSessionID)) == 0 {
+	if !o.canResume(task.AgentKind, latest) {
 		return nil
 	}
 	if latest.RunnerID != task.RunnerID {

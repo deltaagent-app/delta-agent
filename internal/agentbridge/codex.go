@@ -255,3 +255,5 @@ func (c *codex) answered(method string, m rpcMessage) {
 		}
 	}
 }
+
+func (c *codex) ended() {}

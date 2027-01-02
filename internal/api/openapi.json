@@ -15045,7 +15045,7 @@
             "type": "string"
           },
           "transport": {
-            "description": "Transport is how Delta Agent drives the run's agent, fixed when the run\nis created: empty is its terminal app, TransportAppServer the messages\nof `codex app-server`, TransportStreamJSON those of `claude --print`.",
+            "description": "Transport is how Delta Agent drives the run's agent, fixed when the run\nis created: empty is its terminal app, TransportAppServer the messages\nof `codex app-server`, TransportStreamJSON those of `claude --print`,\nTransportACP those of a custom agent's Agent Client Protocol.",
             "type": "string"
           },
           "usage": {

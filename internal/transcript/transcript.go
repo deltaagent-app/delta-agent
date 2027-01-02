@@ -66,6 +66,9 @@ type RunRef struct {
 	// them (opencode-go for Claude Code and Codex on opencode-go/<model>).
 	// Empty prices from the agent's own provider.
 	PricingProvider string
+	// ACPLogDir is set for a run driven over the Agent Client Protocol: the
+	// folder of its session's log, which is then read whatever AgentKind is.
+	ACPLogDir string
 }
 
 // Cursor is the resumable position in a transcript source. For file-backed
@@ -197,7 +200,8 @@ func (r *Registry) Unregister(kind string) {
 	r.mu.Unlock()
 }
 
-// RegisterSpec registers a declarative JSONL adapter from spec.
+// RegisterSpec registers the reader spec describes: of a JSONL log, or of an
+// ACP session.
 func (r *Registry) RegisterSpec(spec agentadapter.Spec) error {
 	if r == nil {
 		return errors.New("transcript: nil registry")
@@ -205,6 +209,10 @@ func (r *Registry) RegisterSpec(spec agentadapter.Spec) error {
 	n := spec.Normalize()
 	if err := n.Validate(); err != nil {
 		return err
+	}
+	if n.IsACP() {
+		r.Register(&acpAdapter{kind: n.Kind})
+		return nil
 	}
 	if n.Transcript.Format != agentadapter.TranscriptFormatJSONL {
 		return fmt.Errorf("transcript: adapter %q has no native transcript format", n.Kind)
@@ -241,6 +249,14 @@ func (r *Registry) HomeDir() string {
 	return r.homeDir
 }
 
+// adapterFor is the adapter that reads ref's run.
+func (r *Registry) adapterFor(ref RunRef) (Adapter, bool) {
+	if ref.ACPLogDir != "" {
+		return &acpAdapter{kind: ref.AgentKind}, true
+	}
+	return r.adapter(ref.AgentKind)
+}
+
 // For returns the run's native source. An error wrapping ErrNoTranscript means
 // the agent's log is not there (yet), for example because the session id is
 // still unknown.
@@ -249,7 +265,7 @@ func (r *Registry) For(ref RunRef) (Source, error) {
 		return nil, fmt.Errorf("%w: nil registry", ErrNoTranscript)
 	}
 
-	adapter, ok := r.adapter(ref.AgentKind)
+	adapter, ok := r.adapterFor(ref)
 	if !ok {
 		return nil, fmt.Errorf("%w: %q", ErrUnsupportedAgent, ref.AgentKind)
 	}
@@ -269,7 +285,7 @@ func (r *Registry) DetectLog(ref RunRef) (string, bool) {
 	if r == nil {
 		return "", false
 	}
-	a, ok := r.adapter(ref.AgentKind)
+	a, ok := r.adapterFor(ref)
 	if !ok {
 		return "", false
 	}
@@ -287,7 +303,7 @@ func (r *Registry) FindSessionByPrompt(ref RunRef, prompt string, from, until ti
 	if r == nil {
 		return "", "", fmt.Errorf("%w: nil registry", ErrNoTranscript)
 	}
-	a, ok := r.adapter(ref.AgentKind)
+	a, ok := r.adapterFor(ref)
 	if !ok {
 		return "", "", fmt.Errorf("%w: %q", ErrUnsupportedAgent, ref.AgentKind)
 	}
