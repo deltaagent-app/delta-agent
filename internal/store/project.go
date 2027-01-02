@@ -22,7 +22,7 @@ const projectColumns = `id, name, path, COALESCE(description, ''), archived,
 	permission_mode, unattended_permission_mode, modules,
 	container_image_source, container_image, runner_id, runner_path, runner_pool,
 	protected_branches, close_merged_tasks, close_merged_since, sandbox, sandbox_settings,
-	sandbox_personal`
+	sandbox_personal, sandbox_exception`
 
 // CreateProject inserts a project. A missing id is generated and
 // CreatedAt/UpdatedAt default to now. When this is the first project in the
@@ -109,16 +109,25 @@ func insertProject(ctx context.Context, tx *sql.Tx, p model.Project) error {
 		INSERT INTO project (id, name, path, description, archived, cleanup_claude_scratchpads, created_at, updated_at,
 		                     permission_mode, unattended_permission_mode, modules,
 		                     container_image_source, container_image, runner_id, runner_path, runner_pool,
-		                     protected_branches, close_merged_tasks, close_merged_since)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		                     protected_branches, close_merged_tasks, close_merged_since, sandbox)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.ID, p.Name, p.Path, p.Description, boolInt(p.Archived),
 		boolInt(p.CleanupClaudeScratchpads), toMillis(p.CreatedAt), toMillis(p.UpdatedAt),
 		permissionModeOr(p.PermissionMode, model.PermissionCLI),
 		permissionModeOr(p.UnattendedPermissionMode, model.PermissionSandbox),
 		encodeProjectModules(p.Modules), containerSourceOr(p.ContainerImageSource), p.ContainerImage,
 		p.RunnerID, p.RunnerPath, EncodeRunnerPool(p.RunnerPool, p.RunnerLabels),
-		encodeProtectedBranches(p.ProtectedBranches), boolInt(p.CloseMergedTasks), mergedSince(p)); err != nil {
+		encodeProtectedBranches(p.ProtectedBranches), boolInt(p.CloseMergedTasks), mergedSince(p),
+		boolInt(p.Sandbox)); err != nil {
 		return wrapID("create project", p.ID, err)
+	}
+	if p.Sandbox {
+		// It has nothing to go back to; the record says so.
+		who, _ := model.ActorFrom(ctx)
+		if err := insertSandboxMove(ctx, tx, &model.SandboxMove{ProjectID: p.ID, To: model.SandboxStateOn,
+			ByID: who.ID, By: who.Name, At: p.CreatedAt}); err != nil {
+			return wrapID("create project", p.ID, err)
+		}
 	}
 	// The first project inherits every row that predates projects.
 	if existing == 0 {
@@ -216,7 +225,7 @@ func (s *Store) ListProjects(ctx context.Context, f ProjectFilter) ([]model.Proj
 
 // UpdateProject replaces the mutable fields of a project. created_at is
 // immutable, and the sandbox columns have writers of their own
-// (SetProjectSandbox, SetProjectSandboxSettings, SetProjectSandboxPersonal).
+// (MoveProjectSandbox, SetProjectSandboxSettings, SetProjectSandboxPersonal).
 func (s *Store) UpdateProject(ctx context.Context, p model.Project) (*model.Project, error) {
 	if p.ID == "" {
 		return nil, errors.New("store: update project: id is required")
@@ -260,8 +269,9 @@ func (s *Store) UpdateProject(ctx context.Context, p model.Project) (*model.Proj
 	return s.GetProject(ctx, p.ID)
 }
 
-// SetProjectSandbox switches the sandbox of a project's new runs on or off.
-// Nothing else writes the column, so no other edit of a project changes it.
+// SetProjectSandbox writes the column alone that runs a project's new tasks in
+// the sandbox, without a preview, a record or a way back. People move a project
+// with MoveProjectSandbox; this sets one up for a test.
 func (s *Store) SetProjectSandbox(ctx context.Context, id string, on bool) error {
 	return s.setProjectSwitch(ctx, "sandbox", id, on)
 }
@@ -430,6 +440,7 @@ var projectTables = []string{
 	"secret",
 	"secret_request",
 	"sandbox_question",
+	"sandbox_move",
 	"secret_project",
 	"connection_opt_out",
 	"connection_project",
@@ -536,15 +547,18 @@ func scanProject(sc rowScanner) (*model.Project, error) {
 		protected string
 		since     int64
 		sandbox   string
+		exception string
 	)
 	if err := sc.Scan(&p.ID, &p.Name, &p.Path, &p.Description, &archived,
 		&cleanup, &createdAt, &updatedAt, &p.PermissionMode, &p.UnattendedPermissionMode, &mods,
 		&p.ContainerImageSource, &p.ContainerImage, &p.RunnerID, &p.RunnerPath, &pool, &protected,
-		&p.CloseMergedTasks, &since, &p.Sandbox, &sandbox, &p.SandboxPersonal); err != nil {
+		&p.CloseMergedTasks, &since, &p.Sandbox, &sandbox, &p.SandboxPersonal,
+		&exception); err != nil {
 		return nil, err
 	}
 	p.Modules = decodeProjectModules(mods)
 	p.SandboxSettings = decodeSandboxSettings(sandbox)
+	p.SandboxException = decodeSandboxException(exception)
 	p.ProtectedBranches = decodeProtectedBranches(protected)
 	if p.CloseMergedTasks && since > 0 {
 		at := fromMillis(since)

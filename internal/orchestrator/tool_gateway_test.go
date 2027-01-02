@@ -577,7 +577,7 @@ func TestAPIConnectionAsksOncePerTask(t *testing.T) {
 		t.Error("another task reads the value")
 	}
 	// The next run of the task starts with it.
-	recipe, err := l.o.runSandbox(ctx, l.task, model.Run{ID: "run_next", TaskID: l.task.ID, AgentKind: "claude", PermissionMode: model.PermissionAsk})
+	recipe, _, err := l.o.runSandbox(ctx, l.task, model.Run{ID: "run_next", TaskID: l.task.ID, AgentKind: "claude", PermissionMode: model.PermissionAsk})
 	if err != nil || !slices.Contains(recipe.Credentials, model.SandboxCredential{Kind: model.SandboxConnection, Name: c.Name}) {
 		t.Errorf("the next recipe = %+v, %v", recipe, err)
 	}

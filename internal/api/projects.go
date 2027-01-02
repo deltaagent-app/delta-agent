@@ -328,8 +328,44 @@ func (s *Server) handleSetProjectSandboxPersonal(w http.ResponseWriter, r *http.
 	s.writeJSON(w, http.StatusOK, project)
 }
 
+// handlePreviewSandboxMove answers everything that changes when the project
+// moves into the sandbox, back or outside it (?to=), without changing it.
+func (s *Server) handlePreviewSandboxMove(w http.ResponseWriter, r *http.Request) {
+	plan, err := s.orch.PreviewSandboxMove(r.Context(), requestCaller(r), r.PathValue("id"), r.URL.Query().Get("to"))
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, plan)
+}
+
+// handleSandboxMove makes the move a preview showed.
+func (s *Server) handleSandboxMove(w http.ResponseWriter, r *http.Request) {
+	var in orchestrator.SandboxMoveInput
+	if !decodeStrict(w, r, &in, maxJSONBody) {
+		return
+	}
+	project, err := s.orch.MoveProjectSandbox(r.Context(), requestCaller(r), r.PathValue("id"), in)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, project)
+}
+
+// handleSandboxMoves answers the moves the project made, newest first, and
+// where going back leads.
+func (s *Server) handleSandboxMoves(w http.ResponseWriter, r *http.Request) {
+	history, err := s.orch.SandboxMoves(r.Context(), requestCaller(r), r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, history)
+}
+
 // handleSetProjectSandbox changes the sandbox of a project's new runs: its
-// switch, hosts, limits and network. It is a route of its own so that neither
+// hosts, limits and network. It is a route of its own so that neither
 // an edit of the project nor an agent's proposal for one reaches them.
 func (s *Server) handleSetProjectSandbox(w http.ResponseWriter, r *http.Request) {
 	var in orchestrator.SandboxProjectInput
@@ -337,7 +373,7 @@ func (s *Server) handleSetProjectSandbox(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if in == (orchestrator.SandboxProjectInput{}) {
-		s.writeErrorCode(w, http.StatusBadRequest, "invalid", "name at least one of enabled, hosts, cpus, memory and network")
+		s.writeErrorCode(w, http.StatusBadRequest, "invalid", "name at least one of hosts, cpus, memory and network")
 		return
 	}
 	project, err := s.orch.UpdateProjectSandbox(r.Context(), r.PathValue("id"), in)

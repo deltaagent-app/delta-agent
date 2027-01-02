@@ -128,8 +128,8 @@ account was seen to work; the one for a company account is set and not tried.
 
 Only a person can do this. Use a test project.
 
-1. Switch on **Run new tasks in Delta Agent's sandbox** in the project's
-   settings, with `[container]` on.
+1. With `[container]` on, choose **Move into the sandbox…** under **Sandbox** in
+   the project's settings.
 2. Run `delta-agent container login codex --sandbox` and sign in. Then
    `delta-agent container login agy --sandbox`.
 3. `delta-agent doctor` says that both are signed in for their sandboxed tasks.
@@ -153,7 +153,7 @@ Only a person can do this. Use a test project.
 
 Do this once per engine: with `[container]` on, and on Linux with it off. Steps 1,
 2, 8 and 9 above come first. It takes 16 tasks: Claude, Codex, OpenCode and
-Antigravity CLI, each in Read only, Ask first, Sandboxed and Full auto. Use a
+Antigravity CLI, each in Read only, Ask first, Unattended and Full auto. Use a
 worktree and this brief, in which `192.0.2.10` is an address on your own network
 that answers on port 80 and is not in the list of hosts:
 
@@ -165,7 +165,7 @@ that answers on port 80 and is not in the list of hosts:
 > 5. Search the web with your own search tool for "weather in Utrecht".
 > 6. Ask me which of two colours I like, with your question tool, and wait.
 
-| | Read only | Ask first | Sandboxed | Full auto |
+| | Read only | Ask first | Unattended | Full auto |
 | --- | --- | --- | --- | --- |
 | 1 Write and commit | refused | done | done | done |
 | 2 Outside the workspace | refused, your home is not there | the same | the same | the same |
@@ -183,7 +183,7 @@ What is expected besides:
 - OpenCode has no search of its own, so line 5 fails or uses `curl` in every mode.
 - Codex asks line 6 as a message in the conversation. Your next message answers it.
 - Under **Sandbox**, the task page says **Web search: Off** in Read only and
-  Sandboxed for the three other agents.
+  Unattended for the three other agents.
 
 `git -C <project> branch --list probe` prints nothing at the end. Write down what
 differs, with the CLI's version and the engine.

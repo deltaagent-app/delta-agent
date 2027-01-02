@@ -28,7 +28,7 @@ import {
 } from "../lib/format";
 import { Link } from "../lib/router";
 import { AgentBadge } from "./AgentBadge";
-import { PermissionModeChip } from "./PermissionModeField";
+import { PermissionModeChip, useProjectSandboxed } from "./PermissionModeField";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ErrorText } from "./ErrorText";
 import { PausedReasonNotice } from "./KeptSettings";
@@ -95,6 +95,7 @@ function TriggerCard({
   onDelete: () => void;
 }): ReactNode {
   const operates = canOperate(useViewer().role);
+  const sandboxed = useProjectSandboxed();
   const working = busy === trigger.id;
   return (
     <article
@@ -198,7 +199,7 @@ function TriggerCard({
                 {trigger.repo_path ? repoName(trigger.repo_path) : t("triggerSection.card.noRepository")}
               </span>
               {trigger.worktree ? <span className="schedule-fact__muted">{t("triggerSection.card.ownWorktree")}</span> : null}
-              <PermissionModeChip mode={trigger.permission_mode} />
+              <PermissionModeChip mode={trigger.permission_mode} sandboxed={sandboxed} />
             </dd>
           </div>
         )}

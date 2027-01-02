@@ -897,6 +897,7 @@ function SecurityStep(props: StepProps): ReactNode {
         onChange={(next) => {
           if (next) setMode(next);
         }}
+        sandboxed={project?.sandbox}
         disabled={saving}
         note={
           project

@@ -76,7 +76,7 @@ func TestSandboxWithoutAnEngineFailsTheStart(t *testing.T) {
 			if l.task.Status != model.TaskFailed {
 				t.Fatalf("task is %s", l.task.Status)
 			}
-			for _, want := range append(tc.want, "[container]", "switch the project's sandbox off") {
+			for _, want := range append(tc.want, "[container]", "move the project out of the sandbox") {
 				if !strings.Contains(l.task.Error, want) {
 					t.Errorf("error lacks %q: %s", want, l.task.Error)
 				}

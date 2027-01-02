@@ -1053,7 +1053,7 @@ func checkGit(ctx context.Context, rep health.Reporter) {
 		c.Status = health.Fail
 		c.Summary, c.SummaryMsg = msgGitMissing.Say(nil)
 		c.Explain, c.ExplainMsg = msgGitMissingExplain.Say(nil)
-		c.Fix = health.NewFix(msgGitMissingFix, nil).WithCommand(installCommand("git"))
+		c.Fix = health.NewFix(msgGitMissingFix, nil).WithCommand(health.InstallCommand("git"))
 		rep.Check(c)
 		return
 	}
@@ -1073,7 +1073,7 @@ func checkGit(ctx context.Context, rep health.Reporter) {
 		if errors.As(err, &exit) {
 			c.Detail = firstLine(string(exit.Stderr), err)
 		}
-		c.Fix = health.NewFix(msgGitMissingFix, nil).WithCommand(installCommand("git"))
+		c.Fix = health.NewFix(msgGitMissingFix, nil).WithCommand(health.InstallCommand("git"))
 		if hostOS == "darwin" {
 			c.Fix = health.NewFix(msgGitAppleFix, nil).WithCommand("xcode-select --install")
 		}

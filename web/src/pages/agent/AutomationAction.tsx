@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { permissionModeLabel, usePermissionModes } from "../../components/PermissionModeField";
+import { permissionModeLabel, usePermissionModes, useProjectSandboxed } from "../../components/PermissionModeField";
 import { t } from "../../i18n";
 import type { AgentAction } from "../../lib/api";
 import { agentLabel, formatDurationSeconds, formatRunTime, formatRunTimeIn, scheduleCadenceLabel, scheduleZoneNote } from "../../lib/format";
@@ -117,6 +117,7 @@ function NextRuns({ runs, facts }: { runs: readonly string[]; facts: AutomationF
 /** Everything the action covers: when, what and with which options. */
 function Body({ action }: { action: AgentAction }): ReactNode {
   const { data: modes } = usePermissionModes();
+  const sandboxed = useProjectSandboxed(action.project?.id);
   const { input, next_runs: runs = [] } = action;
   const shown = shownOf(action);
   if (!shown) return <p className="agent-file__shared-title">{action.title}</p>;
@@ -129,7 +130,7 @@ function Body({ action }: { action: AgentAction }): ReactNode {
     const none = t("agentAction.none");
     return <Row label={label}>{now && before !== after ? <Becomes now={before || none}>{after || none}</Becomes> : after}</Row>;
   };
-  const mode = (value: string | undefined) => (value ? permissionModeLabel(modes, value) : "");
+  const mode = (value: string | undefined) => (value ? permissionModeLabel(modes, value, sandboxed) : "");
   const prompt = text(input.prompt);
   const renamed = shown.name && shown.name !== action.title;
   return (

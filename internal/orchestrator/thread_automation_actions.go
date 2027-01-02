@@ -844,7 +844,7 @@ func (o *Orchestrator) editedAutomation(ctx context.Context, c Caller, project, 
 	}
 	if mode := c.beyond(a); mode != "" {
 		return nil, conflict("its tasks run in %s, which is more than an agent can set up in this project (%s); the person can change it on the Automations page",
-			permissionLabel(mode), permissionLabel(c.permission))
+			modeLabel(c.sandboxed, mode), modeLabel(c.sandboxed, c.permission))
 	}
 	return &a, nil
 }

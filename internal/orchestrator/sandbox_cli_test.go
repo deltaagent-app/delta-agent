@@ -216,11 +216,11 @@ func TestAddedAgentsHaveTheFourModes(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := model.Run{ID: "run_x", AgentKind: "aider", PermissionMode: model.PermissionReadOnly}
-	if r, err := o.runSandbox(ctx, view.Task, run); r != nil || !errors.Is(err, ErrInvalid) {
+	if r, _, err := o.runSandbox(ctx, view.Task, run); r != nil || !errors.Is(err, ErrInvalid) {
 		t.Errorf("a start in Read only with the sandbox off again: %+v, %v", r, err)
 	}
 	run.PermissionMode = model.PermissionCLI
-	if r, err := o.runSandbox(ctx, view.Task, run); r != nil || err != nil {
+	if r, _, err := o.runSandbox(ctx, view.Task, run); r != nil || err != nil {
 		t.Errorf("a start with its own settings: %+v, %v", r, err)
 	}
 }

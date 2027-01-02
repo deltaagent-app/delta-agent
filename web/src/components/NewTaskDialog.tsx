@@ -1295,6 +1295,7 @@ export function NewTaskDialog({
                       onChange={setPermissionMode}
                       inherit={permissionInherit}
                       agentKind={agent}
+                      sandboxed={project?.sandbox}
                       disabled={busy}
                       isOptional
                       note={bakeOff ? t("newTaskDialog.permission.bakeOffNote") : undefined}

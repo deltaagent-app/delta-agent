@@ -114,7 +114,10 @@ func projectWithHosts(t *testing.T) (*Orchestrator, *model.Project) {
 		c.TaskScope.MemoryMax, c.TaskScope.MemoryHigh = "8G", "6G"
 	})
 	p := createTestProject(t, o, "Atlas", newGitRepo(t))
-	set := SandboxProjectInput{Enabled: boolp(true), Hosts: hostList("db.internal:5432"), CPUs: strp("4")}
+	if _, err := o.SetProjectSandbox(context.Background(), p.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	set := SandboxProjectInput{Hosts: hostList("db.internal:5432"), CPUs: strp("4")}
 	got, err := o.UpdateProjectSandbox(context.Background(), p.ID, set)
 	if err != nil || !got.Sandbox || got.SandboxSettings.CPUs != "4" {
 		t.Fatalf("UpdateProjectSandbox = %+v, %v", got, err)
@@ -129,7 +132,7 @@ func taskRecipe(t *testing.T, o *Orchestrator, id, mode string) *model.SandboxRe
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := o.runSandbox(context.Background(), *task, model.Run{AgentKind: "claude", PermissionMode: mode})
+	r, _, err := o.runSandbox(context.Background(), *task, model.Run{AgentKind: "claude", PermissionMode: mode})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +145,10 @@ func TestProjectsHaveTheirOwnSandbox(t *testing.T) {
 	o, first := projectWithHosts(t)
 	ctx := context.Background()
 	second := createTestProject(t, o, "Borealis", t.TempDir())
-	if _, err := o.UpdateProjectSandbox(ctx, second.ID, SandboxProjectInput{Enabled: boolp(true), Memory: strp("2g")}); err != nil {
+	if _, err := o.SetProjectSandbox(ctx, second.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.UpdateProjectSandbox(ctx, second.ID, SandboxProjectInput{Memory: strp("2g")}); err != nil {
 		t.Fatal(err)
 	}
 	recipe := func(projectID string, in *SandboxInput) *model.SandboxRecipe {

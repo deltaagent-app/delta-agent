@@ -521,8 +521,10 @@ A check of a task in a project's sandbox gets that task's hosts, limits and acce
 instead, and a home folder without sign-ins; see
 [The sandbox of a project](/docs/user/concepts/permissions.md#the-sandbox-of-a-project).
 
-**Permission modes in a container.** The container is not a substitute for
-the agents' own sandboxes: on the `full` network it still reaches the
+**Permission modes in a container.** This is about projects that do not run in
+[Delta Agent's sandbox](/docs/user/concepts/permissions.md#the-sandbox-of-a-project);
+there the container itself holds the mode, and none of what follows applies.
+The container is not a substitute for the agents' own sandboxes: on the `full` network it still reaches the
 internet, and the container home (every agent's sign-in and settings) and the
 repository's git folder are writable in it. So Sandboxed keeps its meaning:
 Claude's sandbox (Sandboxed) and Codex's (every mode but Full auto: Codex

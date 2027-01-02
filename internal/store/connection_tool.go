@@ -14,7 +14,11 @@ const connectionToolColumns = `project_id, connection_id, tool, setting, reads, 
 // ConnectionTools are what a project knows and decided about the tools of a
 // connection, by name; connectionID "" reads those of all its connections.
 func (s *Store) ConnectionTools(ctx context.Context, projectID, connectionID string) ([]model.ConnectionTool, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+connectionToolColumns+` FROM connection_tool
+	return connectionTools(ctx, s.db, projectID, connectionID)
+}
+
+func connectionTools(ctx context.Context, q sqlQueryer, projectID, connectionID string) ([]model.ConnectionTool, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+connectionToolColumns+` FROM connection_tool
 		WHERE project_id = ? AND (? = '' OR connection_id = ?) ORDER BY connection_id, tool`, projectID, connectionID, connectionID)
 	if err != nil {
 		return nil, wrap("connection tools", err)

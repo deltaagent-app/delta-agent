@@ -517,7 +517,7 @@ func (o *Orchestrator) planQueuedEdit(ctx context.Context, task model.Task, in E
 		}
 		if c := in.caller; c.Agent && !c.thread && (c.TaskID == "" || task.CreatedByTaskID != c.TaskID) && !o.modeWithinProject(ctx, task.ProjectID, mode, permissionModeOf(task)) {
 			return edit, nil, "", humanGate("an agent can give more permission only to a task its own task created; another waiting task goes from %s to %s only by the human's decision",
-				permissionLabel(permissionModeOf(task)), permissionLabel(mode))
+				o.projectModeLabel(ctx, task.ProjectID, permissionModeOf(task)), o.projectModeLabel(ctx, task.ProjectID, mode))
 		}
 		if mode != task.PermissionMode {
 			edit.PermissionMode, edit.PermissionWas = &mode, in.modeWas

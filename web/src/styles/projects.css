@@ -1074,3 +1074,144 @@
   font-size: var(--fs-12);
   line-height: 1.5;
 }
+
+.sandbox-field {
+  display: grid;
+  gap: 8px;
+}
+
+.sandbox-field__title,
+.sandbox-changes__title {
+  margin: 0;
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.sandbox-field__state,
+.sandbox-move__lead,
+.sandbox-outside {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.sandbox-field__moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sandbox-field__history {
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+}
+
+.sandbox-field__history summary {
+  padding-block: 4px;
+  cursor: pointer;
+}
+
+.sandbox-field__history ol {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0 0 0 16px;
+  list-style: none;
+}
+
+/* A project's move: each value now, what it becomes, and what that means. */
+.sandbox-move,
+.sandbox-changes,
+.sandbox-move__engine,
+.sandbox-move__settle {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.sandbox-move__engine,
+.sandbox-move__settle {
+  gap: 8px;
+}
+
+.sandbox-move__settle .form-hint {
+  margin: 0;
+}
+
+.sandbox-changes__list {
+  margin: 6px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--border-soft);
+  list-style: none;
+}
+
+.sandbox-changes__row {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 4px 20px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--border-soft);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.sandbox-changes__row p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.sandbox-changes__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-weight: 600;
+}
+
+.sandbox-changes__modes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  color: var(--text-secondary);
+}
+
+.sandbox-changes__modes > svg {
+  flex: none;
+  color: var(--faint);
+}
+
+.sandbox-changes__modes > strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.sandbox-changes__means {
+  display: grid;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+.sandbox-move__stays ul {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+@media (max-width: 720px) {
+  .sandbox-changes__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.sandbox-field__state > strong {
+  display: block;
+  color: var(--text);
+  font-size: var(--fs-13);
+}

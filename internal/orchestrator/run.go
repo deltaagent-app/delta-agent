@@ -555,13 +555,18 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 	// What the run may reach is settled once, here: every step below works
 	// from the recipe stored with the run. Nil in a project without the
 	// sandbox.
-	recipe, err := o.runSandbox(ctx, *task, run)
+	recipe, exception, err := o.runSandbox(ctx, *task, run)
 	if err == nil && resumeFrom != nil && recipe.HomeShared() != resumeFrom.Sandbox.HomeShared() {
 		err = errors.New("the task's home changed while it was starting; start it again")
 	}
 	if err == nil && recipe != nil {
 		run.Sandbox = recipe
 		err = o.startSetSandbox(ctx, taskID, att, run.ID, recipe)
+	}
+	if err == nil && exception != nil {
+		// Kept with the run: its task shows it whatever the project does later.
+		run.SandboxException = exception
+		err = o.startWrite(taskID, att, func() error { return o.st.SetRunSandboxException(ctx, run.ID, exception) })
 	}
 	if err != nil {
 		if errors.Is(err, errStartCancelled) {
@@ -1974,12 +1979,18 @@ func (o *Orchestrator) startSetModel(ctx context.Context, taskID string, att *st
 // startSetSandbox records the recipe a run starts with, refused once a stop or
 // done won the attempt.
 func (o *Orchestrator) startSetSandbox(ctx context.Context, taskID string, att *startAttempt, runID string, recipe *model.SandboxRecipe) error {
+	return o.startWrite(taskID, att, func() error { return o.st.SetRunSandbox(ctx, runID, recipe) })
+}
+
+// startWrite makes one write of a start, refused once a stop or done won the
+// attempt.
+func (o *Orchestrator) startWrite(taskID string, att *startAttempt, write func() error) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if !o.startWriteAllowedLocked(taskID, att) {
 		return errStartCancelled
 	}
-	return o.st.SetRunSandbox(ctx, runID, recipe)
+	return write()
 }
 
 // cancelStart cleans up a start attempt that lost to a user stop/done and

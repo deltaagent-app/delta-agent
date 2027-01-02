@@ -14,7 +14,7 @@ was used.
 
 `sandboxCLIs` in `internal/orchestrator/sandbox_cli.go` holds this table.
 
-| CLI, version | Start in every mode | Web search off (Read only, Sandboxed) |
+| CLI, version | Start in every mode | Web search off (Read only, Unattended) |
 | --- | --- | --- |
 | Claude Code 2.1.358 | `--permission-mode bypassPermissions` | `--disallowedTools=WebSearch` |
 | Codex 0.180.0 | `-s danger-full-access -a never` | `-c web_search="disabled"` |
@@ -93,7 +93,7 @@ A connection to an unlisted host waits up to 30 seconds in Ask first
 ## What the CLIs ask for by themselves
 
 Seen at a start without an account. In Ask first each new host is a question to
-the person; in Read only and Sandboxed it is refused.
+the person; in Read only and Unattended it is refused.
 
 | | Hosts |
 | --- | --- |

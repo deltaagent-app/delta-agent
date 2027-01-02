@@ -16,16 +16,14 @@ export function sandboxLevelText(level: string): string {
 
 /** A project's sandbox settings as its form holds them. */
 export interface SandboxDraft {
-  enabled: boolean;
   hosts: string;
   cpus: string;
   memory: string;
   direct: boolean;
 }
 
-export function sandboxDraft(enabled: boolean, settings?: SandboxSettings): SandboxDraft {
+export function sandboxDraft(settings?: SandboxSettings): SandboxDraft {
   return {
-    enabled,
     hosts: (settings?.hosts ?? []).join("\n"),
     cpus: settings?.cpus ?? "",
     memory: settings?.memory ?? "",
@@ -34,13 +32,9 @@ export function sandboxDraft(enabled: boolean, settings?: SandboxSettings): Sand
 }
 
 /** What the draft changes, null for nothing. */
-export function sandboxChange(
-  draft: SandboxDraft,
-  saved: SandboxDraft,
-): (Partial<SandboxSettings> & { enabled?: boolean }) | null {
+export function sandboxChange(draft: SandboxDraft, saved: SandboxDraft): Partial<SandboxSettings> | null {
   const hosts = parseHosts(draft.hosts);
   const change = {
-    ...(draft.enabled === saved.enabled ? {} : { enabled: draft.enabled }),
     ...(hosts.join("\n") === parseHosts(saved.hosts).join("\n") ? {} : { hosts }),
     ...(draft.cpus.trim() === saved.cpus ? {} : { cpus: draft.cpus.trim() }),
     ...(draft.memory.trim() === saved.memory ? {} : { memory: draft.memory.trim() }),

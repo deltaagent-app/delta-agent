@@ -459,6 +459,8 @@ var humanGateRoutes = []struct{ method, pattern string }{
 	// What holds the project's agents is not theirs to loosen.
 	{http.MethodPut, "/api/projects/*/sandbox"},
 	{http.MethodPut, "/api/projects/*/sandbox/personal"},
+	{"", "/api/projects/*/sandbox/move"},
+	{http.MethodGet, "/api/projects/*/sandbox/moves"},
 	{http.MethodPut, "/api/spend-policy"},
 	{http.MethodDelete, "/api/projects/*"},
 	// Deleting a sample removes its folder, its worktrees and its tasks.

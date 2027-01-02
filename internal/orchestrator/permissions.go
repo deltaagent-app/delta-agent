@@ -469,6 +469,12 @@ type PermissionModes struct {
 	// CLIDefaults says, per agent kind, what the cli mode currently means
 	// according to that CLI's own configuration, when it can be read.
 	CLIDefaults map[string]string `json:"cli_defaults,omitempty"`
+	// Sandbox holds the modes of a project that runs its tasks in the sandbox.
+	// There every mode starts an agent CLI the same way, so they name no flags.
+	Sandbox []PermissionModeInfo `json:"sandbox"`
+	// NewProjectsInSandbox is set when a new project starts there
+	// (newProjectsInSandbox).
+	NewProjectsInSandbox bool `json:"new_projects_in_sandbox"`
 	// Container names the engine (docker or podman) agents run in when
 	// [container] is on; empty when they run on the host.
 	Container string `json:"container,omitempty"`
@@ -500,6 +506,37 @@ func permissionLabel(mode string) string {
 	}
 	return mode
 }
+
+// sandboxLabels are the label and summary of each mode of a project that runs
+// its tasks in the sandbox (sandboxModes), as permissionLabels holds them for
+// any other; the panel's copy is permissionModeField.sandbox.*.
+var sandboxLabels = map[string][2]string{
+	model.PermissionReadOnly: {"Read only",
+		"Looks around and runs commands, but changes nothing in the workspace and reaches only its model."},
+	model.PermissionAsk: {"Ask first",
+		"Works freely inside the sandbox; asks you about a new host, a push or a secret that asks."},
+	model.PermissionSandbox: {"Unattended",
+		"Works freely inside the sandbox and never asks; anything outside it is refused."},
+	model.PermissionFull: {"Full auto",
+		"Works freely inside the sandbox with the public internet, but without your home folder, this machine's services or the local network."},
+}
+
+// modeLabel is permissionLabel for a task of a project that runs its tasks in
+// the sandbox or of one that does not. In the sandbox Auto-edit and the agent's
+// own settings are Ask first (sandboxMode).
+func modeLabel(sandboxed bool, mode string) string {
+	if !sandboxed {
+		return permissionLabel(mode)
+	}
+	column, err := sandboxMode(mode)
+	if err != nil {
+		return mode
+	}
+	return sandboxLabels[column][0]
+}
+
+// label is the display name of mode where the agent works.
+func (p ownPermission) label(mode string) string { return modeLabel(p.sandboxed, mode) }
 
 // permissionNeverAsks reports whether mode never stops for an approval.
 func permissionNeverAsks(mode string) bool {
@@ -537,6 +574,13 @@ func (o *Orchestrator) PermissionModes(ctx context.Context) *PermissionModes {
 			info.Agents[kind] = pl
 		}
 		out.Modes = append(out.Modes, info)
+	}
+	out.NewProjectsInSandbox = newProjectsInSandbox
+	for _, mode := range sandboxModes {
+		out.Sandbox = append(out.Sandbox, PermissionModeInfo{
+			ID: mode, Label: sandboxLabels[mode][0], Summary: sandboxLabels[mode][1],
+			NeverAsks: mode != model.PermissionAsk, Agents: map[string]permissionLaunch{},
+		})
 	}
 	defaults := map[string]string{}
 	if acct, err := o.claudeAccount(ctx, ""); err == nil {
@@ -719,7 +763,7 @@ func (o *Orchestrator) limitAgentPermission(ctx context.Context, c Caller, mode 
 	}
 	if explicit {
 		return "", humanGate("an agent can give a task at most its own task's permission mode (%s); %s is the human's decision",
-			permissionLabel(own.mode), permissionLabel(mode))
+			own.label(own.mode), own.label(mode))
 	}
 	return own.mode, nil
 }
@@ -733,7 +777,7 @@ func (o *Orchestrator) authorizePermissionEdit(ctx context.Context, c Caller, wh
 		return err
 	}
 	return humanGate("this %s runs in %s, more than this task's own permission mode (%s); only the human can change it",
-		what, permissionLabel(stored), permissionLabel(own.mode))
+		what, own.label(stored), own.label(own.mode))
 }
 
 // authorizeAgentMessage refuses an agent's message to a live task whose run
@@ -774,17 +818,17 @@ func (o *Orchestrator) authorizeAgentMessage(ctx context.Context, c Caller, task
 		return nil
 	}
 	if c.thread {
-		return beyondProjectDefault(task, mode, own.mode)
+		return beyondProjectDefault(task, mode, own)
 	}
 	return humanGate("task %s runs in %s, more than this task's own permission mode (%s); an agent cannot instruct it, so ask the human to send the message",
-		taskID, permissionLabel(mode), permissionLabel(own.mode))
+		taskID, own.label(mode), own.label(own.mode))
 }
 
 // beyondProjectDefault refuses an agent of Agent mode a task that runs with
 // more autonomy than its project gives a task by default.
-func beyondProjectDefault(task model.Task, mode, own string) error {
+func beyondProjectDefault(task model.Task, mode string, own ownPermission) error {
 	return humanGate("the task %q runs in %s, more than this project's default (%s); an agent cannot instruct or retry it, so the person has to do that on the task's page",
-		truncate(task.Title, 120), permissionLabel(mode), permissionLabel(own))
+		truncate(task.Title, 120), own.label(mode), own.label(own.mode))
 }
 
 // resolveTaskPermission decides a new task's mode. An explicit request wins;

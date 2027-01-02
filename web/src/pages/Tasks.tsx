@@ -61,7 +61,7 @@ import {
 } from "../lib/subtasks";
 import { AgentBadge } from "../components/AgentBadge";
 import { CodeQuestionMark } from "../components/CodeQuestion";
-import { PermissionModeChip } from "../components/PermissionModeField";
+import { OutsideSandboxChip, PermissionModeChip } from "../components/PermissionModeField";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import { KeyHint } from "../components/KeyHint";
@@ -1136,7 +1136,8 @@ function TaskRow({
           <span className="task-row__line">
             {/* First on the line, so Full auto rows line up down the list;
                 the agent column has no room to spare for it. */}
-            <PermissionModeChip mode={task.permission_mode} cautionOnly />
+            <PermissionModeChip mode={task.permission_mode} sandboxed={task.sandbox_state === "sandbox"} cautionOnly />
+            <OutsideSandboxChip state={task.sandbox_state} />
             {task.question ? <CodeQuestionMark /> : null}
             {repo ? (
               <span className="task-row__repo-inline" title={task.repo_path}>

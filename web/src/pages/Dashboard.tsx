@@ -59,7 +59,7 @@ import {
 import { AgentBadge } from "../components/AgentBadge";
 import { Ago, ClockText } from "../components/Ago";
 import { CodeQuestionMark } from "../components/CodeQuestion";
-import { PermissionModeChip } from "../components/PermissionModeField";
+import { OutsideSandboxChip, PermissionModeChip } from "../components/PermissionModeField";
 import {
   DialogChoices,
   describeChoice,
@@ -227,7 +227,8 @@ const RunRow = memo(function RunRow({
             </span>
           ) : null}
           <AgentBadge kind={run.agent_kind} />
-          <PermissionModeChip mode={run.permission_mode} cautionOnly />
+          <PermissionModeChip mode={run.permission_mode} sandboxed={run.sandbox_state === "sandbox"} cautionOnly />
+          <OutsideSandboxChip state={run.sandbox_state} />
           {run.question ? <CodeQuestionMark /> : null}
           <SecretChip count={run.pending_secret_requests} />
           <SandboxAskChip count={run.pending_sandbox_questions} />
@@ -378,7 +379,8 @@ const CallCard = memo(function CallCard({
       <header className="call__head">
         <StatusPill status={run.status} />
         <AgentBadge kind={run.agent_kind} />
-        <PermissionModeChip mode={run.permission_mode} cautionOnly />
+        <PermissionModeChip mode={run.permission_mode} sandboxed={run.sandbox_state === "sandbox"} cautionOnly />
+        <OutsideSandboxChip state={run.sandbox_state} />
         {run.question ? <CodeQuestionMark /> : null}
         <span className="call__repo mono" title={run.repo_path}>
           {shortPath(run.repo_path)}
@@ -565,7 +567,8 @@ const QueueRow = memo(function QueueRow({
             </span>
           ) : null}
           <AgentBadge kind={task.agent_kind} />
-          <PermissionModeChip mode={task.permission_mode} cautionOnly />
+          <PermissionModeChip mode={task.permission_mode} sandboxed={task.sandbox_state === "sandbox"} cautionOnly />
+          <OutsideSandboxChip state={task.sandbox_state} />
           {task.question ? <CodeQuestionMark /> : null}
           <span className="mono queue__repo">{shortPath(task.repo_path)}</span>
         </span>

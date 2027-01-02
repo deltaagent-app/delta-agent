@@ -1300,9 +1300,9 @@
 }
 
 /* A task's or automation's permission mode. Plain lettering on a seam: the
-   mode is configuration, not state. Full auto (no sandbox, never asks) is
-   the one caution, so it letters in yellow without a fill, below any held
-   agent on the panel. */
+   mode is configuration, not state. Full auto without a sandbox and an
+   exception outside it are the cautions, so they letter in yellow without a
+   fill, below any held agent on the panel. */
 .permission-chip {
   display: inline-flex;
   flex: none;
@@ -1323,12 +1323,12 @@
   color: var(--faint);
 }
 
-.permission-chip[data-mode="full"] {
+.permission-chip[data-caution] {
   border-color: var(--amber-border);
   color: var(--on-yellow);
 }
 
-.permission-chip[data-mode="full"] > svg {
+.permission-chip[data-caution] > svg {
   color: var(--on-yellow);
 }
 

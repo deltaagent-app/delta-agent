@@ -138,6 +138,7 @@ import type {
   WebhookDeliveryState,
   WebhookDestination,
 } from "./api";
+import { createSandboxMoveMock } from "./mockSandboxMove";
 import { mockDirectRecipe, mockSandboxRecipe, mockSandboxView, mockTaskSandbox } from "./sandboxMock";
 import { textHash } from "./agentProposals";
 import { memoryCategoryLabel } from "./knowledge";
@@ -7490,6 +7491,13 @@ function runSummary(record: MockRecord): RunSummary | undefined {
 }
 
 /** A compact task list row: no context, prompt excerpt, reduced run. */
+/** Where the task's run works: what it started with, and for a queued one what its project does now. */
+function sandboxStateOf({ task, run }: MockRecord): import("./api").SandboxState {
+  if (task.status !== "queued" && run) return run.sandbox ? "sandbox" : (task.sandbox_state ?? "off");
+  const project = mockProjectById(taskProjectId(task));
+  return project?.sandbox ? "sandbox" : project?.sandbox_exception ? "outside" : "off";
+}
+
 function taskSummary(record: MockRecord): TaskSummary {
   const {
     context: _context,
@@ -7502,6 +7510,7 @@ function taskSummary(record: MockRecord): TaskSummary {
   return clone({
     ...base,
     prompt: promptExcerpt(record.task.prompt),
+    sandbox_state: sandboxStateOf(record),
     issue: issueMock().ref(record.task.issue_id),
     profile: taskProfile(record),
     ...viewWarning(record),
@@ -7570,6 +7579,10 @@ function taskDetail(record: MockRecord): Task {
     merge_follow: mergeFollowMock.of(record.task.id),
     // The server serves every filed task's project; seeds leave it implied.
     project_id: taskProjectId(record.task),
+    sandbox_state: sandboxStateOf(record),
+    sandbox_exception: sandboxStateOf(record) === "outside"
+      ? (record.task.sandbox_exception ?? mockProjectById(taskProjectId(record.task))?.sandbox_exception)
+      : undefined,
     issue: issueMock().ref(record.task.issue_id),
     profile: taskProfile(record),
     ...viewWarning(record),
@@ -7728,6 +7741,7 @@ function dashboardRun(record: MockRecord): DashboardRun {
     repo_path: record.task.repo_path,
     agent_kind: record.task.agent_kind,
     permission_mode: record.run?.permission_mode || record.task.permission_mode,
+    sandbox_state: sandboxStateOf(record),
     status: record.task.status,
     started_at: startedAt,
     last_activity_at: lastActivity,
@@ -7977,6 +7991,36 @@ function pullRequestsMock(): PullRequestsMock {
 let connectionsMockInstance: ConnectionsMock | null = null;
 
 /** Connections, secrets and consent requests, created on first use. */
+let sandboxMovesInstance: ReturnType<typeof createSandboxMoveMock> | undefined;
+/** A project's moves into the sandbox and back, over the mock's own rows. */
+function sandboxMoves() {
+  const of = <T extends { project_id?: string }>(items: T[], project: Project) =>
+    items.filter((item) => (item.project_id ?? MOCK_ATLAS_ID) === project.id);
+  sandboxMovesInstance ??= createSandboxMoveMock({
+    rows: (project) => [
+      { kind: "template", rows: of(templates, project) },
+      { kind: "profile", rows: of(profiles, project) },
+      { kind: "schedule", rows: of(schedules, project) },
+      { kind: "trigger", rows: of(triggers, project) },
+    ],
+    rules: (project) => dialogRules.filter((rule) => rule.project_id === project.id),
+    notice: () => claudeWarning,
+    acceptNotice: () => {
+      claudeWarning = { ...claudeWarning, accepted_by: "Operator", accepted_by_id: "operator", accepted_at: nowIso() };
+    },
+    tasks: (project) => {
+      const mine = [...records.values()].filter((record) => taskProjectId(record.task) === project.id);
+      return {
+        queued: mine.filter((record) => record.task.status === "queued").length,
+        live: mine.filter((record) => ["starting", "running", "needs_input"].includes(record.task.status)).length,
+      };
+    },
+    makeId: () => makeId("sbm"),
+    now: nowIso,
+  });
+  return sandboxMovesInstance;
+}
+
 let sandboxAsksInstance: ReturnType<typeof createSandboxQuestionsMock> | undefined;
 function sandboxAsks() {
   sandboxAsksInstance ??= createSandboxQuestionsMock({
@@ -13316,6 +13360,16 @@ export async function mockRequest(
     return { status: 200, body: clone(withProjectStats(project)) };
   }
 
+  const moveMatch = pathname.match(/^\/api\/projects\/([^/]+)\/sandbox\/(moves?)$/);
+  if (moveMatch) {
+    const project = mockProjects.find((item) => item.id === decodeURIComponent(moveMatch[1]));
+    if (!project) return fail(404, "not_found", "Project not found");
+    if (moveMatch[2] === "moves") return { status: 200, body: clone(sandboxMoves().history(project)) };
+    if (method === "GET") return clone(sandboxMoves().preview(project, url.searchParams.get("to") ?? ""));
+    const moved = sandboxMoves().move(project, bodyObject(body) as unknown as import("./api").SandboxMoveInput);
+    return "status" in moved ? moved : { status: 200, body: clone(withProjectStats(moved)) };
+  }
+
   const projectMatch = pathname.match(/^\/api\/projects\/([^/]+)(?:\/([^/]+))?$/);
   if (projectMatch) {
     const id = decodeURIComponent(projectMatch[1]);
@@ -13361,9 +13415,8 @@ export async function mockRequest(
       return { status: 200, body: mockSandboxView(project) };
     }
     if (method === "PUT" && action === "sandbox") {
-      const { enabled, ...change } = bodyObject(body);
-      if (enabled === undefined && !Object.keys(change).length) return fail(400, "invalid", "nothing to change");
-      if (typeof enabled === "boolean") project.sandbox = enabled;
+      const change = bodyObject(body);
+      if (!Object.keys(change).length || "enabled" in change) return fail(400, "invalid", "name at least one of hosts, cpus, memory and network");
       project.sandbox_settings = { hosts: [], ...project.sandbox_settings, ...change };
       return { status: 200, body: clone(withProjectStats(project)) };
     }
