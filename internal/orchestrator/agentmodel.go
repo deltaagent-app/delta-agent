@@ -429,9 +429,12 @@ func (o *Orchestrator) runWithOpenCodeOn(ctx context.Context, h *host, dir strin
 			out []byte
 			err error
 		)
-		if h.remote() {
+		switch {
+		case h.sandboxed != nil:
+			out, err = o.runInRunSandbox(ctx, h, *h.sandboxed, dir, argv...)
+		case h.remote():
 			out, err = o.runInRunnerContainer(ctx, h, dir, argv...)
-		} else {
+		default:
 			out, err = o.runContainerOnce(ctx, h.home, dir, nil, argv...)
 		}
 		if err != nil {
@@ -891,6 +894,11 @@ func (o *Orchestrator) AgentModelsFor(ctx context.Context, q AgentModelsQuery) (
 		h = o.localHost()
 	}
 	p := modelPlace{h: h, kind: kind}
+	// OpenCode loads the plugins of a folder it is asked about, which a task
+	// working in that folder may have written. So nothing outside a run's
+	// sandbox asks it about a switched project: the menu then names no default,
+	// and a start reads it in the sandbox.
+	unnamed := false
 	if kind == transcript.AgentClaude {
 		acct, err := o.claudeAccount(ctx, q.Account)
 		if err != nil {
@@ -903,7 +911,7 @@ func (o *Orchestrator) AgentModelsFor(ctx context.Context, q AgentModelsQuery) (
 		project, err := o.getProject(ctx, projectID)
 		switch {
 		case err == nil:
-			if project.RunnerID == h.runnerID() {
+			if unnamed = kind == transcript.AgentOpenCode && project.Sandbox; !unnamed && project.RunnerID == h.runnerID() {
 				p.dir = filepath.Clean(project.Path)
 			}
 		case kind == transcript.AgentClaude && errors.Is(err, ErrNotFound):
@@ -913,6 +921,9 @@ func (o *Orchestrator) AgentModelsFor(ctx context.Context, q AgentModelsQuery) (
 		}
 	}
 	out := o.modelMenu(ctx, p, false)
+	if unnamed {
+		out.DefaultModel = ""
+	}
 	if hostErr != nil {
 		out.Error = fmt.Sprintf("%s cannot be asked which models it offers (%v); this server's are listed",
 			o.machineName(ctx, runnerID), hostErr)

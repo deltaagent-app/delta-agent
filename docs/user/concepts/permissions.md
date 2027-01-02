@@ -108,14 +108,27 @@ Auto-edit and Agent's own settings follow Ask first. One rule cannot always be
 enforced: a task with an API connection, or a secret it can read without asking,
 may hold a Git sign-in of its own, so its push rule is marked as not enforced.
 The task page shows the list under **Sandbox**, with that mark.
-Two things are outside it for now: the web search of Claude and Codex, which
-their provider does, and the project's checks, which run with the server's
-`[container]` network.
+One thing is outside it for now: the web search of Claude and Codex, which their
+provider does.
+
+**Checks.** A check can run code that the agent wrote, so the project's checks of
+such a task run in the same sandbox:
+
+- They reach the hosts the task's last run could, with the ones you allowed while
+  it ran. A check never asks you: another host is refused at once, and the check's
+  output names it.
+- They have the task's limits and see the task's files. They can read its commits,
+  not add any. In Read only they cannot change the workspace either, so a check
+  that writes build output there fails.
+- They have a home folder of their own, without any sign-in. It starts empty, so
+  the first check of a task downloads its packages again.
+- A check that cannot run this way fails and says why. On a runner that is an
+  older version, update the runner.
 
 - Two engines carry the list out, with the same limits. With
   [container isolation](/docs/user/guides/container-isolation.md#container-isolation)
-  on, every sandbox is a container. With it off, a Linux server (WSL 2 too)
-  uses [bubblewrap](#the-sandbox-without-containers).
+  on, every sandbox is a container. With it off, a Linux server uses
+  [bubblewrap](#the-sandbox-without-containers). On WSL 2 that is not tested yet.
 - Where neither works, new tasks fail to start with the reason and what to do.
   They never run without the sandbox. A runner needs containers and an
   up-to-date Delta Agent.
@@ -124,19 +137,21 @@ their provider does, and the project's checks, which run with the server's
 - An agent cannot change the switch, and an agent in Read only cannot start a
   task that changes files.
 
-**Home folder.** Each task has a home folder of its own, which stays until the task is
-deleted. It sees no other task's conversation, settings or caches, and no other
-agent's sign-in:
+**Home folder.** No task sees another agent's sign-in, or what is in your own home
+folder. Most tasks have a home folder of their own, which stays until the task is
+deleted; they see no other task's conversation, settings or caches. The others
+share a home with the tasks of the same agent:
 
 | Agent | What its tasks use |
 | --- | --- |
 | Codex, Antigravity CLI | A home of their own, and one sign-in for all tasks of that agent: run `delta-agent container login codex --sandbox` (or `agy`) once per machine. Codex tasks can change that sign-in, because Codex renews it |
-| Claude Code | A home of their own when [Delta Agent holds the account's sign-in](/docs/user/concepts/sign-ins.md#sign-ins-delta-agent-holds). Without one, the home that other tasks use too |
-| OpenCode | A home of their own on a provider whose key Delta Agent holds. Otherwise the home that other tasks use |
-| Agents you added | The home that other tasks use |
+| Claude Code | A home of their own when [Delta Agent holds the account's sign-in](/docs/user/concepts/sign-ins.md#sign-ins-delta-agent-holds). Without one, a home that all Claude Code tasks share: run `delta-agent container login claude --sandbox` once per machine, or the task does not start |
+| OpenCode | A home of their own on a provider whose key Delta Agent holds. Otherwise, also with a ChatGPT sign-in, a home that all OpenCode tasks share: sign in with `delta-agent container login opencode --sandbox` |
+| Agents you added | A home that all tasks of that agent share: sign in with `delta-agent container login KIND --sandbox`, with the agent's kind for KIND |
 
-The task page says under **Shared** what a task shares and with which tasks. A
-new home is empty, so a task downloads its packages again.
+A sign-in you made before with `delta-agent container login` without `--sandbox` does
+not count here. The task page says under **Shared** what a task shares and with
+which tasks. A new home is empty, so a task downloads its packages again.
 
 - **Bring my own agent instructions and skills** gives those tasks a read-only
   copy of, for example, your `~/.claude/CLAUDE.md` and skills. An admin switches
@@ -276,9 +291,8 @@ build. The agent sees:
 - the system's folders (`/usr` and what belongs to it) and its own CLI, read-only;
 - the workspace and the [task's own Git folder](#commits-of-a-task-in-the-sandbox),
   as the table above says;
-- a temp folder of its own, and [its own home folder](#the-sandbox-of-a-project)
-  or the one tasks share (`<data dir>/container-home`, or `[container] home`),
-  not yours;
+- a temp folder of its own, and [its own home folder or its
+  agent's](#the-sandbox-of-a-project), not yours;
 - no network but the way to the hosts in the table and to Delta Agent.
 
 Your home folder is not there, so neither are tools installed in it. List
@@ -293,17 +307,25 @@ tool_folders = ["~/.local/share/mise/installs/go/1.27"]
 Your home folder as a whole is refused, and so is a folder that holds Delta
 Agent's own data.
 
-- **Sign-ins.** `delta-agent container login codex --sandbox` (or `agy`) works
-  here too: without containers it runs the CLI installed on this machine. It
-  prints the address to open. Claude Code and OpenCode use the sign-in Delta Agent
-  holds; without one, sign the CLI in once with `HOME` set to the shared home.
+- **Sign-ins.** `delta-agent container login AGENT --sandbox` works here too:
+  without containers it runs the CLI installed on this machine. It prints the
+  address to open. Claude Code and OpenCode need it only without a sign-in or key
+  that Delta Agent holds.
 - **Limits.** The memory and processor limits apply as far as this machine can
   hold them; the task page shows the ones that do.
-- **Checks** of a task that ran in this sandbox run in it too. They can read the
-  repository, not commit to it.
 - **Is it allowed?** `delta-agent doctor` says whether bubblewrap is installed,
-  new enough and allowed to make a sandbox. Recent Ubuntu versions can block
-  it with AppArmor; doctor then shows the command that allows it.
+  new enough and allowed to make a sandbox.
+- **Ubuntu.** AppArmor lets only programs with a profile make a sandbox. Ubuntu
+  26.04 has that profile for bubblewrap in place. On 24.04, load it once with the
+  command doctor shows; it stays after a restart. Do not switch the restriction
+  off for the whole system: the profile is enough.
+- **Ubuntu, and an agent with a sandbox of its own.** With that profile no
+  sandbox starts inside another. So Claude Code does not start in Sandboxed, and
+  Codex only in Full auto. The start fails and names the modes that work.
+- **Snaps.** An agent CLI or Node.js that was installed as a snap cannot run in
+  this sandbox, and the start says so. Install it with its maker's installer or
+  npm. For another tool from a snap, such as Go, list its folder
+  (`/snap/go/current`) in `tool_folders`.
 - It does not go together with `[agent_user]`.
 
 #### Commits of a task in the sandbox
@@ -336,10 +358,39 @@ Some repositories need a word:
 | Repository | In the sandbox |
 | --- | --- |
 | Shallow clone, Git LFS, a clone that borrows from another, a detached HEAD, no commits yet | Works |
-| Submodules | Can be read and used; a commit inside a submodule needs a task of its own |
-| Partial clone, bare repository | The start is refused, with what to do |
+| Submodules | Those checked out before the start can be read and used. [Changing one](#submodules-in-the-sandbox) is not supported |
+| [Partial clone](#partial-clones-in-the-sandbox), bare repository | The start is refused, with what to do |
 | A merge or rebase that is not finished | The start is refused until you finish or abort it |
 | A folder without Git | Works, without commits |
+
+##### Submodules in the sandbox
+
+A submodule is a repository of its own, with its own remote. A task in the
+sandbox commits to one repository, the project's. So in the sandbox
+`git submodule update` and a commit inside a submodule fail with "Read-only file
+system", and the agent is told so at its start.
+
+- **To change a submodule**, add a checkout of its own repository as a project
+  and start the task there. Merge and push that first. Then set the parent to the
+  new commit in your own checkout: check it out in the submodule's folder, and
+  commit the folder in the parent.
+- **To let the agent read submodules**, check them out before the task starts. In
+  the project's own folder, run `git submodule update --init --recursive` once. A
+  new worktree starts without them: run it in the task's folder and retry the
+  task. The agent can also clone one into its folder itself when the sandbox
+  reaches its host and it needs no sign-in. Commits in such a clone are not
+  brought in.
+
+##### Partial clones in the sandbox
+
+A partial clone (`git clone --filter=…`) downloads missing files while Git works.
+That needs your Git sign-in, which the agent does not get. Delta Agent does not
+download them for you: it can be the whole history, and your clone would no longer
+be small. Choose one:
+
+- **Use a full clone** as the project's folder.
+- **Make this clone full** with the command in the message. It downloads
+  everything and then removes the settings that make the clone partial.
 
 ### Approval rules
 

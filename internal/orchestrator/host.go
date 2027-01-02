@@ -49,6 +49,9 @@ type host struct {
 	// box is the run whose bubblewrap sandbox the agent's home and CLI are
 	// in, or nil (forRun).
 	box *model.Run
+	// sandboxed is the run with a sandbox recipe that the launch is for, or
+	// nil (forRun): a command beside its agent gets that recipe too.
+	sandboxed *model.Run
 }
 
 // localHost is this machine.
@@ -189,9 +192,9 @@ func (h *host) rebase(path string) string {
 }
 
 // readHome is the home the agent's own files are read and written in, as
-// Delta Agent reaches it on the machine: the task's own or that of its
-// bubblewrap sandbox (forRun), else the container home or the agent user's
-// view, "" when agents run in the home of the user Delta Agent runs as.
+// Delta Agent reaches it on the machine: the run's in the sandbox (forRun),
+// else the container home or the agent user's view, "" when agents run in the
+// home of the user Delta Agent runs as.
 func (h *host) readHome() string {
 	switch {
 	case h.home != "":
@@ -202,27 +205,31 @@ func (h *host) readHome() string {
 	return h.rebase(h.o.agentReadHome())
 }
 
-// forRun is the machine h as run's agent sees it: with the task's own home
-// when the recipe gives it one, and with the CLI in the sandbox when
+// forRun is the machine h as run's agent sees it: with the home its recipe
+// gives it, the task's own or its agent's, and with the CLI in the sandbox when
 // bubblewrap carries the recipe out. A nil h stays nil.
 func (h *host) forRun(run model.Run) *host {
 	if h == nil || run.Sandbox == nil {
 		return h
 	}
 	out := *h
-	out.home, out.box = "", nil
-	if run.Sandbox.OwnHome() {
-		out.home = taskhome.Dir(h.dataDir(), run.TaskID)
-	}
+	out.home, out.box = taskhome.For(h.dataDir(), run.TaskID, run.AgentKind, run.Sandbox), nil
+	out.sandboxed = &run
 	if !h.remote() && !h.o.containerEnabled() {
 		out.box = &run
 	}
 	return &out
 }
 
+// hasHomeOf reports whether the home of h, when that is one of the sandbox, is
+// the one run has.
+func (h *host) hasHomeOf(run model.Run) bool {
+	return h.home == "" || run.Sandbox != nil && h.forRun(run).home == h.home
+}
+
 // runHome is where this machine's server reads the files of run's agent: the
-// task's own home, else the one its sandbox had, also once the configuration
-// no longer has that sandbox's engine, else agentReadHome.
+// task's own home or its agent's, else the one its sandbox had, also once the
+// configuration no longer has that sandbox's engine, else agentReadHome.
 func (o *Orchestrator) runHome(run model.Run) string {
 	if run.RunnerID != "" {
 		return o.agentReadHome()

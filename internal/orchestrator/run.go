@@ -556,7 +556,7 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 	// from the recipe stored with the run. Nil in a project without the
 	// sandbox.
 	recipe, err := o.runSandbox(ctx, *task, run)
-	if err == nil && resumeFrom != nil && recipe.OwnHome() != resumeFrom.Sandbox.OwnHome() {
+	if err == nil && resumeFrom != nil && recipe.HomeShared() != resumeFrom.Sandbox.HomeShared() {
 		err = errors.New("the task's home changed while it was starting; start it again")
 	}
 	if err == nil && recipe != nil {
@@ -3584,8 +3584,8 @@ func (o *Orchestrator) openTranscript(ctx context.Context, task model.Task, run 
 			// The log may be under another account: a shell function or
 			// alias named claude can drop CLAUDE_CONFIG_DIR. Say so and
 			// tail it from there.
-			// A task's own home has no other account to look under.
-			if !elsewhere && !run.Sandbox.OwnHome() && time.Now().After(deadline) {
+			// A home in the sandbox has no other account to look under.
+			if !elsewhere && !run.Sandbox.ApartHome() && time.Now().After(deadline) {
 				if actual, path, ok := o.findClaudeLogElsewhere(ctx, ref); ok {
 					if !o.taskHasHeldClaudeLogin(ctx, task) {
 						selected := o.claudeAccountForDir(ctx, selectedClaudeDir(ref))

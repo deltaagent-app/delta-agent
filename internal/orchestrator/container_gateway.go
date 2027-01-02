@@ -50,7 +50,8 @@ import (
 // removed by it once the run has ended; the port is kept in the gateway's
 // folder, so a restarted server listens on it again. One-shot containers
 // (project checks, probes, `opencode api`) on the allowlist network share
-// one proxy-only gateway.
+// one proxy-only gateway; a check of a sandboxed run has one of its own while
+// it runs (sandbox_check.go).
 //
 // The host network has no gateway: it reaches Delta Agent's API as the host
 // does. The allowlist network fails the start when its probe fails; the
@@ -86,6 +87,8 @@ type runGateway struct {
 
 	mu      sync.Mutex
 	blocked map[string]bool
+	// refused is what a check says of it below its output.
+	refused egress.Refusals
 
 	// relayMu serialises starting the relay container; relayOK is set
 	// once it runs with this gateway's port, guarded by relayMu.
@@ -416,6 +419,9 @@ func (o *Orchestrator) gatewayRelayLive(ctx context.Context, key string) bool {
 	if strings.HasPrefix(key, toolGatewayPrefix) {
 		return o.toolGatewayLive(key)
 	}
+	if container.IsCheckGatewayKey(key) {
+		return o.checkGatewayLive(key)
+	}
 	run, err := o.st.GetRun(ctx, key)
 	if err != nil {
 		return !errors.Is(err, store.ErrNotFound)
@@ -530,6 +536,9 @@ var (
 // host and port and at most maxEgressBlockNotes times a gateway: on the
 // task's timeline for a run's gateway, in the log for the shared one.
 func (o *Orchestrator) noteEgressBlocked(gw *runGateway, host string, port int, reason string) {
+	if container.IsCheckGatewayKey(gw.key) {
+		gw.refused.Note(host, port, reason)
+	}
 	key := net.JoinHostPort(host, strconv.Itoa(port))
 	gw.mu.Lock()
 	if gw.blocked == nil {
@@ -632,6 +641,12 @@ func (o *Orchestrator) sweepContainerGateways(ctx context.Context) {
 		if key == sharedGatewayKey {
 			// With containers off it serves the checks of bubblewrap runs.
 			if o.containerEnabled() && o.containerGatewayMode() != gatewayAllowlist {
+				o.closeGateway(key, true)
+			}
+			continue
+		}
+		if container.IsCheckGatewayKey(key) {
+			if !o.checkGatewayLive(key) {
 				o.closeGateway(key, true)
 			}
 			continue

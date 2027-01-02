@@ -111,7 +111,7 @@ func (o *Orchestrator) prepareRunnerContainerScope(ctx context.Context, h *host,
 	if run.Sandbox != nil && !runnerSandbox(h.rc.hello) {
 		return nil, errSandboxOldRunner
 	}
-	if run.Sandbox.OwnHome() && !h.rc.hello.Has(runnerapi.FeatureTaskHome) {
+	if !runnerMakesHome(h.rc.hello, run.Sandbox.HomeShared()) {
 		return nil, errTaskHomeOldRunner
 	}
 	binary := filepath.Base(o.agentBinary(run.AgentKind))
@@ -150,7 +150,7 @@ func (o *Orchestrator) prepareRunnerContainerScope(ctx context.Context, h *host,
 	if err := h.call(ctx, runnerContainerPrepareTimeout, runnerapi.PathContainerPrepare, req, &out); err != nil {
 		return nil, err
 	}
-	if run.Sandbox.OwnHome() && filepath.Clean(out.Home) != h.home {
+	if run.Sandbox.ApartHome() && filepath.Clean(out.Home) != h.home {
 		// The server would read and write another home than the agent's.
 		return nil, fmt.Errorf("the runner made the task's home at %q, not at %q", out.Home, h.home)
 	}
@@ -483,6 +483,12 @@ func (o *Orchestrator) sweepRunnerContainersOn(ctx context.Context, h *host) {
 	for _, key := range list.Gateways {
 		if key == sharedGatewayKey {
 			if o.containerGatewayMode() != gatewayAllowlist {
+				stale.Gateways = append(stale.Gateways, key)
+			}
+			continue
+		}
+		if container.IsCheckGatewayKey(key) {
+			if !o.checkGatewayLive(key) {
 				stale.Gateways = append(stale.Gateways, key)
 			}
 			continue

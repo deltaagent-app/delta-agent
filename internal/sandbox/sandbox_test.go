@@ -106,6 +106,19 @@ func TestCheckRefusesWhatItCannotCarryOut(t *testing.T) {
 	if err := Check(old); err != nil || old.OwnGit() {
 		t.Errorf("a recipe that shares the repository: %v", err)
 	}
+	// One from before agents had homes of their own goes on, and starts nothing.
+	old = recipe(model.SandboxWrite)
+	old.Mounts[4].Shared = model.SandboxSharedTasks
+	if _, err := Policy(old); err != nil {
+		t.Errorf("the gateway of a run in the home every container shares: %v", err)
+	}
+	if _, err := Mounts(old, nil, t.TempDir()); err == nil {
+		t.Error("a run started in the home every container shares")
+	}
+	old.Mounts[4].Shared = model.SandboxSharedAgent
+	if _, err := Mounts(old, nil, t.TempDir()); err != nil {
+		t.Errorf("a home shared with the agent's tasks: %v", err)
+	}
 	if Check(nil) == nil || Check(&model.SandboxRecipe{}) == nil {
 		t.Error("an absent or unreadable recipe was accepted")
 	}

@@ -119,21 +119,32 @@ func runProbe(ctx context.Context, bin string, args ...string) (string, error) {
 	return "", err
 }
 
+// apparmorRestricts is the setting Ubuntu keeps user namespaces back with.
+const apparmorRestricts = "kernel.apparmor_restrict_unprivileged_userns"
+
+// AppArmorRestricts reports whether this machine gives user namespaces only to
+// programs with an AppArmor profile for them. Ubuntu's profile for bwrap takes
+// the rights away again from what runs inside, so there no box starts in
+// another.
+func AppArmorRestricts() bool { return kernelSetting(apparmorRestricts) == "1" }
+
+// kernelSetting is the value of a sysctl, "" when the kernel has none.
+func kernelSetting(name string) string {
+	raw, err := os.ReadFile(sysctlRoot + strings.ReplaceAll(name, ".", "/"))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(raw))
+}
+
 // blockedBy names the setting that explains a sandbox that did not start.
 func blockedBy(err error) *Unusable {
-	setting := func(name string) string {
-		raw, err := os.ReadFile(sysctlRoot + strings.ReplaceAll(name, ".", "/"))
-		if err != nil {
-			return ""
-		}
-		return strings.TrimSpace(string(raw))
-	}
 	for _, s := range []struct{ name, off, kind string }{
 		{"kernel.unprivileged_userns_clone", "0", BwrapKernel},
 		{"user.max_user_namespaces", "0", BwrapKernel},
-		{"kernel.apparmor_restrict_unprivileged_userns", "1", BwrapAppArmor},
+		{apparmorRestricts, "1", BwrapAppArmor},
 	} {
-		if setting(s.name) == s.off {
+		if kernelSetting(s.name) == s.off {
 			return &Unusable{Kind: s.kind, Detail: s.name + " is " + s.off + "; " + err.Error()}
 		}
 	}

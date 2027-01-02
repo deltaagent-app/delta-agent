@@ -141,7 +141,7 @@ type boxLaunch struct {
 
 // newBox is a sandbox with the workspace cwd as its working folder, or the
 // agents' home with cwd "". A nil recipe gives the workspace read and write.
-// home is the task's own home, or "" for the one all tasks share. own is the
+// home is the run's home, or "" for the one every container shares. own is the
 // task whose agent starts in it, with a Git folder of its own; anything else
 // that runs beside such a task gets the repository read-only. The caller adds
 // the gateway, the program and what goes with the home.
@@ -174,7 +174,7 @@ func (o *Orchestrator) newBox(ctx context.Context, home, cwd string, recipe *mod
 			return sandbox.Box{}, err
 		}
 	}
-	if err := sandbox.WriteEtc(b.Etc, home); err != nil {
+	if err := sandbox.WriteEtc(b.Etc, home, false); err != nil {
 		return sandbox.Box{}, err
 	}
 	if b.Tools, b.Dirs, err = sandbox.ToolFolders(cfg.Sandbox.ToolFolders); err != nil {
@@ -192,7 +192,7 @@ func (o *Orchestrator) newBox(ctx context.Context, home, cwd string, recipe *mod
 	if b.Mounts, err = o.containerMounts(ctx, b.Workdir, own); err != nil {
 		return sandbox.Box{}, err
 	}
-	if own.Key == "" && o.guard.TaskIn(b.Workdir) {
+	if own.View || own.Key == "" && o.guard.TaskIn(b.Workdir) {
 		b.Mounts = sandbox.ReadOnlyGit(b.Mounts, b.Workdir)
 	}
 	if recipe != nil {
@@ -382,10 +382,29 @@ func (o *Orchestrator) ensureBox(ctx context.Context, l *boxLaunch) error {
 		if spec, ok := agentSpecFor(l.Agent); ok {
 			label = spec.Label
 		}
+		if sandbox.AppArmorRestricts() && strings.Contains(err.Error(), "bwrap: ") {
+			// What bwrap says here blames the kernel's settings, and following
+			// it would open the whole machine.
+			return fmt.Errorf("%s runs its commands in its own sandbox in this permission mode, "+
+				"and AppArmor on this machine lets no sandbox start inside the task's; modes that work here: %s",
+				label, strings.Join(modesWithoutCLISandbox(l.Agent), ", "))
+		}
 		return fmt.Errorf("%s runs its commands in its own sandbox in this permission mode, "+
 			"and that one cannot start inside the task's: %w", label, err)
 	}
 	return nil
+}
+
+// modesWithoutCLISandbox names the modes in which the CLI of kind starts no
+// sandbox of its own, whatever its own settings say.
+func modesWithoutCLISandbox(kind string) []string {
+	var names []string
+	for _, mode := range []string{model.PermissionReadOnly, model.PermissionAsk, model.PermissionEdit, model.PermissionFull} {
+		if !cliSandboxed(kind, mode) {
+			names = append(names, permissionLabel(mode))
+		}
+	}
+	return names
 }
 
 // boxArgv writes what starts command in box and returns the command line of
@@ -449,7 +468,7 @@ func (o *Orchestrator) runBox(ctx context.Context, box sandbox.Box, env []string
 // CLI's name, in the sandbox of run: in the workspace dir, or in the home with
 // "". It has the run's folders, hosts and home, and the variables in env.
 func (o *Orchestrator) runInBox(ctx context.Context, run model.Run, dir, binary string, env []string, argv func(bin string) []string) ([]byte, error) {
-	box, err := o.newBox(ctx, o.runHome(run), dir, run.Sandbox, gitguard.TaskSpec{})
+	box, err := o.newBox(ctx, o.runHome(run), dir, run.Sandbox, o.shotView(run))
 	if err != nil {
 		return nil, err
 	}
@@ -470,29 +489,6 @@ func (o *Orchestrator) runsInBox(run model.Run) bool {
 	return o.localHost().forRun(run).box != nil && run.RunnerID == ""
 }
 
-// boxCheckProcess starts a check in the sandbox its task's run had. The code
-// it runs is the agent's, which the sandbox kept from the host.
-func (o *Orchestrator) boxCheckProcess(ctx context.Context, row model.CheckRun) (checkProcess, error) {
-	home, err := o.checkHome(ctx, o.localHost(), row)
-	if err != nil {
-		return checkProcess{}, err
-	}
-	box, err := o.newBox(ctx, home, row.Dir, nil, gitguard.TaskSpec{})
-	if err != nil {
-		return checkProcess{}, err
-	}
-	gw, err := o.sharedGateway(container.TransportSocket)
-	if err != nil {
-		return checkProcess{}, fmt.Errorf("gateway: %w", err)
-	}
-	box.Gateway = gw.dir
-	argv, done, err := o.boxArgv(ctx, box, nil, "/bin/sh", "-c", row.Command)
-	if err != nil {
-		return checkProcess{}, err
-	}
-	return checkProcess{argv: argv, env: checkrun.EnvironOnly(agentCheckEnvNames()...), cwd: "/", cleanup: done, session: true}, nil
-}
-
 // checkRunOf is the run a check is about, nil for none.
 func (o *Orchestrator) checkRunOf(ctx context.Context, row model.CheckRun) (*model.Run, error) {
 	if row.RunID != "" {
@@ -501,15 +497,16 @@ func (o *Orchestrator) checkRunOf(ctx context.Context, row model.CheckRun) (*mod
 	return o.st.LatestRun(ctx, row.TaskID)
 }
 
-// localHomes are this machine as its runs see it, once per home that agents
-// share here.
-func (o *Orchestrator) localHomes() []*host {
-	h := o.localHost()
+// sharedHomes are the machine h as its Claude runs see it, once per home that
+// several tasks can have there.
+func (o *Orchestrator) sharedHomes(h *host) []*host {
 	homes := []*host{h}
+	// Runs from before agents had homes of their own.
 	if boxed := h.forRun(model.Run{Sandbox: &model.SandboxRecipe{}}); boxed.box != nil {
 		homes = append(homes, boxed)
 	}
-	return homes
+	return append(homes, h.forRun(model.Run{AgentKind: transcript.AgentClaude,
+		Sandbox: &model.SandboxRecipe{Mounts: sandboxHome{}.mounts()}}))
 }
 
 // transcriptsOf reads the logs of run from the home its agent had.

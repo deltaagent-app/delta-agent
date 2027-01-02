@@ -220,6 +220,25 @@ verified against.
 | OpenCode | MCP servers | The run's own OpenCode server (opencode serve) | 2.3.0 | `internal/orchestrator` |
 | OpenCode | Plan usage | The OpenCode background service's discovery record | 2.3.0 | `internal/limits` |
 
+## The sandbox without containers on Ubuntu
+
+The [sandbox of a project](user/concepts/permissions.md#the-sandbox-without-containers)
+in bubblewrap, tried in January 2027 on Ubuntu's own server cloud images with
+`TestLiveSandbox...` and a running server. No CLI was signed in. WSL 2 is not tested.
+
+| | Ubuntu 24.04.5 | Ubuntu 26.04.1 |
+| --- | --- | --- |
+| Kernel | 6.8.0-155 | 7.0.0-48 |
+| AppArmor | 4.0.1 | 5.0.2 |
+| bubblewrap | 0.9.0 | 0.11.1 |
+| As installed | Blocked: the task fails at start | Works |
+| With the AppArmor profile doctor names | Works, also after a reboot | Works; it is in place already |
+| Each permission mode's rules, questions, homes, limits, stop | As on Arch Linux | As on Arch Linux |
+| Claude Code 2.1.358 | Starts, but not in Sandboxed | Starts, but not in Sandboxed |
+| Codex 0.180.0 | Starts in Full auto only | Starts in Full auto only |
+| OpenCode 2.7.0, Antigravity CLI 1.6.7 | `--version` runs | `--version` runs |
+| A CLI or Node.js from a snap | Refused | Refused |
+
 ## Keeping this current
 
 - A new screen goes in `internal/prompt/testdata` with an entry in

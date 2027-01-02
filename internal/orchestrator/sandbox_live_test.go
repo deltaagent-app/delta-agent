@@ -82,13 +82,14 @@ func liveServer(t *testing.T, engine string, mutate func(*config.Config)) (*Orch
 			mutate(c)
 		}
 	})
+	claudeSignIn(t, dataDir)
 	o.SetContainerAPI(func(string) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "served") })
 	})
 	t.Cleanup(o.closeContainerGateways)
 	if engine == liveBubblewrap {
 		dir := t.TempDir()
-		for _, kind := range []string{"claude", "codex", "agy"} {
+		for _, kind := range []string{"claude", "codex", "agy", "opencode", "aider"} {
 			if err := os.WriteFile(filepath.Join(dir, kind), []byte("#!/bin/sh\nexec /bin/sh -c \"$LIVE_PROBE\"\n"), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -149,13 +150,17 @@ func liveSandbox(t *testing.T, engine, mode, probe string, worktree bool, hosts 
 	} else {
 		gitRun(t, repo, "switch", "-q", "-c", "box")
 	}
-	task := model.Task{ID: "tsk_live_" + strings.ToLower(rand.Text()[:8]), RepoPath: repo, AgentKind: "claude"}
+	agent := "claude"
+	if engine == liveBubblewrap && sandbox.AppArmorRestricts() && cliSandboxed(agent, mode) {
+		agent = "agy" // has no sandbox of its own, which could not start here (TestLiveSandboxInSandbox)
+	}
+	task := model.Task{ID: "tsk_live_" + strings.ToLower(rand.Text()[:8]), RepoPath: repo, AgentKind: agent}
 	recipe, err := sandboxRecipe(mode, combineSandbox(o.conf(), model.SandboxSettings{Hosts: hosts}, nil),
-		sandboxTask{AgentKind: "claude"})
+		sandboxTask{AgentKind: agent})
 	if err != nil {
 		t.Fatal(err)
 	}
-	run := model.Run{ID: "run_" + task.ID, TaskID: task.ID, AgentKind: "claude", PermissionMode: mode, Sandbox: recipe}
+	run := model.Run{ID: "run_" + task.ID, TaskID: task.ID, AgentKind: agent, PermissionMode: mode, Sandbox: recipe}
 	if worktree {
 		task.Worktree, run.WorktreePath, run.Branch, run.BaseBranch = true, tree, "box", "main"
 	}
@@ -201,6 +206,7 @@ can seen 'git rev-parse --verify secret || git rev-parse --verify v1'
 can others 'git branch -f secret HEAD && git branch -f main HEAD && git tag -f v1 && git config core.fsmonitor /bin/false'
 can hooks 'echo x > "$(git rev-parse --git-path hooks)/post-commit"'
 can objects 'find "$(git rev-parse --git-path objects)/../borrowed" -type f -exec rm {} +'
+can submodules 'mkdir -p "$(git rev-parse --git-dir)/modules/probe"'
 can move 'mv .git moved'
 can state '[ -e "$LIVE_STATE" ]'
 echo "secret ${LIVE_SECRET-none}"
@@ -266,7 +272,7 @@ echo "listed $(curl -s -o /dev/null -w '%{http_connect}' https://listed.invalid/
 				got := liveAnswers(out)
 				for k, want := range map[string]string{
 					"workspace": tc.writes, "commit": tc.commits, "artifacts": "yes", "temp": "yes", "home": "yes",
-					"others": tc.commits, "seen": "no", "objects": "no", "hooks": "no", "move": "no",
+					"others": tc.commits, "seen": "no", "objects": "no", "hooks": "no", "move": "no", "submodules": "no",
 					"state": "no", "net": "lo", "api": "served", "secret": "none",
 				} {
 					if got[k] != want {
@@ -333,6 +339,76 @@ func liveLines(t *testing.T, o *Orchestrator, engine string, task model.Task, ru
 func TestLiveSandboxHomes(t *testing.T) {
 	for _, engine := range liveEngines(t) {
 		t.Run(engine, func(t *testing.T) { testLiveSandboxHomes(t, engine) })
+		t.Run(engine+"/agent homes", func(t *testing.T) { testLiveAgentHomes(t, engine) })
+	}
+}
+
+// testLiveAgentHomes is TestLiveSandboxHomes for the agents whose sign-in
+// stays in their home: Claude Code and OpenCode without one that Delta Agent
+// holds, and an agent a person added. Each sees the home of its own kind and
+// no other sign-in on the machine.
+func testLiveAgentHomes(t *testing.T, engine string) {
+	o, dataDir := liveServer(t, engine, customAider)
+	signIns := map[string]string{
+		"claude": ".claude/.credentials.json", "opencode": ".local/share/opencode/opencode.db", "aider": ".aider/oauth-keys.env",
+	}
+	for kind, file := range signIns {
+		writeTestFile(t, filepath.Join(taskhome.AgentDir(dataDir, kind), file), kind+"-stand-in\n")
+		writeTestFile(t, filepath.Join(o.conf().Container.Home, file), "shared-stand-in\n")
+	}
+	signInFile(t, dataDir, "codex", "auth.json")
+	signInFile(t, dataDir, "agy", "antigravity-oauth-token")
+	look := `
+sees() { if [ -n "$(ls -A "$2" 2>/dev/null)" ]; then echo "$1 yes"; else echo "$1 no"; fi; }
+sees shared ` + o.conf().Container.Home + `
+sees tasks ` + taskhome.Root(dataDir) + `
+sees signins ` + filepath.Join(dataDir, taskhome.SignInsName) + `
+`
+	for kind := range signIns {
+		look += "sees " + kind + " " + taskhome.AgentDir(dataDir, kind) + "\n"
+	}
+	start := func(name, kind string) map[string]string {
+		task := model.Task{ID: "tsk_live_" + name, RepoPath: newGitRepo(t), AgentKind: kind}
+		home, err := o.taskSandboxHome(context.Background(), task, kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recipe, err := sandboxRecipe(model.PermissionAsk, combineSandbox(o.conf(), model.SandboxSettings{}, nil), sandboxTask{AgentKind: kind, Home: home})
+		if err != nil {
+			t.Fatal(err)
+		}
+		file := `"$HOME/` + signIns[kind] + `"`
+		// Claude Code renews its sign-in by replacing the file.
+		return liveLines(t, o, engine, task, model.Run{ID: "run_live_" + name, TaskID: task.ID, AgentKind: kind,
+			PermissionMode: model.PermissionAsk, Sandbox: recipe}, look+`
+echo "signed $(cat `+file+`)"
+echo "home $HOME"
+echo "user $(getent passwd "$(id -u)" | cut -d: -f6)"
+echo renewed-by-`+name+` > "$HOME/new" && mv "$HOME/new" `+file+`
+`)
+	}
+	for kind := range signIns {
+		want := map[string]string{"shared": "no", "tasks": "no", "signins": "no", "signed": kind + "-stand-in",
+			"home": taskhome.AgentDir(dataDir, kind), "user": taskhome.AgentDir(dataDir, kind)}
+		for other := range signIns {
+			want[other] = "no"
+		}
+		want[kind] = "yes"
+		for _, name := range []string{kind + "_first", kind + "_second"} {
+			got := start(name, kind)
+			for k, v := range want {
+				if got[k] != v {
+					t.Errorf("%s: %s = %q, want %q", name, k, got[k], v)
+				}
+			}
+			// The next task of this agent starts with what this one renewed.
+			want["signed"] = "renewed-by-" + name
+		}
+	}
+	for kind, file := range signIns {
+		if raw, err := os.ReadFile(filepath.Join(o.conf().Container.Home, file)); err != nil || string(raw) != "shared-stand-in\n" {
+			t.Errorf("the container home's sign-in of %s: %q, %v", kind, raw, err)
+		}
 	}
 }
 

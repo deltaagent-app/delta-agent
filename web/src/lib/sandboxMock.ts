@@ -20,7 +20,7 @@ export function mockSandboxRecipe(mode: PermissionMode, agent: string, connectio
       { part: "temp", access: "write" },
       ...(agent === "codex"
         ? [{ part: "home", access: "write" }, { part: "sign_in", access: "write", shared: "agent" }]
-        : [{ part: "home", access: "write", shared: "tasks" }]),
+        : [{ part: "home", access: "write", shared: "agent" }]),
     ],
     hosts: {
       model: agent === "codex" ? ["api.openai.com", "auth.openai.com", "chatgpt.com"] : ["api.anthropic.com", "platform.claude.com", "claude.ai"],

@@ -5,6 +5,7 @@
 package sandbox
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -95,7 +96,7 @@ func Check(r *model.SandboxRecipe) error {
 		}
 	}
 	// What is mounted beside the home holds only for a home of the task's own:
-	// the one all tasks share has the sign-ins in it.
+	// an agent's has its sign-in in it.
 	if !r.OwnHome() && (seen[model.SandboxSignInFolder] || seen[model.SandboxPersonal]) {
 		return errors.New("the sandbox recipe has a sign-in folder or personal files without a home of the task's own")
 	}
@@ -190,7 +191,8 @@ func ReadOnlyGit(tree []container.Mount, cwd string) []container.Mount {
 	for i := range out {
 		out[i].ReadOnly = out[i].ReadOnly || out[i].Source != cwd
 	}
-	if info, err := os.Lstat(git); err == nil && info.IsDir() {
+	mounted := slices.ContainsFunc(out, func(m container.Mount) bool { return cmp.Or(m.Target, m.Source) == git })
+	if info, err := os.Lstat(git); !mounted && err == nil && info.IsDir() {
 		// Right behind the workspace: what is mounted inside it stays on top.
 		at := slices.IndexFunc(out, func(m container.Mount) bool { return m.Source == cwd })
 		out = slices.Insert(out, at+1, container.Mount{Source: git, ReadOnly: true})
@@ -203,10 +205,17 @@ func ReadOnlyGit(tree []container.Mount, cwd string) []container.Mount {
 // read-only, and the artifact folder is mounted over it writable; it is
 // created first, since the container cannot.
 //
+// A recipe that gives the run the home every container shares starts nothing:
+// the sign-ins of all agents are in it. Check takes one, for the gateway of a
+// run that had it before agents had homes of their own.
+//
 // The result belongs in front of the container's other mounts.
 func Mounts(r *model.SandboxRecipe, tree []container.Mount, cwd string) ([]container.Mount, error) {
 	if err := Check(r); err != nil {
 		return nil, err
+	}
+	if !r.ApartHome() {
+		return nil, errors.New("the sandbox recipe gives the agent the home every container shares, where other agents' sign-ins are")
 	}
 	out := slices.Clone(tree)
 	if r.Access(model.SandboxWorkspace) == model.SandboxWrite {

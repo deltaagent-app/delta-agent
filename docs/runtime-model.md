@@ -300,8 +300,9 @@ keeps the short invariants; this is the full text they summarise.
     - **On a runner** the gateway there asks over the event stream
       (`sandbox-ask-1`) and holds the connection itself. Without the feature, or
       while the server is away, the host is refused.
-    - Only the gateway of a run with a recipe asks. The shared one of checks and
-      one-shot containers, the start's own probes and a direct network do not.
+    - Only the gateway of a run with a recipe asks. That of its checks, the shared
+      one of one-shot containers, the start's own probes and a direct network do
+      not.
   - **Connections through the gateway** (`tool_gateway.go`, `tool_rules.go`,
     `tool_questions.go`, `tool_program.go`, `sandbox_connections.go`,
     `internal/mcp`). A sandboxed run's CLI gets one address per MCP connection,
@@ -359,8 +360,9 @@ keeps the short invariants; this is the full text they summarise.
       gets a small bridge (`sh` and `curl`) that reads the token from its
       environment; that needs a home of the task's own. Custom agents get none.
     - **Old files.** `<state dir>/connections/` holds the tokens of runs without a
-      sandbox. The policy covers that folder in every sandbox
-      (`sandbox.HideConnections`), one-shot checks with the shared home included.
+      sandbox. Wherever a run with a recipe has the home that tasks
+      share, its policy covers that folder (`sandbox.HideConnections`): in the
+      agent's sandbox and for a command beside it (`sandboxShotSpec`).
   - **A model of your own** is reached through `[container] model_addresses`
     (`"<agent>=<address>"`), in Read only too. Only the configuration is read:
     the container home, where the agent's own setting is, can be written by the
@@ -379,24 +381,50 @@ keeps the short invariants; this is the full text they summarise.
     agents' home; a mount that would show Delta Agent's state is refused.
     `ensureBox` starts such a box before the agent is typed and fails the start
     with the reason.
+    Where AppArmor restricts user namespaces (Ubuntu), its profile for `bwrap`
+    takes every capability from what runs inside, so a CLI's own sandbox never
+    starts there and `ensureBox` says so (`sandbox.AppArmorRestricts`).
     Closing the pane ends `bwrap` and, with its pid namespace, everything in it;
     the sweep of marked scopes stays as the net below. Only limits the machine
-    holds are kept in the recipe (`heldLimits`). Such a run has the agents' home
-    of the sandbox, so whatever reads its logs or sign-in asks for the run's
-    home (`runReadHome`, `host.forRun`), not the server's. Its checks run in the
-    box too, with the repository read-only, also after the project's switch went
-    off.
+    holds are kept in the recipe (`heldLimits`). Such a run has a home of the sandbox, so whatever reads its logs or sign-in asks for the run's
+    home (`runReadHome`, `host.forRun`), not the server's.
+  - **Checks of a run with a recipe** run code its agent may have written, so
+    they get that recipe too (`sandbox_check.go`, on a runner its namesake
+    there), also after the project's switch or `[container]` changed:
+    - its limits, its access to the workspace, and the task's Git folder
+      read-only as the agent left it (`gitguard.TaskView`; nothing is taken
+      from it or brought up to date). In Read only the workspace is read-only
+      as well, since a check must not do what the agent could not; the artifact
+      folder, temp and its home stay writable.
+    - its hosts, with those a person opened during that run, through a gateway of
+      the check's own (`sandbox.CheckPolicy`) without Delta Agent's API. Nobody is
+      asked: another host is refused at once, and named below the check's
+      output. A direct network stays direct.
+    - a home for the task's checks (`<data dir>/task-homes/<task>/checks/home`),
+      never the agent's, where a sign-in can be.
+    - **Fails closed**: a check that cannot run so fails with the reason. That is
+      the case for a run or Git folder that is gone, limits this machine no longer
+      holds, a recipe from before agents had homes of their own, and a runner
+      without `sandbox-check-1` or with `[container]` off.
+  - **OpenCode's commands at a start** (its session, its default model) read the
+    workspace, so they get the run's recipe, home and gateway as well
+    (`runInRunSandbox`, `runInBox`).
   - **The switch is a person's**: an admin's, through a route of its own behind
     the human gate. No agent tool proposes it.
-  - **The home.** A task has a home of its own
+  - **The home.** No sandboxed task has the container home, which holds the
+    sign-ins of all agents (`sandbox.Mounts` refuses it). A task has a home of its own
     (`<data dir>/task-homes/<task>/home`), as long as the task, so a retry
     resumes; deleting the task, retention and the sweep at boot remove it. It
     holds no other agent's sign-in. Codex and Antigravity CLI sign in from a
     folder per agent (`agent-signins/<agent>/default`) that is mounted only for
     that agent's tasks. Claude Code needs a sign-in Delta Agent holds, OpenCode a
-    provider key it holds. A task without one, and a custom agent, keep the
-    container home, and the recipe then says `shared: tasks`. Why, per CLI:
+    provider key it holds. A task without one, and a custom agent, have the home
+    of their agent (`sandbox-homes/<agent>/home`), which only that agent's tasks
+    see, and the recipe then says `shared: agent`. It stays when a task goes.
+    Claude Code without a sign-in there does not start. Why, per CLI:
     `docs/notes/agent-homes.md`.
+  - **An agent's own login command runs in that home only in a container or
+    bubblewrap** (`agentHomeLogin`): tasks can leave hooks there.
   - **Everything that reads a run's home asks for that run's**
     (`host.forRun`, `o.runHome`, `transcript.Registry.At`), never
     `config.AgentReadHome` alone. The agent writes there, so paths go through
@@ -414,10 +442,11 @@ keeps the short invariants; this is the full text they summarise.
   - **Ranking** (`modeWithin`): Read only is below Ask first and Unattended,
     which rank the same, below Full auto. So an agent in Read only cannot start
     a task that writes. Without the switch `permissionWithin` ranks as before.
-  - Outside the recipe for now: one-shot containers (model lists, checks,
-    probes) follow `[container]` (with the repository read-only beside a task
-    that has a Git folder of its own), and Claude's and Codex's web search runs at
-    their provider, past the gateway.
+  - Outside the recipe: one-shot containers that belong to no run (model lists,
+    probes) follow `[container]` and get no workspace. OpenCode runs the plugins of
+    a folder it is asked about, so the model menu of a switched project does not
+    ask it about that folder and names no default (`AgentModelsFor`). Claude's and
+    Codex's web search runs at their provider, past the gateway.
 - **Container isolation.** With `[container] enabled = true` (not with
   `[agent_user]`) the run wrapper starts the agent with `docker|podman run`
   instead of a systemd scope (`container.go`): the workspace and git common
@@ -647,6 +676,23 @@ keeps the short invariants; this is the full text they summarise.
   - **Refused** (`ErrUnsupported`): bare, a partial clone, an unfinished merge,
     rebase, cherry-pick or revert, and alternates that lead to no Git folder.
     A folder without Git gets no Git mount.
+  - **Partial clones** (`partial.go`) are not completed by the host: Git has no
+    limit on the size of a fetch, every move of the target would need another
+    one with the operator's sign-in, and it fills a clone that was kept small on
+    purpose. The refusal has the command for a person. A
+    `remote.*.partialclonefilter` that is left alone keeps a clone partial, so it
+    counts too. A submodule that is a partial clone is not detected: what it
+    lacks cannot be read.
+  - **No commits in submodules** (`submodules.go`). The checkout's `modules`
+    folder is mounted read-only, and an empty one wherever Git would make a new
+    repository. Otherwise an agent that initialises a submodule (a new worktree
+    has none) commits where nobody takes it, and leaves a `.git` file that makes
+    `git add` fail in the checkout on the host. Support would need the commits
+    taken into the submodule's repository of every checkout, a push to its own
+    remote before the parent's, and Git in nested repositories. The agent is told
+    in its context (`sandboxSubmoduleSection`). One that it clones by hand, or
+    whose `.git` is a folder in the workspace, stays writable; commits there are
+    not taken.
   - A parent does not see its subtasks' branches by name; their commits are
     there by id.
 - **Context snapshot.** Skills, memories, rubric and any

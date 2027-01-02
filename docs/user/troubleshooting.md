@@ -69,6 +69,10 @@ Where you sign in depends on where the agent runs:
   has its own home. A Claude account whose sign-in Delta Agent holds needs
   no container login; see
   [Sign-ins Delta Agent holds](/docs/user/concepts/sign-ins.md).
+- **A project with the sandbox on**: an error that says an agent has no sign-in
+  for the sandbox names the command that fixes it,
+  `delta-agent container login <agent> --sandbox`. The container home's sign-in
+  does not count there.
 
 Delta Agent can also hold sign-ins for Claude, Mistral, Gemini and OpenCode
 Go so the same account works across runtimes. Open **Settings →
@@ -276,7 +280,28 @@ This is about a task in [the sandbox of a project](/docs/user/concepts/permissio
   again every few minutes and when you open the changes. On a runner, it waits
   for the runner to connect.
 - **The start says that a repository is not supported.** The message says what
-  to change, such as a merge that is not finished.
+  to change, such as a merge that is not finished, or has the command that makes
+  a partial clone a full one.
+- **Git says "Read-only file system" in a submodule.** A task in the sandbox
+  cannot change one. See
+  [Submodules in the sandbox](/docs/user/concepts/permissions.md#submodules-in-the-sandbox).
+
+## A task does not start in the sandbox
+
+This is about a project with [the sandbox](/docs/user/concepts/permissions.md#the-sandbox-of-a-project)
+on, on a server without containers. Run `delta-agent doctor` first: the line about
+the project's sandbox says what is wrong, with a command where there is one.
+
+- **"AppArmor does not let bubblewrap make user namespaces"** (Ubuntu). Run the
+  command doctor shows, then `delta-agent doctor` again. Delta Agent needs no
+  restart. Advice elsewhere to set `kernel.apparmor_restrict_unprivileged_userns`
+  to 0 works too, but takes the protection away from every program.
+- **"AppArmor on this machine lets no sandbox start inside the task's"** (Ubuntu).
+  The agent has a sandbox of its own in this permission mode. Choose one of the
+  modes the message names.
+- **"is a snap, which cannot run in the sandbox"**. Install the agent's CLI, or
+  the Node.js it runs on, without snap, and remove the snap or put the new one
+  earlier on the server's `PATH`. Then restart Delta Agent.
 
 ## Known limits
 

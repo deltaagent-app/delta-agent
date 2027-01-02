@@ -355,7 +355,7 @@ func (o *Orchestrator) sandboxNetworkSection(ctx context.Context, projectID stri
 			"This task's agent runs in a sandbox. In Ask first, Sandboxed and Full auto it\n" +
 			"has a direct network: no host is held back. In Read only Delta Agent's proxy\n" +
 			"(HTTP_PROXY and HTTPS_PROXY are then set) is the only way out:\n" +
-			readOnly + refused + sandboxPushSection, nil
+			readOnly + refused + sandboxPushSection + sandboxSubmoduleSection, nil
 	}
 	list := "nothing more (no hosts are listed)"
 	if len(values.Hosts) > 0 {
@@ -368,7 +368,7 @@ func (o *Orchestrator) sandboxNetworkSection(ctx context.Context, projectID stri
 		readOnly +
 		"- Ask first and Sandboxed: " + list + ".\n" +
 		"- Full auto: any public host, and of private addresses only those above.\n" +
-		refused + asks + sandboxPushSection, nil
+		refused + asks + sandboxPushSection + sandboxSubmoduleSection, nil
 }
 
 // sandboxPushSection is how the agent of a sandboxed task has its branch
@@ -383,3 +383,13 @@ const sandboxPushSection = "\n## Pushing\n" +
 	`      "$DELTA_AGENT_URL/api/tasks/$DELTA_AGENT_TASK_ID/push-request" -d '{"reason":"why it has to be pushed now"}'` + "\n\n" +
 	"The answer says whether it is pushed, asked or refused, and why. When it is asked,\n" +
 	"only the commits so far are part of it, and you get a message when the human answers."
+
+// sandboxSubmoduleSection is what the agent of a sandboxed task cannot do in a
+// submodule (gitguard/submodules.go), and what to do instead.
+const sandboxSubmoduleSection = "\n\n## Submodules\n" +
+	"Git here cannot change a submodule: `git submodule update` and a commit inside one\n" +
+	"fail with \"Read-only file system\". When the work needs the files of an empty one and\n" +
+	"its host can be reached, clone it into its folder (`git clone <url> <path>`) and check\n" +
+	"out the commit that `git ls-tree HEAD <path>` names. Do not commit there: nobody brings\n" +
+	"that commit in. When a submodule has to change, say which one and how in your reply; it\n" +
+	"takes a task in a project for the submodule's own repository."

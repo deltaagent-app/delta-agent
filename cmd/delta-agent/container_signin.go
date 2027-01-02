@@ -14,24 +14,126 @@ import (
 	"deltaagent.app/delta-agent/internal/health"
 	"deltaagent.app/delta-agent/internal/i18n"
 	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/sandbox"
 	"deltaagent.app/delta-agent/internal/taskhome"
 )
 
-// sandboxLoginRefusal says why an agent is not signed in with --sandbox, ""
-// for one that is.
-func sandboxLoginRefusal(dataDir, kind string) string {
-	if taskhome.SignInDir(dataDir, kind) != "" {
-		return ""
+// sandboxLoginRefusal says why kind cannot sign in with --sandbox, "" when it
+// can. known is false for a kind this configuration does not have, which is
+// only right for a runner's data directory.
+func sandboxLoginRefusal(dataDir, kind string, known bool) string {
+	if !known {
+		return fmt.Sprintf("%q is not an agent here: take claude, codex, opencode, agy or the kind of an agent you added", kind)
 	}
-	switch kind {
-	case "claude":
-		return "Claude Code replaces its sign-in file when it renews it, so tasks cannot share one: " +
-			"store the account's sign-in in Delta Agent (Settings › Subscriptions › Advanced), and its sandboxed tasks get homes of their own"
-	case "opencode":
-		return "OpenCode keeps its sign-ins in the same database as its conversations, so its sandboxed tasks use the home every container shares: " +
-			"run `delta-agent container login opencode`"
+	if taskhome.SignInDir(dataDir, kind) == "" && taskhome.AgentDir(dataDir, kind) == "" {
+		return fmt.Sprintf("%q cannot name a home folder", kind)
 	}
-	return kind + "'s sandboxed tasks use the home every container shares: run `delta-agent container login " + kind + "`"
+	return ""
+}
+
+// agentHomeLogin signs kind in, in the home its sandboxed tasks share
+// (taskhome.AgentDir), and returns the exit code. run starts the CLI there.
+// Tasks write in that home, so the CLI only ever starts in a container or a
+// box: a hook left there must not reach this machine's files. It does have the
+// network for as long as the sign-in takes.
+func agentHomeLogin(cfg config.Config, kind string, run func(taskhome.Home) int) int {
+	home, err := taskhome.MakeAgentHome(cfg.Storage.DataDir, kind)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "delta-agent container: %v\n", err)
+		return 1
+	}
+	if code := run(home); code != 0 {
+		return code
+	}
+	if signedIn, ok := taskhome.AgentSignedIn(cfg.Storage.DataDir, kind); ok && !signedIn {
+		fmt.Fprintf(os.Stderr, "delta-agent container: %s left no sign-in in %s\n", kind, home.Dir)
+		return 1
+	}
+	fmt.Printf("%s's sandboxed tasks on this machine now start with what is in %s.\n", kind, home.Dir)
+	return 0
+}
+
+// containerAgentHomeLogin is agentHomeLogin with argv in a container.
+func containerAgentHomeLogin(ctx context.Context, cfg config.Config, rt container.Runtime, plan container.ImagePlan, kind string, argv []string) int {
+	return agentHomeLogin(cfg, kind, func(home taskhome.Home) int {
+		return runInteractiveContainer(ctx, cfg, rt, plan, "", cliHome{
+			dir: home.Dir, mounts: home.Mounts, passwd: taskhome.PasswdDir(home.Dir, filepath.Join(cfg.Storage.DataDir, "container")),
+		}, argv)
+	})
+}
+
+// boxAgentHomeLogin is agentHomeLogin with argv, this machine's own CLI, in
+// bubblewrap: with this machine's network and nothing else of it.
+func boxAgentHomeLogin(ctx context.Context, cfg config.Config, kind string, argv []string) int {
+	return agentHomeLogin(cfg, kind, func(home taskhome.Home) int {
+		code, err := runLoginBox(ctx, cfg, home.Dir, argv)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "delta-agent container: start %s in the sandbox: %v\n", kind, err)
+			return 1
+		}
+		return code
+	})
+}
+
+// loginBoxSelf is the program that starts the box; a test stubs it.
+var loginBoxSelf = os.Executable
+
+// runLoginBox runs argv in a box with home on this terminal and returns its
+// exit code.
+func runLoginBox(ctx context.Context, cfg config.Config, home string, argv []string) (int, error) {
+	bwrap, err := sandboxBubblewrap(ctx, "")
+	if err != nil {
+		return 0, err
+	}
+	self, err := loginBoxSelf()
+	if err != nil {
+		return 0, err
+	}
+	path, err := exec.LookPath(argv[0])
+	if err == nil {
+		path, err = filepath.Abs(path)
+	}
+	if err != nil {
+		return 0, err
+	}
+	program, err := sandbox.FindProgram(path)
+	if err != nil {
+		return 0, err
+	}
+	// Beside the home, where no task reaches it.
+	dir, err := os.MkdirTemp(filepath.Dir(home), "login-")
+	if err != nil {
+		return 0, err
+	}
+	defer os.RemoveAll(dir)
+	box := sandbox.Box{Home: home, Etc: dir, Workdir: home, Self: self, Network: true}
+	if err := sandbox.WriteEtc(box.Etc, home, true); err != nil {
+		return 0, err
+	}
+	if box.Tools, box.Dirs, err = sandbox.ToolFolders(cfg.Sandbox.ToolFolders); err != nil {
+		return 0, err
+	}
+	box.Tools, box.Dirs = append(box.Tools, program.Mounts...), append(program.Dirs, box.Dirs...)
+	spec, err := box.Spec(bwrap, loginEnv, []string{"DISABLE_AUTOUPDATER=1"}, append([]string{program.Path}, argv[1:]...))
+	if err != nil {
+		return 0, err
+	}
+	file := filepath.Join(dir, "spec.json")
+	if err := spec.Write(file); err != nil {
+		return 0, err
+	}
+	return runHere(exec.CommandContext(ctx, self, sandbox.CommandExec, file))
+}
+
+// runHere runs cmd on this terminal and returns its exit code.
+func runHere(cmd *exec.Cmd) (int, error) {
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return max(exit.ExitCode(), 1), nil
+	}
+	return 0, err
 }
 
 // containerSandboxLogin is sandboxLogin with argv in a container.
@@ -69,17 +171,12 @@ func machineSandboxLogin(ctx context.Context, cfg config.Config, kind string, ar
 				cmd.Env = append(cmd.Env, name+"="+v)
 			}
 		}
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-		err := cmd.Run()
-		var exit *exec.ExitError
-		switch {
-		case errors.As(err, &exit):
-			return max(exit.ExitCode(), 1)
-		case err != nil:
+		code, err := runHere(cmd)
+		if err != nil {
 			fmt.Fprintf(os.Stderr, "delta-agent container: start %s on this machine: %v\n", kind, err)
 			return 1
 		}
-		return 0
+		return code
 	})
 }
 
@@ -123,14 +220,15 @@ var (
 	msgSandboxSignedOut = i18n.Define("server.health.container.sandboxSignIn.missing", "sandbox: {kind} is not signed in for its sandboxed tasks",
 		"Settings › Health: {kind} is the agent's kind, such as codex.")
 	msgSandboxSignedOutExplain = i18n.Define("server.health.container.sandboxSignIn.missing.explain",
-		"In a project with the sandbox on, {agent} signs in from a folder of its own, not from the container home. Its tasks there do not start without a sign-in. Nothing is wrong if you use {agent} only in other projects.",
+		"In a project with the sandbox on, {agent} signs in apart from the container home. Its tasks there do not start without a sign-in. Nothing is wrong if you use {agent} only in other projects.",
 		"Settings › Health: what the missing sign-in means. {agent} is an agent CLI's name.")
 	msgSandboxSignInFix = i18n.Define("server.health.container.sandboxSignIn.fix", "Sign it in for the sandbox",
 		"Settings › Health: a fix; the command is shown beside it.")
 )
 
 // checkSandboxSignIns reports, once a project has the sandbox on, the agents
-// that sign in from a folder of their own there.
+// that need a sign-in of their own there. Claude Code needs none while Delta
+// Agent holds one.
 func checkSandboxSignIns(ctx context.Context, cfg config.Config, rep health.Reporter) {
 	projects, err := storedProjects(ctx, cfg)
 	if err != nil || !slices.ContainsFunc(projects, func(p model.Project) bool { return p.Sandbox }) {
@@ -139,6 +237,10 @@ func checkSandboxSignIns(ctx context.Context, cfg config.Config, rep health.Repo
 	}
 	for _, kind := range cfg.AgentKinds() {
 		signedIn, ok := taskhome.SignedIn(cfg.Storage.DataDir, kind)
+		if !ok {
+			signedIn, ok = taskhome.AgentSignedIn(cfg.Storage.DataDir, kind)
+			ok = ok && (signedIn || heldAgentLogins(ctx, cfg)[kind] == 0)
+		}
 		if !ok {
 			continue
 		}

@@ -17,6 +17,7 @@ import (
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/taskhome"
 )
 
 // containerUsage is `delta-agent container`'s help.
@@ -31,12 +32,12 @@ const containerUsage = `Usage:
                                       in inside a container, into the container home; not
                                       needed for a Claude account Delta Agent holds a sign-in
                                       for (Settings › Subscriptions › Advanced)
-  delta-agent container login codex|agy --sandbox [--data-dir DIR]
-                                      sign the agent in for its tasks in projects with the
-                                      sandbox on, apart from the container home; on a
-                                      runner, DIR is that runner's data directory. On a
-                                      Linux server without [container], this machine's own
-                                      CLI signs in
+  delta-agent container login AGENT --sandbox [--data-dir DIR]
+                                      sign AGENT, also one you added, in for its tasks in
+                                      projects with the sandbox on, apart from the
+                                      container home; on a runner, DIR is that runner's
+                                      data directory. On a Linux server without
+                                      [container], this machine's own CLI signs in
   delta-agent container shell [--project P]
                                       open a shell in a container with the container home,
                                       in project P's image when given
@@ -143,7 +144,8 @@ func runContainer(args []string) {
 			kind = strings.TrimSpace(fs.Arg(0))
 		}
 		bin := kind
-		if custom, ok := cfg.CustomAgent(kind); ok {
+		custom, added := cfg.CustomAgent(kind)
+		if added {
 			bin = filepath.Base(custom.Binary)
 		}
 		hostNetwork := here || interactiveHostNetwork(rt)
@@ -155,7 +157,8 @@ func runContainer(args []string) {
 			}
 		}
 		if *sandboxed {
-			if why := sandboxLoginRefusal(cfg.Storage.DataDir, kind); why != "" {
+			known := added || *dataDir != "" || slices.Contains([]string{"claude", "codex", "opencode", "agy"}, kind)
+			if why := sandboxLoginRefusal(cfg.Storage.DataDir, kind, known); why != "" {
 				fail("%s", why)
 			}
 		} else if n := heldAgentLogins(ctx, cfg)[kind]; n > 0 {
@@ -163,8 +166,12 @@ func runContainer(args []string) {
 				"This signs the container home in for the accounts without one.\n", n, kind)
 		}
 		switch {
+		case kind == "claude" && *sandboxed:
+			fmt.Println("Claude Code starts in the home its sandboxed tasks share. Sign in when it asks, then leave it with /exit.")
 		case kind == "claude":
 			fmt.Println("Claude Code starts in the container home. Sign in when it asks, then leave it with /exit.")
+		case added && *sandboxed:
+			fmt.Printf("%s starts in the home its sandboxed tasks share. Sign in the way it asks, then leave it.\n", kind)
 		case kind == "codex" && !hostNetwork:
 			fmt.Println("The container runs in a VM here, which a browser sign-in cannot call back to: Codex signs in with a device code.")
 		case kind == "opencode" && !hostNetwork:
@@ -172,11 +179,19 @@ func runContainer(args []string) {
 		case kind == "agy" && !hostNetwork:
 			fmt.Println("The container runs in a VM here, which a browser sign-in cannot call back to: Antigravity CLI prints a sign-in URL and asks for the authorization code.")
 		}
-		if here {
+		ownFolder := taskhome.SignInDir(cfg.Storage.DataDir, kind) != ""
+		switch {
+		case here && ownFolder:
 			os.Exit(machineSandboxLogin(ctx, cfg, kind, cmd))
-		}
-		if *sandboxed {
+		case here:
+			if added {
+				cmd[0] = custom.Binary
+			}
+			os.Exit(boxAgentHomeLogin(ctx, cfg, kind, cmd))
+		case *sandboxed && ownFolder:
 			os.Exit(containerSandboxLogin(ctx, cfg, rt, plan, kind, cmd))
+		case *sandboxed:
+			os.Exit(containerAgentHomeLogin(ctx, cfg, rt, plan, kind, cmd))
 		}
 		os.Exit(runInteractiveContainer(ctx, cfg, rt, plan, "", sharedCLIHome(cfg), cmd))
 	case "shell":

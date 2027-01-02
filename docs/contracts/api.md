@@ -1619,7 +1619,8 @@ interface AgentModels {
   models: AgentModelOption[];
   families: AgentModelFamily[]; // the families among models, in their order
   efforts: string[];            // offer these when no listed model is chosen
-  default_model?: string;       // what the CLI uses when agent_model is empty
+  default_model?: string;       // what the CLI uses when agent_model is empty; absent for
+                                // opencode in a project with the sandbox on
   // One level the CLI uses for every model when agent_effort is empty (codex
   // model_reasoning_effort). It wins over a model's default_effort. Never set
   // for claude: Claude Code ignores the top-level effortLevel.
@@ -4222,8 +4223,8 @@ agent: `PATCH /api/projects/{id}` ignores the fields. Running tasks finish the
 way they started; queued tasks follow the project when they start. With it on,
 a start runs in a container, or with `[container]` off in bubblewrap on a Linux
 server. It fails where neither works, and on a runner without containers or
-without `sandbox-1`, `sandbox-hosts-1` and `git-task-1`, or `task-home-1` for a
-task with a home of its own. In bubblewrap a direct network fails the start too.
+without `sandbox-1`, `sandbox-hosts-1` and `git-task-1`, `task-home-1` for a
+task with a home of its own, or `agent-home-1` for one with its agent's home. In bubblewrap a direct network fails the start too.
 
 ```ts
 type SandboxSettings = {

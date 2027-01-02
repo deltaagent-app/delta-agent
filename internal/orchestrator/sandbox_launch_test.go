@@ -17,6 +17,7 @@ import (
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/store"
+	"deltaagent.app/delta-agent/internal/taskhome"
 	"deltaagent.app/delta-agent/internal/transcript"
 )
 
@@ -76,6 +77,7 @@ func launchPrepared(t *testing.T, on bool, own SandboxProjectInput, kind, mode s
 		t.Fatal(err)
 	}
 	if on {
+		claudeSignIn(t, l.dataDir)
 		if p, err := l.o.SetProjectSandbox(ctx, project.ID, true); err != nil || !p.Sandbox {
 			t.Fatalf("SetProjectSandbox = %+v, %v", p, err)
 		}
@@ -286,7 +288,7 @@ func TestRunnerGetsTheSandboxRecipe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fm := connectMachineRunner(t, o, "rnr_box", nil, runnerapi.FeatureContainer, runnerapi.FeatureSandbox, runnerapi.FeatureGitTask, runnerapi.FeatureSandboxHosts)
+	fm := connectMachineRunner(t, o, "rnr_box", nil, runnerapi.FeatureContainer, runnerapi.FeatureSandbox, runnerapi.FeatureGitTask, runnerapi.FeatureSandboxHosts, runnerapi.FeatureAgentHome)
 	var prepared runnerapi.ContainerPrepareRequest
 	var gateway runnerapi.ContainerGatewayRequest
 	fm.mux.HandleFunc("POST "+runnerapi.PathContainerPrepare, func(w http.ResponseWriter, r *http.Request) {
@@ -294,7 +296,7 @@ func TestRunnerGetsTheSandboxRecipe(t *testing.T) {
 			runnerapi.WriteJSON(w, http.StatusOK, runnerapi.ContainerPrepareResponse{
 				Engine: runnerapi.ContainerEngine{Name: "podman", Binary: "/usr/bin/podman"},
 				Plan:   runnerapi.ContainerPlan{Image: "platform-agent:1", Kind: "builtin"},
-				Opts:   []string{"run", "--rm", "--network", "none"}, Gateway: true,
+				Opts:   []string{"run", "--rm", "--network", "none"}, Gateway: true, Home: taskhome.AgentDir(fm.m.DataDir, "claude"),
 			})
 		}
 	})
@@ -306,7 +308,7 @@ func TestRunnerGetsTheSandboxRecipe(t *testing.T) {
 	ctx := context.Background()
 	task := model.Task{ID: "tsk_box", RunnerID: fm.id, RepoPath: "/runner/repo", AgentKind: transcript.AgentClaude}
 	run := model.Run{ID: "run_box", TaskID: task.ID, RunnerID: fm.id, AgentKind: transcript.AgentClaude, Sandbox: recipe}
-	scope, err := o.prepareRunScope(ctx, fm.host, task, run)
+	scope, err := o.prepareRunScope(ctx, fm.host.forRun(run), task, run)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -362,12 +364,12 @@ func TestSandboxNetworkContext(t *testing.T) {
 		}
 	}
 	says("## Network\n", "Read only: nothing more", "github.com, db.internal:5432, docs.example.com", "any public host", artifacts.WorkDir,
-		"waits up to 30 seconds", "## Pushing\n", "/push-request\"")
+		"waits up to 30 seconds", "## Pushing\n", "/push-request\"", "\n\n## Submodules\n")
 	direct := model.SandboxDirect
 	if _, err := o.UpdateProjectSandbox(ctx, p.ID, SandboxProjectInput{Network: &direct}); err != nil {
 		t.Fatal(err)
 	}
-	says("direct network: no host is held back", "Read only: nothing more", "## Pushing\n")
+	says("direct network: no host is held back", "Read only: nothing more", "## Pushing\n", "\n\n## Submodules\n")
 }
 
 // A project on a direct network starts its container on the engine's own

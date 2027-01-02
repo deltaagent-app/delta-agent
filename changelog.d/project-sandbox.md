@@ -6,20 +6,24 @@
   list. A container carries the list out or, on Linux without `[container]`,
   bubblewrap with the agent CLIs and tools already installed; folders with more
   tools go in `[sandbox] tool_folders`. `delta-agent doctor` says whether
-  bubblewrap works, and a sandbox that cannot start fails the task. In Read only,
+  bubblewrap works, and on Ubuntu 24.04 shows the command that allows it. A
+  sandbox that cannot start fails the task. In Read only,
   the workspace cannot be changed, the agent reaches only its model, and its token
   only reads Delta Agent. Full auto reaches public hosts, and a private address
   only when it is listed. In the other modes the agent commits on the task's own
   branch and can change nothing else in the repository; Delta Agent brings its
   commits in after each turn and keeps a rewritten commit apart until you choose.
+  It cannot change a submodule, and a partial clone is refused with the command that
+  makes it a full one.
   A rule that cannot be enforced, such as the push rule of a task with an API
   connection, is marked. The switch is off by default; on a runner it needs `[container]` and an up-to-date runner. See
   [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).
 - **A home folder per sandboxed task.** It holds no other agent's sign-in and
-  nothing another task left behind. Codex and Antigravity CLI need one sign-in
-  for it: `delta-agent container login codex --sandbox`. Claude Code needs a
-  sign-in Delta Agent holds, and OpenCode a provider key it holds; without one
-  they keep the home that tasks share. An admin can also let a project bring your
+  nothing another task left behind. Claude Code without a sign-in Delta Agent
+  holds, OpenCode without a provider key it holds and agents you added share one
+  home per agent instead, which no other agent's tasks see. Sign an agent in for
+  the sandbox once per machine: `delta-agent container login codex --sandbox`, or
+  another agent. An admin can also let a project bring your
   own agent instructions and skills, read-only, and accept Claude Code's warning
   about skipping permission checks once for the server. See
   [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).
@@ -49,3 +53,11 @@
   host. Connections that sign in through the browser, or hold a sign-in for a Git
   host, are not available in the sandbox. A runner needs this version. See
   [Connections in the sandbox](docs/user/concepts/permissions.md#connections-in-the-sandbox).
+- **Checks run in the task's sandbox.** A check of a sandboxed task reaches only the
+  hosts that task could, with its limits, and cannot commit or see a sign-in. It
+  never asks: its output names each host it was refused. In Read only it cannot
+  write in the workspace. A check that cannot run this way fails with the reason; a
+  runner needs this version. Checks in other projects run as before. OpenCode's
+  model menu no longer names the default of such a project, since finding it ran
+  the project's plugins outside the sandbox. See
+  [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).

@@ -679,7 +679,7 @@ func TestTaskOwnScriptsParseWithSh(t *testing.T) {
 		"cgroup": taskOwnWrapperScript(ts, taskBound{kind: boundCgroup, cgroupDir: "/sys/fs/cgroup/platform/tasks", nested: "/platform/tasks"},
 			"u.scope", agentKeepPrelude(), "'/bin/claude'", taskScopeKeeperCommand("/k", "u.scope", 500, nil, ` "$keep" "$cg"`)),
 		"ranks":       taskOwnWrapperScript(ts, taskBound{kind: boundRanks}, "u.scope", "", "'/bin/claude'", ""),
-		"check":       checkCgroupPrelude(ts, "/sys/fs/cgroup/platform/tasks/c.scope"),
+		"check":       checkCgroupPrelude(ts, "", "/sys/fs/cgroup/platform/tasks/c.scope"),
 		"check-ranks": checkRanksPrelude(500),
 		"probe":       taskBoundProbeScript,
 	}

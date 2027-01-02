@@ -553,6 +553,34 @@ func TestRunnerCarriesOutTheSandboxRecipe(t *testing.T) {
 		t.Errorf("the task's sign-in = %q, %v", raw, err)
 	}
 
+	// Claude Code without a held sign-in has the home its tasks share here,
+	// once it is signed in there, and never the one every container shares.
+	own := *recipe
+	own.Mounts = slices.Clone(recipe.Mounts)
+	own.Mounts[4].Shared = model.SandboxSharedAgent
+	with = in
+	with.RunID, with.Name, with.Recipe = "run_claude", "platform-run_claude", &own
+	if status := post(t, r, runnerapi.PathContainerPrepare, with, nil); status == http.StatusOK {
+		t.Error("Claude Code started without a sign-in for the sandbox")
+	}
+	home = taskhome.AgentDir(r.opts.DataDir, "claude")
+	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".claude", ".credentials.json"), []byte("stand-in"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if status := post(t, r, runnerapi.PathContainerPrepare, with, &prep); status != http.StatusOK {
+		t.Fatalf("prepare claude: %d", status)
+	}
+	if opts = strings.Join(prep.Opts, " "); prep.Home != home || !strings.Contains(opts, bind(home)) || strings.Contains(opts, in.Policy.Home) {
+		t.Errorf("home %s, options = %s", prep.Home, opts)
+	}
+	own.Mounts[4].Shared = model.SandboxSharedTasks
+	if status := post(t, r, runnerapi.PathContainerPrepare, with, nil); status == http.StatusOK {
+		t.Error("a sandboxed run started in the home every container shares")
+	}
+
 	in.RunID, in.Name, in.Policy.Network = "run_open", "platform-run_open", "full"
 	if status := post(t, r, runnerapi.PathContainerPrepare, in, nil); status == http.StatusOK {
 		t.Error("a recipe started on the full network")

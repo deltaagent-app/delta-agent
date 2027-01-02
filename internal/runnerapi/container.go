@@ -51,6 +51,11 @@ const FeatureSandboxHosts = "sandbox-hosts-1"
 // on any other runner.
 const FeatureTaskHome = "task-home-1"
 
+// FeatureAgentHome is announced by a runner that also gives the tasks of one
+// agent a home of theirs (taskhome.AgentDir), where the recipe asks for it.
+// One without it would mount the home every container shares instead.
+const FeatureAgentHome = "agent-home-1"
+
 // FeatureSandboxAsk is announced by a runner whose gateway asks a person about
 // a host nobody listed (EventSandboxAsk, PathContainerAnswer), and that pushes
 // one commit of a task (PathGitPushExact). On one without it such a host is
@@ -62,6 +67,12 @@ const FeatureSandboxAsk = "sandbox-ask-1"
 // other projects in the home that tasks share (sandbox.HideConnections). On one
 // without it a sandboxed task gets no connections.
 const FeatureSandboxTools = "sandbox-tools-1"
+
+// FeatureSandboxCheck is announced by a runner that gives a check of a
+// sandboxed run, and a command beside its agent, that run's recipe
+// (SandboxShot). Without it they would reach more than the run could, so the
+// server refuses them there.
+const FeatureSandboxCheck = "sandbox-check-1"
 
 // Container operations.
 const (
@@ -234,6 +245,22 @@ type ContainerRunRequest struct {
 	Sandboxed  bool                 `json:"sandboxed,omitempty"`
 	GatewayRun string               `json:"gateway_run,omitempty"`
 	TimeoutMS  int64                `json:"timeout_ms,omitempty"`
+	// Sandbox gives the container a run's recipe, home (Policy.Home) and
+	// gateway, and the task's Git folder read-only (FeatureSandboxCheck).
+	Sandbox *SandboxShot `json:"sandbox,omitempty"`
+}
+
+// SandboxShot is the sandboxed run that a one-shot container belongs to.
+// Policy then already holds the recipe's network and limits.
+type SandboxShot struct {
+	Recipe *model.SandboxRecipe `json:"recipe"`
+	TaskID string               `json:"task_id"`
+	// Opened are the hosts a person allowed since the run started.
+	Opened []egress.Opened `json:"opened,omitempty"`
+	// RunID and AgentKind name the run whose gateway it shares. A check has
+	// one of its own and leaves them out.
+	RunID     string `json:"run_id,omitempty"`
+	AgentKind string `json:"agent_kind,omitempty"`
 }
 
 // CheckContainer is a check's one-shot container on the runner,
@@ -245,6 +272,10 @@ type ContainerRunRequest struct {
 // (PathContainerImage); Logins are the registry logins it, or the relay
 // container of the gateway on the relay transport, may need. The runner
 // removes the container once the check has ended, however it ended.
+//
+// With Sandbox it gets that run's recipe instead, a home for the task's checks
+// that the runner makes, and a gateway of its own that asks nobody; the hosts
+// it was refused are named below the check's output.
 type CheckContainer struct {
 	Policy ContainerPolicy      `json:"policy"`
 	Image  ContainerImage       `json:"image"`
@@ -252,6 +283,9 @@ type CheckContainer struct {
 	Name   string               `json:"name"`
 	Labels map[string]string    `json:"labels,omitempty"`
 	Env    []string             `json:"env,omitempty"`
+	// Sandbox is set for a check of a run with a recipe
+	// (FeatureSandboxCheck).
+	Sandbox *SandboxShot `json:"sandbox,omitempty"`
 }
 
 // ContainerRunResponse holds the command's output.

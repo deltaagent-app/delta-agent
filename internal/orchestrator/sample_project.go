@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/sampleproject"
 	"deltaagent.app/delta-agent/internal/store"
@@ -225,9 +226,9 @@ func (o *Orchestrator) DeleteSampleProject(ctx context.Context, id string) (*Del
 	}
 	for _, id := range runIDs {
 		// The sweep would remove an ended run's MCP call records later.
-		for _, h := range o.localHomes() {
+		for _, h := range o.sharedHomes(o.localHost()) {
 			if dir, err := o.toolCallsDirOn(h, id); err == nil {
-				_ = os.RemoveAll(dir)
+				_ = homefs.RemoveAll(dir)
 			}
 		}
 	}

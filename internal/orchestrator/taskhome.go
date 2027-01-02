@@ -14,23 +14,39 @@ import (
 	"deltaagent.app/delta-agent/internal/store"
 	"deltaagent.app/delta-agent/internal/taskhome"
 	"deltaagent.app/delta-agent/internal/transcript"
+	"deltaagent.app/delta-agent/internal/tunnel"
 )
 
 // A task in a project with the sandbox on has a home of its own
-// (internal/taskhome) when its agent can sign in without the home all tasks
-// share: with a sign-in Delta Agent holds, which goes in as a variable, or from
-// a folder that holds nothing but that agent's sign-in. Any other task keeps
-// the shared home, and its recipe says so. host.forRun and runHome lead
-// everything that reads the agent's files to the right one.
+// (internal/taskhome) when its agent can sign in there: with a sign-in Delta
+// Agent holds, which goes in as a variable, or from a folder that holds nothing
+// but that agent's sign-in. Any other task has the home of its agent
+// (taskhome.AgentDir), which that agent's tasks share and no other agent's see,
+// and its recipe says so. None has the home every container shares, which
+// holds the sign-ins of all agents. host.forRun and runHome lead everything
+// that reads the agent's files to the right one.
 
 // errTaskHomeOldRunner refuses a start on a runner that would give the task
-// the home all tasks share.
-var errTaskHomeOldRunner = &RunnerUnsupportedError{Message: "this project gives each task a home of its own, " +
+// the home every container shares.
+var errTaskHomeOldRunner = &RunnerUnsupportedError{Message: "this project keeps each task's home apart from other agents' sign-ins, " +
 	"which a runner of an older build cannot do: update the runner"}
+
+// runnerMakesHome reports whether a runner can give a run the home that its
+// recipe shares with shared (SandboxRecipe.HomeShared).
+func runnerMakesHome(hello tunnel.Hello, shared string) bool {
+	switch shared {
+	case "":
+		return hello.Has(runnerapi.FeatureTaskHome)
+	case model.SandboxSharedAgent:
+		return hello.Has(runnerapi.FeatureAgentHome)
+	}
+	return true
+}
 
 // sandboxHome is whose home a run has and what is mounted with it.
 type sandboxHome struct {
-	// Own is a home of the task's own. The other fields go only with one.
+	// Own is a home of the task's own, and false the one its agent's tasks
+	// share. The other fields go only with one of its own.
 	Own bool
 	// SignIn is the access to the folder with the agent's sign-in, "" for a
 	// run that needs none.
@@ -42,7 +58,7 @@ type sandboxHome struct {
 // mounts are the recipe's folders for h.
 func (h sandboxHome) mounts() []model.SandboxMount {
 	if !h.Own {
-		return []model.SandboxMount{{Part: model.SandboxHome, Access: model.SandboxWrite, Shared: model.SandboxSharedTasks}}
+		return []model.SandboxMount{{Part: model.SandboxHome, Access: model.SandboxWrite, Shared: model.SandboxSharedAgent}}
 	}
 	out := []model.SandboxMount{{Part: model.SandboxHome, Access: model.SandboxWrite}}
 	if h.SignIn != "" {
@@ -116,14 +132,15 @@ func (o *Orchestrator) holdsLogin(ctx context.Context, kind, account string) (bo
 
 // runHomeChanges reports whether a new run of task gets another home than the
 // run from had, whose conversation it then cannot resume: the project's
-// sandbox was switched, or the sign-in is held since. What cannot be read
-// counts as no change; the start then fails on it.
+// sandbox was switched, the sign-in is held since, or the run is from before
+// agents had homes of their own. What cannot be read counts as no change; the
+// start then fails on it.
 func (o *Orchestrator) runHomeChanges(ctx context.Context, task model.Task, from model.Run) bool {
 	on, err := o.projectSandboxed(ctx, task.ProjectID)
 	if err != nil {
 		return false
 	}
-	next := model.Run{TaskID: task.ID, RunnerID: task.RunnerID}
+	next := model.Run{TaskID: task.ID, RunnerID: task.RunnerID, AgentKind: task.AgentKind}
 	if on {
 		h, err := o.taskSandboxHome(ctx, task, task.AgentKind)
 		if err != nil {
@@ -131,9 +148,9 @@ func (o *Orchestrator) runHomeChanges(ctx context.Context, task model.Task, from
 		}
 		next.Sandbox = &model.SandboxRecipe{Mounts: h.mounts()}
 	}
-	// Without containers, the home sandboxed tasks share is not the one the
-	// others have either.
-	return next.Sandbox.OwnHome() != from.Sandbox.OwnHome() || o.runHome(next) != o.runHome(from)
+	// Without containers, a sandboxed run from before agents had homes of their
+	// own and a run outside the sandbox have different homes too.
+	return next.Sandbox.HomeShared() != from.Sandbox.HomeShared() || o.runHome(next) != o.runHome(from)
 }
 
 // renderHomeHandoff words the conversation so far for an agent that starts
@@ -155,7 +172,7 @@ func (o *Orchestrator) renderHomeHandoff(ctx context.Context, task model.Task, r
 // containerRunHome makes the home of a run's container or bubblewrap sandbox
 // on this machine and gives its mounts, the home itself first.
 func (o *Orchestrator) containerRunHome(ctx context.Context, h *host, task model.Task, run model.Run) (string, []container.Mount, error) {
-	if !run.Sandbox.OwnHome() {
+	if run.Sandbox == nil {
 		home := o.conf().Container.Home
 		return home, []container.Mount{{Source: home}}, container.EnsureHome(home)
 	}
@@ -205,23 +222,4 @@ func (o *Orchestrator) notePersonalSkipped(ctx context.Context, taskID, runID st
 		names = append(names, "…")
 	}
 	o.appendRunStatus(ctx, taskID, runID, msgPersonalSkipped, i18n.Args{"count": len(skipped), "files": strings.Join(names, ", ")})
-}
-
-// checkHome is the home a check of a task's work runs with on the machine h:
-// the one its run had, or "" for the home all tasks share.
-func (o *Orchestrator) checkHome(ctx context.Context, h *host, row model.CheckRun) (string, error) {
-	if row.RunID == "" {
-		return "", nil
-	}
-	run, err := o.st.GetRun(ctx, row.RunID)
-	if errors.Is(err, store.ErrNotFound) || err == nil && run == nil {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	if h.remote() && run.Sandbox.OwnHome() && !h.rc.hello.Has(runnerapi.FeatureTaskHome) {
-		return "", errTaskHomeOldRunner
-	}
-	return h.forRun(model.Run{TaskID: row.TaskID, Sandbox: run.Sandbox}).home, nil
 }

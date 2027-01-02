@@ -122,6 +122,8 @@ type runnerGateway struct {
 	// token is the hex SHA-256 of the run token the API admits.
 	token   string
 	blocked map[string]bool
+	// refused is what a check says of it below its output.
+	refused egress.Refusals
 	pending []runnerapi.EgressBlock
 	// gate takes the answers to asks, the questions without one
 	// (sandbox_ask.go).
@@ -294,7 +296,7 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 	home := filepath.Clean(in.Policy.Home)
 	homeMounts := []container.Mount{{Source: home}}
 	var skipped []model.SandboxSkipped
-	if in.Recipe.OwnHome() {
+	if in.Recipe.ApartHome() {
 		var own taskhome.Home
 		own, err = taskhome.Prepare(taskhome.Request{
 			DataDir: r.opts.DataDir, UserHome: r.home, TaskID: in.TaskID, Agent: in.AgentKind, Recipe: in.Recipe,
@@ -346,9 +348,9 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 		writeContainerError(w, fmt.Errorf("image: %w", err))
 		return
 	}
-	if in.Recipe.OwnHome() && plan.AgentGroups() {
-		// The image's passwd names the home all tasks share, which is the
-		// task's own here.
+	if in.Recipe.ApartHome() && plan.AgentGroups() {
+		// The image's passwd names the home every container shares, which is
+		// the run's here.
 		mounts = append(mounts, container.Mount{Source: home, Target: filepath.Clean(in.Policy.Home)})
 	}
 	// The relay container, on that transport, is started by the gateway
@@ -382,7 +384,7 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 		EngineEnv: container.EngineEnv(),
 		Gateway:   gw != nil, PersonalSkipped: skipped,
 	}
-	if in.Recipe.OwnHome() {
+	if in.Recipe.ApartHome() {
 		out.Home = home
 	}
 	if gw != nil {
@@ -531,7 +533,13 @@ func (r *Runner) containerRun(w http.ResponseWriter, req *http.Request) {
 		writeContainerError(w, err)
 		return
 	}
-	spec, relay, err := r.oneShotSpec(ctx, rt, in.Policy, in.Dir, in.GatewayRun, in.Logins)
+	var spec container.Spec
+	var relay bool
+	if in.Sandbox != nil {
+		spec, relay, err = r.sandboxRunSpec(ctx, rt, in)
+	} else {
+		spec, relay, err = r.oneShotSpec(ctx, rt, in.Policy, in.Dir, in.GatewayRun, in.Logins)
+	}
 	if err != nil {
 		writeContainerError(w, err)
 		return
@@ -659,7 +667,9 @@ func (r *Runner) oneShotSpec(ctx context.Context, rt container.Runtime, p runner
 // ended, since killing the client on a timeout or a cancel does not stop
 // it. Every failure is returned: the check never runs on the runner's host
 // instead.
-func (r *Runner) checkContainer(ctx context.Context, c *runnerapi.CheckContainer, dir, command string) (checkrun.Process, error) {
+//
+// A check of a run with a sandbox recipe gets that recipe (sandbox_check.go).
+func (r *Runner) checkContainer(ctx context.Context, c *runnerapi.CheckContainer, dir, command string) (_ checkrun.Process, err error) {
 	if !checkContainerRE.MatchString(c.Name) {
 		return checkrun.Process{}, fmt.Errorf("container name %q is not a check container's", c.Name)
 	}
@@ -673,10 +683,26 @@ func (r *Runner) checkContainer(ctx context.Context, c *runnerapi.CheckContainer
 	if err != nil {
 		return checkrun.Process{}, err
 	}
-	spec, relay, err := r.oneShotSpec(ctx, rt, c.Policy, dir, "", c.Logins)
+	var spec container.Spec
+	var relay bool
+	var note func() string
+	closeGateway := func() {}
+	if c.Sandbox != nil {
+		var done func()
+		if spec, relay, note, done, err = r.sandboxCheckSpec(ctx, rt, c, dir); done != nil {
+			closeGateway = done
+		}
+	} else {
+		spec, relay, err = r.oneShotSpec(ctx, rt, c.Policy, dir, "", c.Logins)
+	}
 	if err != nil {
 		return checkrun.Process{}, err
 	}
+	defer func() {
+		if err != nil {
+			closeGateway()
+		}
+	}()
 	spec.Name, spec.Labels = c.Name, c.Labels
 	env := append([]string(nil), c.Env...)
 	if rt.AgentIsRoot() {
@@ -691,6 +717,10 @@ func (r *Runner) checkContainer(ctx context.Context, c *runnerapi.CheckContainer
 	// The check runs in the image the task's agent runs in, with the
 	// project's toolchain, and with the groups the image names for it.
 	spec.AgentGroups = plan.AgentGroups()
+	if c.Sandbox != nil && spec.AgentGroups {
+		// The image's passwd names the home every container shares.
+		spec.Mounts = append(spec.Mounts, container.Mount{Source: spec.Home, Target: filepath.Clean(c.Policy.Home)})
+	}
 	opts, err := container.RunOptions(rt, spec)
 	if err != nil {
 		return checkrun.Process{}, err
@@ -711,8 +741,11 @@ func (r *Runner) checkContainer(ctx context.Context, c *runnerapi.CheckContainer
 	full = append(full, plan.Image)
 	full = append(full, argv...)
 	return checkrun.Process{
-		Argv: full, Env: checkrun.Environ(checkEnvDrop...),
-		Cleanup: func() { r.removeCheckContainer(rt, c.Name) },
+		Argv: full, Env: checkrun.Environ(checkEnvDrop...), Note: note,
+		Cleanup: func() {
+			r.removeCheckContainer(rt, c.Name)
+			closeGateway()
+		},
 	}, nil
 }
 
@@ -1184,6 +1217,9 @@ func volumeExists(ctx context.Context, rt container.Runtime, name string) bool {
 // and port and at most maxEgressBlocks times, and wakes the event streams
 // that push it there.
 func (gw *runnerGateway) noteBlocked(host string, port int, reason string) {
+	if gw.noteRefusedCheck(host, port, reason) {
+		return
+	}
 	key := net.JoinHostPort(host, strconv.Itoa(port))
 	gw.mu.Lock()
 	if gw.blocked == nil {

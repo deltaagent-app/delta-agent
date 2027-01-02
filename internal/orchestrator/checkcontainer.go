@@ -19,12 +19,14 @@ import (
 //
 // The container is the task's (oneShotSpec): the check's directory and the
 // repository's git directory mounted at their own paths (hooks and config
-// read-only), the run's home as $HOME (without a sign-in folder: a check
-// needs none), the image of the task's project
+// read-only), the container home as $HOME, the image of the task's project
 // (containerPlan), the configured network, [task_scope]'s memory limits and
 // [container] cpus, no capabilities. Its environment is the task container's terminal and locale
 // variables, passed by name; never the run's own (DELTA_AGENT_TOKEN, connection
 // values). It has no terminal, and stdin is closed.
+//
+// A check of a run with a sandbox recipe gets that recipe's folders, hosts
+// and limits instead (sandbox_check.go).
 //
 // The engine's client is the check's process, so checkexec.go's timeout and
 // cancellation reach it: the client passes SIGTERM into the container, whose
@@ -44,6 +46,16 @@ func checkContainerName(checkRunID string) string {
 	return checkContainerPrefix + unitSafe(checkRunID)
 }
 
+// checkContainerLabels label row's container.
+func checkContainerLabels(instance string, row model.CheckRun) map[string]string {
+	return map[string]string{
+		containerLabelInstance:   instance,
+		"dev.platform.task":      row.TaskID,
+		"dev.platform.check":     row.CheckID,
+		"dev.platform.check_run": row.ID,
+	}
+}
+
 // containerCheckProcess prepares row's container (runtime, mounts, image)
 // and returns the engine's client that runs the check's command in it with
 // /bin/sh -c. Every failure is returned: the caller fails the check.
@@ -57,22 +69,13 @@ func (o *Orchestrator) containerCheckProcess(ctx context.Context, row model.Chec
 	if err != nil {
 		return checkProcess{}, err
 	}
-	home, err := o.checkHome(ctx, o.localHost(), row)
-	if err != nil {
-		return checkProcess{}, err
-	}
-	spec, relay, err := o.oneShotSpec(ctx, rt, home, row.Dir)
+	spec, relay, err := o.oneShotSpec(ctx, rt, "", row.Dir)
 	if err != nil {
 		return checkProcess{}, err
 	}
 	name := checkContainerName(row.ID)
 	spec.Name = name
-	spec.Labels = map[string]string{
-		containerLabelInstance:   containerInstance(dataDir),
-		"dev.platform.task":      row.TaskID,
-		"dev.platform.check":     row.CheckID,
-		"dev.platform.check_run": row.ID,
-	}
+	spec.Labels = checkContainerLabels(containerInstance(dataDir), row)
 	spec.Env = append(containerEnv(rt), spec.Env...)
 	spec.CPUs = cfg.Container.CPUs
 	containerLimits(&spec, cfg.TaskScope)
