@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"deltaagent.app/delta-agent/internal/agentcheck"
+	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/transcript"
 )
@@ -53,13 +54,13 @@ func (o *Orchestrator) agentCopy(ctx context.Context, task model.Task) (where, r
 		command, _ := agentcheck.Update(task.AgentKind)
 		return on, "Update it there with `" + command + "`"
 	}
-	if p, err := o.st.GetProject(ctx, task.ProjectID); err == nil && p.ContainerImageSource != "" && p.ContainerImageSource != model.ContainerImageDefault {
+	if o.projectBuildsImage(ctx, task) {
 		if on != "" {
 			return " in the project's container image" + on,
 				"Remove that image and the container engine's build cache on the runner's machine; the next start builds it with the newest agents"
 		}
 		return " in the project's container image",
-			"Build that image again with the newest agents: `delta-agent container build --project " + p.ID + " --pull`"
+			"Build that image again with the newest agents: `delta-agent container build --project " + task.ProjectID + " --pull`"
 	}
 	if cfg.Container.Image != "" {
 		return " in the container image " + cfg.Container.Image + on,
@@ -70,4 +71,16 @@ func (o *Orchestrator) agentCopy(ctx context.Context, task model.Task) (where, r
 		remedy += ", on the runner's machine"
 	}
 	return " in the container image" + on, remedy
+}
+
+// projectBuildsImage reports whether the task's project has an image of its
+// own with the agents added, and not the default one. A devcontainer in a
+// repository on a runner is not seen from here.
+func (o *Orchestrator) projectBuildsImage(ctx context.Context, task model.Task) bool {
+	if task.RunnerID != "" {
+		p, err := o.st.GetProject(ctx, task.ProjectID)
+		return err == nil && p.ContainerImageSource == model.ContainerImageNamed
+	}
+	plan, err := o.containerPlan(ctx, task.ProjectID, container.Runtime{})
+	return err == nil && plan.Layered()
 }

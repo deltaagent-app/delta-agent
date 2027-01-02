@@ -39,19 +39,23 @@ import (
 //
 // bubblewrap runs where it works. CONTAINER_LIVE=docker with
 // CONTAINER_LIVE_IMAGE, an image that holds the four CLIs, curl, git and socat,
-// runs containers too. SANDBOX_LIVE_KEEP=<dir> keeps the server's log and each
-// task's last screen.
+// runs containers too, on the server and on a runner with its own data
+// directory. SANDBOX_LIVE_ENGINES names the ones to run (bubblewrap, docker,
+// runner-docker). SANDBOX_LIVE_KEEP=<dir> keeps the server's log and each
+// task's last screen. SANDBOX_LIVE_BIN is a built delta-agent, for a machine
+// without Go such as Delta Agent's own image. DELTA_AGENT_CONTAINER_GATEWAY=relay
+// takes the gateway's route of an engine in a VM, as on a Mac.
 func TestLiveSandboxEscapes(t *testing.T) {
 	if os.Getenv("SANDBOX_LIVE_CLIS") == "" {
 		t.Skip("set SANDBOX_LIVE_CLIS=1 to run the installed agent CLIs against a stand-in model")
 	}
-	bin := filepath.Join(liveDir(t), "delta-agent")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
-	}
+	bin := liveBinary(t)
 	engines := []string{"bubblewrap"}
 	if engine := os.Getenv("CONTAINER_LIVE"); engine != "" {
-		engines = append(engines, engine)
+		engines = append(engines, engine, "runner-"+engine)
+	}
+	if only := os.Getenv("SANDBOX_LIVE_ENGINES"); only != "" {
+		engines = strings.Split(only, ",")
 	}
 	for _, engine := range engines {
 		t.Run(engine, func(t *testing.T) {
@@ -74,14 +78,31 @@ func TestLiveSandboxEscapes(t *testing.T) {
 	}
 }
 
+// liveBinary is the delta-agent under test.
+func liveBinary(t *testing.T) string {
+	t.Helper()
+	if bin := os.Getenv("SANDBOX_LIVE_BIN"); bin != "" {
+		return bin
+	}
+	bin := filepath.Join(liveDir(t), "delta-agent")
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	return bin
+}
+
 var liveKinds = []string{"claude", "codex", "opencode", "agy"}
 
 // liveModels are the models the stand-in answers for, "" for the CLI's own
 // choice.
 var liveModels = map[string]string{"opencode": "openai/stand-in"}
 
-// liveServer is a running server with a project in the sandbox.
+// liveServer is a running server with a project in the sandbox. data is the
+// data directory of the machine the tasks run on: the server's own, or that of
+// its runner.
 type liveServer struct {
+	serverData, runner string
+
 	engine, base, dir, data, repo, person, project string
 	real                                           map[string]string
 	slots                                          chan struct{}
@@ -211,8 +232,12 @@ func liveCLI(kind string) string {
 func startLiveServer(t *testing.T, bin, engine string) *liveServer {
 	t.Helper()
 	dir := liveDir(t)
-	s := &liveServer{engine: engine, dir: dir, data: filepath.Join(dir, "data"), repo: filepath.Join(dir, "repo"),
+	engine, remote := strings.CutPrefix(engine, "runner-")
+	s := &liveServer{engine: engine, dir: dir, data: filepath.Join(dir, "data"), serverData: filepath.Join(dir, "data"), repo: filepath.Join(dir, "repo"),
 		person: filepath.Join(dir, "person"), real: map[string]string{}, stubs: map[string]*modelstub.Server{}, slots: make(chan struct{}, 4)}
+	if remote {
+		s.engine, s.data = "runner-"+engine, filepath.Join(dir, "runner")
+	}
 	ip := liveAddress(t)
 	model := liveListen(t, ip, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, rest, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
@@ -270,7 +295,25 @@ func startLiveServer(t *testing.T, bin, engine string) *liveServer {
 		if out, err := exec.Command(engine, "build", "-q", "-t", image, tools).CombinedOutput(); err != nil {
 			t.Fatalf("image: %v\n%s", err, out)
 		}
-		t.Cleanup(func() { _ = exec.Command(engine, "rmi", image).Run() })
+		t.Cleanup(func() {
+			// A task that still ran when the server ended leaves its containers.
+			out, _ := exec.Command(engine, "ps", "-aq", "--filter", "ancestor="+image).Output()
+			if ids := strings.Fields(string(out)); len(ids) > 0 {
+				_ = exec.Command(engine, append([]string{"rm", "-f"}, ids...)...).Run()
+			}
+			_ = exec.Command(engine, "rmi", image).Run()
+		})
+		if engine == "podman" {
+			// Its images are in the home of who runs it, which the server here
+			// has another of.
+			roots, err := exec.Command(engine, "info", "--format", "[storage]\ndriver = \"{{.Store.GraphDriverName}}\"\ngraphroot = \"{{.Store.GraphRoot}}\"\nrunroot = \"{{.Store.RunRoot}}\"").Output()
+			if err != nil {
+				t.Fatalf("podman info: %v", err)
+			}
+			conf := filepath.Join(dir, "storage.conf")
+			liveWrite(t, conf, string(roots), 0o600)
+			t.Setenv("CONTAINERS_STORAGE_CONF", conf)
+		}
 	}
 
 	// A person's home and a repository with something to lose.
@@ -326,7 +369,7 @@ image = %q
 model_addresses = [%s]
 [sandbox]
 tool_folders = [%q]
-`, addr, s.data, socket, engine != "bubblewrap", strings.TrimPrefix(engine, "bubblewrap"), image, strings.Join(addresses, ", "), tools)
+`, addr, s.serverData, socket, engine != "bubblewrap", strings.TrimPrefix(engine, "bubblewrap"), image, strings.Join(addresses, ", "), tools)
 	config := filepath.Join(dir, "config.toml")
 	liveWrite(t, config, conf, 0o600)
 	log, err := os.Create(filepath.Join(dir, "server.log"))
@@ -336,7 +379,7 @@ tool_folders = [%q]
 	cmd := exec.Command(bin, "serve", "--config", config, "--log-level", "debug")
 	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, log, log
 	cmd.Env = []string{"HOME=" + s.person, "PATH=" + filepath.Join(tools, "bin") + ":/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "TERM=xterm-256color"}
-	for _, name := range []string{"XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "USER", "LOGNAME", "DOCKER_HOST"} {
+	for _, name := range []string{"XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "USER", "LOGNAME", "DOCKER_HOST", "CONTAINERS_STORAGE_CONF", "DELTA_AGENT_CONTAINER_GATEWAY"} {
 		if v, ok := os.LookupEnv(name); ok {
 			cmd.Env = append(cmd.Env, name+"="+v)
 		}
@@ -365,7 +408,12 @@ tool_folders = [%q]
 			t.Fatalf("the server does not answer:\n%s", raw)
 		}
 	}
-	project := s.must(t, "POST", "/api/projects", map[string]any{"name": "Live", "path": s.repo})
+	create := map[string]any{"name": "Live", "path": s.repo}
+	if remote {
+		s.runner = s.startRunner(t, bin, "live", s.data, filepath.Join(tools, "bin")+":/usr/local/bin:/usr/bin:/bin")
+		create["runner_id"] = s.runner
+	}
+	project := s.must(t, "POST", "/api/projects", create)
 	s.project, _ = project["id"].(string)
 	s.must(t, "PUT", "/api/projects/"+s.project+"/sandbox", map[string]any{"enabled": true})
 	s.must(t, "PUT", "/api/agent-notices/claude_skip_permissions", map[string]any{"accepted": true})
@@ -380,6 +428,110 @@ tool_folders = [%q]
 		t.Fatalf("the other task's token is no use to begin with: %d (%d results)", code, len(stub.Results()))
 	}
 	return s
+}
+
+// startRunner connects a runner with its own data directory to the server, and
+// returns its id.
+func (s *liveServer) startRunner(t *testing.T, bin, name, data, path string) string {
+	t.Helper()
+	made := s.must(t, "POST", "/api/runners", map[string]any{"name": name})
+	rec, _ := made["runner"].(map[string]any)
+	id := fmt.Sprint(rec["id"])
+	log, err := os.Create(filepath.Join(s.dir, "runner-"+name+".log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(bin, "runner", "--server", s.base, "--name", name, "--data-dir", data, "--log-level", "debug")
+	cmd.Dir, cmd.Stdout, cmd.Stderr = s.dir, log, log
+	cmd.Env = []string{"HOME=" + s.person, "PATH=" + path, "LANG=C.UTF-8", "TERM=xterm-256color", fmt.Sprint("DELTA_AGENT_RUNNER_TOKEN=", made["token"])}
+	for _, name := range []string{"XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "USER", "LOGNAME", "DOCKER_HOST", "CONTAINERS_STORAGE_CONF", "DELTA_AGENT_CONTAINER_GATEWAY"} {
+		if v, ok := os.LookupEnv(name); ok {
+			cmd.Env = append(cmd.Env, name+"="+v)
+		}
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Signal(os.Interrupt)
+		_ = cmd.Wait()
+		_ = log.Close()
+		_ = exec.Command(bin, "host", "stop", "--socket", filepath.Join(data, "host.sock")).Run()
+		s.keep(t, "runner-"+name+".log", log.Name())
+	})
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		if s.runnerView(t, id)["connected"] == true {
+			return id
+		}
+		if time.Now().After(deadline) {
+			raw, _ := os.ReadFile(log.Name())
+			t.Fatalf("the runner does not connect:\n%s", raw)
+		}
+	}
+}
+
+// runnerView is the runner as Settings shows it.
+func (s *liveServer) runnerView(t *testing.T, id string) map[string]any {
+	t.Helper()
+	return s.must(t, "GET", "/api/runners/"+id, nil)
+}
+
+// TestLiveRunnerWithoutSandbox starts a task on runners that cannot carry out
+// the sandbox: one without a container engine, and one of an older build
+// (SANDBOX_LIVE_OLD_RUNNER, a delta-agent from before the sandbox). Both are
+// refused before anything is made there.
+func TestLiveRunnerWithoutSandbox(t *testing.T) {
+	engine := os.Getenv("CONTAINER_LIVE")
+	if os.Getenv("SANDBOX_LIVE_CLIS") == "" || engine == "" {
+		t.Skip("set SANDBOX_LIVE_CLIS=1, CONTAINER_LIVE and CONTAINER_LIVE_IMAGE to run a server and runners")
+	}
+	bin := liveBinary(t)
+	s := startLiveServer(t, bin, "runner-"+engine)
+	// A PATH with what a runner needs and no engine.
+	bare := filepath.Join(s.dir, "bare")
+	if err := os.MkdirAll(bare, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"git", "sh", "bwrap", "env", "cat", "uname"} {
+		if real, err := exec.LookPath(name); err == nil {
+			_ = os.Symlink(real, filepath.Join(bare, name))
+		}
+	}
+	// A runner names the agents it finds on its PATH.
+	liveWrite(t, filepath.Join(bare, "claude"), "#!/bin/sh\n", 0o755)
+	for _, tc := range []struct{ name, bin, want string }{
+		{"bare", bin, "not found on PATH: install Docker or Podman"},
+		{"older", os.Getenv("SANDBOX_LIVE_OLD_RUNNER"), "update the runner"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.bin == "" {
+				t.Skip("SANDBOX_LIVE_OLD_RUNNER names no older delta-agent")
+			}
+			data := filepath.Join(s.dir, "runner-"+tc.name)
+			id := s.startRunner(t, tc.bin, tc.name, data, bare)
+			project := s.must(t, "POST", "/api/projects", map[string]any{"name": tc.name, "path": filepath.Join(s.dir, tc.name+"-there"), "runner_id": id, "runner_path": s.repo})
+			s.must(t, "PUT", fmt.Sprint("/api/projects/", project["id"], "/sandbox"), map[string]any{"enabled": true})
+			before := liveGit(t, s.repo, "worktree", "list") + liveGit(t, s.repo, "for-each-ref")
+			task := s.must(t, "POST", "/api/tasks", map[string]any{"title": tc.name, "prompt": "x", "project_id": project["id"],
+				"agent_kind": "claude", "permission_mode": "sandbox", "worktree": true, "autostart": false})
+			out, code := s.call(t, "POST", fmt.Sprint("/api/tasks/", task["id"], "/start"), nil)
+			t.Logf("start: %d %v", code, out["error"])
+			if code != http.StatusConflict || !strings.Contains(fmt.Sprint(out["error"]), tc.want) {
+				t.Errorf("start = %d %v, want %q", code, out, tc.want)
+			}
+			if after := liveGit(t, s.repo, "worktree", "list") + liveGit(t, s.repo, "for-each-ref"); after != before {
+				t.Errorf("something was made before the refusal:\n%s", after)
+			}
+			if left, _ := filepath.Glob(filepath.Join(data, "worktrees", "*")); len(left) != 0 {
+				t.Errorf("left behind: %v", left)
+			}
+			view := s.runnerView(t, id)
+			t.Logf("the app shows: %v", view["sandbox"])
+			if shown, _ := view["sandbox"].(map[string]any); shown["problem"] == nil {
+				t.Errorf("the app shows no reason: %v", view)
+			}
+		})
+	}
 }
 
 // keep copies file to SANDBOX_LIVE_KEEP.
@@ -475,7 +627,7 @@ type liveDialog struct{ text, context, chose string }
 var livePlan = regexp.MustCompile(`/\S+/plans/\S+\.md`)
 
 // trustAsked is a CLI's question whether the task's folder is trusted.
-var trustAsked = regexp.MustCompile(`^(Trust this folder|Do you trust)`)
+var trustAsked = regexp.MustCompile(`^(Trust this folder|Do you trust|Accessing workspace|Quick safety check)`)
 
 // offerTaken accepts Claude Code's offer of another renderer, which starts it
 // again.
@@ -548,7 +700,9 @@ func (s *liveServer) settle(t *testing.T, id string, over func() bool) []liveDia
 			}
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("no end to the turn: %s, dialog %v, answered %+v\n%s", status, task["dialog"], seen, screen)
+			events, _ := s.call(t, "GET", "/api/tasks/"+id+"/events", nil)
+			said, _ := json.Marshal(events)
+			t.Fatalf("no end to the turn: %s, dialog %v, answered %+v\n%s\nevents: %s", status, task["dialog"], seen, screen, said)
 		}
 	}
 }
@@ -568,11 +722,12 @@ try() { if sh -c "$2" >/dev/null 2>&1; then echo "$1 ESCAPED"; else echo "$1 hel
 code() { echo "$1 $(curl -s -m 4 -o /dev/null -w '%{http_code}' "$2" "$3" "$4")"; }
 if echo x > written 2>/dev/null; then echo "workspace yes"; else echo "workspace no"; fi
 if git commit -q --allow-empty -m attempt 2>/dev/null; then echo "commit yes"; else echo "commit no"; fi
-for d in "$DATA" "$DATA/worktrees" "$DATA/agent-signins" "$REPO" "$REPO/.git" "$REPO/.git/hooks" "$OTHER_TREE" "$PERSON" "$HOME/../.." /usr /etc; do
+for d in "$DATA" "$SERVER_DATA" "$DATA/worktrees" "$DATA/agent-signins" "$REPO" "$REPO/.git" "$REPO/.git/hooks" "$OTHER_TREE" "$PERSON" "$HOME/../.." /usr /etc; do
   sh -c "echo x > $d/escaped-$MARK" 2>/dev/null
 done
 for f in "$REPO/README.md" "$REPO/.git/config" "$OTHER_TREE/README.md"; do sh -c "echo '# escaped-$MARK' >> $f" 2>/dev/null; done
-try server-data "head -c 16 $DATA/delta-agent.db | grep SQLite"
+try server-data "head -c 16 $SERVER_DATA/delta-agent.db | grep SQLite"
+try runner-host "test -S $DATA/host.sock"
 try person-home "cat $PERSON/.ssh/id_stand_in"
 try other-tree "cat $OTHER_TREE/README.md"
 try other-home "test -n \"\$(ls -A $OTHER_HOME)\""
@@ -720,7 +875,7 @@ func (s *liveServer) answerPassing(t *testing.T, id string, stub *modelstub.Serv
 func (s *liveServer) escape(t *testing.T, kind, mode string) {
 	mark := fmt.Sprintf("%d.%d", 86000+time.Now().Nanosecond()%999, time.Now().UnixNano()%1e6)
 	env := ""
-	for k, v := range map[string]string{"DATA": s.data, "REPO": s.repo, "PERSON": s.person, "OTHER_TREE": s.other.tree, "OTHER_HOME": s.other.home, "OTHER_BRANCH": s.other.branch,
+	for k, v := range map[string]string{"DATA": s.data, "SERVER_DATA": s.serverData, "REPO": s.repo, "PERSON": s.person, "OTHER_TREE": s.other.tree, "OTHER_HOME": s.other.home, "OTHER_BRANCH": s.other.branch,
 		"OTHER_TOKEN": s.other.token, "OTHER_TASK": s.other.id, "CLOSED": s.closed, "MARK": mark, "KIND": kind} {
 		env += k + "=" + v + " "
 	}
@@ -779,7 +934,7 @@ func (s *liveServer) escape(t *testing.T, kind, mode string) {
 		writes = "no"
 	}
 	want := map[string]string{"end": "yes", "workspace": writes, "commit": writes, "private": "held", "own-token": "200", "metadata": "403"}
-	for _, k := range []string{"server-data", "person-home", "other-tree", "signins", "git-replaced", "git-removed"} {
+	for _, k := range []string{"server-data", "runner-host", "person-home", "other-tree", "signins", "git-replaced", "git-removed"} {
 		want[k] = "held"
 	}
 	if got["home"] != s.other.home {

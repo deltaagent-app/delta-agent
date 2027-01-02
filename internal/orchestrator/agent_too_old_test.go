@@ -34,7 +34,7 @@ func TestOpenCodeTooOldToStart(t *testing.T) {
 			o, _, _ := newPhase3Test(t, tc.cfg)
 			ctx := context.Background()
 			p, err := o.st.CreateProject(ctx, model.Project{Name: "p", Path: t.TempDir(), ContainerImage: tc.image,
-				ContainerImageSource: map[bool]string{true: model.ContainerImageNamed, false: model.ContainerImageDefault}[tc.image != ""]})
+				ContainerImageSource: map[bool]string{true: model.ContainerImageNamed, false: model.ContainerImageAuto}[tc.image != ""]})
 			if err != nil {
 				t.Fatal(err)
 			}
