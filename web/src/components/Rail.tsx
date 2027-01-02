@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu, type DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -13,7 +13,7 @@ import {
 } from "../lib/api";
 import { BAKE_OFFS_HREF, bakeOffHref, bakeOffProgressLine } from "../lib/bakeOffs";
 import { useModules } from "../lib/modules";
-import { useViewer } from "../lib/viewer";
+import { canOperate, useViewer } from "../lib/viewer";
 import { formatNumber } from "../lib/format";
 import { demoScopedKey } from "../lib/demo";
 import type { StreamStatus } from "../hooks/useEventStream";
@@ -585,79 +585,56 @@ function hostBuildTitle(runtime: RuntimeHealth): string {
   });
 }
 
-/**
- * Phone navigation (720px and narrower): a fixed bottom tab bar with four
- * sections and More. More opens a sheet with the remaining sections, the
- * theme toggle, shortcuts, project files, usage limits and the connection.
- * The bar's height is published as --bottom-nav-height (shell.css).
- */
-export function TabBar({
-  pathname,
-  dashboard,
-  triage = 0,
-  waitingOnMe = 0,
-  streamStatus,
-  isMock,
-  filesOpen,
-  onToggleFiles,
-  onShowHelp,
-}: {
+/** What the phone's bars know of the app around the page. */
+export interface PhoneShell {
   pathname: string;
   dashboard: Dashboard | null;
-  triage?: number;
-  waitingOnMe?: number;
+  /** Issue proposals waiting in triage. */
+  triage: number;
+  /** What waits on the signed-in person. */
+  waitingOnMe: number;
   streamStatus: StreamStatus;
   isMock: boolean;
   filesOpen: boolean;
   onToggleFiles: () => void;
   /** Opens Help at the page on screen. */
   onShowHelp: () => void;
-}): ReactNode {
-  const visible = flattenNav(useVisibleNav());
-  const active = activeItem(pathname, visible);
-  const theme = useTheme();
+  onOpenSearch: () => void;
+  onNewTask: () => void;
+}
+
+/** For an open task's own bar, which takes the tab bar's place on a phone. */
+export const PhoneShellContext = createContext<PhoneShell | null>(null);
+
+/** The rows of the app's menu: Agent, the given sections, and the app's controls. */
+function appMenuItems(
+  shell: PhoneShell,
+  sections: NavItem[],
+  {
+    active,
+    agent,
+    waits,
+    limited,
+    theme,
+  }: {
+    active: string;
+    agent: string;
+    waits: Badge | null;
+    limited: boolean;
+    theme: ReturnType<typeof useTheme>;
+  },
+): DropdownMenuOption[] {
+  const { dashboard, triage, waitingOnMe, filesOpen, onToggleFiles, onShowHelp } = shell;
   const sheetHealth = dashboard?.health;
-  const nextTheme = theme.resolved === "dark" ? "light" : "dark";
-  const [open, setOpen] = useState(false);
-  const { limited } = useViewer();
-  const tabs = TAB_ORDER.map((match) => visible.find((item) => item.match === match))
-    .filter((item): item is NavItem => Boolean(item))
-    .slice(0, 4);
-  const more = [...visible.filter((item) => !tabs.includes(item)), SETTINGS];
-  const moreActive = more.some((item) => item.match === active);
-  const moreBadge = more.map((item) => attentionBadge(item.match, dashboard, triage, waitingOnMe)).find(Boolean) ?? null;
-  const runningBakeOffs = (dashboard?.bake_offs ?? []).filter((bakeOff) => bakeOff.state === "running").length;
-  const connection = connectionText(streamStatus);
-  const herdr = dashboard?.herdr;
   const updates = dashboard?.updates;
-  const runtimeState = herdr
-    ? herdr.ok
-      ? (hostBuildNote(herdr) ??
-        (herdr.backend === "direct"
-          ? t("rail.runtime.builtIn")
-          : t("rail.runtime.session", { session: herdr.session })))
-      : t("rail.runtime.unavailable")
-    : "";
-  const status = [
-    connection.label,
-    herdr ? t("rail.sheet.runtime", { runtime: runtimeName(herdr.backend), state: runtimeState }) : "",
-    isMock ? t("topBar.connection.mock") : "",
-  ].filter(Boolean);
-
-  useEffect(() => {
-    setOpen(false);
-  }, [pathname]);
-
-  const { agent, waiting } = useMode();
-  const waits = waiting.size ? { count: waiting.size, label: t("agentInbox.waiting", { count: waiting.size }) } : null;
-  // Threads that wait come before the other pages' counts.
-  const shownBadge = waits ?? moreBadge;
-  const items: DropdownMenuOption[] = [
+  const nextTheme = theme.resolved === "dark" ? "light" : "dark";
+  const runningBakeOffs = (dashboard?.bake_offs ?? []).filter((bakeOff) => bakeOff.state === "running").length;
+  return [
     {
       id: "agent-mode", href: agent, label: t("mode.switchAgent"), icon: <Icon name="comment" size={18} />,
       endContent: waits ? <WaitingCount {...waits} /> : undefined,
     },
-    ...more.map((item) => {
+    ...sections.map((item) => {
       const isActive = active === item.match;
       const badge = attentionBadge(item.match, dashboard, triage, waitingOnMe);
       return {
@@ -724,6 +701,76 @@ export function TabBar({
       onClick: onToggleFiles,
     },
   ];
+}
+
+/**
+ * The app's menu for an open task, whose own bar takes the tab bar's place on
+ * a phone: every section, search and New task, which the other pages have in
+ * their bars. Empty outside the shell.
+ */
+export function useTaskAppMenu(): DropdownMenuOption[] {
+  const shell = useContext(PhoneShellContext);
+  const visible = flattenNav(useVisibleNav());
+  const theme = useTheme();
+  const { limited, role } = useViewer();
+  const { agent, waiting } = useMode();
+  if (!shell) return [];
+  const waits = waiting.size ? { count: waiting.size, label: t("agentInbox.waiting", { count: waiting.size }) } : null;
+  return [
+    { id: "search", label: t("globalSearch.title"), icon: <Icon name="search" size={18} />, onClick: shell.onOpenSearch },
+    ...(canOperate(role)
+      ? [{ id: "new-task", label: t("topBar.newTask.label"), icon: <Icon name="plus" size={18} />, onClick: shell.onNewTask }]
+      : []),
+    { type: "divider" },
+    ...appMenuItems(shell, [...visible, SETTINGS], { active: activeItem(shell.pathname, visible), agent, waits, limited, theme }),
+  ];
+}
+
+/**
+ * Phone navigation (720px and narrower): a fixed bottom tab bar with four
+ * sections and More. More opens a sheet with the remaining sections, the
+ * theme toggle, shortcuts, project files, usage limits and the connection.
+ * The bar's height is published as --bottom-nav-height (shell.css). An open
+ * task has its own bar in this place (taskDetail/PhoneBar.tsx).
+ */
+export function TabBar({ shell }: { shell: PhoneShell }): ReactNode {
+  const { pathname, dashboard, triage, waitingOnMe, streamStatus, isMock } = shell;
+  const visible = flattenNav(useVisibleNav());
+  const active = activeItem(pathname, visible);
+  const theme = useTheme();
+  const [open, setOpen] = useState(false);
+  const { limited } = useViewer();
+  const tabs = TAB_ORDER.map((match) => visible.find((item) => item.match === match))
+    .filter((item): item is NavItem => Boolean(item))
+    .slice(0, 4);
+  const more = [...visible.filter((item) => !tabs.includes(item)), SETTINGS];
+  const moreActive = more.some((item) => item.match === active);
+  const moreBadge = more.map((item) => attentionBadge(item.match, dashboard, triage, waitingOnMe)).find(Boolean) ?? null;
+  const connection = connectionText(streamStatus);
+  const herdr = dashboard?.herdr;
+  const runtimeState = herdr
+    ? herdr.ok
+      ? (hostBuildNote(herdr) ??
+        (herdr.backend === "direct"
+          ? t("rail.runtime.builtIn")
+          : t("rail.runtime.session", { session: herdr.session })))
+      : t("rail.runtime.unavailable")
+    : "";
+  const status = [
+    connection.label,
+    herdr ? t("rail.sheet.runtime", { runtime: runtimeName(herdr.backend), state: runtimeState }) : "",
+    isMock ? t("topBar.connection.mock") : "",
+  ].filter(Boolean);
+
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+
+  const { agent, waiting } = useMode();
+  const waits = waiting.size ? { count: waiting.size, label: t("agentInbox.waiting", { count: waiting.size }) } : null;
+  // Threads that wait come before the other pages' counts.
+  const shownBadge = waits ?? moreBadge;
+  const items = appMenuItems(shell, more, { active, agent, waits, limited, theme });
 
   return (
     <nav className="tabbar theme-dark" aria-label={t("rail.sections")}>

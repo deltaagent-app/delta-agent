@@ -75,7 +75,8 @@ import {
   TaskInfoPanel,
 } from "./taskDetail/RailPanels";
 import { isFinishedSubtask, RelatedPanel, SubtasksPanel } from "./taskDetail/SubtaskPanels";
-import { PrimaryAction, TaskActionBar, TaskBar, TaskHeader } from "./taskDetail/TaskHeader";
+import { PrimaryAction, TaskActionBar, TaskBar, TaskHeader, TaskMetaLine } from "./taskDetail/TaskHeader";
+import { TaskPhoneBar, TaskPhoneTitle } from "./taskDetail/PhoneBar";
 import { useWorktreeConfirm, WorktreeConfirmDialog } from "./taskDetail/WorktreeConfirmDialog";
 import { DeleteTaskDialog, StartAnywayDialog, useDeleteTaskDialog } from "./taskDetail/ConfirmDialogs";
 import { askBeforeDone, MarkDoneDialogs } from "./taskDetail/MarkDone";
@@ -309,7 +310,6 @@ export function TaskDetail({
   // Queued or finished tasks can be deleted; the server refuses one other
   // work depends on, or whose worktree is still on disk.
   const actionsDisabled = busyAction !== null;
-  const backgroundJobs = task.background ?? [];
   // Paused at its task limit with no dialog up: the person's reply is what
   // lets it go on, so the composer stays open.
   const spendPaused = task.status === "needs_input" && Boolean(task.spend?.paused) && !task.dialog;
@@ -391,7 +391,7 @@ export function TaskDetail({
     setTerminalOpen(false);
     // On a phone the terminal was opened from the More menu.
     window.setTimeout(() => {
-      const more = document.querySelector<HTMLElement>(".task-header__actions [aria-haspopup]");
+      const more = document.querySelector<HTMLElement>(".task-tabbar__more");
       (terminalButtonRef.current ?? more)?.focus();
     }, 0);
   };
@@ -403,7 +403,7 @@ export function TaskDetail({
     });
   };
 
-  // A phone's action bar has no room for the Terminal button.
+  // On a phone the terminal is a row of the More menu.
   const terminalAction: MenuAction = {
     key: "terminal",
     label: t("taskDetail.terminal.label"),
@@ -442,7 +442,7 @@ export function TaskDetail({
 
   // One lit button per state: the action the signaller most likely takes
   // next. Everything else that is allowed lives in the "More" menu, except
-  // Stop while an agent is actually on the line.
+  // Stop while an agent is actually on the line; on a phone that is there too.
   const allowed: Record<HeaderActionKey, boolean> = {
     start: operates && canStart,
     stop: operates && canStop,
@@ -473,7 +473,7 @@ export function TaskDetail({
           : task.status === "failed" || task.status === "stopped"
             ? "retry"
             : null;
-  const stopVisible = operates && ["starting", "running", "needs_input", "waiting"].includes(task.status);
+  const stopVisible = operates && !phone && ["starting", "running", "needs_input", "waiting"].includes(task.status);
   const closesMerged = Boolean(projects.find(({ id: known }) => known === task.project_id)?.close_merged_tasks);
   const menuActions = taskMenuActions({
     task,
@@ -515,6 +515,7 @@ export function TaskDetail({
         rubricSigned={rubricSigned}
         rubricTotal={rubricTotal}
         checksPending={checkAttention.length > 0}
+        bar={phone}
         onRun={() => runAction(primaryKey)}
       />
     ) : null;
@@ -534,6 +535,8 @@ export function TaskDetail({
       <MergeNote task={task} follows={closesMerged} onChanged={operates ? setTask : undefined} />
     </>
   );
+
+  const changesTracked = Boolean(runWorktree || task.run?.base_tree);
 
   const railPanels = (
     <>
@@ -618,22 +621,25 @@ export function TaskDetail({
           data-terminal={terminalOpen ? "true" : undefined}
           data-collapsed={collapsed ? "true" : undefined}
         >
-          <TaskActionBar
-            task={task}
-            messages={messages}
-            collapsed={collapsed}
-            phone={phone}
-            onTitleClick={scrollToTop}
-            terminalOpen={terminalOpen}
-            onToggleTerminal={toggleTerminal}
-            terminalButtonRef={terminalButtonRef}
-            stopVisible={stopVisible}
-            stopBusy={busyAction === "stop"}
-            actionsDisabled={actionsDisabled}
-            onStop={() => void runTaskAction("stop")}
-            menuActions={phone ? [terminalAction, ...menuActions] : menuActions}
-            primary={primary}
-          />
+          {phone ? (
+            <TaskPhoneTitle task={task} />
+          ) : (
+            <TaskActionBar
+              task={task}
+              messages={messages}
+              collapsed={collapsed}
+              onTitleClick={scrollToTop}
+              terminalOpen={terminalOpen}
+              onToggleTerminal={toggleTerminal}
+              terminalButtonRef={terminalButtonRef}
+              stopVisible={stopVisible}
+              stopBusy={busyAction === "stop"}
+              actionsDisabled={actionsDisabled}
+              onStop={() => void runTaskAction("stop")}
+              menuActions={menuActions}
+              primary={primary}
+            />
+          )}
 
           <div className="detail-scroll conversation__scroll" ref={scrollRef}>
             <TaskHeader
@@ -646,13 +652,15 @@ export function TaskDetail({
               onSwitch={canSwitch ? () => setSwitchOpen(true) : undefined}
             />
 
-            <TaskBar
-              wide={wide}
-              tab={tab}
-              onTabChange={setTab}
-              messageCount={messages.length}
-              changesTracked={Boolean(runWorktree || task.run?.base_tree)}
-            />
+            {phone ? null : (
+              <TaskBar
+                wide={wide}
+                tab={tab}
+                onTabChange={setTab}
+                messageCount={messages.length}
+                changesTracked={changesTracked}
+              />
+            )}
 
             <div
               className="detail-panel detail-panel--conversation"
@@ -696,7 +704,13 @@ export function TaskDetail({
                 aria-labelledby="tab-details"
                 hidden={tab !== "details"}
               >
-                {tab === "details" ? <div className="detail-details">{railPanels}</div> : null}
+                {tab === "details" ? (
+                  <div className="detail-details">
+                    {phone ? <TaskMetaLine task={task} /> : null}
+                    {phone && task.rubric?.length ? <RubricReview task={task} onUpdated={setTask} /> : null}
+                    {railPanels}
+                  </div>
+                ) : null}
               </div>
             )}
           </div>
@@ -721,7 +735,7 @@ export function TaskDetail({
                 worktree={Boolean(runWorktree)}
               />
               {phone ? null : settledNotes}
-              {!wide && task.rubric?.length ? (
+              {!wide && !phone && task.rubric?.length ? (
                 <RubricReview task={task} onUpdated={setTask} variant="bar" />
               ) : null}
               {admin ? <SecretConsent requests={task.secret_requests} onChanged={refresh} /> : null}
@@ -758,7 +772,7 @@ export function TaskDetail({
               ) : (
                 <>
                   {spendPaused && task.spend ? <SpendPausedNotice spend={task.spend} /> : null}
-                  <BackgroundJobs jobs={backgroundJobs} status={task.status} />
+                  {phone ? null : <BackgroundJobs jobs={task.background} status={task.status} />}
                   <OpenQuestions
                     key={task.id}
                     messages={messages}
@@ -787,6 +801,19 @@ export function TaskDetail({
           </aside>
         ) : null}
       </div>
+
+      {phone ? (
+        <TaskPhoneBar
+          task={task}
+          messages={messages}
+          tab={tab}
+          onTabChange={setTab}
+          changesTracked={changesTracked}
+          terminal={terminalAction}
+          menuActions={menuActions}
+          primary={primary}
+        />
+      ) : null}
 
       {confirm.confirmState !== null ? (
         <WorktreeConfirmDialog
