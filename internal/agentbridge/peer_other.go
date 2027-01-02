@@ -1,6 +1,6 @@
 //go:build !linux
 
-package codexbridge
+package agentbridge
 
 import "net"
 

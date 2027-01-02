@@ -107,3 +107,37 @@ func rolledOver(windows []Window, now time.Time) []Window {
 	}
 	return out
 }
+
+// ParseClaudeRateLimit reads the plan usage of a rate_limit_event, which
+// Claude Code writes with stream-json where its terminal app would give it to
+// the status line. ok is false without usage.
+func ParseClaudeRateLimit(raw []byte) (windows []Window, ok bool) {
+	type window struct {
+		// Used is a share of one, unlike the status line's percentage.
+		Used     *float64 `json:"utilization"`
+		ResetsAt float64  `json:"resetsAt"`
+	}
+	var in struct {
+		Windows struct {
+			FiveHour *window `json:"five_hour"`
+			SevenDay *window `json:"seven_day"`
+		} `json:"unifiedWindows"`
+	}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return nil, false
+	}
+	add := func(key, label string, w *window) {
+		if w == nil || w.Used == nil {
+			return
+		}
+		windows = append(windows, Window{
+			Key: key, Label: label,
+			Percent:  percent(*w.Used * 100),
+			Limited:  *w.Used >= 1,
+			ResetsAt: secondsTime(int64(w.ResetsAt)),
+		})
+	}
+	add("session", "5-hour", in.Windows.FiveHour)
+	add("weekly", "Weekly", in.Windows.SevenDay)
+	return windows, len(windows) > 0
+}

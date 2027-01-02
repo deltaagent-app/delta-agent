@@ -87,6 +87,7 @@ The default agent platform, platforms tasks may use, optional features and custo
 | `agents.platform_core` | `false` | true or false | restart | Give new tasks Delta Agent's replies guide and reply-block protocols as part of the system prompt or instructions (Claude, Codex, OpenCode) or at the head of the brief (custom agents, Antigravity CLI). |
 | `agents.autocompact_tokens` | `280000` | 100000-300000; 0 uses 280000 | restart | The compaction window of every Claude, Codex and OpenCode task that names none. |
 | `agents.codex_app_server` | `false` | true or false | restart | Pilot: drive Codex tasks over the structured messages of `codex app-server` instead of its terminal app. The task's pane then shows no Codex screen. Runs on a remote runner of an older version keep the terminal app. |
+| `agents.claude_stream_json` | `false` | true or false | restart | Pilot: drive Claude Code tasks over structured messages (`claude --print` with stream-json) instead of its terminal app. The task's pane then shows no Claude screen. A folder Claude Code would first ask about (trust, or MCP servers of the repository) and a remote runner of an older version keep the terminal app. |
 
 ## `[[agents.custom]]`
 

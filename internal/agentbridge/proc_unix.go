@@ -1,6 +1,6 @@
 //go:build unix
 
-package codexbridge
+package agentbridge
 
 import (
 	"os/exec"

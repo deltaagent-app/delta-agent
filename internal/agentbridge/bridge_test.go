@@ -1,4 +1,4 @@
-package codexbridge
+package agentbridge
 
 import (
 	"bytes"
@@ -12,13 +12,17 @@ import (
 	"testing"
 	"time"
 
-	"deltaagent.app/delta-agent/internal/codexbridge/fakecodex"
+	"deltaagent.app/delta-agent/internal/agentbridge/fakeclaude"
+	"deltaagent.app/delta-agent/internal/agentbridge/fakecodex"
 )
 
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "app-server" {
 		fakecodex.Main(os.Stdin, os.Stdout)
 		return
+	}
+	if fakeclaude.IsCall(os.Args[1:]) {
+		os.Exit(fakeclaude.Main(os.Args[1:], os.Stdin, os.Stdout))
 	}
 	os.Exit(m.Run())
 }
@@ -49,6 +53,13 @@ type running struct {
 
 func startBridge(t *testing.T) *running {
 	t.Helper()
+	return startBridgeWith(t, fakecodex.EnvLog, Spec{Args: []string{"app-server"}, ClientName: "delta-agent"})
+}
+
+// startBridgeWith runs spec with this test binary as the agent, which logs to
+// the file logEnv names.
+func startBridgeWith(t *testing.T, logEnv string, spec Spec) *running {
+	t.Helper()
 	// t.TempDir is too long for a socket on some systems.
 	dir, err := os.MkdirTemp("", "cxb")
 	if err != nil {
@@ -56,15 +67,16 @@ func startBridge(t *testing.T) *running {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	r := &running{path: filepath.Join(dir, "s", "b.sock"), log: filepath.Join(dir, "log"), pane: &syncBuffer{}, ended: make(chan error, 1)}
-	t.Setenv(fakecodex.EnvLog, r.log)
+	t.Setenv(logEnv, r.log)
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
+	spec.Version, spec.Socket, spec.Command = Version, r.path, self
 	ctx, cancel := context.WithCancel(context.Background())
 	r.stop = cancel
 	go func() {
-		r.ended <- Run(ctx, Spec{Version: Version, Socket: r.path, Command: self, Args: []string{"app-server"}, ClientName: "delta-agent"}, r.pane)
+		r.ended <- Run(ctx, spec, r.pane)
 		close(r.ended)
 	}()
 	t.Cleanup(func() {

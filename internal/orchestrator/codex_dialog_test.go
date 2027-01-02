@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"deltaagent.app/delta-agent/internal/codexbridge"
+	"deltaagent.app/delta-agent/internal/agentbridge"
 	"deltaagent.app/delta-agent/internal/model"
 )
 
-func codexRequest(method, params string) codexbridge.Request {
-	return codexbridge.Request{ID: json.RawMessage("3"), Method: method, Params: json.RawMessage(params)}
+func codexRequest(method, params string) agentbridge.Request {
+	return agentbridge.Request{ID: json.RawMessage("3"), Method: method, Params: json.RawMessage(params)}
 }
 
 func labels(d model.Dialog) []string {
@@ -24,12 +24,12 @@ func labels(d model.Dialog) []string {
 
 func TestCodexAskOf(t *testing.T) {
 	edit := codexRequest(codexAskEdit, `{"itemId":"i"}`)
-	edit.Changes = []codexbridge.Change{{Path: "/w/a.txt", Kind: "add", Diff: "one\n"}, {Path: "/w/b.txt", Kind: "update", Moved: "/w/c.txt"}}
+	edit.Changes = []agentbridge.Change{{Path: "/w/a.txt", Kind: "add", Diff: "one\n"}, {Path: "/w/b.txt", Kind: "update", Moved: "/w/c.txt"}}
 	grant := edit
 	grant.Params = json.RawMessage(`{"itemId":"i","grantRoot":"/etc"}`)
 
 	for name, tt := range map[string]struct {
-		req     codexbridge.Request
+		req     agentbridge.Request
 		labels  []string
 		request *model.DialogRequest
 		context string
@@ -123,7 +123,7 @@ func TestCodexAskOf(t *testing.T) {
 			}
 		})
 	}
-	for _, req := range []codexbridge.Request{
+	for _, req := range []agentbridge.Request{
 		codexRequest("item/tool/call", `{}`),
 		codexRequest("execCommandApproval", `{"command":["ls"]}`),
 		codexRequest(codexAskCommand, `[]`),
@@ -143,13 +143,13 @@ func TestCodexAskQuestionPages(t *testing.T) {
 	if first.last || !first.dialog.Options[0].Input || len(first.dialog.Steps) != 2 {
 		t.Fatalf("first page = %+v", first.dialog)
 	}
-	pages := first.answerPage(nil, 0, "Sam")
+	pages := first.answerPage(nil, []int{0}, "Sam")
 	second := codexAskOf(req, pages)
 	if !second.last || second.dialog.ID == first.dialog.ID || second.dialog.Question != "Which?" || !second.dialog.Steps[0].Done {
 		t.Fatalf("second page = %+v", second.dialog)
 	}
-	got := second.answerPage(pages, 0, "").Answers
-	want := map[string]codexUserAnswer{"a": {Answers: []string{"user_note: Sam"}}, "b": {Answers: []string{"One"}}}
+	got := second.answerPage(pages, []int{0}, "").Answers
+	want := map[string]askAnswer{"a": {Answers: []string{"user_note: Sam"}}, "b": {Answers: []string{"One"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("answers = %v, want %v", got, want)
 	}

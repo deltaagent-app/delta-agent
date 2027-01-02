@@ -45,7 +45,7 @@ func (r *Runner) Handler() http.Handler {
 	mux.HandleFunc("GET "+runnerapi.PathInfo, r.info)
 	mux.HandleFunc("POST "+runnerapi.PathAgentVersions, r.readAgentVersions)
 	mux.HandleFunc("POST "+runnerapi.PathHerdr, r.herdrStream)
-	mux.HandleFunc("POST "+runnerapi.PathCodexBridge, r.codexBridge)
+	mux.HandleFunc("POST "+runnerapi.PathCodexBridge, r.agentBridge)
 	mux.HandleFunc("POST "+runnerapi.PathTranscriptOpen, r.transcriptOpen)
 	mux.HandleFunc("POST "+runnerapi.PathTranscriptRead, r.transcriptRead)
 	mux.HandleFunc("POST "+runnerapi.PathTranscriptUsage, r.transcriptUsage)

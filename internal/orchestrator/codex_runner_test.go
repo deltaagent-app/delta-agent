@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"deltaagent.app/delta-agent/internal/codexbridge"
-	"deltaagent.app/delta-agent/internal/codexbridge/fakecodex"
+	"deltaagent.app/delta-agent/internal/agentbridge"
+	"deltaagent.app/delta-agent/internal/agentbridge/fakecodex"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runner"
 	"deltaagent.app/delta-agent/internal/runnerapi"
@@ -41,7 +41,13 @@ type codexRunnerTest struct {
 
 func newCodexRunnerTest(t *testing.T) *codexRunnerTest {
 	t.Helper()
-	c := &codexRunnerTest{codexTest: newCodexTest(t)}
+	return putOnRunner(t, newCodexTest(t))
+}
+
+// putOnRunner puts the agents of base on a runner.
+func putOnRunner(t *testing.T, base *codexTest) *codexRunnerTest {
+	t.Helper()
+	c := &codexRunnerTest{codexTest: base}
 	c.o.Close()
 	c.local = newResumeFakeHerdr(t, false)
 	c.serve()
@@ -136,7 +142,7 @@ func (c *codexRunnerTest) status(id string) model.TaskStatus {
 }
 
 func (c *codexRunnerTest) bridgeFiles() []string {
-	entries, _ := os.ReadDir(filepath.Join(c.dataDir, codexbridge.Dir))
+	entries, _ := os.ReadDir(filepath.Join(c.dataDir, agentbridge.Dir))
 	var names []string
 	for _, e := range entries {
 		names = append(names, e.Name())
@@ -153,11 +159,11 @@ func TestCodexOnRunner(t *testing.T) {
 	if run.Transport != model.TransportAppServer || run.RunnerID != c.id {
 		t.Fatalf("run = transport %q on runner %q", run.Transport, run.RunnerID)
 	}
-	files := codexbridge.FilesOf(c.dataDir, run.ID)
+	files := agentbridge.FilesOf(c.dataDir, run.ID)
 	if info, err := os.Stat(files.Spec); err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("spec on the runner: %v, %v", info, err)
 	}
-	if left := codexLeftovers(ctx, c.o.localHost()); len(left) > 0 {
+	if left := bridgeLeftovers(ctx, c.o.localHost()); len(left) > 0 {
 		t.Fatalf("files of the bridge on the server: %v", left)
 	}
 	d := c.asked(id, "")
@@ -206,7 +212,7 @@ func TestCodexOnRunnerSurvivesRestart(t *testing.T) {
 	c.choose(id, first, 0, "")
 	second := c.asked(id, first.ID)
 
-	stale := filepath.Join(c.dataDir, codexbridge.Dir, "run_old.json")
+	stale := filepath.Join(c.dataDir, agentbridge.Dir, "run_old.json")
 	if err := os.WriteFile(stale, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +247,7 @@ func TestCodexOnRunnerSurvivesLostConnection(t *testing.T) {
 	const id = "tsk_cxr_lost"
 	run := c.startThere(id, "run a command")
 	d := c.asked(id, "")
-	session := c.o.codexSession(run.PaneID)
+	session := c.o.bridgeSession(run.PaneID)
 
 	c.disconnect()
 	c.until("lost connection", func() bool { return session.away() != nil })
@@ -267,7 +273,7 @@ func TestCodexOnRunnerSurvivesLostConnection(t *testing.T) {
 	}
 	waitTaskStatus(t, c.st, id, model.TaskRunning)
 	c.disconnect()
-	other, err := codexbridge.Dial(ctx, codexbridge.FilesOf(c.dataDir, run.ID).Socket)
+	other, err := agentbridge.Dial(ctx, agentbridge.FilesOf(c.dataDir, run.ID).Socket)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +312,7 @@ func TestCodexOnRunnerMessageCutOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent := make(chan error, 1)
-	go func() { sent <- codexRoute{c.o}.send(ctx, run.PaneID, "say it again") }()
+	go func() { sent <- bridgeRoute{c.o}.send(ctx, run.PaneID, "say it again") }()
 	time.Sleep(200 * time.Millisecond)
 	c.disconnect()
 	if err := syscall.Kill(-bridge, syscall.SIGCONT); err != nil {
@@ -371,7 +377,7 @@ func TestCodexOnRunnerUnreached(t *testing.T) {
 	c.serve()
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	if _, err := c.o.attachCodexSession(ctx, run); !errors.Is(err, errBridgeUnreached) {
+	if _, err := c.o.attachBridgeSession(ctx, run); !errors.Is(err, errBridgeUnreached) {
 		t.Fatalf("attach: %v, want %v", err, errBridgeUnreached)
 	}
 	if files := c.bridgeFiles(); len(files) != 2 {

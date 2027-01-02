@@ -28049,8 +28049,8 @@
     "description": "Status line in a task's conversation. {question} is the agent's question, as the agent wrote it; {answer} the option chosen or the text typed."
   },
   "server.status.appServerRunner": {
-    "defaultMessage": "Codex runs in its terminal app: this runner's version of Delta Agent is too old to drive it over structured messages. Update the runner to change that.",
-    "description": "Status line in a task's conversation when a run starts on a remote runner of an older version while the setting agents.codex_app_server is on."
+    "defaultMessage": "{agent} runs in its terminal app: this runner's version of Delta Agent is too old to drive it over structured messages. Update the runner to change that.",
+    "description": "Status line in a task's conversation when a run starts on a remote runner of an older version while the setting agents.codex_app_server or agents.claude_stream_json is on. {agent} is Codex or Claude Code."
   },
   "server.status.artifactBlockIgnored": {
     "defaultMessage": "Artifact block ignored: {problems}.",
@@ -28107,6 +28107,14 @@
   "server.status.claudeAccountOwner": {
     "defaultMessage": "Warning: this run ran on Claude account \"{actual}\", not the selected \"{selected}\". Claude recorded this session as a different account than the one signed in under {selectedDir}, so its usage went to that account's plan. A credential in the pane's shell environment, such as CLAUDE_CODE_OAUTH_TOKEN, can cause this.",
     "description": "Status line in a task's conversation. {actual} and {selected} are Claude account labels; {selectedDir} is a folder; CLAUDE_CODE_OAUTH_TOKEN is an environment variable."
+  },
+  "server.status.claudeFolderTrust": {
+    "defaultMessage": "Claude Code runs in its terminal app, where it can ask whether you trust this folder. Tasks use structured messages once it has your answer.",
+    "description": "Status line in a task's conversation when a run starts while the setting agents.claude_stream_json is on, but Claude Code was never told to trust the project's folder."
+  },
+  "server.status.claudeProjectServers": {
+    "defaultMessage": "Claude Code runs in its terminal app, where it can ask about the MCP servers this repository brings along (.mcp.json). Tasks use structured messages once it has your answer.",
+    "description": "Status line in a task's conversation when a run starts while the setting agents.claude_stream_json is on, but the repository has MCP servers that were neither approved nor refused in Claude Code."
   },
   "server.status.containerNoAPI": {
     "defaultMessage": "This container cannot reach Delta Agent's API, so the agent works without it: {error}",

@@ -124,7 +124,7 @@ func (o *Orchestrator) sweep(ctx context.Context) {
 	if len(listed) == 0 {
 		return
 	}
-	away := o.listCodexAgents(live)
+	away := o.listBridgeAgents(live)
 
 	runs, missing := o.sweepSnapshotOn(ctx, live, listed)
 	missing = slices.DeleteFunc(missing, func(r sweepRun) bool { return away[r.paneID] })
@@ -263,7 +263,7 @@ func (o *Orchestrator) correctLiveRun(ctx context.Context, r sweepRun, agent her
 func (o *Orchestrator) failMissingPane(ctx context.Context, r sweepRun) {
 	o.log.Warn("sweep: agent disappeared", "task", r.taskID, "pane", r.paneID)
 	gone := map[string]any{"pane": r.paneID}
-	if s := o.codexSession(r.paneID); s != nil {
+	if s := o.bridgeSession(r.paneID); s != nil {
 		// It has no screen that would show how it ended.
 		if _, err := s.state(); err != nil {
 			gone["exit"] = err.Error()
