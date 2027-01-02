@@ -359,7 +359,9 @@ the marker/hold/timeline rows and `task.switched`, resets task spend, and starts
 a fresh run with `Force` and a switch handoff. The handoff carries the
 conversation so far with the switch wording, the new run gets a
 `server.status.switchedStart` status line, and `run.starting` carries
-`switched`, `from` and `to`. Switching is a human gate and is refused while
+`switched`, `from` and `to`. Between Claude Code accounts the person can keep the
+session: its log is copied to the other account's folder and the new run resumes
+a copy of it (`task_switch_session.go`). Switching is a human gate and is refused while
 starting, admitted, moving, cleaning up or already switching. A new-run start
 failure returns `SwitchStartError` after the task has switched; old-run
 markers are suppressed while the switch is in flight.

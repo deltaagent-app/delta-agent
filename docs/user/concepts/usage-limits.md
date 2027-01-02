@@ -159,6 +159,8 @@ timeline records one *held* and one *released* entry.
   stops the current run, keeps the checkout, records `task.usage_limited`
   cleared and `task.switched` on the timeline, resets the task's spend limit,
   and starts a new agent session whose brief carries the conversation so far.
+  Between accounts of Claude Code you can [keep the
+  session](#keep-the-session-on-another-claude-code-account) instead.
   Only a person can switch; a task in `done`, `starting`, being admitted, moved
   or switched is refused (`409`). The queue no longer switches accounts
   automatically, and the old **Switch account when out of usage** option and
@@ -200,6 +202,30 @@ timeline records one *held* and one *released* entry.
   sign-in the token decides which account's plan a run spends, so that
   mismatch warning is skipped (the log is still read from where it is).
   `delta-agent doctor` notes when `claude` is a shell function or alias.
+
+### Keep the session on another Claude Code account
+
+When you switch a task from one Claude Code account to another, **Switch
+subscription…** asks what happens to the session:
+
+| Choice | What the agent knows afterwards |
+| --- | --- |
+| **Keep the session** | Everything it read, ran and said. It picks the work up where it stopped |
+| **Start a new session** | A brief with the conversation so far; a long one is shortened |
+
+Before you keep it:
+
+- **It is shared.** Everything in the session, also what the agent read from files,
+  goes to the other account. Who manages that account may be able to read it.
+- **Claude Code can ask you to confirm.** The task then waits for you with "This
+  session belongs to another account". Choose **Copy to … and continue**, then
+  **Continue**. If you would rather not, choose **Exit Claude Code**; **Retry** then
+  starts a new session.
+- **Background work ends.** Commands and subagents that still ran stop, as with any
+  switch. The agent is told to check where the work stands.
+
+When the session cannot go on, a new one starts by itself and the conversation says
+so. Other agents, and a switch to another agent, always start a new session.
 
 ## Subscriptions and models you prefer or block
 

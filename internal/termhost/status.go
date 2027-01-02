@@ -138,6 +138,11 @@ func classifyClaude(s screen) verdict {
 		containsAny(after, "enter to confirm", "esc to disable") {
 		return verdict{state: statusBlocked, rule: "external_imports"}
 	}
+	// A resumed session of another account: Claude asks before it goes on,
+	// and its footer says "esc to exit".
+	if strings.Contains(after, "this session belongs to another account") && strings.Contains(after, "enter to confirm") {
+		return verdict{state: statusBlocked, rule: "session_account"}
+	}
 	bottom5 := s.bottom(5)
 	if anyLineRE(bottom5, claudeBtwRE) && anyLineRE(bottom5, claudeEscCloseRE) {
 		return verdict{state: statusWorking, rule: "btw_overlay"}
