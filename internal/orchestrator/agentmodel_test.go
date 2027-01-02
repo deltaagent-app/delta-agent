@@ -868,6 +868,29 @@ func TestAgyModelsCommandRunsBinary(t *testing.T) {
 	}
 }
 
+// The menu of a switched project loads nothing from its folder, which a task
+// may have written in, and says so by naming no default.
+func TestOpenCodeModelMenuOfASandboxedProject(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	o, _ := newTestOrchestrator(t)
+	ctx := context.Background()
+	project := createTestProject(t, o, "Switched", t.TempDir())
+	if err := o.st.SetProjectSandbox(ctx, project.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	api := &fakeOpenCodeAPI{defaultIDs: map[string]string{project.Path: "project-model"}}
+	o.opencodeAPI = api.run
+	menu, err := o.AgentModels(ctx, "opencode", "", project.ID)
+	if err != nil || menu.Error != "" || menu.DefaultModel != "" || len(menu.Models) != 2 {
+		t.Fatalf("menu = %+v, %v; want the models and no default", menu, err)
+	}
+	for i, call := range api.calls {
+		if api.dirs[i] == project.Path || strings.Contains(strings.Join(call, " "), project.Path) {
+			t.Fatalf("the menu asked OpenCode about the project's folder: %v in %s", call, api.dirs[i])
+		}
+	}
+}
+
 func TestOpenCodeModelMenuProjectDefault(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

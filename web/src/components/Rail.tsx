@@ -20,6 +20,7 @@ import type { StreamStatus } from "../hooks/useEventStream";
 import { Link } from "../lib/router";
 import { ModeSwitch, useMode, WaitingCount } from "./ModeSwitch";
 import { useTheme } from "../lib/theme";
+import { heldTasks } from "../lib/sandboxAsk";
 import { t, type MessageKey } from "../i18n";
 import { ContenderLamps } from "./BakeOffRow";
 import { Icon, type IconName } from "./Icon";
@@ -215,7 +216,7 @@ function attentionBadge(
       : null;
   }
   if (match === "dashboard") {
-    const waiting = (counts?.needs_input ?? 0) + (counts?.review ?? 0);
+    const waiting = heldTasks(dashboard) + (counts?.review ?? 0);
     return waiting > 0 ? { count: waiting, label: t("rail.badge.waiting", { count: waiting }) } : null;
   }
   if (match === "bake-offs") {
@@ -320,7 +321,7 @@ export function Rail({
   };
 
   const counts = dashboard?.counts;
-  const held = counts?.needs_input ?? 0;
+  const held = heldTasks(dashboard);
   const review = counts?.review ?? 0;
   const herdr = dashboard?.herdr;
   const runtime = runtimeName(herdr?.backend);

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { Icon } from "../../components/Icon";
-import { permissionModeLabel, permissionModeSummary } from "../../components/PermissionModeField";
+import { permissionModeLabel, permissionModeSummary, useProjectSandboxed } from "../../components/PermissionModeField";
 import { t } from "../../i18n";
-import type { AgentAction, AgentAutonomy, AgentLimits, PermissionModeInfo } from "../../lib/api";
+import type { AgentAction, AgentAutonomy, AgentLimits, PermissionMode } from "../../lib/api";
 import { RULE_SHAPES } from "../../lib/dialogRules";
 import { formatCost, formatNumber, formatPercent } from "../../lib/format";
 import { Link } from "../../lib/router";
@@ -74,8 +74,6 @@ function aloneText(key: string): string {
       return t("agentRules.alone.tracker");
     case "second_task":
       return t("agentRules.alone.second_task");
-    case "new_project":
-      return t("agentRules.alone.new_project");
     case "stop_all":
       return t("agentRules.alone.stop_all");
     case "finish":
@@ -146,8 +144,8 @@ function AgentEffects({ input, from, to }: { input: Fields; from: Fields; to: Fi
 
 /* ── What the tasks of a project may do ──────────────────────────────── */
 
-function permissionRows(from: Fields, to: Fields): Row[] {
-  const mode = (value: unknown) => permissionModeLabel(null, textOf(value));
+function permissionRows(from: Fields, to: Fields, sandboxed = false): Row[] {
+  const mode = (value: unknown) => permissionModeLabel(null, textOf(value), sandboxed);
   return [
     { key: "permission_mode", label: t("projectDialog.permissions.label"), from: mode(from.permission_mode), to: mode(to.permission_mode) },
     { key: "unattended_permission_mode", label: t("accessAction.permissions.unattended"), from: mode(from.unattended_permission_mode), to: mode(to.unattended_permission_mode) },
@@ -155,11 +153,11 @@ function permissionRows(from: Fields, to: Fields): Row[] {
   ].filter((row) => row.from !== row.to);
 }
 
-function PermissionEffects({ input, from, to }: { input: Fields; from: Fields; to: Fields }): ReactNode {
+function PermissionEffects({ input, from, to, sandboxed }: { input: Fields; from: Fields; to: Fields; sandboxed: boolean }): ReactNode {
   const summary = (key: string, who: string) => {
     const mode = textOf(to[key]);
     if (mode === textOf(from[key])) return "";
-    return t("accessAction.permissions.mode", { who, summary: permissionModeSummary({ id: mode } as PermissionModeInfo) ?? mode });
+    return t("accessAction.permissions.mode", { who, summary: permissionModeSummary({ id: mode as PermissionMode, summary: mode }, sandboxed) ?? mode });
   };
   const modes = [summary("permission_mode", "people"), summary("unattended_permission_mode", "automations")].filter(Boolean);
   const more = keysOf(input.more).length;
@@ -222,10 +220,11 @@ function Effects({ lines }: { lines: string[] }): ReactNode {
 /** What the change is and what follows from it; `effects` false once it is over. */
 export function AskedAccess({ action, effects = true }: { action: AgentAction; effects?: boolean }): ReactNode {
   const { name, input, title } = action;
+  const sandboxed = useProjectSandboxed(action.project?.id);
   const from = fieldsOf(input.from);
   const to = fieldsOf(input.to);
   const rule = name === "change_dialog_rule";
-  const rows: Row[] = rule ? [] : name === "change_agent_rules" ? agentRows(from ?? {}, to ?? {}) : permissionRows(from ?? {}, to ?? {});
+  const rows: Row[] = rule ? [] : name === "change_agent_rules" ? agentRows(from ?? {}, to ?? {}) : permissionRows(from ?? {}, to ?? {}, sandboxed);
   const reason = textOf(input.reason);
   return (
     <div className="agent-file__shared-body">
@@ -251,7 +250,7 @@ export function AskedAccess({ action, effects = true }: { action: AgentAction; e
         {!effects ? null
           : rule ? <RuleEffects title={title} from={from} to={to} />
             : name === "change_agent_rules" ? <AgentEffects input={input} from={from ?? {}} to={to ?? {}} />
-              : <PermissionEffects input={input} from={from ?? {}} to={to ?? {}} />}
+              : <PermissionEffects input={input} from={from ?? {}} to={to ?? {}} sandboxed={sandboxed} />}
         {reason ? (
           <div>
             <dt>{t("agentAction.ownWords")}</dt>

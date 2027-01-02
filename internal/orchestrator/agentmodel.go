@@ -301,7 +301,8 @@ func (o *Orchestrator) builtinLaunchArgs(ctx context.Context, task model.Task, r
 			// The session already carries the model it was created with.
 			return args, nil
 		}
-		// The session is made on the machine the agent runs on.
+		// The session is made on the machine the agent runs on, in the home
+		// it runs with.
 		h, legacy, err := o.launchHost(task)
 		if err != nil {
 			return nil, err
@@ -312,10 +313,14 @@ func (o *Orchestrator) builtinLaunchArgs(ctx context.Context, task model.Task, r
 			// the runner finds by the brief.
 			return args, nil
 		}
+		h = h.forRun(*run)
 		// Create the session first so its id is known: herdr does not report
 		// OpenCode session ids, and the tailer needs one to read the log.
 		id, err := o.createOpenCodeSession(ctx, h, workspaceCwd(task, *run), task.AgentModel, task.AgentEffort)
 		if err != nil {
+			if old := o.openCodeTooOld(ctx, h, task, workspaceCwd(task, *run)); old != nil {
+				return nil, old
+			}
 			if task.AgentModel != "" || task.AgentEffort != "" {
 				return nil, err
 			}
@@ -333,12 +338,12 @@ func (o *Orchestrator) builtinLaunchArgs(ctx context.Context, task model.Task, r
 		// resume` takes the flag after the session id as well.
 		args = append(args, codexNoDaemonFlag)
 	}
-	if run.AgentKind == transcript.AgentAgy && run.PermissionMode != model.PermissionAsk {
+	if run.AgentKind == transcript.AgentAgy && (run.PermissionMode != model.PermissionAsk || startsUnchecked(*run)) {
 		// Start an Antigravity CLI run in auto mode, fresh or resumed, unless
-		// it must ask first: --mode wins over the mode's empty agentMode, and
-		// auto mode approves edits and safe commands itself. Permission flags
-		// are appended later (runPermissionLaunch drops a duplicate --mode
-		// auto).
+		// it must ask first and no sandbox holds it to that: --mode wins over
+		// the mode's empty agentMode, and auto mode approves edits and safe
+		// commands itself. Permission flags are appended later
+		// (runPermissionLaunch drops a duplicate --mode auto).
 		args = append(args, agyModeFlag, agyAutoMode)
 	}
 	if coreInSystemPrompt(task, *run) {
@@ -418,6 +423,13 @@ func (o *Orchestrator) runWithOpenCodeOn(ctx context.Context, h *host, dir strin
 		}
 		return append(append([]string{"env"}, env...), command(bin)...)
 	}
+	if o.containerEnabled() || h.box != nil {
+		release, err := o.takeOpenCodeHome(ctx, h)
+		if err != nil {
+			return nil, fmt.Errorf("opencode %s: waiting for another start in the same home: %w", what, err)
+		}
+		defer release()
+	}
 	if o.containerEnabled() {
 		// The session and model list belong to the container's OpenCode
 		// (its data lives in the container home), so ask it there. A
@@ -429,13 +441,26 @@ func (o *Orchestrator) runWithOpenCodeOn(ctx context.Context, h *host, dir strin
 			out []byte
 			err error
 		)
-		if h.remote() {
+		switch {
+		case h.sandboxed != nil:
+			out, err = o.runInRunSandbox(ctx, h, *h.sandboxed, dir, argv...)
+		case h.remote():
 			out, err = o.runInRunnerContainer(ctx, h, dir, argv...)
-		} else {
-			out, err = o.runInContainer(ctx, dir, argv...)
+		default:
+			out, err = o.runContainerOnce(ctx, h.home, dir, nil, argv...)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("opencode %s (container): %w", what, err)
+		}
+		return out, nil
+	}
+	if h.box != nil {
+		// As in a container: the sandbox's home has an OpenCode of its own.
+		ctx, cancel := context.WithTimeout(ctx, opencodeContainerAPITimeout)
+		defer cancel()
+		out, err := o.runInBox(ctx, *h.box, dir, o.agentBinary(transcript.AgentOpenCode), env, command)
+		if err != nil {
+			return nil, fmt.Errorf("opencode %s (sandbox): %w", what, err)
 		}
 		return out, nil
 	}
@@ -530,15 +555,15 @@ func (o *Orchestrator) opencodePrivateAPIOn(ctx context.Context, h *host, runDir
 
 // opencodeLoadedAPIAtOn is opencodeAPIAtOn once OpenCode has loaded location.
 //
-// One private server does both the waiting and the answering in a container,
-// where every command has a background service of its own, and wherever Delta
+// One private server does both the waiting and the answering in a container
+// or sandbox, where every command has a background service of its own, and wherever Delta
 // Agent holds a provider's key. Only runs get that key, so the background
 // service would answer with another provider's model when the configured
 // default is one of that provider's. The private server has the held
 // providers' variables set to a placeholder, as a run has them set to the key.
 func (o *Orchestrator) opencodeLoadedAPIAtOn(ctx context.Context, h *host, runDir, location, op string) ([]byte, error) {
 	env := o.heldOpenCodeEnv(ctx)
-	if len(env) == 0 && !o.containerEnabled() {
+	if len(env) == 0 && !o.containerEnabled() && h.box == nil {
 		o.waitOpenCodeLocation(ctx, h, runDir, location)
 		return o.opencodeAPIAtOn(ctx, h, runDir, location, op)
 	}
@@ -652,6 +677,9 @@ func (o *Orchestrator) opencodeHome() (string, error) {
 
 // agentHomeOn is opencodeHome on the machine h.
 func (o *Orchestrator) agentHomeOn(ctx context.Context, h *host) (string, error) {
+	if h.box != nil || h.home != "" {
+		return h.readHome(), nil
+	}
 	if !h.remote() {
 		return o.opencodeHome()
 	}
@@ -877,6 +905,11 @@ func (o *Orchestrator) AgentModelsFor(ctx context.Context, q AgentModelsQuery) (
 		h = o.localHost()
 	}
 	p := modelPlace{h: h, kind: kind}
+	// OpenCode loads the plugins of a folder it is asked about, which a task
+	// working in that folder may have written. So nothing outside a run's
+	// sandbox asks it about a switched project: the menu then names no default,
+	// and a start reads it in the sandbox.
+	unnamed := false
 	if kind == transcript.AgentClaude {
 		acct, err := o.claudeAccount(ctx, q.Account)
 		if err != nil {
@@ -889,7 +922,7 @@ func (o *Orchestrator) AgentModelsFor(ctx context.Context, q AgentModelsQuery) (
 		project, err := o.getProject(ctx, projectID)
 		switch {
 		case err == nil:
-			if project.RunnerID == h.runnerID() {
+			if unnamed = kind == transcript.AgentOpenCode && project.Sandbox; !unnamed && project.RunnerID == h.runnerID() {
 				p.dir = filepath.Clean(project.Path)
 			}
 		case kind == transcript.AgentClaude && errors.Is(err, ErrNotFound):
@@ -899,6 +932,9 @@ func (o *Orchestrator) AgentModelsFor(ctx context.Context, q AgentModelsQuery) (
 		}
 	}
 	out := o.modelMenu(ctx, p, false)
+	if unnamed {
+		out.DefaultModel = ""
+	}
 	if hostErr != nil {
 		out.Error = fmt.Sprintf("%s cannot be asked which models it offers (%v); this server's are listed",
 			o.machineName(ctx, runnerID), hostErr)
@@ -923,7 +959,11 @@ type modelPlace struct {
 }
 
 func (p modelPlace) key() string {
-	return strings.Join([]string{p.kind, p.h.runnerID(), p.claudeDir, p.dir}, "\x00")
+	home := ""
+	if p.h.box != nil {
+		home = "sandbox"
+	}
+	return strings.Join([]string{p.kind, p.h.runnerID(), home, p.claudeDir, p.dir}, "\x00")
 }
 
 // modelMenu lists the models kind offers at p. fresh reads files again
@@ -1226,7 +1266,7 @@ func (o *Orchestrator) runAgyModels(ctx context.Context, h *host) ([]byte, error
 		return nil, err
 	}
 	dir := home
-	if o.agentReadHome() != "" {
+	if h.readHome() != "" {
 		dir = ""
 	}
 	if o.containerEnabled() {
@@ -1245,6 +1285,15 @@ func (o *Orchestrator) runAgyModels(ctx context.Context, h *host) ([]byte, error
 		return out, nil
 	}
 	binary := o.agentBinary(transcript.AgentAgy)
+	if h.box != nil {
+		out, err := o.runInBox(ctx, *h.box, dir, binary, []string{"NO_COLOR=1", "TERM=dumb"}, func(bin string) []string {
+			return []string{bin, "models"}
+		})
+		if err != nil {
+			return nil, fmt.Errorf("agy models (sandbox): %w", err)
+		}
+		return out, nil
+	}
 	argv := []string{binary, "models"}
 	runDir := dir
 	env := []string{"NO_COLOR=1", "TERM=dumb"}
@@ -1313,11 +1362,11 @@ func codexHomeOn(h *host) string {
 // account's, so no family is resolved from it.
 func (o *Orchestrator) codexModelsOn(ctx context.Context, h *host) AgentModels {
 	own := codexHomeOn(h)
-	readHome := o.agentReadHome()
+	readHome := h.readHome()
 	if readHome == "" {
 		return o.codexModelsIn(ctx, h, own)
 	}
-	out := o.codexModelsIn(ctx, h, filepath.Join(h.rebase(readHome), ".codex"))
+	out := o.codexModelsIn(ctx, h, filepath.Join(readHome, ".codex"))
 	if out.Error == "" {
 		return out
 	}
@@ -1414,7 +1463,7 @@ func (o *Orchestrator) opencodeModels(ctx context.Context, h *host, location str
 		return out
 	}
 	dir := home
-	if o.agentReadHome() != "" {
+	if h.readHome() != "" {
 		dir = "" // run in the agent user's or the container's home
 	}
 	raw, err := o.opencodeLoadedAPIAtOn(ctx, h, dir, home, "model.list")

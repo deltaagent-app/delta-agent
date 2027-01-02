@@ -369,8 +369,8 @@ a [shared agent](#share-an-agent) a page icon):
 | Level | What it does |
 | --- | --- |
 | **Ask first** | Every change waits for your approval |
-| **Manage** (default) | Organises issues and starts and steers tasks on its own. A change that also reaches an [issue tracker](/docs/user/guides/external-trackers.md) such as GitHub waits, because people outside Delta Agent can see it. So do a new project and a second task for the same issue |
-| **Autopilot** | Makes those changes too, creates projects, and [finishes its own tasks](#let-an-agent-finish-its-own-tasks): it merges their work and marks them done when every check passed. In a plan you approved it closes the issue of that step too |
+| **Manage** (default) | Organises issues and starts and steers tasks on its own. A change that also reaches an [issue tracker](/docs/user/guides/external-trackers.md) such as GitHub waits, because people outside Delta Agent can see it. So does a second task for the same issue |
+| **Autopilot** | Makes those changes too, and [finishes its own tasks](#let-an-agent-finish-its-own-tasks): it merges their work and marks them done when every check passed. In a plan you approved it closes the issue of that step too |
 
 At one of [its limits](#limits-of-an-agent) an agent asks you first on every
 level, and [some changes](#what-waits-for-you-and-what-stays-yours) wait for you
@@ -415,7 +415,7 @@ only proposes, and what you do yourself.
 | **Checks and bake-offs** | Run checks, write a rubric, start and compare a bake-off | Add or change a check ³, keep a result of a bake-off | Deleting a check or rubric: it has no tool for that |
 | **Schedules and triggers** | Read, pause, run now ² | Create, change, resume ³ | Their permission mode and folder, a trigger's secret, deleting one: they start work while you are away |
 | **Library** | Read | Create or change a skill, memory or template, decide on a learning ³ | Deleting. Artifacts are written by tasks |
-| **Projects** | Read settings and spend, create a project, pause it, stop everything in it, watch a task | Change the name, description, modules, container image or spend limits, archive ³, resume. [Permission modes, closing merged tasks, dialog rules](#change-what-agents-may-do-without-asking) ³, [delete](#delete-from-a-thread) ³ | The [other project settings](#change-project-settings-and-spend-limits), importing, a pause of all of Delta Agent |
+| **Projects** | Read settings and spend, pause a project, stop everything in it, watch a task | [Create a project](#create-a-project-from-a-thread). Change the name, description, modules, container image or spend limits, archive ³, resume. [Permission modes, closing merged tasks, dialog rules](#change-what-agents-may-do-without-asking) ³, [delete](#delete-from-a-thread) ³ | The [other project settings](#change-project-settings-and-spend-limits), importing, a pause of all of Delta Agent |
 | **Delta Agent itself** | Read members, connections, the names of secrets, runners, usage limits and what waits for you | [Add or change a secret or connection](#add-a-secret-or-connection) ³, whose values you type. [The level, limits, permissions and pause of your agents](#change-what-agents-may-do-without-asking) ³ | Members, deleting a secret or connection, runners, server settings, backups, a limit reset, making or deleting an agent, model preferences: they decide who and what gets access |
 | **You** | Save a note for later threads | | Accepting cards and plans, signing in, your notifications: a card means nothing when an agent can press it |
 
@@ -524,8 +524,8 @@ meantime, your edit is refused and you see the plan as it is now.
 **Create** makes the main issue and all sub-issues at once, in **Todo**. Either all of
 them are there or none is, and pressing it again creates nothing twice. For a plan
 with a **new project** the project comes first, by the same rules as
-[a project from a thread](#create-a-project-from-a-thread); you see a clone's
-progress. If the project fails, there are no issues, the outline says why and you
+[a project from a thread](#create-a-project-from-a-thread): you choose sandbox or
+host in the outline, and you see a clone's progress. If the project fails, there are no issues, the outline says why and you
 can change the plan and try again.
 
 **Also start the work** is off until you tick it. Each issue then gets a task as soon
@@ -1336,8 +1336,11 @@ Ask "start a project for this" and the agent proposes one. It can start from:
   sees the names of the ones that fit, never a token. Do not put a password or
   token in the address: it is refused.
 
-The card shows the name, the description, the full location and, for a clone,
-the address and the connection. A clone shows its progress in the thread, with
+A new project always waits for you, whatever the agent's level. The card shows the
+name, the description, the full location and, for a clone, the address and the
+connection. You choose there whether its tasks run
+[in the sandbox or on the host](/docs/user/concepts/permissions.md#sandbox-or-host);
+the agent cannot choose or suggest it. A clone shows its progress in the thread, with
 **Stop clone**; you can go on or close the page meanwhile. When it fails or you
 stop it, no project and no folder are left behind, and the thread says why.
 Restarting Delta Agent stops a clone too: a card you accepted then waits again.

@@ -331,6 +331,54 @@ func TestOwnSignInShowsRunUsage(t *testing.T) {
 	}
 }
 
+// A home of the sandbox can be signed in to another account than this machine.
+// What its runs report belongs to that one, and this machine's Claude Code is
+// not asked about them.
+func TestSandboxHomeReportsItsOwnAccount(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	o, _ := newWebhookOrchestrator(t, func(c *config.Config) { c.Storage.DataDir = t.TempDir() })
+	ctx := context.Background()
+	writeSettings(t, filepath.Join(home, ".claude.json"), `{"oauthAccount":{"accountUuid":"a","organizationUuid":"org"}}`)
+	const id = "tsk_box_usage"
+	newRuleProject(t, o, id)
+	runID := liveWebhookRun(t, o, id)
+	o.mu.Lock()
+	ar := o.active[id]
+	ar.run.Sandbox = &model.SandboxRecipe{Mounts: sandboxHome{}.mounts()}
+	ar.task.Status, ar.run.LastActivityAt = model.TaskReview, time.Now()
+	run := ar.run
+	o.mu.Unlock()
+	h := o.localHost().forRun(run)
+	signIn := func(account string) {
+		t.Helper()
+		writeSettings(t, filepath.Join(h.home, ".claude.json"), fmt.Sprintf(`{"oauthAccount":{"accountUuid":%q,"organizationUuid":"org"}}`, account))
+	}
+	report := func(percent int) {
+		t.Helper()
+		dir, err := o.toolCallsDirOn(h, runID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeSettings(t, filepath.Join(dir, statusLineOwnRecord), statusLineInput(percent, 40, percent))
+		o.collectClaudeRunUsage(ctx, h, dir, run)
+	}
+	signIn("b")
+	if asks := o.claudeUsageAsks(ctx, time.Now().Add(time.Hour)); len(asks) != 0 {
+		t.Errorf("this machine is asked for a run in the sandbox: %v", asks)
+	}
+	report(15)
+	if got := o.ClaudeUsageRows(ctx)[0]; got.Status == limits.StatusOK {
+		t.Errorf("another account's usage shows for this machine: %+v", got)
+	}
+	signIn("a")
+	report(16)
+	if got := o.ClaudeUsageRows(ctx)[0]; got.Status != limits.StatusOK || got.Windows[0].Percent != 16 {
+		t.Errorf("row = %+v; want the reading of the same account", got)
+	}
+}
+
 // Claude Code is asked itself for a resting run that reported nothing, once.
 func TestClaudeIsAskedWhenARunReportsNothing(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())

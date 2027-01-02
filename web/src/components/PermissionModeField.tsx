@@ -9,8 +9,10 @@ import {
   type PermissionModeInfo,
   type PermissionModes,
   type Project,
+  type SandboxState,
 } from "../lib/api";
 import { agentLabel } from "../lib/format";
+import { useProject } from "../lib/project";
 import { t, tRich } from "../i18n";
 import { Icon } from "./Icon";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -56,6 +58,52 @@ function modeSummary(mode: PermissionMode): string {
   }
 }
 
+/** The modes of a project in the sandbox, in display order. */
+const SANDBOX_MODES: PermissionMode[] = ["read_only", "ask", "sandbox", "full"];
+
+/** The mode a project in the sandbox runs for a stored one: what asked there, or had its own rules, is Ask first. */
+function sandboxColumn(mode: string): string {
+  return mode === "edit" || mode === "cli" ? "ask" : mode;
+}
+
+/** The four modes of the sandbox (sandboxLabels in permissions.go has the same English). */
+function sandboxLabel(mode: string): string | undefined {
+  switch (mode) {
+    case "read_only":
+      return t("permissionModeField.fallback.readOnly");
+    case "ask":
+      return t("permissionModeField.fallback.ask");
+    case "sandbox":
+      return t("permissionModeField.sandbox.unattended");
+    case "full":
+      return t("permissionModeField.fallback.full");
+  }
+}
+
+function sandboxSummary(mode: string): string | undefined {
+  switch (mode) {
+    case "read_only":
+      return t("permissionModeField.sandbox.summary.readOnly");
+    case "ask":
+      return t("permissionModeField.sandbox.summary.ask");
+    case "sandbox":
+      return t("permissionModeField.sandbox.summary.unattended");
+    case "full":
+      return t("permissionModeField.sandbox.summary.full");
+  }
+}
+
+/** The four modes as the options of a select. */
+export function sandboxModeOptions(): { value: string; label: string }[] {
+  return SANDBOX_MODES.map((id) => ({ value: id, label: sandboxLabel(id) ?? id }));
+}
+
+/** Whether a project runs its tasks in the sandbox; without an id, the selected one. */
+export function useProjectSandboxed(projectId?: string): boolean {
+  const { projects, project } = useProject();
+  return Boolean((projectId === undefined ? project : projects.find(({ id }) => id === projectId))?.sandbox);
+}
+
 const FALLBACK_ORDER: PermissionMode[] = ["cli", "read_only", "ask", "edit", "sandbox", "full"];
 
 function knownMode(mode: string): mode is PermissionMode {
@@ -63,8 +111,12 @@ function knownMode(mode: string): mode is PermissionMode {
 }
 
 /** A mode's summary: the panel's own for a known mode, else the catalogue's. */
-export function permissionModeSummary(info: PermissionModeInfo | undefined): string | undefined {
+export function permissionModeSummary(
+  info: Pick<PermissionModeInfo, "id" | "summary"> | undefined,
+  sandboxed = false,
+): string | undefined {
   if (!info) return undefined;
+  if (sandboxed) return sandboxSummary(sandboxColumn(info.id)) ?? info.summary;
   return knownMode(info.id) ? modeSummary(info.id) : info.summary;
 }
 
@@ -111,7 +163,8 @@ export function permissionModeInfo(
 }
 
 /** A mode's display label: the panel's own for a known mode, else the catalogue's, else the raw id. */
-export function permissionModeLabel(catalogue: PermissionModes | null, mode: string): string {
+export function permissionModeLabel(catalogue: PermissionModes | null, mode: string, sandboxed = false): string {
+  if (sandboxed) return sandboxLabel(sandboxColumn(mode)) ?? mode;
   return knownMode(mode) ? fallbackLabel(mode) : (permissionModeInfo(catalogue, mode)?.label ?? mode);
 }
 
@@ -176,6 +229,9 @@ export function inheritedPermission(
  * an inherit choice (""), and under it what the effective mode means for
  * the chosen agent CLI: the exact flags, its note, what the CLI's own config
  * says for "cli", and cautions for unattended or unsandboxed work.
+ *
+ * In a project in the sandbox (`sandboxed`) there are four modes, and the
+ * sandbox decides what each allows: no flags of an agent CLI are shown.
  */
 export function PermissionModeField({
   value,
@@ -184,6 +240,7 @@ export function PermissionModeField({
   inherit,
   agentKind,
   unattended = false,
+  sandboxed = false,
   disabled = false,
   isOptional = false,
   note,
@@ -199,6 +256,8 @@ export function PermissionModeField({
   agentKind?: string;
   /** Nobody may be watching (schedules, triggers): warn about modes that ask. */
   unattended?: boolean;
+  /** The project runs its tasks in the sandbox. */
+  sandboxed?: boolean;
   disabled?: boolean;
   isOptional?: boolean;
   /** One more line under the field, e.g. who the setting applies to. */
@@ -206,7 +265,9 @@ export function PermissionModeField({
   className?: string;
 }): ReactNode {
   const { data: catalogue, error } = usePermissionModes();
-  const modes: { id: string; label: string; summary?: string }[] = catalogue
+  const modes: { id: string; label: string; summary?: string }[] = sandboxed
+    ? SANDBOX_MODES.map((id) => ({ id, label: sandboxLabel(id) ?? id, summary: sandboxSummary(id) }))
+    : catalogue
     ? catalogue.modes.map((mode) => ({
         id: mode.id,
         label: permissionModeLabel(catalogue, mode.id),
@@ -215,15 +276,16 @@ export function PermissionModeField({
     : FALLBACK_ORDER.map((id) => ({ id, label: fallbackLabel(id) }));
   // A stored mode this server does not list stays visible instead of being
   // silently swapped for another.
-  const unknown = value && !modes.some((mode) => mode.id === value) ? value : "";
-  const effective = value || inherit?.mode || "";
+  const chosen = sandboxed ? sandboxColumn(value) : value;
+  const unknown = chosen && !modes.some((mode) => mode.id === chosen) ? chosen : "";
+  const effective = chosen || (sandboxed && inherit ? sandboxColumn(inherit.mode || "cli") : inherit?.mode) || "";
   const info = permissionModeInfo(catalogue, effective);
-  const effectiveLabel = effective ? permissionModeLabel(catalogue, effective) : "";
+  const effectiveLabel = effective ? permissionModeLabel(catalogue, effective, sandboxed) : "";
   const inheritLabel = inherit
     ? inherit.mode
       ? t("permissionModeField.inherit.option", {
           source: inherit.source,
-          mode: permissionModeLabel(catalogue, inherit.mode),
+          mode: permissionModeLabel(catalogue, inherit.mode, sandboxed),
         })
       : inherit.source
     : "";
@@ -233,7 +295,7 @@ export function PermissionModeField({
   const description = error && !catalogue
     ? t("permissionModeField.error.load", { error: errorMessage(error) })
     : info
-      ? permissionModeSummary(info)
+      ? permissionModeSummary(info, sandboxed)
       : !catalogue
         ? t("permissionModeField.loading")
         : "";
@@ -243,7 +305,7 @@ export function PermissionModeField({
   const env = Object.entries(mapping?.env ?? {});
   const cliDefault = agentKind ? catalogue?.cli_defaults?.[agentKind] : undefined;
   const cliName = agentKind ? agentLabel(agentKind) : "";
-  const asks = Boolean(info && !info.never_asks);
+  const asks = sandboxed ? effective === "ask" : Boolean(info && !info.never_asks);
 
   return (
     <div className={`permission-mode-field ${className ?? ""}`.trim()}>
@@ -251,7 +313,7 @@ export function PermissionModeField({
         label={label}
         description={description || undefined}
         isOptional={isOptional}
-        value={value}
+        value={chosen}
         onChange={(next) => onChange((next ?? "") as PermissionMode | "")}
         isDisabled={disabled}
         isLoading={!catalogue && !error}
@@ -266,7 +328,7 @@ export function PermissionModeField({
         ]}
       />
 
-      {info && agentKind ? (
+      {info && agentKind && !sandboxed ? (
         <div className="permission-mode-detail">
           {info.id === "cli" ? (
             cliDefault ? (
@@ -315,11 +377,13 @@ export function PermissionModeField({
         <p className="form-hint permission-mode-caution" role="status">
           <Icon name="warning" size={12} />
           <span>
-            {t("permissionModeField.caution.unattended", { mode: effectiveLabel })}
+            {sandboxed
+              ? t("permissionModeField.sandbox.caution.unattended", { mode: effectiveLabel })
+              : t("permissionModeField.caution.unattended", { mode: effectiveLabel })}
           </span>
         </p>
       ) : null}
-      {info?.id === "full" ? (
+      {info?.id === "full" && !sandboxed ? (
         <p className="form-hint permission-mode-caution">
           <Icon name="warning" size={12} />
           <span>
@@ -338,32 +402,36 @@ export function PermissionModeField({
  * summary as its tooltip. Neutral, except Full auto, which is a caution.
  * `cautionOnly` is for dense lists (the dashboard, the Tasks list): there
  * the chip appears only for Full auto, the one mode that runs unconfined,
- * and every other mode stays on the task page.
+ * and every other mode stays on the task page. In the sandbox Full auto is
+ * confined too, so there it is no caution.
  */
 export function PermissionModeChip({
   mode,
   className,
   cautionOnly = false,
+  sandboxed = false,
 }: {
   mode: string | undefined;
   className?: string;
   cautionOnly?: boolean;
+  sandboxed?: boolean;
 }): ReactNode {
   const { data: catalogue } = usePermissionModes();
-  if (!mode || (cautionOnly && mode !== "full")) return null;
+  const caution = mode === "full" && !sandboxed;
+  if (!mode || (cautionOnly && !caution)) return null;
   const info = permissionModeInfo(catalogue, mode);
-  const label = permissionModeLabel(catalogue, mode);
+  const label = permissionModeLabel(catalogue, mode, sandboxed);
   return (
     <span
       className={`permission-chip ${className ?? ""}`.trim()}
-      data-mode={mode}
+      data-caution={caution || undefined}
       title={
         info
-          ? t("permissionModeField.chip.titleWithSummary", { label, summary: permissionModeSummary(info) ?? "" })
+          ? t("permissionModeField.chip.titleWithSummary", { label, summary: permissionModeSummary(info, sandboxed) ?? "" })
           : t("permissionModeField.chip.title", { label })
       }
     >
-      <Icon name={mode === "full" ? "warning" : "key"} size={11} />
+      <Icon name={caution ? "warning" : "key"} size={11} />
       <span className="sr-only">{t("permissionModeField.chip.prefix")} </span>
       {label}
     </span>
@@ -377,15 +445,30 @@ export function PermissionModeChip({
 export function PermissionModeName({
   mode,
   className,
+  sandboxed = false,
 }: {
   mode: string;
   className?: string;
+  sandboxed?: boolean;
 }): ReactNode {
   const { data: catalogue } = usePermissionModes();
   const info = permissionModeInfo(catalogue, mode);
   return (
-    <span className={className} title={permissionModeSummary(info)}>
-      {permissionModeLabel(catalogue, mode)}
+    <span className={className} title={permissionModeSummary(info, sandboxed)}>
+      {permissionModeLabel(catalogue, mode, sandboxed)}
+    </span>
+  );
+}
+
+/** Where a task runs: in Delta Agent's sandbox or on the host. Neither is a caution, so it stays neutral. */
+export function RunsInChip({ state }: { state: SandboxState | undefined }): ReactNode {
+  if (state !== "sandbox" && state !== "host") return null;
+  const sandbox = state === "sandbox";
+  return (
+    <span className="permission-chip" title={sandbox ? t("sandboxMove.chip.sandbox.title") : t("sandboxMove.chip.host.title")}>
+      <Icon name={sandbox ? "card" : "terminal"} size={11} />
+      <span className="sr-only">{t("sandboxMove.chip.prefix")} </span>
+      {sandbox ? t("sandboxMove.chip.sandbox") : t("sandboxMove.chip.host")}
     </span>
   );
 }

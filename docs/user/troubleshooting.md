@@ -74,6 +74,10 @@ Where you sign in depends on where the agent runs:
   `delta-agent container login claude --account <name>`. One with an API key in
   Delta Agent needs no container login; see
   [Signing Claude Code in](/docs/user/concepts/sign-ins.md#signing-claude-code-in).
+- **A project with the sandbox on**: an error that says an agent has no sign-in
+  for the sandbox names the command that fixes it,
+  `delta-agent container login <agent> --sandbox`. The container home's sign-in
+  does not count there.
 
 Delta Agent can also hold API keys for Claude, Mistral, Gemini and OpenCode
 Go so the same account works across runtimes. Open **Settings →
@@ -281,6 +285,41 @@ home folder needs another place for it: `$TMPDIR` works. Your credential helper,
 ssh and GnuPG are not limited. This needs Linux 5.19 or later with Landlock.
 Elsewhere Delta Agent looks for links that lead out of the Git folder before each
 command, which does not stop an agent that adds one while Git runs.
+
+## A task's commits are not on its branch
+
+This is about a task in [the sandbox of a project](/docs/user/concepts/permissions.md#commits-of-a-task-in-the-sandbox).
+
+- **The conversation names a commit that is kept apart.** The agent rewrote its
+  branch or committed on another one. Choose **Compare and choose** above the
+  message box, and use the commit or drop it. Until then the task is not merged
+  or pushed.
+- **The commits that were kept apart cannot be read.** The task ran on a runner
+  that is not connected, or that has an older version. Connect or update it.
+- **The conversation says that the commits could not be taken.** The message has
+  the reason. They are still in the task's Git folder, and Delta Agent tries
+  again every few minutes and when you open the changes. On a runner, it waits
+  for the runner to connect.
+- **The start says that a repository is not supported.** The message says what
+  to change, such as a merge that is not finished, or has the command that makes
+  a partial clone a full one.
+- **Git says "Read-only file system" in a submodule.** A task in the sandbox
+  cannot change one. See
+  [Submodules in the sandbox](/docs/user/concepts/permissions.md#submodules-in-the-sandbox).
+
+## A task does not start in the sandbox
+
+This is about a project with [the sandbox](/docs/user/concepts/permissions.md#the-sandbox-of-a-project)
+on, on a server without containers. Run `delta-agent doctor` first: the line about
+the project's sandbox says what is wrong, with a command where there is one.
+
+- **"AppArmor does not let bubblewrap make user namespaces"** (Ubuntu). Run the
+  command doctor shows, then `delta-agent doctor` again. Delta Agent needs no
+  restart. Advice elsewhere to set `kernel.apparmor_restrict_unprivileged_userns`
+  to 0 works too, but takes the protection away from every program.
+- **"is a snap, which cannot run in the sandbox"**. Install the agent's CLI, or
+  the Node.js it runs on, without snap, and remove the snap or put the new one
+  earlier on the server's `PATH`. Then restart Delta Agent.
 
 ## Known limits
 

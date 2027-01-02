@@ -58,6 +58,9 @@ type checkEnv struct {
 	// outbound reports webhooks, push devices and issue trackers from what
 	// the server stored; nil (doctor) leaves them out.
 	outbound func(context.Context) []health.Check
+	// runnerSandboxes reports which runners can start a project's sandbox.
+	// Only the server is connected to them; nil leaves them out.
+	runnerSandboxes func(context.Context) []health.Check
 	// configIssues are config.Check's findings for configPath (unknown,
 	// deprecated and invalid keys). configIssuesChecked distinguishes a clean
 	// file from a run that did not inspect it.
@@ -1056,7 +1059,7 @@ func checkGit(ctx context.Context, rep health.Reporter) {
 		c.Status = health.Fail
 		c.Summary, c.SummaryMsg = msgGitMissing.Say(nil)
 		c.Explain, c.ExplainMsg = msgGitMissingExplain.Say(nil)
-		c.Fix = health.NewFix(msgGitMissingFix, nil).WithCommand(installCommand("git"))
+		c.Fix = health.NewFix(msgGitMissingFix, nil).WithCommand(health.InstallCommand("git"))
 		rep.Check(c)
 		return
 	}
@@ -1076,7 +1079,7 @@ func checkGit(ctx context.Context, rep health.Reporter) {
 		if errors.As(err, &exit) {
 			c.Detail = firstLine(string(exit.Stderr), err)
 		}
-		c.Fix = health.NewFix(msgGitMissingFix, nil).WithCommand(installCommand("git"))
+		c.Fix = health.NewFix(msgGitMissingFix, nil).WithCommand(health.InstallCommand("git"))
 		if hostOS == "darwin" {
 			c.Fix = health.NewFix(msgGitAppleFix, nil).WithCommand("xcode-select --install")
 		}
@@ -1277,6 +1280,15 @@ func checkSecurity(ctx context.Context, env checkEnv, rep health.Reporter) {
 	}
 	if !cfg.Container.Enabled {
 		checkAgentIsolation(ctx, cfg, rep)
+		checkProjectSandbox(ctx, env, rep)
+		if hostOS == "linux" {
+			checkSandboxSignIns(ctx, cfg, rep)
+		}
+	}
+	if env.runnerSandboxes != nil {
+		for _, c := range env.runnerSandboxes(ctx) {
+			rep.Check(c)
+		}
 	}
 }
 
@@ -1465,7 +1477,8 @@ var (
 	msgScopeImageExplain = i18n.Define("server.health.security.taskScope.image.explain",
 		"There is no systemd in the container to cap each task, and the container may not write its own cgroup. "+
 			"A task's build or browser can use all the memory the container may; when that runs out, the kernel kills "+
-			"a task's build or browser before an agent or the server.",
+			"a task's build or browser before an agent or the server. "+
+			"An MCP server that runs as a program does not start in the bubblewrap sandbox without such a limit.",
 		"Settings › Health: what running inside Delta Agent's container image without per-task cgroups means for task memory. A cgroup is the kernel's group of processes with its own limits.")
 	msgScopeImageFix = i18n.Define("server.health.security.taskScope.image.fix",
 		"Give the container a memory limit (deploy.resources.limits.memory in compose, or docker run --memory); "+
@@ -1477,7 +1490,8 @@ var (
 	msgScopeRanksExplain = i18n.Define("server.health.security.taskScope.ranks.explain",
 		"Delta Agent starts each task in a systemd scope capped at {max} when a systemd user manager runs; "+
 			"without one, a task's build or browser can take the whole machine, though the kernel kills it "+
-			"before an agent or the server when memory runs out.",
+			"before an agent or the server when memory runs out. "+
+			"An MCP server that runs as a program does not start in the bubblewrap sandbox without such a limit.",
 		"Settings › Health: what tasks without a memory limit but with OOM ranks means. systemd is a program; a scope is its group of processes. {max} is a size such as 6G.")
 	msgScopeTitle = i18n.Define("server.health.security.taskScope.title", "Task memory limits",
 		"Settings › Health: the title of the check of each task's memory limit.")
@@ -1492,7 +1506,8 @@ var (
 		"Settings › Health: a check's finding. {reason} says why (such as no systemd user manager), worded by its own message.")
 	msgScopeUnavailableExplain = i18n.Define("server.health.security.taskScope.unavailable.explain",
 		"Delta Agent starts each task in a systemd scope capped at {max} when a systemd user manager runs; "+
-			"without one, a task's build or browser can take the whole machine.",
+			"without one, a task's build or browser can take the whole machine. "+
+			"An MCP server that runs as a program does not start in the bubblewrap sandbox without such a limit.",
 		"Settings › Health: what tasks without a memory limit means. systemd is a program; a scope is its group of processes. {max} is a size such as 6G.")
 	msgScopeFix = i18n.Define("server.health.security.taskScope.fix",
 		"Run the server inside a systemd user session (with XDG_RUNTIME_DIR set)",

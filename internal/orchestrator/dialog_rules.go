@@ -537,7 +537,7 @@ func ruleCandidateLocked(ar *activeRun, d *model.Dialog, parking bool) bool {
 		ar.task.ProjectID == "" || ar.spend.paused || ar.ruleFailed == d.ID {
 		return false
 	}
-	return d.Request != nil || prompt.ParseFolderTrust(ar.run.AgentKind, d) != nil
+	return d.Request != nil || folderTrustDialog(ar.run, d) != nil
 }
 
 // ruleOutcome is what claimRule found for a dialog.
@@ -603,6 +603,11 @@ func (o *Orchestrator) claimRule(taskID, runID, projectID string, d *model.Dialo
 	}
 	if d.Request == nil {
 		return o.claimFolderTrust(taskID, runID, projectID, d)
+	}
+	if o.inSandbox(taskID, runID) {
+		// The project's rules stopped when it moved: what such an agent may do
+		// is settled by its sandbox, and a question it still shows is a person's.
+		return nil, ruleNone
 	}
 	ctx, cancel := context.WithTimeout(o.schedCtx, ruleLookupTimeout)
 	rules, err := o.st.ListDialogRules(ctx, store.DialogRuleFilter{ProjectID: projectID, EnabledOnly: true})
@@ -690,6 +695,14 @@ func (o *Orchestrator) claimRule(taskID, runID, projectID string, d *model.Dialo
 	return &ruleClaim{rule: *rule, dialog: withRequest(d, req), logged: logged, call: call}, ruleClaimed
 }
 
+// inSandbox reports whether the task's live run has a sandbox recipe.
+func (o *Orchestrator) inSandbox(taskID, runID string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	ar, ok := o.active[taskID]
+	return ok && ar.run.ID == runID && ar.run.Sandbox != nil
+}
+
 // scopedToolRule reports whether rules hold one for some of server's tools
 // ("server/glob").
 func scopedToolRule(rules []model.DialogRule, server string) bool {
@@ -730,7 +743,11 @@ func (o *Orchestrator) runRuleAnswer(taskID, runID string, claim *ruleClaim) {
 	d, rule := claim.dialog, claim.rule
 	ctx, cancel := context.WithTimeout(o.schedCtx, ruleAnswerTimeout)
 	defer cancel()
-	err := o.answerAsRule(ctx, taskID, runID, claim)
+	answer := o.answerAsRule
+	if claim.folderTrust != nil {
+		answer = o.answerFolderTrust
+	}
+	err := answer(ctx, taskID, runID, claim)
 
 	var title string
 	var current *model.Dialog

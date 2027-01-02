@@ -186,7 +186,7 @@ func (o *Orchestrator) claudeOwnStatusLine(ctx context.Context, h *host, task mo
 // h, as the server reads it: the agent user's or container's own, the
 // account's, else ~/.claude. "" when it is not known.
 func (o *Orchestrator) claudeSettingsDir(ctx context.Context, h *host, task model.Task, run model.Run) string {
-	if o.agentReadHome() != "" {
+	if h.readHome() != "" {
 		return o.claudeHomeDirOn(ctx, h, claudeAccountID(task))
 	}
 	if !h.remote() {
@@ -301,7 +301,10 @@ func claudeOwnTask(account model.ClaudeAccount) (model.Task, model.Run) {
 // runner's again; otherwise a recent answer does.
 func (o *Orchestrator) claudeOwnIdentity(ctx context.Context, h *host, account model.ClaudeAccount, fresh bool) claudeIdentity {
 	key := claudeUsageKey{h.runnerID(), account.ID}
-	if h.remote() && !fresh {
+	// A home of the sandbox can be signed in to another account than the
+	// machine's own, which is the one remembered.
+	remember := h.remote() && h.home == ""
+	if remember && !fresh {
 		o.runUsage.mu.Lock()
 		last, ok := o.runUsage.identities[key]
 		o.runUsage.mu.Unlock()
@@ -316,7 +319,7 @@ func (o *Orchestrator) claudeOwnIdentity(ctx context.Context, h *host, account m
 	}
 	paths := []string{filepath.Join(dir, claudeGlobalConfigName)}
 	// The default directory's file is beside it, in the home.
-	if account.ID == DefaultClaudeAccountID || o.agentReadHome() != "" || filepath.Base(dir) == ".claude" {
+	if account.ID == DefaultClaudeAccountID || h.readHome() != "" || filepath.Base(dir) == ".claude" {
 		paths = append([]string{filepath.Join(filepath.Dir(dir), claudeGlobalConfigName)}, paths...)
 	}
 	var id claudeIdentity
@@ -332,7 +335,7 @@ func (o *Orchestrator) claudeOwnIdentity(ctx context.Context, h *host, account m
 			break
 		}
 	}
-	if h.remote() {
+	if remember {
 		o.runUsage.mu.Lock()
 		if o.runUsage.identities == nil {
 			o.runUsage.identities = map[claudeUsageKey]claudeIdentityRead{}

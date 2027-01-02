@@ -115,6 +115,8 @@ keeps the short invariants; this is the full text they summarise.
   - `agentRoute` (`agent_route.go`) is what differs: start, status, send,
     dialog, answer, interrupt. Everything before it is shared, so `pausedFor`,
     the wrapper and run isolation are the same and fail closed the same way.
+    In a project with the sandbox the bridge stays outside and Codex runs in
+    there, with its own sandbox and approvals off as on the other route.
     The router refuses to read or type into the screen of such a run
     (`errNoScreen`); only the terminal view reads its pane.
   - Codex: a thread always starts `read-only`, and each turn carries the run's own
@@ -136,6 +138,10 @@ keeps the short invariants; this is the full text they summarise.
     counts as not answered). Delta Agent never writes that answer. Trust counts
     for the main checkout and the worktrees Git itself lists for it. A
     `.claude/settings.local.json` that Git tracks approves nothing.
+    In the sandbox only the run's own home counts, or the trust a person gave
+    for the project (`folder_trust.go`), and Claude's warning about skipping
+    permission checks must have been accepted there or for the server
+    (`claudeAsksFirstInSandbox`).
   - Imports in a CLAUDE.md from outside the folder that the person never
     approved are left out without a word; the terminal app would ask.
   - ACP: the bridge keeps the log of the session
@@ -235,6 +241,369 @@ keeps the short invariants; this is the full text they summarise.
   and the keeper raises its descendants by parent pid (`tree` mode). Either
   falls back rather than fail a start. `[task_scope] enabled = false` runs
   exactly as before; the session scope (`kitty-….scope`) is never limited.
+- **Sandbox or host.** A project runs its tasks in the `sandbox` or on the `host`
+  (`Project.SandboxState`, from `project.sandbox`). Both are lasting choices. Tasks
+  without a project run on the host.
+  - **The choice** (`project_place.go`). Every way to create a project ends in
+    `createProject`, which makes nothing without `runs_in`; there is no default.
+    `canRunIn` also refuses the sandbox where `sandboxEngineCheck` fails, before a
+    folder is made or a clone starts. An agent never chooses: the routes are an
+    admin's with a human gate, and `create_project` refuses the field, so the person
+    who accepts the card or the plan gives it.
+  - **Modes.** On the host the six of `permissions.go`, which each CLI holds by its
+    flags. In the sandbox four; `cli` and `edit` mean `ask` there (`sandboxMode`).
+    A project made in the sandbox stores the mode it stands for.
+  - **The move** (`sandbox_move.go`, migration 0153). Only `MoveProjectSandbox`
+    changes the place afterwards, for a human admin (`errSandboxMoveGate` on top of
+    the API's gates). `planSandboxMove` is pure and makes the preview and the move:
+    the move reads the facts again in its transaction and is refused when the plan's
+    revision (a hash of everything but the task counts) is another. Whatever a move
+    has to change goes into that plan, never beside it.
+  - The record (`sandbox_move`) holds each old and new value. To the host, a value the
+    last move into the sandbox changed comes back only where it still holds what that
+    move wrote, so somebody's later choice stays. A project made in the sandbox has a
+    first record without `from`.
+  - The engine is checked before the transaction, as `doctor` does
+    (`sandbox_engine.go`). A start that finds no engine still fails; it never runs
+    on the host instead.
+  - **The note** (`HostNote`) says why a project is on the host; it is optional and
+    changes nothing. It is copied to the run at its start, so a task keeps showing
+    what it started under. Its columns are still called `sandbox_exception`, and
+    `SandboxStateOf` reads the states of older records (`off`, `outside`) as `host`.
+  - **The agent user** is for the host: bubblewrap does not start with
+    `[agent_user]`, and `[container]` is its alternative. The check says so.
+- **Sandbox recipe.** In a project that runs in the sandbox (`project.sandbox`),
+  every new run starts from a recipe (`model.SandboxRecipe`):
+  mounts, hosts, commits, push, credentials, rights on Delta Agent's API and
+  limits. `sandboxRecipe` (`sandbox_recipe.go`) makes it from the permission
+  mode, the project and the task before the start; it is stored with the run
+  (`run.sandbox`, names only) and never made again: a running task keeps its
+  own when the project moves, and a queued one follows the project.
+  - **Modes.** Read only, Ask first, Unattended (`sandbox`) and Full auto each
+    have a column. `edit` and `cli` follow Ask first.
+  - **One start per CLI** (`sandbox_cli.go`). A run with a recipe starts Claude
+    Code, Codex, OpenCode and Antigravity CLI with their own checks and command
+    sandbox off, in every mode: the sandbox alone holds the mode. So a custom
+    agent has all modes there, and none outside it (`customModeError`). A run
+    without a recipe keeps the mapping of `permissionLaunchFor`; never give it
+    this start. Versions and what was tried: `docs/notes/sandbox-clis.md`.
+
+    | | Read only | Ask first | Unattended | Full auto |
+    | --- | --- | --- | --- | --- |
+    | Workspace and the task's Git folder | read-only, artifact folder writable | writable | writable | writable |
+    | Commits | none | own branch | own branch | own branch |
+    | Hosts | the model's | model and listed, a new one asks | model and listed | every public host, and listed |
+    | Secrets that ask | none | ask | refused | ask |
+    | Push | none | asks | none, a person pushes from review | own branch of a worktree, at once |
+    | Delta Agent's API | reading (`403 sandbox_reads_only`) | as a task | as a task | as a task |
+    | Web search at the agent's provider | off | on | off | on |
+    | Connection tools | marked as reading | allowed, the rest asks | allowed | all but ask and refuse |
+    | API connections | none | once per task | allowed | all but ask and refuse |
+
+    `push.now` is `agent` (shown as not enforced) for a run that got an API
+    connection or a secret it reads without asking: that may be a Git sign-in of
+    its own (`pushByAgent`). An MCP connection does not count, as its token stays
+    here. Read only gets neither. `tools.now` is `agent` only for a run on a
+    runner without `sandbox-tools-1`, which then gets no connections.
+
+  - **Each rule is a pair**, `want` and `now`. They differ while nothing
+    enforces the rule, and the task page then says so. Never set `now` to what
+    is not enforced; a change that enforces a rule sets it and adds the word to
+    `carriedOut` in `internal/sandbox`. Web search is the one that stays apart:
+    Claude, Codex and Antigravity CLI search at their provider, past the
+    gateway, so only a setting of the CLI switches it off (`now: agent`). For
+    Antigravity CLI that is a hook in the home, which a runner writes only with
+    the feature `sandbox-search-1`; without it the start is refused.
+  - **An engine carries out the whole recipe or refuses it**
+    (`internal/sandbox`: `Check`, `Policy`, `Mounts`), without a network but the
+    run's gateway unless the project chose a direct network, whatever
+    `[container] network` says. `[container]` on: a
+    container, always. Off: bubblewrap, on this machine, on Linux and without
+    `[agent_user]` (`sandboxBubblewrap`). A bubblewrap that is missing, older
+    than 0.8.0 or not allowed to make namespaces, a runner without containers or
+    the features `sandbox-1`, `sandbox-hosts-1` and `git-task-1`
+    (`runnerSandbox`), a runner whose engine does not answer
+    (`refuseRunnerEngine`, asked of the runner in every start through
+    `sandbox-report-1`; a pool passes over it), an unknown version or word and a link in place of
+    the artifact folder all fail the start. Nothing falls back to the host, and
+    what a person can solve is a `StartRefusedError` (409 `start_refused`). In
+    Delta Agent's own image the engine is bubblewrap, and the outer container has
+    to be loosened for it (`deploy/compose.sandbox.yaml`; its profile is a copy
+    of `internal/container/sandbox-seccomp.json`, which a test holds equal).
+  - **Hosts and limits** are combined when the run starts
+    (`combineSandbox`, `sandbox_values.go`), so a change needs no restart and a
+    live run keeps its own. `recipe.from` says where each comes from.
+
+    | | Server | Project (admin) | Task (a person) | An agent |
+    | --- | --- | --- | --- | --- |
+    | Hosts | `[container] allow` | added | added | `only_hosts` takes away |
+    | CPUs, memory | `cpus`, `[task_scope] memory_max` | replaces | replaces | only lower |
+    | Above the maximum (`max_cpus`, `max_memory`) | – | refused | refused | refused |
+    | Network | gateway | gateway or direct | – | gateway when `only_hosts` is set |
+
+    A maximum that is lowered later cuts what was stored. Empty is the server's
+    own limit, so nobody raises a limit until the operator sets a maximum.
+  - **An agent only tightens.** What it starts gets at most what its own task
+    has: naming more is a human gate, and what it does not name is held down on
+    the task (`only_hosts`, `max_cpus`, `max_memory`), also when the project
+    grows later. It does not message, edit or retry a task that reaches more,
+    and one held below its project sets up, changes, runs or resumes no
+    schedule or trigger there. An Agent-mode agent has the project's values.
+    Only a person takes that off a queued task: `all_hosts` for the hosts, a
+    limit of their own for a limit. A host a person adds, by an edit or a yes to
+    a question, comes on top of `only_hosts` (`openToTask`). A
+    new path that starts work calls `taskSandbox` or
+    `authorizeSandboxStart`; `TestAgentCannotWidenItsSandbox` lists them all.
+  - **What a listed host opens** (`egress.NewSandboxPolicy`, `address.go`). The
+    gateway looks the name up once, checks every address and connects to an
+    address it checked.
+
+    | Listed | Opens | Ports |
+    | --- | --- | --- |
+    | `api.example.com` | that name, on the internet or the private network | 80 and 443, or the one named |
+    | `*.example.com` | names under it, on the internet only | the same |
+    | `10.0.0.5:5432` | that address | the same |
+    | `192.168.1.10:5432` of this machine, or `localhost:5432` | that service of this machine; a name that leads here does not | the same |
+
+    Full auto adds every public host on every port. Never opened, listed or not:
+    Delta Agent's own port, link-local, cloud metadata, multicast, unspecified
+    and reserved ranges, IPv6 tunnels (6to4, Teredo, NAT64 of anything that is
+    not public) and IPv6 outside `2000::/3` but unique-local. IPv4-mapped
+    addresses count as their IPv4. The built-in model hosts never lead to a
+    private address.
+  - **Questions at the edge** (`sandbox_questions.go`, `sandbox_push.go`,
+    `internal/egress/ask.go`). In Ask first these wait for a person: a
+    host nobody listed, a secret set to "always ask", a push, a tool nobody
+    allowed and an API connection (Connections through the gateway, below). Only a person
+    answers, who may work on the project; an agent never does, an Agent-mode
+    one neither, not for a task it started either. A question that cannot be
+    stored is a refusal.
+
+    ```mermaid
+    flowchart LR
+      C[connection to a host nobody listed] --> N{may anybody open it?}
+      N -- no --> R[403 with the reason]
+      N -- yes --> Q[question; held for 30 s]
+      Q -- yes --> L[looked up and checked again] --> G[goes on]
+      Q -- no --> R
+      Q -- nobody yet --> T[403; the answer comes as a message]
+      T -- late yes --> A[the next attempt goes through]
+    ```
+
+    - **What is asked.** One question per host and port, whoever waits for it.
+      Never about an address in "Never opened" above or Delta Agent's port. A
+      name is looked up before the question, so that it can say that the host is
+      private or this machine, and again after the yes: a name that turned
+      private in between is refused. A name that does not resolve is not asked
+      about.
+    - **That lookup leaves the sandbox before anybody said yes**: the owner of a
+      name sees it. So an agent can send out a little through names it makes up.
+      A gateway looks up at most 32 different ones (`maxAskNames`).
+    - **Limits.** 32 held connections per gateway, 5 waiting and 20 questions in
+      all per run. Beyond them a host is refused without a question. Text of the
+      agent is cut, its control characters taken out, and shown as its words.
+    - **"For this task"** adds the host to the task's own list
+      (`sandbox_settings.hosts`), on top of an `only_hosts` of the agent that
+      started it; **"Always in this project"** adds it to the project's, which
+      only an admin may. The recipe stays as it was: the allowed questions of the
+      run are what its gateway opens again after a restart (`openedHosts`), and
+      what `authorizeSandboxReach` counts as reached. On a next run the host is a
+      listed one like any other, so a listed name then opens wherever it leads.
+    - **A push** is asked for with `POST /api/tasks/{id}/push-request`, as the
+      agent is mid-turn: its commits are taken there and then, and a rewritten
+      one is refused like everywhere. A yes pushes that one commit to the task's
+      own branch on the Git host, with the server's sign-in: never forced, no
+      tags, no protected or base branch, no request opened. Later commits need a
+      new question. In Full auto it goes at once, but only for a worktree's
+      branch.
+    - **The agent hears** a late answer, and that of a secret or push, as a
+      message once it is idle (`tellAnswers`); what it could not be told waits,
+      also over a restart (`told_at`).
+    - **On a runner** the gateway there asks over the event stream
+      (`sandbox-ask-1`) and holds the connection itself. Without the feature, or
+      while the server is away, the host is refused.
+    - Only the gateway of a run with a recipe asks. That of its checks, the shared
+      one of one-shot containers, the start's own probes and a direct network do
+      not.
+  - **Connections through the gateway** (`tool_gateway.go`, `tool_rules.go`,
+    `tool_questions.go`, `tool_program.go`, `sandbox_connections.go`,
+    `internal/mcp`). A sandboxed run's CLI gets one address per MCP connection,
+    `/api/tasks/{id}/mcp/{connection}` on its own gateway, and its run token. The
+    server is the MCP client of the real server and adds the values.
+
+    ```mermaid
+    flowchart LR
+      C[CLI in the sandbox] -- run token --> G[gateway of the run] --> S[server: TaskTools]
+      S --> V{setting, mode, form}
+      V -- allow --> M[MCP server, with the token]
+      V -- ask --> Q[question; held for 30 s]
+      V -- refuse --> E[the tool's error result]
+      S -. stdio .-> P[program in a sandbox of its own]
+    ```
+
+    - **Where it runs.** Always on the server, so on a runner too: the gateway
+      there passes `/api/` on as it does for every call, and no value travels to
+      the runner. `sandbox-tools-1` says that the runner hides the old files with
+      tokens (below). Without it the run gets no connection at all.
+    - **Every call is checked**, not only the list: `verdictFor` takes the recipe's
+      word, the project's setting and the tool's form now. A setting that cannot be
+      read is a refusal. The list shows what the run may call or ask for.
+    - **The form** (`Tool.Fingerprint`) is a hash of name, title, description,
+      input and hints, which is also all the agent sees of it. "Allow" and "only reads" hold for the form that was
+      decided about; "ask" and "refuse" hold for the name. The list is read anew
+      when it is a minute old, when the server says that it changed, and after a
+      person's yes. A name that comes twice or has other
+      characters than the plain ones, and an input that is no object, are left out. What a server does
+      behind an unchanged form cannot be seen.
+    - **Opening a link.** A redirect is never followed, so a token goes only to the
+      address an admin typed. Answers are masked before the agent reads them.
+      Batches are refused. A connection that changes, is switched off or no longer
+      reaches the project closes its links.
+    - **Bounds.** 8 calls at once per run, 64 links, 16 programs, 256 tools of a
+      server, requests of 1 MiB, answers of 8 MiB, 5 minutes per call; an idle link
+      closes after 30 minutes. A held call holds neither `o.mu` nor the database.
+    - **A program** (`stdio`) gets a sandbox per connection and run, with its own
+      home below `<data dir>/mcp/<project>/<connection>/`, which stays; public hosts and
+      the project's listed ones; no workspace and no API of Delta Agent. Its values
+      are in its environment, not in argv. In a container it uses the server's
+      image, not the project's. A variable that would steer the engine (`PATH`,
+      `HOME`, `DOCKER_*`, …) is refused.
+    - **A program's memory** (`tool_limit.go`). In a container and in bubblewrap
+      alike it is limited to `[task_scope] memory_max` and `memory_swap_max`, for
+      the program and all it starts together. In bubblewrap it runs in a systemd
+      scope `delta-agent-mcp-<id>.scope` in the tasks' slice, or in a cgroup of that
+      name of Delta Agent's own (Task memory scope, above). It has no `memory_high`:
+      that would slow the program down for minutes while the agent's call waits.
+      The launcher (`sandbox-exec`) starts nothing unless it is in that scope and
+      the scope has a limit, and sets `memory.oom.group`, so the kernel ends the
+      whole program and not one process of it. systemd records the scope's name,
+      limits and a description with the connection's id, no command line and no
+      variable; a variable that would steer `systemd-run` (`SYSTEMD_*`) is refused.
+    - **Without a scope no program.** Where there is neither a systemd user
+      manager nor a cgroup that Delta Agent may write (its own image without the
+      steps in `docs/guides/remote.md`), the connection is not available in
+      bubblewrap: a limit per process does not hold what several use together,
+      and OOM ranks are no limit. The Connections page (`no_memory_limit`), the
+      call's error and the Task memory limits check in Health say so. `[task_scope]
+      enabled = false` is a person's choice for no limits, in both engines.
+    - **A program at its limit.** The server watches the scope's `memory.events`,
+      since systemd removes the scope with its last process. The agent's call fails
+      with the cause and the limit, and the conversation says it once. The next call
+      starts the program again. From the second failure in a row on, of any kind,
+      a run's program waits first: 10 s, 30 s, 1, 2, then 5 minutes (`toolHolds`).
+      One that ran for 10 minutes before it failed starts at once again. In a
+      container none of this changed: the call says that the server closed the
+      connection.
+    - **Ending a program** closes its input, then SIGTERM and SIGKILL after 3 s
+      each, then ends what is left in its scope. bubblewrap dies with the server.
+      What a killed server left all the same is ended by the 20 s sweep, only in
+      scopes with a mark in `<data dir>/sandbox/scopes/` that holds its own path.
+    - **API connections** allowed at the start are in the run's environment. For
+      the others the context names the request to read a value, which checks the
+      setting each time; in Ask first a person answers once per task. A yes opens the connection's host and port in the
+      gateway, and sets `push.now` to `agent`.
+    - **Never in a sandbox:** an API connection that looks like a sign-in for a Git
+      host (`gitSignIn`: its host, or the repository's) and a remote server without
+      headers that the CLI signs in to through the browser. `connections.loaded` and
+      the Connections page say why.
+    - **Per CLI.** Claude Code, Codex and OpenCode take the address and a header
+      from their usual configuration, with their own approval switched off for these
+      servers. Antigravity CLI sends headers as written, without variables, so it
+      gets a small bridge (`sh` and `curl`) that reads the token from its
+      environment; that needs a home of the task's own. Custom agents get none.
+    - **Old files.** `<state dir>/connections/` holds the tokens of runs without a
+      sandbox. Wherever a run with a recipe has the home that tasks
+      share, its policy covers that folder (`sandbox.HideConnections`): in the
+      agent's sandbox and for a command beside it (`sandboxShotSpec`).
+  - **A model of your own** is reached through `[container] model_addresses`
+    (`"<agent>=<address>"`), in Read only too. Only the configuration is read:
+    the container home, where the agent's own setting is, can be written by the
+    agent, and no request takes an address.
+  - **A direct network** (`recipe.network = "direct"`) is the engine's own, with
+    the gateway for the API alone: no host is held back, and `other.now` is
+    `any`. Read only and a task with `only_hosts` keep the gateway. Bubblewrap
+    refuses it at the start (`errSandboxDirectBox`): it has no network to give
+    but this machine's, where every service on the loopback answers.
+  - **Bubblewrap** (`sandbox_bwrap.go`). The wrapper makes the scope as for any
+    run and then execs `delta-agent sandbox-exec`, which clears the environment
+    to the listed names and becomes `bwrap` through a link named after the
+    agent. Inside, `sandbox-enter` starts the relay to the gateway's socket and
+    becomes the agent. The root is empty but for the system's folders, the CLI,
+    `[sandbox] tool_folders` (all read-only), the recipe's mounts and the
+    agents' home; a mount that would show Delta Agent's state is refused.
+    `ensureBox` starts such a box before the agent is typed and fails the start
+    with the reason.
+    Where AppArmor restricts user namespaces (Ubuntu), its profile for `bwrap`
+    takes every capability from what runs inside, so a CLI's own sandbox never
+    starts there. None is used (`sandboxCLIs`); a CLI taken out of that table
+    would be refused there by `ensureBox` (`sandbox.AppArmorRestricts`).
+    Closing the pane ends `bwrap` and, with its pid namespace, everything in it;
+    the sweep of marked scopes stays as the net below. Only limits the machine
+    holds are kept in the recipe (`heldLimits`). Such a run has a home of the sandbox, so whatever reads its logs or sign-in asks for the run's
+    home (`runReadHome`, `host.forRun`), not the server's.
+  - **Checks of a run with a recipe** run code its agent may have written, so
+    they get that recipe too (`sandbox_check.go`, on a runner its namesake
+    there), also after the project's switch or `[container]` changed:
+    - its limits, its access to the workspace, and the task's Git folder
+      read-only as the agent left it (`gitguard.TaskView`; nothing is taken
+      from it or brought up to date). In Read only the workspace is read-only
+      as well, since a check must not do what the agent could not; the artifact
+      folder, temp and its home stay writable.
+    - its hosts, with those a person opened during that run, through a gateway of
+      the check's own (`sandbox.CheckPolicy`) without Delta Agent's API. Nobody is
+      asked: another host is refused at once, and named below the check's
+      output. A direct network stays direct.
+    - a home for the task's checks (`<data dir>/task-homes/<task>/checks/home`),
+      never the agent's, where a sign-in can be.
+    - **Fails closed**: a check that cannot run so fails with the reason. That is
+      the case for a run or Git folder that is gone, limits this machine no longer
+      holds, a recipe from before agents had homes of their own, and a runner
+      without `sandbox-check-1` or with `[container]` off.
+  - **OpenCode's commands at a start** (its session, its default model) read the
+    workspace, so they get the run's recipe, home and gateway as well
+    (`runInRunSandbox`, `runInBox`).
+  - **The switch is a person's**: an admin's, through a route of its own behind
+    the human gate. No agent tool proposes it.
+  - **The home.** No sandboxed task has the container home, which holds the
+    sign-ins of all agents (`sandbox.Mounts` refuses it). A task has a home of its own
+    (`<data dir>/task-homes/<task>/home`), as long as the task, so a retry
+    resumes; deleting the task, retention and the sweep at boot remove it. It
+    holds no other agent's sign-in. Codex and Antigravity CLI sign in from a
+    folder per agent (`agent-signins/<agent>/default`) that is mounted only for
+    that agent's tasks. Claude Code needs an API key Delta Agent holds, OpenCode a
+    provider key it holds. A task without one, and a custom agent, have the home
+    of their agent (`sandbox-homes/<agent>/home`), which only that agent's tasks
+    see, and the recipe then says `shared: agent`. It stays when a task goes.
+    Claude Code without a sign-in there does not start. Why, per CLI:
+    `docs/notes/agent-homes.md`.
+  - **An agent's own login command runs in that home only in a container or
+    bubblewrap** (`agentHomeLogin`): tasks can leave hooks there.
+  - **Everything that reads a run's home asks for that run's**
+    (`host.forRun`, `o.runHome`, `transcript.Registry.At`), never
+    `config.AgentReadHome` alone. The agent writes there, so paths go through
+    `internal/homefs`, which opens them below that home only. A new reader that
+    uses package `os` on such a path follows an agent's link.
+  - **A retry whose home changed starts fresh** with the conversation so far in
+    its brief (`resume_skipped: "other_home"`).
+  - **The person's own instructions and skills** come along, as a read-only
+    copy, only when an admin switched that on (`project.sandbox_personal`). Only
+    the files `internal/taskhome/personal.go` lists, never a settings folder;
+    links that lead out and files that can hold a sign-in are left out.
+  - **Claude Code's warning about skipping permission checks** is accepted once
+    for the server by an admin (`agent_notice`), behind the human gate. Runs in a
+    fresh home then start without it. It counts for every mode.
+  - **The folder question** of Claude, Codex and Antigravity CLI goes to a person
+    once per project and agent (`folder_trust.go`). For Claude and Codex that
+    holds only in the sandbox.
+  - **Ranking** (`modeWithin`): Read only is below Ask first and Unattended,
+    which rank the same, below Full auto. So an agent in Read only cannot start
+    a task that writes. Without the switch `permissionWithin` ranks as before.
+  - Outside the recipe: one-shot containers that belong to no run (model lists,
+    probes) follow `[container]` and get no workspace. OpenCode runs the plugins of
+    a folder it is asked about, so the model menu of a switched project does not
+    ask it about that folder and names no default (`AgentModelsFor`).
+  - **One OpenCode command at a time in a home** (`takeOpenCodeHome`): tasks can
+    share it, and two that start at once break each other's server.
 - **Container isolation.** With `[container] enabled = true` (not with
   `[agent_user]`) the run wrapper starts the agent with `docker|podman run`
   instead of a systemd scope (`container.go`): the workspace and git common
@@ -262,7 +631,7 @@ keeps the short invariants; this is the full text they summarise.
   agent is typed, containers of ended runs are swept, and any failure fails
   the start. A run whose CLI sandboxes its commands with bubblewrap
   (`cliSandboxed`: Claude in Sandboxed, Codex in every mode but Full auto;
-  never OpenCode or Antigravity CLI) gets `internal/container/sandbox-seccomp.json` and an unmasked `/proc` so
+  never OpenCode or Antigravity CLI, and no run with a sandbox recipe) gets `internal/container/sandbox-seccomp.json` and an unmasked `/proc` so
   that sandbox runs inside the container, and a probe container must pass
   before the agent is typed; every other run keeps the engine's
   defaults. On the `full` and `allowlist` networks each run gets a gateway
@@ -302,6 +671,8 @@ keeps the short invariants; this is the full text they summarise.
   agent, or read its session token for one ([why](notes/claude-sign-in-policy.md);
   `TestNoDirectClaudeUsageRequests`). The server asks no runner about Claude and
   sends it no sign-in for usage. A reading belongs to a machine and a sign-in.
+  A sandbox home can be signed in to another account, so its run is stored under
+  the identity in that home, and `/usage` is not asked for it.
   Use only rises within a window, so one older than 15 minutes counts only for
   windows that were used up and have not reset (`trustedProvider`).
 - **Held sign-ins.** Delta Agent can hold an Anthropic API key for a Claude
@@ -450,6 +821,8 @@ keeps the short invariants; this is the full text they summarise.
   an event (`git.config_writable`, `git.config_program`,
   `git.repository_moved`) with a status line. An ended run is looked at until
   nothing is left to warn about; a server that restarts looks at live runs only.
+  A run in the project sandbox has no file of the repository mounted, so only
+  the check of the configuration applies to it, with or without `[container]`.
   The agent can change a file between the check and git reading it, so git
   never opens the repository's own `config`: `GIT_COMMON_DIR` names a folder in
   `git-guard/common` with the checked settings as its `config` and links to the
@@ -479,6 +852,90 @@ keeps the short invariants; this is the full text they summarise.
   a submodule in it clean. Without isolation the agent is the operator and the
   repository's configuration applies as it is. Worktrees and live folders from
   before the records are taken over at start.
+- **A Git folder per task.** A run whose recipe has one (`OwnGit`) works in
+  `<data dir>/git-tasks/<task>/git`, on the runner when it runs there
+  (`internal/gitguard`: `TaskRepo`, `Take`, `Offer`, `Release`; the calls are in
+  `task_commits.go`).
+  - **What is in it.** Its own refs (the task's branch, the target branch and
+    its subtasks'), index, config (the repository's, without credentials and
+    programs) and objects. The repository's objects are mounted read-only under `borrowed/`
+    and named in `objects/info/alternates`. The workspace's `.git` is read-only
+    and leads there; where it is a folder, the task's folder is mounted over it.
+  - **The folder is the agent's.** The host never runs git in it: `gitguard`
+    refuses, and its config and hooks are never read. Files are read through
+    `os.Root`, no link leads out, and objects are copied into a repository of
+    the host's that only then fetches the branch, with `fetch.fsckObjects` and
+    no tags. An object that is not there or broken fails the take.
+  - **When.** After each turn, when a run ends, and before the diff, merge,
+    push, request, move, done, cleanup, deletion, a retry and a subtask's start
+    from the branch. The sweep (`sweepTaskGits`, at start and every 5 minutes)
+    takes what a crash left. Before a follow-up the agent's branch gets what the
+    repository's got.
+  - **Fast-forward only.** The branch moves by compare-and-swap, with the host's
+    index, so a person's staged files stay staged. A commit that does not fit
+    (`rewritten`, `diverged`, `elsewhere`: on another branch, `in_use`: the
+    branch is checked out in another place) is kept at
+    `refs/delta-agent/kept/<task>/<commit>` and told once (`commits.aside` and a
+    line in the conversation). `settledCommits` then refuses merge, push,
+    request, move and every automatic done until a person settled it; a
+    person's own done goes through.
+  - **Settling a kept commit** (`kept_commits.go`, `gitguard/kept.go`; on a
+    runner with `git-kept-1`) is a human gate, and refused while the agent is at
+    work. The person names the commit, the branch and its tip as they saw them;
+    if one moved, `ErrKeptMoved` and nothing changes. Using it moves the task's
+    branch, and no other, by the same compare-and-swap, and leaves the files;
+    never a protected branch or one checked out elsewhere. Dropping it deletes
+    the ref. The agent's folder follows at the next `Offer` (`taskState.Given`,
+    or `Rejoin` after a commit beside the branch), so the next turn does not keep
+    the same commit again. Nothing is pushed or forced.
+  - **Kept refs are never cleaned up**, by retention neither: no person has
+    looked at them. They outlive the folder, the done and the task; a person
+    settles them on the task page, or with git once the task is deleted.
+  - **Borrowed objects stay.** `refs/delta-agent/tasks/<task>/` names what the
+    folder builds on, so `git gc` keeps it. Done, cleanup, deletion and
+    retention take once more and remove the folder and these refs; a folder
+    whose commits cannot be taken stays, and the sweep tries again. Only a
+    forced cleanup gives them up.
+  - **Refused** (`ErrUnsupported`): bare, a partial clone, an unfinished merge,
+    rebase, cherry-pick or revert, and alternates that lead to no Git folder.
+    A folder without Git gets no Git mount.
+  - **Partial clones** (`partial.go`) are not completed by the host: Git has no
+    limit on the size of a fetch, every move of the target would need another
+    one with the operator's sign-in, and it fills a clone that was kept small on
+    purpose. The refusal has the command for a person. A
+    `remote.*.partialclonefilter` that is left alone keeps a clone partial, so it
+    counts too. A submodule that is a partial clone is not detected: what it
+    lacks cannot be read.
+  - **No commits in submodules** (`submodules.go`). The checkout's `modules`
+    folder is mounted read-only, and an empty one wherever Git would make a new
+    repository. Otherwise an agent that initialises a submodule (a new worktree
+    has none) commits where nobody takes it, and leaves a `.git` file that makes
+    `git add` fail in the checkout on the host. Support would need the commits
+    taken into the submodule's repository of every checkout, a push to its own
+    remote before the parent's, and Git in nested repositories. The agent is told
+    in its context (`sandboxSubmoduleSection`). One that it clones by hand, or
+    whose `.git` is a folder in the workspace, stays writable; commits there are
+    not taken.
+  - **Branches of subtasks.** The folder also gets the branch `x` of each of the
+    task's own subtasks (same project, machine and repository, with a worktree
+    of its own) as `refs/remotes/x`, so `git diff x` and `git merge x` work
+    (`OfferSubtasks` in `subtaskrefs.go`, `subtask_branches.go`).
+    - *When:* at a start and before each follow-up, after the subtasks' own
+      commits came in. A deleted branch goes away.
+    - *Never back:* a take reads only `refs/heads` and HEAD, so what the agent
+      does to these refs stays in its folder, and the next offer puts them
+      right. HEAD on a subtask's commit is not a commit kept apart. A merge is
+      on the task's own branch and comes in like any commit.
+    - *Name clashes:* the agent's own branch or tag `x` wins, and `remotes/x`
+      still names the subtask's. A ref of the agent's own in `refs/remotes`, or
+      one it moved to a commit that the repository lacks, is left alone. The
+      task's own branch and the target are not offered twice.
+    - *Limit:* `MaxSubtaskBranches` (32), those not done first, then the ones
+      that changed last. The outcome a parent gets (`branchNotes`) names the
+      branch and its commit, or says why it is not there: over the limit,
+      another machine or repository, or a runner without `git-task-subtasks-1`.
+    - *Objects:* `refs/delta-agent/tasks/<task>/subtasks/` holds the offered
+      commits until the folder goes.
 - **Context snapshot.** Skills, memories, rubric and any
   [kept instructions](#archived-named-agents) are rendered once into
   `task.context` (16 KiB cap) and stored; later library edits cannot rewrite
@@ -1696,7 +2153,7 @@ turn, the reason of its own that a change may have (`actionPlan.asks`) and the
 | Create, change, assign, comment on or triage an issue, or save a view | Waits | Happens | Happens |
 | Cancel accepted work or reopen a closed issue (`cancelling`, `reopening`) | Waits | Waits | Waits |
 | The same where it reaches an external tracker (`external`) | Waits | Waits | Happens |
-| Create a project (`new_project`) | Waits | Waits | Happens |
+| Create a project (`new_project`): the person chooses sandbox or host | Waits | Waits | Waits |
 | Start or retry a task | Waits | Happens | Happens |
 | The same for an issue that has an unfinished task (`open_task`) | Waits | Waits | Happens |
 | Ask something about the code (`ask_code`): it starts a task | Waits | Happens | Happens |
@@ -2021,6 +2478,8 @@ project done by the agent: a new folder with a Git repository, an existing
 folder or a repository to clone, through `CreateProject` and `checkClone`
 with all their checks (path, name, connection, offline).
 
+- It waits at every level: the person who accepts it chooses sandbox or host
+  (`runs_in`), and the tool refuses that field.
 - Only for a person whose role may create projects: `SourceReader.CreatesProjects`,
   false for a limited account, asked at the call, on acceptance and again when
   a clone ends. Everyone else's agent is refused.
@@ -2042,9 +2501,8 @@ with all their checks (path, name, connection, offline).
   stays, for the person to choose or remove.
 - A clone takes longer than a call may. The action stays `running` with the
   job's id (`clone_job`) and neither the turn nor the acceptance waits for it;
-  the job settles it. When it fails, an accepted card waits again with the
-  reason and an Autopilot one is `failed`; the reason is in our words, never
-  git's. Rejecting a running one stops the clone, and so does deleting the
+  the job settles it. When it fails, the card waits again with the
+  reason, in our words, never git's. Rejecting a running one stops the clone, and so does deleting the
   thread. A restart ends every clone: at boot `madeProject` finds the project
   by the id that follows from the action's, or removes the work folder and the
   action settles as any other that was cut off.
@@ -3276,7 +3734,7 @@ the pauses again, on the request and on the stored account.
   or Jira, the outline names it (`tracker`) and the approval repeats that name. One
   that would reach a tracker the outline did not name is refused.
 - *A new project* goes first, through the code of `create_project` with all its
-  checks. The plan is `creating` meanwhile, for a clone as long as that takes. The
+  checks; the approval carries sandbox or host (`runs_in`). The plan is `creating` meanwhile, for a clone as long as that takes. The
   project's id follows from the plan's, so it is made once. When it fails, no issue
   exists and the plan is a draft again with the reason in `error`. When only the
   issues fail, the plan keeps the project, says so, and the next approval goes on

@@ -117,6 +117,10 @@ type CreateTaskInput struct {
 	// the project. It and a non-empty RunnerID are exclusive.
 	RunnerPool   *bool     `json:"runner_pool"`
 	RunnerLabels *[]string `json:"runner_labels"`
+	// Sandbox changes the hosts and limits the task gets in a project that
+	// runs its tasks in the sandbox. A follow-up or subtask takes over its
+	// parent's. An agent can only make them tighter than its own task's.
+	Sandbox *SandboxInput `json:"sandbox"`
 	// noSubIssues keeps the task from coordinating its issue's sub-issues: a
 	// bake-off contender does the whole issue itself, as the others do.
 	noSubIssues bool
@@ -140,6 +144,8 @@ type CreateTaskInput struct {
 	// issueStart marks a task POST /api/issues/{id}/start created; the issue
 	// timeline then records issue.started instead of issue.task_linked.
 	issueStart bool
+	// sandbox is Sandbox once resolved, for the context's Network section.
+	sandbox *model.TaskSandbox
 	// caller is who creates the task. An agent caller is stamped on the row
 	// (model.Task.CreatedByTaskID) and cannot file it under a triage issue.
 	// Set by the …As methods and the subtask path, never decoded.
@@ -476,6 +482,10 @@ func (o *Orchestrator) prepareTask(ctx context.Context, in CreateTaskInput) (*pr
 	if err := o.questionRefusal(model.Task{Question: in.question, AgentKind: kind, PermissionMode: permissionMode}); err != nil {
 		return nil, err
 	}
+	sandboxed, err := o.taskSandbox(ctx, in.caller, project, inheritedSandbox(in.caller, parent, projectID), in.Sandbox)
+	if err != nil {
+		return nil, err
+	}
 	dependsOn := strings.TrimSpace(in.DependsOn)
 	if dependsOn != "" {
 		if err := o.checkDependency(ctx, in.id, dependsOn, projectID); err != nil {
@@ -548,6 +558,7 @@ func (o *Orchestrator) prepareTask(ctx context.Context, in CreateTaskInput) (*pr
 	contextIn := in
 	contextIn.ProjectID = projectID
 	contextIn.IssueID = issueID
+	contextIn.sandbox = sandboxed
 	contextIn.owner = o.creatorOwner(ctx, in.caller)
 	core := resolvePlatformCore(in.PlatformCore, profile, parent, o.conf().Agents.PlatformCore)
 	autocompact, err := resolveAutocompact(kind, in.AutocompactTokens, profile, parent)
@@ -602,6 +613,7 @@ func (o *Orchestrator) prepareTask(ctx context.Context, in CreateTaskInput) (*pr
 		AutoStart:         autostart,
 		Worktree:          worktree,
 		PermissionMode:    permissionMode,
+		Sandbox:           sandboxed,
 		RunnerID:          runnerID,
 		RunnerPool:        pl.pool,
 		RunnerLabels:      pl.labels,
@@ -762,6 +774,7 @@ func (o *Orchestrator) GetTask(ctx context.Context, id string) (*model.TaskView,
 			}
 		}
 	}
+	view.SandboxState, view.HostNote = o.taskSandboxState(ctx, *task, run)
 	view.LimitStop = o.limitStop(ctx, *task, run)
 	if usages := o.loadTaskUsages(ctx, []string{id}); usages != nil {
 		view.Usage = usages[id]
@@ -807,6 +820,8 @@ func (o *Orchestrator) GetTask(ctx context.Context, id string) (*model.TaskView,
 	} else if err != nil {
 		o.log.Debug("task secret requests", "task", id, "err", err)
 	}
+	o.viewQuestions(ctx, view)
+	view.KeptCommits = o.mayHaveKept(ctx, id)
 	return view, nil
 }
 
@@ -832,6 +847,7 @@ func (o *Orchestrator) ListTasks(ctx context.Context, f store.TaskFilter) ([]mod
 	if err != nil {
 		o.log.Debug("list tasks: secret requests", "err", err)
 	}
+	questions := o.pendingQuestions(ctx)
 	out := make([]model.TaskSummary, 0, len(tasks))
 	summaries := o.profileSummaries(ctx, tasks)
 	issues := o.issueRefs(ctx, tasks)
@@ -843,9 +859,11 @@ func (o *Orchestrator) ListTasks(ctx context.Context, f store.TaskFilter) ([]mod
 		v.Background = o.backgroundJobs(t.ID)
 		v.Issue = issues[t.IssueID]
 		v.PendingSecretRequests = pendingSecrets[t.ID]
+		v.PendingSandboxQuestions = len(questions[t.ID])
 		v.Warning, v.WarningMsgs = o.taskWarnings(ctx, t)
 		if run, err := o.st.LatestRun(ctx, t.ID); err == nil {
 			v.Run = model.RunSummaryOf(run)
+			v.SandboxState, _ = o.taskSandboxState(ctx, t, run)
 		}
 		v.Usage = taskUsageSummaryOf(usages[t.ID], v.Run)
 		out = append(out, v)
@@ -901,6 +919,7 @@ func (o *Orchestrator) Queue(ctx context.Context, projectID string) ([]model.Tas
 		v.Warning, v.WarningMsgs = o.taskWarnings(ctx, t)
 		if run, err := o.st.LatestRun(ctx, t.ID); err == nil {
 			v.Run = model.RunSummaryOf(run)
+			v.SandboxState, _ = o.taskSandboxState(ctx, t, run)
 		}
 		v.Usage = taskUsageSummaryOf(usages[t.ID], v.Run)
 		out = append(out, v)
@@ -959,6 +978,7 @@ func (o *Orchestrator) Dashboard(ctx context.Context, projectID string) (*model.
 	if err != nil {
 		o.dashboardWarn(ctx, "dashboard: secret requests", err)
 	}
+	questions := o.pendingQuestions(ctx)
 
 	// Everything that wants a human: blocked first, then finished turns.
 	needs, err := o.st.ListTasks(ctx, store.TaskFilter{
@@ -973,10 +993,11 @@ func (o *Orchestrator) Dashboard(ctx context.Context, projectID string) (*model.
 	needsUsages := o.loadTaskUsages(ctx, taskIDsOf(needs))
 	for _, t := range needs {
 		if run, _ := o.st.LatestRun(ctx, t.ID); run != nil {
-			d.NeedsInput = append(d.NeedsInput, o.dashboardRun(ctx, t, *run, pendingSecrets[t.ID], needsUsages[t.ID]))
+			dr := o.dashboardRun(ctx, t, *run, pendingSecrets[t.ID], needsUsages[t.ID])
+			askedBy(&dr, questions[t.ID])
+			d.NeedsInput = append(d.NeedsInput, dr)
 		}
 	}
-	sortNeedsInput(d.NeedsInput)
 
 	active, err := o.st.ListTasks(ctx, store.TaskFilter{
 		ProjectID: projectID,
@@ -986,12 +1007,31 @@ func (o *Orchestrator) Dashboard(ctx context.Context, projectID string) (*model.
 	if err != nil {
 		return nil, err
 	}
+	// A working task with a question of its sandbox waits for a person too. It
+	// may be older than the tasks listed here.
+	asking, err := o.askingTasks(ctx, projectID, questions, active)
+	if err != nil {
+		return nil, err
+	}
+	d.SandboxQuestions = len(asking)
+	active = append(active, asking...)
 	activeUsages := o.loadTaskUsages(ctx, taskIDsOf(active))
+	seen := map[string]bool{}
 	for _, t := range active {
+		if seen[t.ID] {
+			continue
+		}
+		seen[t.ID] = true
 		if run, _ := o.st.LatestRun(ctx, t.ID); run != nil {
-			d.Active = append(d.Active, o.dashboardRun(ctx, t, *run, pendingSecrets[t.ID], activeUsages[t.ID]))
+			dr := o.dashboardRun(ctx, t, *run, pendingSecrets[t.ID], activeUsages[t.ID])
+			if askedBy(&dr, questions[t.ID]); dr.PendingSandboxQuestions > 0 {
+				d.NeedsInput = append(d.NeedsInput, dr)
+			} else {
+				d.Active = append(d.Active, dr)
+			}
 		}
 	}
+	sortNeedsInput(d.NeedsInput)
 
 	done, err := o.st.ListTasks(ctx, store.TaskFilter{
 		ProjectID: projectID,
@@ -1083,6 +1123,7 @@ func (o *Orchestrator) dashboardRun(ctx context.Context, t model.Task, run model
 		PendingSecretRequests: pendingSecrets,
 		Question:              t.IsQuestion(),
 	}
+	dr.SandboxState, _ = o.taskSandboxState(ctx, t, &run)
 	dr.Warning, dr.WarningMsgs = o.liveWarnings(t.ID)
 	if dr.PermissionMode == "" {
 		dr.PermissionMode = permissionModeOf(t)
@@ -1112,6 +1153,24 @@ func (o *Orchestrator) dashboardRun(ctx context.Context, t model.Task, run model
 	return dr
 }
 
+// taskSandboxState is where a task works: what its latest run started with, or
+// for one that waits to start what its project does now, with the note of a
+// project on the host.
+func (o *Orchestrator) taskSandboxState(ctx context.Context, t model.Task, run *model.Run) (string, *model.HostNote) {
+	waits := run == nil || t.Status == model.TaskQueued
+	if !waits && (run.Sandbox != nil || run.HostNote != nil || t.Status != model.TaskStarting) {
+		return run.SandboxState(), run.HostNote
+	}
+	if t.ProjectID == "" {
+		return model.SandboxStateHost, nil
+	}
+	p, err := o.st.GetProject(ctx, t.ProjectID)
+	if err != nil {
+		return model.SandboxStateHost, nil
+	}
+	return p.SandboxState(), p.HostNote
+}
+
 // runDurationSeconds derives a monotonic-enough elapsed time for dashboard
 // cards: ended time when present, else last activity, else now. A clock skew or
 // missing start clamps to zero instead of rendering a negative duration.
@@ -1136,12 +1195,15 @@ func runDurationSeconds(run model.Run) int64 {
 func sortNeedsInput(runs []model.DashboardRun) {
 	// blocked before review, then oldest activity first: the thing that has
 	// been waiting longest is the thing to look at.
+	blocked := func(r model.DashboardRun) bool {
+		return r.Status == model.TaskNeedsInput || r.PendingSandboxQuestions > 0
+	}
 	for i := 1; i < len(runs); i++ {
 		for j := i; j > 0; j-- {
 			a, b := runs[j-1], runs[j]
 			swap := false
-			if a.Status != b.Status {
-				swap = b.Status == model.TaskNeedsInput
+			if blocked(a) != blocked(b) {
+				swap = blocked(b)
 			} else if a.LastActivityAt.After(b.LastActivityAt) {
 				swap = true
 			}
@@ -1176,6 +1238,9 @@ var (
 	msgWarnPoolNoFitLabels = i18n.Define("server.task.warning.poolNoFitLabels",
 		"no connected runner labelled {labels} has {agent} and the folder {path}",
 		"Advisory on a queued task that runs on any remote runner with these labels: none of the connected ones has the agent CLI or the folder. {labels} lists labels such as “gpu, macos”; {agent} is an agent CLI such as claude; {path} is a folder. Lowercase: several advisories are joined with a semicolon.")
+	msgWarnPoolNoSandbox = i18n.Define("server.task.warning.poolNoSandbox",
+		"no connected runner that could take the task can start this project's sandbox (Settings › Remote runners says why)",
+		"Advisory on a queued task that may run on any remote runner, in a project whose tasks run in the sandbox. “Settings › Remote runners” is a place in the panel. Lowercase: several advisories are joined with a semicolon.")
 	msgWarnDependencyWaiting = i18n.Define("server.task.warning.dependencyWaiting",
 		"waiting for dependency {task}",
 		"Advisory on a queued task. {task} is the id of the task it waits for. Lowercase: several advisories are joined with a semicolon.")

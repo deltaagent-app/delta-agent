@@ -22,7 +22,7 @@ func TestTaskContinuesExistingWorktree(t *testing.T) {
 		c.Git.WorktreeRoot = root
 	})
 	ctx := context.Background()
-	project, err := o.CreateProject(ctx, ProjectInput{Name: strp("Shop"), Path: strp(repo)})
+	project, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("Shop"), Path: strp(repo)})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestTaskContinuesBranchWithoutCheckout(t *testing.T) {
 		c.Git.WorktreeRoot = root
 	})
 	ctx := context.Background()
-	project, err := o.CreateProject(ctx, ProjectInput{Name: strp("Shop"), Path: strp(repo)})
+	project, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("Shop"), Path: strp(repo)})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -141,7 +141,7 @@ func TestTaskContinuesBranchNeedsWorktrees(t *testing.T) {
 	gitRun(t, repo, "branch", "spike")
 	o, _, _ := newPhase3Test(t, nil)
 	ctx := context.Background()
-	project, err := o.CreateProject(ctx, ProjectInput{Name: strp("Shop"), Path: strp(repo)})
+	project, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("Shop"), Path: strp(repo)})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}

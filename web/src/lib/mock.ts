@@ -103,6 +103,7 @@ import type {
   Run,
   RunContext,
   RuntimeHealth,
+  SandboxInput,
   Schedule,
   ScheduleKind,
   ScheduleMissedRun,
@@ -137,6 +138,8 @@ import type {
   WebhookDeliveryState,
   WebhookDestination,
 } from "./api";
+import { createSandboxMoveMock } from "./mockSandboxMove";
+import { mockDirectRecipe, mockSandboxRecipe, mockSandboxView, mockTaskSandbox } from "./sandboxMock";
 import { textHash } from "./agentProposals";
 import { memoryCategoryLabel } from "./knowledge";
 import { TERMINAL_SIZE_BOUNDS } from "./terminalSize";
@@ -172,6 +175,9 @@ import { createPullRequestsMock, type PullRequestsMock } from "./mockPullRequest
 import { mockCrossProjectInsights, mockProjectInsights } from "./mockInsights";
 import { createCredentialActionsMock } from "./mockCredentialActions";
 import { createConnectionsMock, type ConnectionsMock } from "./mockConnections";
+import { createKeptCommitsMock } from "./mockKeptCommits";
+import { createSandboxQuestionsMock } from "./mockSandboxQuestions";
+import { waitingQuestions } from "./sandboxAsk";
 import { createSkillSourcesMock, type SkillSourcesMock } from "./mockSkillSources";
 import { routePacksMock } from "./mockPacks";
 import { bulkCleanupBlock } from "./branches";
@@ -342,6 +348,7 @@ const TASK_IDS = {
   limiters: "tsk_01JCNQ9W2G5J3Y0S7Z9W2Y6A8E",
   timeouts: "tsk_01JCNR0X3H6K4Z1T8A0X3Z7B9F",
   webhooks: "tsk_01JCNS1Y4J7M5A2V9B1Y4A8C0G",
+  pool: "tsk_01JCNT2Z5K8N6B3W0C2Z5B9D1J",
   /** Only with `?threads=many`. */
   spend: "tsk_01JCNT2Z5K8N6B3W0C2Z5B9D1H",
 };
@@ -522,6 +529,11 @@ const mockRunners: import("./api").Runner[] = [
     server_url: "http://192.168.1.20:8789",
     home: "/home/dev",
     data_dir: "/home/dev/.local/share/delta-agent-runner",
+    sandbox: {
+      problem: "no_engine",
+      detail: "no container runtime found: install Docker or Podman, or set [container] runtime",
+      bubblewrap: true,
+    },
     active: 1,
     tasks: 1,
     created_at: daysAgo(6),
@@ -582,17 +594,17 @@ const mockCloneJobs = new Map<string, MockCloneJob>();
 /** What agents do with projects (mockProjectActions.ts): the same as New project, for an admin only. */
 const mockAgentProjects = createProjectActionsMock({
   nowIso,
-  create({ start, name, description, folder, url, branch, connection }, ended) {
+  create({ start, name, description, folder, url, branch, connection }, runsIn, ended) {
     const me = usersMock().enabled() ? usersMock().current() : undefined;
     if (me && me.role !== "admin") return fail(403, "role_forbidden", "only an admin can create projects");
     const create = (): MockResponse => {
-      const answer = mockCreateProject({ name, description, path: folder, new_folder: start === "new_folder" });
+      const answer = mockCreateProject({ name, description, path: folder, new_folder: start === "new_folder", runs_in: runsIn });
       for (const listener of mockListeners) listener({ type: "settings.updated" });
       return answer;
     };
     if (start !== "clone") return create();
     const answer = mockStartClone({
-      url, branch, name: folder.split("/").pop(), parent: folder.replace(/\/[^/]*$/, ""),
+      runs_in: runsIn, url, branch, name: folder.split("/").pop(), parent: folder.replace(/\/[^/]*$/, ""),
       connection_id: connection ? "con_mock_github" : "",
     });
     const entry = answer.status === 202 ? mockCloneJobs.get((answer.body as { id: string }).id) : undefined;
@@ -685,6 +697,8 @@ function mockCloneRoute(
 }
 
 function mockStartClone(input: Record<string, unknown>): MockResponse {
+  const place = sandboxMoves().chosen(input.runs_in, {});
+  if (typeof place !== "string") return place;
   const url = typeof input.url === "string" ? input.url.trim() : "";
   if (!/^(https?|ssh|git):\/\/[^\s@]+\/|^[\w.-]+@[\w.-]{2,}:[\w./-]+$/.test(url)) {
     return fail(400, "invalid_input", "use an https:// or ssh:// URL, or user@host:owner/repo");
@@ -739,6 +753,8 @@ const newFolderPath = (path: string) => (path.startsWith("/") ? path : `${MOCK_P
 
 /** POST /api/projects. */
 function mockCreateProject(input: Record<string, unknown>): MockResponse {
+  const place = sandboxMoves().chosen(input.runs_in, input as import("./api").ProjectPlace);
+  if (typeof place !== "string") return place;
   const pathValue =
     typeof input.path === "string" ? input.path.trim() : "";
   if (!pathValue) {
@@ -779,6 +795,7 @@ function mockCreateProject(input: Record<string, unknown>): MockResponse {
   if (image) return fail(400, "invalid_input", image);
   const runnerProblem = mockProjectRunnerInput(input, project);
   if (runnerProblem) return fail(400, "invalid_input", runnerProblem);
+  if (place === "sandbox") sandboxMoves().born(project);
   mockProjects.push(project);
   return { status: 201, body: clone(project) };
 }
@@ -1003,6 +1020,9 @@ const mockOpenCodeProviders = [
   { id: "google", label: "Google Gemini" },
 ];
 
+/** Claude Code's one-time warning, as GET /api/agent-notices lists it. */
+let claudeWarning: import("./api").AgentNotice = { id: "claude_skip_permissions", agent: "claude" };
+
 /**
  * GET /api/agent-logins: each Claude account, then the other configured
  * built-in agents, with where their runs sign in on the host (the mock runs
@@ -1115,6 +1135,8 @@ const mockProjects: Project[] = [
     unattended_permission_mode: "sandbox",
     container_image_source: "auto",
     container_image: "",
+    sandbox: true,
+    sandbox_settings: { hosts: ["db.internal:5432"], memory: "12G" },
     protected_branches: ["production", "release/*"],
     close_merged_tasks: true,
     created_at: daysAgo(21),
@@ -1132,6 +1154,7 @@ const mockProjects: Project[] = [
     unattended_permission_mode: "sandbox",
     container_image_source: "auto",
     container_image: "",
+    host_note: { note: "The browser tests need this machine’s screen", by: "Operator", by_id: "operator", at: daysAgo(3) },
     created_at: daysAgo(9),
     updated_at: minutesAgo(30),
   },
@@ -3428,6 +3451,7 @@ const runRedis: Run = {
   agent_version: "0.160.0",
   agent_compat: "old",
   permission_mode: "ask",
+  sandbox: mockSandboxRecipe("ask", "codex", ["Linear"]),
   agent_session_id: uuidRedis,
   checkout_branch: "jules/redis-sessions",
   transcript_path: "/home/dev/.codex/sessions/2026/11/13/rollout-2026-11-13T14-02-11-4f1c9a2e.jsonl",
@@ -3453,6 +3477,7 @@ const runGates: Run = {
   agent_name: "task-pr-checks",
   agent_kind: "opencode",
   permission_mode: "sandbox",
+  sandbox: mockSandboxRecipe("sandbox", "opencode"),
   checkout_branch: "main",
   status: "needs_input",
   started_at: minutesAgo(22),
@@ -3491,7 +3516,8 @@ const runLogs: Run = {
   pane_id: "w43:p1",
   agent_name: "task-json-logs",
   agent_kind: "opencode",
-  permission_mode: "sandbox",
+  permission_mode: "ask",
+  sandbox: mockSandboxRecipe("ask", "opencode"),
   agent_session_id: uuidLogs,
   checkout_branch: "main",
   transcript_path: "/home/dev/.local/share/opencode/opencode.db",
@@ -3610,6 +3636,7 @@ const runBilling: Run = {
   agent_name: "task-flaky-billing",
   agent_kind: "codex",
   permission_mode: "edit",
+  sandbox: mockSandboxRecipe("edit", "codex"),
   agent_session_id: uuidBilling,
   transcript_path: "/home/dev/.codex/sessions/2026/11/13/rollout-2026-11-13T09-41-52-9a2f1c7d.jsonl",
   status: "ended",
@@ -3650,6 +3677,7 @@ const runToolchain: Run = {
   agent_name: "task-go-toolchain",
   agent_kind: "opencode",
   permission_mode: "full",
+  sandbox: mockDirectRecipe("full", "opencode"),
   agent_session_id: uuidToolchain,
   transcript_path: "/home/dev/.local/share/opencode/opencode.db",
   status: "ended",
@@ -4391,6 +4419,24 @@ makeRecord({
   ],
 });
 
+/** A task whose agent amended a commit that was on the branch already. */
+const runPool: Run = {
+  ...runTimeouts, id: `run_${TASK_IDS.pool.slice(4)}`, task_id: TASK_IDS.pool, workspace_id: "w62", pane_id: "w62:p1",
+  worktree_path: `${WORKTREE_ROOT}/${TASK_IDS.pool}`, branch: "close-idle-database-connections-b9d1h", sandbox: mockSandboxRecipe("edit", "claude"),
+};
+makeRecord({
+  task: {
+    id: TASK_IDS.pool, title: "Close idle database connections", prompt: "Close a database connection that was idle for 5 minutes.",
+    repo_path: REPO_ATLAS, agent_kind: "claude", permission_mode: "edit", status: "review", worktree: true,
+    created_at: minutesAgo(55), updated_at: minutesAgo(24), run: runPool,
+  },
+  run: runPool,
+  messages: [
+    { role: "user", kind: "text", content: "Close a database connection that was idle for 5 minutes.", at: minutesAgo(55) },
+    { role: "assistant", kind: "text", content: "The pool now closes a connection after 5 idle minutes. I amended my commit to add a test, and left a try with one pool per tenant on a branch of its own.", at: minutesAgo(24) },
+  ],
+});
+
 const promptChecklist = md(
   "Write the release checklist for the 1.4 cut: migration order, rollback steps, the",
   "smoke commands to run, and who signs off each stage. Keep it to one page and link",
@@ -4496,6 +4542,8 @@ makeRecord({
     ],
     parent_id: TASK_IDS.oauth,
     subtask_key: "login-error-copy",
+    // Its agent gave it less than the project has.
+    sandbox: { only_hosts: ["github.com"], max_cpus: "1", max_memory: "4G" },
     profile_id: PROFILE_IDS.jules,
     context: CONTEXT_JULES_SUBTASK,
     created_at: minutesAgo(4),
@@ -7178,7 +7226,16 @@ function mockEditTask(record: MockRecord, input: Record<string, unknown>): MockR
   const permission = mockPermissionInput(input.permission_mode);
   if (permission.error) return fail(400, "invalid_input", permission.error);
 
+  const sandbox = input.sandbox as SandboxInput | undefined;
+  if (sandbox && !mockProjectById(taskProjectId(task))?.sandbox) {
+    return fail(400, "invalid_input", "the project does not run its tasks in the sandbox, so a task has no hosts or limits of its own there");
+  }
+  if (sandbox?.all_hosts && sandbox.only_hosts) {
+    return fail(400, "invalid_input", "only_hosts and all_hosts exclude each other");
+  }
+
   const previousAccount = task.agent_account ?? "";
+  if (sandbox) task.sandbox = mockTaskSandbox(task.sandbox, sandbox);
   if (typeof input.title === "string") task.title = input.title.trim();
   if (permission.mode) task.permission_mode = permission.mode;
   if (typeof input.prompt === "string") task.prompt = input.prompt.trim();
@@ -7472,6 +7529,12 @@ function runSummary(record: MockRecord): RunSummary | undefined {
 }
 
 /** A compact task list row: no context, prompt excerpt, reduced run. */
+/** Where the task's run works: what it started with, and for a queued one what its project does now. */
+function sandboxStateOf({ task, run }: MockRecord): import("./api").SandboxState {
+  if (task.status !== "queued" && run) return run.sandbox ? "sandbox" : "host";
+  return mockProjectById(taskProjectId(task))?.sandbox ? "sandbox" : "host";
+}
+
 function taskSummary(record: MockRecord): TaskSummary {
   const {
     context: _context,
@@ -7484,6 +7547,7 @@ function taskSummary(record: MockRecord): TaskSummary {
   return clone({
     ...base,
     prompt: promptExcerpt(record.task.prompt),
+    sandbox_state: sandboxStateOf(record),
     issue: issueMock().ref(record.task.issue_id),
     profile: taskProfile(record),
     ...viewWarning(record),
@@ -7491,6 +7555,7 @@ function taskSummary(record: MockRecord): TaskSummary {
     run: runSummary(record),
     usage: mockTaskUsageSummary(record),
     ...connectionsMock().taskFields(record.task.id, false),
+    pending_sandbox_questions: sandboxAsks().taskFields(record.task.id).pending_sandbox_questions,
   });
 }
 
@@ -7551,6 +7616,10 @@ function taskDetail(record: MockRecord): Task {
     merge_follow: mergeFollowMock.of(record.task.id),
     // The server serves every filed task's project; seeds leave it implied.
     project_id: taskProjectId(record.task),
+    sandbox_state: sandboxStateOf(record),
+    host_note: sandboxStateOf(record) === "host"
+      ? (record.task.host_note ?? mockProjectById(taskProjectId(record.task))?.host_note)
+      : undefined,
     issue: issueMock().ref(record.task.issue_id),
     profile: taskProfile(record),
     ...viewWarning(record),
@@ -7582,6 +7651,8 @@ function taskDetail(record: MockRecord): Task {
     limit_stop: mockTaskLimit(record),
     spend: mockTaskSpend(record),
     ...connectionsMock().taskFields(record.task.id, true),
+    ...sandboxAsks().taskFields(record.task.id),
+    ...keptCommits().taskFields(record.task.id),
   });
 }
 
@@ -7707,6 +7778,7 @@ function dashboardRun(record: MockRecord): DashboardRun {
     repo_path: record.task.repo_path,
     agent_kind: record.task.agent_kind,
     permission_mode: record.run?.permission_mode || record.task.permission_mode,
+    sandbox_state: sandboxStateOf(record),
     status: record.task.status,
     started_at: startedAt,
     last_activity_at: lastActivity,
@@ -7724,6 +7796,7 @@ function dashboardRun(record: MockRecord): DashboardRun {
     background: record.task.background,
     pending_secret_requests: connectionsMock().taskFields(record.task.id, false)
       .pending_secret_requests,
+    ...dashboardAsks(record.task.id),
     ...(record.task.subtask_key && record.task.parent_id
       ? {
           parent_id: record.task.parent_id,
@@ -7788,12 +7861,15 @@ function buildDashboard(): Dashboard {
     }
   }
 
+  // A working task whose sandbox asks something waits for a person too.
+  const asks = ({ task }: MockRecord) => ["starting", "running", "waiting"].includes(task.status)
+    && Boolean(dashboardAsks(task.id).pending_sandbox_questions);
   const active = all
-    .filter((record) => ["starting", "running", "waiting"].includes(record.task.status))
+    .filter((record) => ["starting", "running", "waiting"].includes(record.task.status) && !asks(record))
     .sort((a, b) => Date.parse(b.task.updated_at) - Date.parse(a.task.updated_at));
 
   const needs = all
-    .filter((record) => ["needs_input", "review"].includes(record.task.status) && !isQuestionInReview(record))
+    .filter((record) => asks(record) || (["needs_input", "review"].includes(record.task.status) && !isQuestionInReview(record)))
     .sort((a, b) => Date.parse(a.task.updated_at) - Date.parse(b.task.updated_at));
 
   const recentlyDone = all
@@ -7830,6 +7906,7 @@ function buildDashboard(): Dashboard {
   const queued = queueOrder();
 
   return {
+    sandbox_questions: all.filter(asks).length || undefined,
     counts,
     needs_input: needs.map(dashboardRun),
     active: active.map(dashboardRun),
@@ -7950,7 +8027,97 @@ function pullRequestsMock(): PullRequestsMock {
 
 let connectionsMockInstance: ConnectionsMock | null = null;
 
-/** Connections, secrets and consent requests, created on first use. */
+/** `?sandbox=0` in the mock is a machine where the sandbox cannot start; `=1` ends it. It lasts the tab session. */
+function mockSandboxOff(): boolean {
+  if (typeof window === "undefined") return false;
+  const key = "platform.mock.sandbox-off";
+  try {
+    const asked = new URLSearchParams(window.location.search).get("sandbox");
+    if (asked === "0") window.sessionStorage.setItem(key, "1");
+    else if (asked === "1") window.sessionStorage.removeItem(key);
+    return window.sessionStorage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
+}
+// Read when the page loads: the address is another one by the time a form asks.
+mockSandboxOff();
+
+let sandboxMovesInstance: ReturnType<typeof createSandboxMoveMock> | undefined;
+/** A project's changes between sandbox and host, over the mock's own rows. */
+function sandboxMoves() {
+  const of = <T extends { project_id?: string }>(items: T[], project: Project) =>
+    items.filter((item) => (item.project_id ?? MOCK_ATLAS_ID) === project.id);
+  sandboxMovesInstance ??= createSandboxMoveMock({
+    rows: (project) => [
+      { kind: "template", rows: of(templates, project) },
+      { kind: "profile", rows: of(profiles, project) },
+      { kind: "schedule", rows: of(schedules, project) },
+      { kind: "trigger", rows: of(triggers, project) },
+    ],
+    rules: (project) => dialogRules.filter((rule) => rule.project_id === project.id),
+    notice: () => claudeWarning,
+    acceptNotice: () => {
+      claudeWarning = { ...claudeWarning, accepted_by: "Operator", accepted_by_id: "operator", accepted_at: nowIso() };
+    },
+    tasks: (project) => {
+      const mine = [...records.values()].filter((record) => taskProjectId(record.task) === project.id);
+      return {
+        queued: mine.filter((record) => record.task.status === "queued").length,
+        live: mine.filter((record) => ["starting", "running", "needs_input"].includes(record.task.status)).length,
+      };
+    },
+    makeId: () => makeId("sbm"),
+    now: nowIso,
+    runners: () => mockRunners,
+    works: () => !mockSandboxOff(),
+  });
+  return sandboxMovesInstance;
+}
+
+let sandboxAsksInstance: ReturnType<typeof createSandboxQuestionsMock> | undefined;
+function sandboxAsks() {
+  sandboxAsksInstance ??= createSandboxQuestionsMock({
+    taskId: TASK_IDS.logs,
+    projectId: MOCK_ATLAS_ID,
+    runId: runLogs.id,
+    minutesAgo,
+    nowIso,
+    emit: (type, taskId) => emit(type, taskId),
+    live: (taskId) => ["starting", "running", "waiting", "review"].includes(records.get(taskId)?.task.status ?? ""),
+    addHost: (projectId, host) => {
+      const project = mockProjectById(projectId);
+      if (project) project.sandbox_settings = { ...project.sandbox_settings, hosts: [...(project.sandbox_settings?.hosts ?? []), host] };
+    },
+    allowTool: (projectId, connectionId, tool) => connectionsMock().allowTool(projectId, connectionId, tool),
+  });
+  return sandboxAsksInstance;
+}
+
+let keptCommitsInstance: ReturnType<typeof createKeptCommitsMock<Task>> | undefined;
+function keptCommits() {
+  const record = records.get(TASK_IDS.pool);
+  keptCommitsInstance ??= createKeptCommitsMock<Task>({
+    taskId: TASK_IDS.pool,
+    branch: runPool.branch ?? "",
+    minutesAgo,
+    busy: () => ["starting", "running", "needs_input", "waiting"].includes(record?.task.status ?? ""),
+    settled: (content) => {
+      if (!record) throw new Error("the preview lacks its task");
+      appendMessage(record, "system", "status", content);
+      emit("task.updated", TASK_IDS.pool);
+      return taskDetail(record);
+    },
+  });
+  return keptCommitsInstance;
+}
+
+/** The questions that wait, oldest first, as a dashboard entry has them. */
+function dashboardAsks(taskId: string): Pick<DashboardRun, "pending_sandbox_questions" | "sandbox_questions"> {
+  const { pending_sandbox_questions, sandbox_questions } = sandboxAsks().taskFields(taskId);
+  return pending_sandbox_questions ? { pending_sandbox_questions, sandbox_questions: waitingQuestions(sandbox_questions) } : {};
+}
+
 function connectionsMock(): ConnectionsMock {
   if (connectionsMockInstance) return connectionsMockInstance;
   connectionsMockInstance = createConnectionsMock({
@@ -13110,6 +13277,10 @@ export async function mockRequest(
 
   // Connections and shared secrets are instance-wide; project secrets follow
   // the selected project, so another project lists none of its own.
+  const sandboxResponse = sandboxAsks().route(method, pathname, body);
+  if (sandboxResponse) return sandboxResponse;
+  const keptResponse = keptCommits().route(method, pathname, body, url.searchParams);
+  if (keptResponse) return keptResponse as MockResponse;
   const connectionResponse = connectionsMock().route(method, pathname, body, scope, url.searchParams);
   if (connectionResponse) return connectionResponse;
 
@@ -13192,6 +13363,8 @@ export async function mockRequest(
   // A sample project lands in the data directory: sample-shop, then -2, -3…
   if (method === "POST" && pathname === "/api/projects/sample") {
     const input = bodyObject(body);
+    const place = sandboxMoves().chosen(input.runs_in, {});
+    if (typeof place !== "string") return place;
     const attended = mockPermissionInput(input.permission_mode);
     if (attended.error) return fail(400, "invalid_input", attended.error);
     const taken = new Set(mockProjects.map((project) => project.name));
@@ -13214,8 +13387,40 @@ export async function mockRequest(
       created_at: nowIso(),
       updated_at: nowIso(),
     };
+    if (place === "sandbox") sandboxMoves().born(project);
     mockProjects.push(project);
     return { status: 201, body: clone(project) };
+  }
+
+  if (method === "GET" && pathname === "/api/projects/places") {
+    return {
+      status: 200,
+      body: sandboxMoves().places({
+        runner_id: url.searchParams.get("runner_id") ?? undefined,
+        runner_pool: url.searchParams.get("runner_pool") === "true",
+        runner_labels: (url.searchParams.get("runner_labels") ?? "").split(",").filter(Boolean),
+      }),
+    };
+  }
+
+  const personalMatch = pathname.match(/^\/api\/projects\/([^/]+)\/sandbox\/personal$/);
+  if (method === "PUT" && personalMatch) {
+    const project = mockProjects.find((item) => item.id === decodeURIComponent(personalMatch[1]));
+    if (!project) return fail(404, "not_found", "Project not found");
+    const enabled = bodyObject(body).enabled;
+    if (typeof enabled !== "boolean") return fail(400, "invalid", "enabled is required");
+    project.sandbox_personal = enabled;
+    return { status: 200, body: clone(withProjectStats(project)) };
+  }
+
+  const moveMatch = pathname.match(/^\/api\/projects\/([^/]+)\/sandbox\/(moves?)$/);
+  if (moveMatch) {
+    const project = mockProjects.find((item) => item.id === decodeURIComponent(moveMatch[1]));
+    if (!project) return fail(404, "not_found", "Project not found");
+    if (moveMatch[2] === "moves") return { status: 200, body: clone(sandboxMoves().history(project)) };
+    if (method === "GET") return clone(sandboxMoves().preview(project, url.searchParams.get("to") ?? ""));
+    const moved = sandboxMoves().move(project, bodyObject(body) as unknown as import("./api").SandboxMoveInput);
+    return "status" in moved ? moved : { status: 200, body: clone(withProjectStats(moved)) };
   }
 
   const projectMatch = pathname.match(/^\/api\/projects\/([^/]+)(?:\/([^/]+))?$/);
@@ -13258,6 +13463,15 @@ export async function mockRequest(
           },
         };
       }
+    }
+    if (method === "GET" && action === "sandbox") {
+      return { status: 200, body: mockSandboxView(project) };
+    }
+    if (method === "PUT" && action === "sandbox") {
+      const change = bodyObject(body);
+      if (!Object.keys(change).length || "enabled" in change) return fail(400, "invalid", "name at least one of hosts, cpus, memory and network");
+      project.sandbox_settings = { hosts: [], ...project.sandbox_settings, ...change };
+      return { status: 200, body: clone(withProjectStats(project)) };
     }
     if (method === "GET" && action === "importable") {
       return { status: 200, body: { projects: importableFor(id) } };
@@ -14680,6 +14894,7 @@ export async function mockRequest(
       agent_config_dir: account?.config_dir,
       choice,
       permission_mode: permissionMode,
+      sandbox: input.sandbox ? mockTaskSandbox(undefined, input.sandbox as SandboxInput) : undefined,
       platform_core: platformCore ? MOCK_DELTA_AGENT_CORE : undefined,
       autocompact_tokens: taskAutocompact.value || undefined,
       status: "queued",
@@ -14980,6 +15195,21 @@ export async function mockRequest(
     if (held.method === "oauth_token") claudeTokensRemoved.set(account, nowIso());
     emit("agent_login.updated");
     return { status: 200, body: { deleted: true, kind, account } };
+  }
+
+  if (method === "GET" && pathname === "/api/agent-notices") {
+    return { status: 200, body: { notices: [clone(claudeWarning)] } };
+  }
+
+  if (method === "PUT" && pathname === `/api/agent-notices/${claudeWarning.id}`) {
+    const accepted = bodyObject(body).accepted;
+    if (typeof accepted !== "boolean") return fail(400, "invalid", "accepted is required");
+    claudeWarning = {
+      id: claudeWarning.id,
+      agent: claudeWarning.agent,
+      ...(accepted ? { accepted_by: "Operator", accepted_by_id: "operator", accepted_at: new Date().toISOString() } : {}),
+    };
+    return { status: 200, body: clone(claudeWarning) };
   }
 
   if (method === "GET" && pathname === "/api/permission-modes") {

@@ -345,6 +345,13 @@ SMOKE_CONTAINER_HOME=~/agent-home SMOKE_CONTAINER_RUNTIME=podman SMOKE_RESUME=1 
 scripts/stub-model-api.py 172.31.0.1 18960 /tmp/stub.jsonl  # a stand-in Messages API for that run with no sign-in (docs/notes/container-engines.md)
 DELTA_AGENT_CONTAINER_GATEWAY=relay ./bin/delta-agent doctor  # a Docker Desktop/Podman machine run gateway (relay container + volume) on a Linux engine
 CONTAINER_LIVE=docker go test -run TestLiveRunnerContainer ./internal/runner  # a runner's container gateway on both transports, refusals on its event stream (built-in image built first)
+CONTAINER_LIVE=docker CONTAINER_LIVE_IMAGE=<image with git, curl, socat> go test -v -run TestLiveSandboxRecipe ./internal/orchestrator  # one table of expectations for the project sandbox, in bubblewrap (skipped where it does not work) and in a container (only with CONTAINER_LIVE)
+CONTAINER_LIVE=docker CONTAINER_LIVE_IMAGE=<image with git, curl, socat> go test -v -run TestLiveSandboxConnections ./internal/orchestrator  # a sandboxed task calls a local MCP server; its token is searched for in the sandbox
+CONNECTION_LIVE_CLIS=<paths of agent CLIs, comma separated> go test -v -run TestLiveConnectionCLIs ./internal/orchestrator  # each real CLI calls a tool from bubblewrap against a local stand-in model; no sign-in, no inference
+SANDBOX_LIVE_CLIS=1 go test -count=1 -v -run TestLiveSandboxEscapes ./cmd/delta-agent  # each installed agent CLI in every mode tries to leave the sandbox, in a real server against a stand-in model API; CONTAINER_LIVE and CONTAINER_LIVE_IMAGE add containers (docs/notes/sandbox-clis.md)
+SANDBOX_LIVE_CLIS=1 go test -count=1 -v -run TestLiveSandboxMove ./cmd/delta-agent  # a filled project to the sandbox and back to the host, in a real server against the stand-in model; SANDBOX_LIVE_OLD=<older binary> makes the database with that version first, SANDBOX_LIVE_ENGINES=docker takes containers
+SANDBOX_LIVE_CLIS=1 go test -count=1 -v -run TestLiveSandboxOrHost ./cmd/delta-agent  # one project per choice, each installed agent CLI starts in both, before and after the two change places; CONTAINER_LIVE and CONTAINER_LIVE_IMAGE add containers
+SANDBOX_LIVE_CLIS=1 go test -v -run TestLiveSandboxCLIs ./internal/orchestrator  # the installed agent CLIs start in that bubblewrap sandbox (--version only, no sign-in)
 SMOKE_PERMISSION=read_only scripts/smoke.sh codex basic             # any case in another permission mode
 DELTA_AGENT_TEST_CHAT_CLI=1 go test -count=1 -v ./internal/orchestrator -run '^TestThread(Codex|OpenCode|Antigravity)Probe'  # may another agent CLI write Agent replies (docs/runtime-model.md, Other agent CLIs); no inference, =live adds one Codex turn
 go test ./internal/termhost ./internal/vt         # host and emulator, with a fake agent

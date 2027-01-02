@@ -44,7 +44,10 @@ func TestLiveRunnerContainer(t *testing.T) {
 	token := "plt_run_live"
 	seen := make(chan string, 4)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		seen <- req.URL.Path + " " + req.Header.Get("Authorization")
+		// The gateway probe may hang up before its request gets here, or not.
+		if req.URL.Path != "/api/health" {
+			seen <- req.URL.Path + " " + req.Header.Get("Authorization")
+		}
 		_, _ = io.WriteString(w, `{"ok":true}`)
 	}))
 	t.Cleanup(server.Close)

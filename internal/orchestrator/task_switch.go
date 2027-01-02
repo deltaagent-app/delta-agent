@@ -177,7 +177,7 @@ func (o *Orchestrator) TaskSwitchOptionsAs(ctx context.Context, c Caller, taskID
 				}
 				sub := o.switchSubscription(snap, now, kind, kindLabel, account, acct.Label, mdl)
 				sub.Current = kind == curKind && account == curAccount
-				sub.KeepsSession = keeps
+				sub.KeepsSession = keeps && !o.runHomeChanges(ctx, onClaudeAccount(*task, acct), runs[len(runs)-1])
 				costs(&sub, mdl)
 				out.Subscriptions = append(out.Subscriptions, sub)
 			}
@@ -605,7 +605,7 @@ func (o *Orchestrator) SwitchTaskAs(ctx context.Context, c Caller, taskID string
 	if keep {
 		to := *cur
 		to.AgentAccount, to.AgentConfigDir, to.AgentModel = storedAccount, configDir, mdl
-		if err := o.shareClaudeSession(ctx, *cur, to, runs[len(runs)-1].AgentSessionID); err != nil {
+		if err := o.takeSessionAlong(ctx, *cur, to, runs[len(runs)-1]); err != nil {
 			o.log.Warn("switch: keep the session", "task", taskID, "err", err)
 			o.timeline(ctx, taskID, "", "session.not_kept", map[string]any{"error": err.Error()})
 			keep = false

@@ -1244,7 +1244,9 @@ the username or password.
   `default_tools_approval_mode="approve"`, OpenCode a `"<name>_*": "allow"`
   permission). Every run records `connections.loaded` with what it loaded,
   what it skipped (and why) and which connections were `auto_approved`. A custom agent kind loads API connections
-  only.
+  only. A sandboxed run gets none of these values: its CLI talks MCP to its own
+  gateway and the server makes the call, held to the project's setting per tool
+  (`connection_tool`; `docs/runtime-model.md`, Connections through the gateway).
 - **Secrets.** A shared secret is a `secret` row with an empty `project_id`.
   A personal secret (migration 0067) is one with an
   `owner_user_id`; names are unique per (owner, project). The store's
@@ -2169,7 +2171,7 @@ workspaces/panes/agents and reconciles against active runs:
 | Limits | on demand | reads and caches plan usage per provider (local agents for a minute; Claude from what its runs reported), redeems a selected Codex reset on request |
 | Notifications (webhooks, push) | task → needs_input/review/done/failed, a new dialog replacing the one a blocked task shows (`setPending`, `parkUnreported`), schedule_blocked, pause, spend_alert, bake_off_ready, agent_schedule, agent_waiting; delivery loop at boot, on a new retry or hold, and when the next attempt or digest is due (≤ 1 min idle wait) | fans out to every channel (webhook destination or push device, `notify_channels.go`) that wants the event and the project; a personal push device takes a task's needs_input/review/done/failed only when the task concerns its owner (`audienceFor`: they briefed it, through `taskOwner`, watch it, or their `tasks` choice covers it; `notify_people.go`) and applies its owner's quiet hours; holds it (`notification_hold`) during quiet hours or for a digest channel, else records one delivery and attempts it at once; the loop releases due holds as one `digest` delivery per channel; transports: HTTP POST (slack/generic/discord/teams), ntfy JSON publish (topic added at send), SMTP (`notify_email.go`), Web Push (VAPID + RFC 8291, `push.go`); network error/5xx/429/SMTP 4xx retried after ~10 s, 1 min, 5 min (`Retry-After` honoured up to 15 min), other errors fail at once; a push 404/410 removes the device; pending rows resume after restart; log pruned hourly to 30 days / 1000 settled rows; deduped per task+status+run (review for 30 s, others for 1 h) except needs_input, which is sent once per question of a run (`dialogNoticeKey`: the dialog fingerprint, a form's step labels, or none for a spend hold or unrecognised screen) until it is answered or leaves the screen; never stores a URL or subscription and never changes task state. The desktop (herdr's popup and the in-tab alert) follows the same per-question rule on its own record (`alertQuestion`, `noticeDesktop`), publishing `task.question` for the tab |
 | Spend alerts | 30 s tick, from construction, and a kick on a policy save | compares the daily, monthly and automation budgets and each project's monthly limit with spend; sends one `warning` at `alert_percent` and one `reached` per limit, period and limit value (claimed in `spend_alert`); prunes claims and Agent chat costs older than 60 days hourly; never holds or pauses anything itself |
-| Ended runs' scopes | after each 20 s sweep, one pass at a time | ends what a run that ended 45 s ago or more left in its scope, here and on each runner (`scope_leftovers.go`); `Close` cancels it and waits |
+| Ended runs' scopes | after each 20 s sweep, one pass at a time | ends what a run that ended 45 s ago or more left in its scope, here and on each runner (`scope_leftovers.go`), and what the MCP programs of an earlier server left in theirs (`tool_limit.go`); `Close` cancels it and waits |
 | Automation close | 15 s tick, from construction | closes live automation tasks settled in `review` (see Lifecycle); files their follow-up issue first, or with Issues off holds a task that left something; never touches a task a person replied to, nor a parent with a subtask that has not ended |
 | Bake-off ready | a task created or updated (`publish`), the end of a keep or close, else every minute; from construction | announces each undecided bake-off once when its contenders have all settled for 5 s (`SyncBakeOffs`, claimed in `bake_off.ready_at`); one goroutine and a kick channel |
 | Subtask wait | a subtask created, updated or deleted (`publish`) | moves its settled live parent between `review` and `waiting` as subtasks open and settle; one goroutine, a dirty set and a kick channel like the issue loop |
@@ -2190,12 +2192,12 @@ Tables (additive migrations `0001`…`0035`; numbers may skip):
 | Core | `task`, `run`, `message`, `reply_capture` (which control blocks of a reply were handled, migration 0138), `event`, `repo` |
 | Workflow | `template`, `schedule`, `task_trigger`, `task_trigger_fire`; a schedule's and a trigger's `kept_settings` holds the settings kept from a named agent and `paused_reason` why the upgrade switched it off (migration 0118) |
 | Work tracking | `issue`, `issue_project`, `issue_blocker`, `issue_view` |
-| Projects / fleet | `project` (`modules`: its own feature module switches, migration 0057; `protected_branches`: where no agent merges, 0120; `close_merged_tasks` and `close_merged_since`: marking tasks done after their merge, 0123), `agent_profile` and `profile_skill` (named agents, all archived by migration 0118; read-only), `skill`, `skill_source` (GitHub repositories skills were loaded from; `skill.source_id`), `skill_file` (their supporting files, written to `.delta-agent-artifacts/skill-files/<skill>/` at run start), `memory` |
+| Projects / fleet | `project` (`modules`: its own feature module switches, migration 0057; `protected_branches`: where no agent merges, 0120; `close_merged_tasks` and `close_merged_since`: marking tasks done after their merge, 0123; `sandbox`: new runs start from a sandbox recipe, 0154, which each stores in `run.sandbox`; `sandbox_exception`: a note on a project on the host, 0153, copied to `run.sandbox_exception`; `sandbox_settings`: its hosts, limits and network there, 0143, like `task.sandbox_settings` for one task; `sandbox_personal`: with the person's own instructions and skills, 0142), `sandbox_move` (each change of a project between sandbox and host, with every value it changed, 0153), `agent_notice` (an agent's one-time warning an admin accepted for the server, by whom and when, 0142), `agent_profile` and `profile_skill` (named agents, all archived by migration 0118; read-only), `skill`, `skill_source` (GitHub repositories skills were loaded from; `skill.source_id`), `skill_file` (their supporting files, written to `.delta-agent-artifacts/skill-files/<skill>/` at run start), `memory` |
 | Review | `rubric`, `rubric_check`, `learning`, `project_check`, `check_run`, `bake_off` |
 | Deliverables | `artifact`, `artifact_revision`, `image` |
 | Notifications | `webhook_delivery`, `notification_hold` (held for quiet hours or a digest), `push_device` (Web Push subscriptions, with their owner), `push_key` (the VAPID key), `notify_pref` and `task_watch` (each person's choices and watched tasks), `notification_read` (what each person read in the notification tray) |
 | Configuration | `setting_override` (live settings; instance-wide, no `project_id`), `pause` (the global pause and per-project pauses), `data_backfill` (one-time data backfills completed, by name; migration 0075), `data_backfill_progress` (saved scan cursor and pending search merge of an unfinished backfill; migration 0078) |
-| Credentials | `connection` (instance-wide), `connection_project`, `connection_opt_out`, `secret` (per project, or shared with an empty `project_id`), `secret_project`, `secret_request`, `registry_login` (instance-wide, sealed password), `registry_login_project` |
+| Credentials | `connection` (instance-wide), `connection_project`, `connection_opt_out`, `connection_tool` (a project's setting per tool), `secret` (per project, or shared with an empty `project_id`), `secret_project`, `secret_request`, `sandbox_question` (what a sandboxed run asks a person: a host or a push, its answer, and whether the agent heard it; 0144), `registry_login` (instance-wide, sealed password), `registry_login_project` |
 | Agent setup | `agent_setup`, `claude_account`, `claude_run_usage` (the newest plan usage Claude Code reported per machine, account and sign-in; migrations 0095 and 0140), `agent_account_default` (each account's default agent platform, migration 0084, and the model and effort on it, 0096), `agent_billing` (how each agent account is billed; spend limits count API-key work only) |
 
 Key invariants:
@@ -2772,7 +2774,9 @@ Single-page React app, no SSR, served from `internal/api/dist`:
   `refuseStateExposure` refuses a tree holding the data dir, database or key.
   Every path inside the container is the host path, so `config.AgentReadHome`
   (the transcript registry, `claudeReadConfigDir`, connections, slash skills,
-  recovery) reads the container home as it reads the agent user's view. The
+  recovery) reads the container home as it reads the agent user's view. A
+  sandboxed task never has that home: it has one of its own, or its agent's
+  (`docs/runtime-model.md`, Sandbox recipe). The
   wrapper turns `DELTA_AGENT_AGENT_ENV` into `--env NAME` options at run time;
   values never reach argv. A rootful Docker runs `--user uid:gid` with a
   generated `passwd`/`group` mounted (Node's `os.userInfo()` throws without an
@@ -2889,11 +2893,17 @@ Single-page React app, no SSR, served from `internal/api/dist`:
   (`bwrap` with Claude's namespaces and `/proc`, or `codex sandbox -- true`)
   and fails the start with bubblewrap's reason otherwise; a pass is cached
   for five minutes per engine, image and agent.
+  Without containers a sandboxed run is a bubblewrap box instead
+  (`sandbox_bwrap.go`, `docs/runtime-model.md`, Sandbox recipe): the wrapper of
+  a task scope around `delta-agent sandbox-exec`, `bwrap` and the agent, with
+  the gateway's socket mounted and a relay inside.
   Containers are named `delta-agent-<run id>` and labelled
   `dev.platform.instance=<data dir hash>`; a pane hangup ends an agent that
   exits on SIGHUP, and `sweepContainers` (on its own goroutine each sweep
   tick) removes this instance's containers whose run has ended or is gone.
-  Project checks run in containers too (`checkcontainer.go`): a
+  Project checks run in containers too (`checkcontainer.go`; those of a run
+  with a sandbox recipe differ, `sandbox_check.go` and `docs/runtime-model.md`,
+  Checks of a run with a recipe): a
   check's command is a Makefile or package script the agent may have written,
   started unattended on every settle into review, so on the host it would undo
   the isolation. `containerCheckProcess` builds the task's one-shot spec

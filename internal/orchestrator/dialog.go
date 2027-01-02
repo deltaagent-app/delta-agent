@@ -523,6 +523,12 @@ func (o *Orchestrator) submitMulti(ctx context.Context, la liveAgent, d *model.D
 	return conflict("no submit control is visible in this dialog; finish it in the terminal")
 }
 
+// focusLateError says that the highlight did not move in time: nothing was
+// confirmed.
+type focusLateError struct{ error }
+
+func (e focusLateError) Unwrap() error { return e.error }
+
 // focusOption moves the highlight to option idx and verifies the redrawn
 // screen shows it there.
 //
@@ -553,7 +559,7 @@ func (o *Orchestrator) focusOption(ctx context.Context, la liveAgent, d *model.D
 	}
 	if next.Cursor != idx {
 		o.log.Debug("dialog: highlight did not arrive", "task", la.taskID, "dialog", d.ID, "want", idx, "shown", next.Cursor)
-		return nil, conflict("the highlight did not reach %q in time; nothing was confirmed, and the agent may still move it", label)
+		return nil, focusLateError{conflict("the highlight did not reach %q in time; nothing was confirmed, and the agent may still move it", label)}
 	}
 	held, err := o.waitDialogFor(ctx, la, d.ID, 0, func(*model.Dialog) bool { return true })
 	if err != nil {

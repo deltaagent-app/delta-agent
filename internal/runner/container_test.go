@@ -13,13 +13,17 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"deltaagent.app/delta-agent/internal/container"
+	"deltaagent.app/delta-agent/internal/egress"
+	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
+	"deltaagent.app/delta-agent/internal/taskhome"
 	"deltaagent.app/delta-agent/internal/tunnel"
 )
 
@@ -294,7 +298,7 @@ func TestRunnerEventStreamPushesRefusals(t *testing.T) {
 	r := containerRunner(t, "http://server.example")
 	policy := runnerapi.ContainerPolicy{Network: "allowlist", Instance: "inst"}
 	const runID = "run_push"
-	gw, err := r.openGateway(runID, "allowlist", true, container.TransportSocket, policy, "claude")
+	gw, err := r.openRunGateway(runID, "allowlist", container.TransportSocket, policy, "claude", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,5 +455,296 @@ esac
 	in.Container = "platform-run_gone"
 	if code := post(t, r, runnerapi.PathAgentVersions, in, nil); code == http.StatusOK {
 		t.Error("missing run container answered a version request")
+	}
+}
+
+// A recipe decides the run's container on the runner too: no network but the
+// gateway, which lets through the recipe's hosts, and a read-only workspace.
+// One this build cannot carry out is refused.
+func TestRunnerCarriesOutTheSandboxRecipe(t *testing.T) {
+	newFakeEngine(t, false)
+	t.Setenv(container.TransportEnv, container.TransportSocket) // also on a Mac
+	short, err := os.MkdirTemp("", "gw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(short) })
+	t.Setenv("XDG_RUNTIME_DIR", short)
+	r := containerRunner(t, "http://server.example")
+	held := func(w string) model.SandboxRule { return model.SandboxRule{Want: w, Now: w} }
+	recipe := &model.SandboxRecipe{
+		Version: model.SandboxRecipeVersion, Mode: model.PermissionReadOnly,
+		Mounts: []model.SandboxMount{
+			{Part: model.SandboxWorkspace, Access: model.SandboxRead}, {Part: model.SandboxGit, Access: model.SandboxRead},
+			{Part: model.SandboxArtifacts, Access: model.SandboxWrite},
+			{Part: model.SandboxTemp, Access: model.SandboxWrite}, {Part: model.SandboxHome, Access: model.SandboxWrite},
+		},
+		Hosts:   model.SandboxHosts{Model: []string{"model.invalid"}, Other: held(model.SandboxRefuse)},
+		Commits: held(model.SandboxNone), Push: held(model.SandboxNone), API: held(model.SandboxReading),
+		AskSecrets: held(model.SandboxNone), Tools: held(model.SandboxAgent),
+	}
+	cwd := t.TempDir()
+	in := runnerapi.ContainerPrepareRequest{
+		Policy: runnerapi.ContainerPolicy{Home: filepath.Join(t.TempDir(), "home"), Network: "allowlist", Instance: "inst", AgentKinds: []string{"claude"}},
+		TaskID: "tsk_box", RunID: "run_box", AgentKind: "claude", Cwd: cwd, Name: "platform-run_box", Recipe: recipe,
+	}
+	var prep runnerapi.ContainerPrepareResponse
+	if status := post(t, r, runnerapi.PathContainerPrepare, in, &prep); status != http.StatusOK {
+		t.Fatalf("prepare: %d", status)
+	}
+	opts := strings.Join(prep.Opts, " ")
+	tree := strings.Index(opts, "type=bind,source="+cwd+",target="+cwd+",readonly")
+	folder := strings.Index(opts, "type=bind,source="+filepath.Join(cwd, ".delta-agent-artifacts"))
+	if !strings.Contains(opts, "--network none") || tree < 0 || folder < tree {
+		t.Fatalf("options = %s", opts)
+	}
+	// The policy names claude's hosts; the recipe's are what counts.
+	// A name that does not resolve is refused otherwise.
+	sock := r.gateway("run_box").srv.Path()
+	for host, want := range map[string]bool{"model.invalid": true, "api.anthropic.com": false} {
+		if got := socketGet(t, sock, "http://"+host+"/") != http.StatusForbidden; got != want {
+			t.Errorf("%s allowed = %v, want %v", host, got, want)
+		}
+	}
+
+	// Codex signs in from its own folder on this machine, which the start
+	// needs, and the person's files come along read-only.
+	codex := *recipe
+	codex.Mounts = append(slices.Clone(recipe.Mounts),
+		model.SandboxMount{Part: model.SandboxSignInFolder, Access: model.SandboxWrite, Shared: model.SandboxSharedAgent},
+		model.SandboxMount{Part: model.SandboxPersonal, Access: model.SandboxRead})
+	r.home = t.TempDir()
+	for path, body := range map[string]string{"AGENTS.md": "mine", "auth.json": "never"} {
+		if err := os.MkdirAll(filepath.Join(r.home, ".codex"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(r.home, ".codex", path), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	with := in
+	with.TaskID, with.RunID, with.Name, with.AgentKind, with.Recipe = "tsk_codex", "run_codex", "platform-run_codex", "codex", &codex
+	if status := post(t, r, runnerapi.PathContainerPrepare, with, nil); status == http.StatusOK {
+		t.Error("Codex started without a sign-in for the sandbox")
+	}
+	login, err := taskhome.NewLogin(r.opts.DataDir, "codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(login.Home, ".codex", "auth.json"), []byte("stand-in"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := login.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if status := post(t, r, runnerapi.PathContainerPrepare, with, &prep); status != http.StatusOK {
+		t.Fatalf("prepare codex: %d", status)
+	}
+	home := taskhome.Dir(r.opts.DataDir, "tsk_codex")
+	opts = strings.Join(prep.Opts, " ")
+	bind := func(dir string) string { return "type=bind,source=" + dir + ",target=" + dir }
+	if prep.Home != home || !strings.Contains(opts, bind(home)) || !strings.Contains(opts, bind(taskhome.SignInDir(r.opts.DataDir, "codex"))) ||
+		!strings.Contains(opts, bind(taskhome.PersonalDir(home))+",readonly") || strings.Contains(opts, in.Policy.Home) {
+		t.Errorf("home %s, options = %s", prep.Home, opts)
+	}
+	if raw, err := os.ReadFile(filepath.Join(home, ".codex", "AGENTS.md")); err != nil || string(raw) != "mine" {
+		t.Errorf("the person's instructions = %q, %v", raw, err)
+	}
+	if raw, err := os.ReadFile(filepath.Join(home, ".codex", "auth.json")); err != nil || string(raw) != "stand-in" {
+		t.Errorf("the task's sign-in = %q, %v", raw, err)
+	}
+
+	// Claude Code without a held sign-in has the home its tasks share here,
+	// once it is signed in there, and never the one every container shares.
+	own := *recipe
+	own.Mounts = slices.Clone(recipe.Mounts)
+	own.Mounts[4].Shared = model.SandboxSharedAgent
+	with = in
+	with.RunID, with.Name, with.Recipe = "run_claude", "platform-run_claude", &own
+	if status := post(t, r, runnerapi.PathContainerPrepare, with, nil); status == http.StatusOK {
+		t.Error("Claude Code started without a sign-in for the sandbox")
+	}
+	home = taskhome.AgentDir(r.opts.DataDir, "claude")
+	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".claude", ".credentials.json"), []byte("stand-in"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if status := post(t, r, runnerapi.PathContainerPrepare, with, &prep); status != http.StatusOK {
+		t.Fatalf("prepare claude: %d", status)
+	}
+	if opts = strings.Join(prep.Opts, " "); prep.Home != home || !strings.Contains(opts, bind(home)) || strings.Contains(opts, in.Policy.Home) {
+		t.Errorf("home %s, options = %s", prep.Home, opts)
+	}
+	own.Mounts[4].Shared = model.SandboxSharedTasks
+	if status := post(t, r, runnerapi.PathContainerPrepare, with, nil); status == http.StatusOK {
+		t.Error("a sandboxed run started in the home every container shares")
+	}
+
+	in.RunID, in.Name, in.Policy.Network = "run_open", "platform-run_open", "full"
+	if status := post(t, r, runnerapi.PathContainerPrepare, in, nil); status == http.StatusOK {
+		t.Error("a recipe started on the full network")
+	}
+	in.Policy.Network, recipe.Version = "allowlist", model.SandboxRecipeVersion+1
+	if status := post(t, r, runnerapi.PathContainerPrepare, in, nil); status == http.StatusOK {
+		t.Error("a recipe of another version started")
+	}
+}
+
+// On a direct network the runner's container has the engine's own network and
+// the gateway serves the API alone. A policy and a recipe that name different
+// networks start nothing, and Read only never gets a direct one.
+func TestRunnerDirectSandboxNetwork(t *testing.T) {
+	newFakeEngine(t, false)
+	t.Setenv(container.TransportEnv, container.TransportSocket) // also on a Mac
+	short, err := os.MkdirTemp("", "gw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(short) })
+	t.Setenv("XDG_RUNTIME_DIR", short)
+	r := containerRunner(t, "http://server.example")
+	held := func(w string) model.SandboxRule { return model.SandboxRule{Want: w, Now: w} }
+	recipe := func(mode string) *model.SandboxRecipe {
+		return &model.SandboxRecipe{
+			Version: model.SandboxRecipeVersion, Mode: mode, Network: model.SandboxDirect,
+			Mounts: []model.SandboxMount{
+				{Part: model.SandboxWorkspace, Access: model.SandboxWrite}, {Part: model.SandboxGit, Access: model.SandboxWrite},
+				{Part: model.SandboxArtifacts, Access: model.SandboxWrite},
+				{Part: model.SandboxTemp, Access: model.SandboxWrite}, {Part: model.SandboxHome, Access: model.SandboxWrite},
+			},
+			Hosts:   model.SandboxHosts{Model: []string{"model.invalid"}, Other: model.SandboxRule{Want: model.SandboxRefuse, Now: model.SandboxAnyHost}},
+			Commits: held(model.SandboxOwnBranch), Push: held(model.SandboxAgent), API: held(model.SandboxTask),
+			AskSecrets: held(model.SandboxAsk), Tools: held(model.SandboxAgent),
+		}
+	}
+	home := filepath.Join(t.TempDir(), "home")
+	prepare := func(id, mode, network string) (int, string) {
+		var prep runnerapi.ContainerPrepareResponse
+		status := post(t, r, runnerapi.PathContainerPrepare, runnerapi.ContainerPrepareRequest{
+			Policy: runnerapi.ContainerPolicy{Home: home, Network: network, Instance: "inst"},
+			TaskID: "tsk_direct", RunID: id, AgentKind: "claude", Cwd: t.TempDir(), Name: "platform-" + id, Recipe: recipe(mode),
+		}, &prep)
+		return status, strings.Join(prep.Opts, " ")
+	}
+	status, opts := prepare("run_direct", model.PermissionSandbox, "full")
+	if status != http.StatusOK || strings.Contains(opts, "--network none") || strings.Contains(opts, "HTTPS_PROXY") {
+		t.Fatalf("direct network: %d, options %s", status, opts)
+	}
+	if got := socketGet(t, r.gateway("run_direct").srv.Path(), "http://model.invalid/"); got != http.StatusForbidden && got != http.StatusNotFound && got != http.StatusMethodNotAllowed {
+		t.Errorf("the API's gateway forwards to a host: %d", got)
+	}
+	if status, _ := prepare("run_mixed", model.PermissionSandbox, "allowlist"); status == http.StatusOK {
+		t.Error("a direct recipe started under an allowlist policy")
+	}
+	if status, _ := prepare("run_reads", model.PermissionReadOnly, "full"); status == http.StatusOK {
+		t.Error("Read only started on a direct network")
+	}
+}
+
+// A question of a run's gateway goes to the server while a stream is open, once
+// per stream, and the connection goes on with the answer. Without a stream the
+// host is refused.
+func TestRunnerAsksTheServer(t *testing.T) {
+	short, err := os.MkdirTemp("", "gw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(short) })
+	t.Setenv("XDG_RUNTIME_DIR", short)
+	service := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	t.Cleanup(service.Close)
+	_, portText, _ := net.SplitHostPort(service.Listener.Addr().String())
+	port, _ := strconv.Atoi(portText)
+	r := containerRunner(t, "http://server.example")
+	rule := func(now string) model.SandboxRule { return model.SandboxRule{Want: now, Now: now} }
+	recipe := &model.SandboxRecipe{
+		Version: model.SandboxRecipeVersion, Mode: model.PermissionAsk,
+		Mounts: []model.SandboxMount{
+			{Part: model.SandboxWorkspace, Access: model.SandboxWrite}, {Part: model.SandboxGit, Access: model.SandboxWrite},
+			{Part: model.SandboxArtifacts, Access: model.SandboxWrite},
+			{Part: model.SandboxTemp, Access: model.SandboxWrite}, {Part: model.SandboxHome, Access: model.SandboxWrite},
+		},
+		Hosts: model.SandboxHosts{Model: []string{}, List: []string{}, Other: rule(model.SandboxAsk)}, Commits: rule(model.SandboxOwnBranch),
+		Push: rule(model.SandboxAsk), API: rule(model.SandboxTask), AskSecrets: rule(model.SandboxAsk), Tools: rule(model.SandboxAgent),
+	}
+	const runID = "run_ask"
+	gw, err := r.openRunGateway(runID, "allowlist", container.TransportSocket, runnerapi.ContainerPolicy{Network: "allowlist", Instance: "inst"}, "claude", recipe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func() <-chan int {
+		out := make(chan int, 1)
+		go func() { out <- socketGet(t, gw.srv.Path(), service.URL+"/") }()
+		return out
+	}
+	status := func(got <-chan int, want int) {
+		t.Helper()
+		select {
+		case s := <-got:
+			if s != want {
+				t.Fatalf("status %d, want %d", s, want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("no answer, want %d", want)
+		}
+	}
+	status(get(), http.StatusForbidden) // no server listens
+
+	client := tunnelClient(t, r)
+	stream := func() (next func() runnerapi.Event, stop func()) {
+		ctx, cancel := context.WithCancel(context.Background())
+		body, err := client.Stream(ctx, runnerapi.PathEvents)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := make(chan runnerapi.Event, 16)
+		go func() {
+			sc := bufio.NewScanner(body)
+			for sc.Scan() {
+				var ev runnerapi.Event
+				if json.Unmarshal(sc.Bytes(), &ev) == nil && ev.Type == runnerapi.EventSandboxAsk {
+					lines <- ev
+				}
+			}
+		}()
+		return func() runnerapi.Event {
+			t.Helper()
+			select {
+			case ev := <-lines:
+				return ev
+			case <-time.After(10 * time.Second):
+				t.Fatal("no question on the stream")
+			}
+			return runnerapi.Event{}
+		}, func() { cancel(); _ = body.Close() }
+	}
+	next, stop := stream()
+	for end := time.Now().Add(5 * time.Second); r.ctr.events.listeners() == 0 && time.Now().Before(end); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	got := get()
+	if ev := next(); ev.RunID != runID || ev.Ask == nil || ev.Ask.Host != "127.0.0.1" || ev.Ask.Port != port || !ev.Ask.Private || !ev.Ask.Own {
+		t.Fatalf("event = %+v, ask %+v", ev, ev.Ask)
+	}
+	// The stream breaks while the connection waits: the next one carries the
+	// question again.
+	stop()
+	next, stop = stream()
+	defer stop()
+	if ev := next(); ev.Ask == nil || ev.Ask.Port != port {
+		t.Fatalf("event = %+v", ev)
+	}
+	var out runnerapi.ContainerAnswerResponse
+	answer := runnerapi.ContainerAnswerRequest{RunID: runID, Host: "127.0.0.1", Port: port, Answer: egress.Answer{Open: true, Private: true}}
+	if err := client.Call(context.Background(), runnerapi.PathContainerAnswer, answer, &out); err != nil || !out.Heard {
+		t.Fatalf("answer = %+v, %v", out, err)
+	}
+	status(got, http.StatusOK)
+	status(get(), http.StatusOK)
+	answer.RunID = "run_none"
+	if err := client.Call(context.Background(), runnerapi.PathContainerAnswer, answer, &out); err == nil {
+		t.Error("a run without a gateway was answered")
 	}
 }

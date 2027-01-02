@@ -45,7 +45,7 @@ func TestBranchEndpoints(t *testing.T) {
 	srv, _, _ := testServerWithHerdr(t)
 
 	var project model.Project
-	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{
+	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"runs_in": "host",
 		"name": "Shop", "path": repo,
 	}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d", code)
@@ -197,7 +197,7 @@ func TestCleanupMergedBranchesEndpoint(t *testing.T) {
 	srv, _, _ := testServerWithHerdr(t)
 
 	var project model.Project
-	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{
+	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"runs_in": "host",
 		"name": "Shop", "path": repo,
 	}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d", code)
@@ -244,7 +244,7 @@ func TestBranchForgeTargetAndMissingConnection(t *testing.T) {
 	apiGit(t, repo, "remote", "add", "origin", "https://ci:private@forgejo.example/team/shop.git")
 	srv, _, _ := testServerWithHerdr(t)
 	var project model.Project
-	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]string{"name": "Shop", "path": repo}, &project); code != 201 {
+	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]string{"runs_in": "host", "name": "Shop", "path": repo}, &project); code != 201 {
 		t.Fatal(code)
 	}
 	var target worktree.PullRequestTarget

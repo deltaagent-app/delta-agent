@@ -63,9 +63,12 @@ function ruleUse(rule: DialogRule): string {
  */
 export function DialogRulesField({
   projectId,
+  sandboxed = false,
   disabled,
 }: {
   projectId: string;
+  /** The project runs in the sandbox, which asks nothing a rule could answer. */
+  sandboxed?: boolean;
   disabled?: boolean;
 }): ReactNode {
   const rulesApi = useApi((signal) => listDialogRules(projectId, signal), [projectId]);
@@ -146,7 +149,7 @@ export function DialogRulesField({
         <h3 className="dialog-rules__title" id={titleId}>
           {t("dialogRulesField.title")}
         </h3>
-        <p className="form-hint">{t("dialogRulesField.intro")}</p>
+        <p className="form-hint">{sandboxed ? t("dialogRulesField.sandboxed") : t("dialogRulesField.intro")}</p>
       </div>
 
       {rulesApi.error && !rulesApi.data ? (

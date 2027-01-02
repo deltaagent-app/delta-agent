@@ -1,6 +1,11 @@
 package runnerapi
 
-import "time"
+import (
+	"time"
+
+	"deltaagent.app/delta-agent/internal/egress"
+	"deltaagent.app/delta-agent/internal/model"
+)
 
 // Container isolation on a runner. The server keeps the policy:
 // [container] and [task_scope] apply to every machine, and each request
@@ -30,6 +35,50 @@ import "time"
 // operations.
 const FeatureContainer = "container-1"
 
+// FeatureSandbox is announced by a runner that starts a container from a
+// sandbox recipe. The server asks for FeatureSandboxHosts as well.
+const FeatureSandbox = "sandbox-1"
+
+// FeatureSandboxHosts is announced by a runner that also carries out a
+// recipe's hosts by the address they lead to, and its direct network. One
+// without it would let a name on the list, or any name in Full auto, lead to a
+// private address, so the server refuses every recipe's start there.
+const FeatureSandboxHosts = "sandbox-hosts-1"
+
+// FeatureTaskHome is announced by a runner that gives a task the home its
+// recipe asks for (internal/taskhome), reads it without following links out of
+// it and removes it with the task. The server refuses a start that needs one
+// on any other runner.
+const FeatureTaskHome = "task-home-1"
+
+// FeatureAgentHome is announced by a runner that also gives the tasks of one
+// agent a home of theirs (taskhome.AgentDir), where the recipe asks for it.
+// One without it would mount the home every container shares instead.
+const FeatureAgentHome = "agent-home-1"
+
+// FeatureSandboxAsk is announced by a runner whose gateway asks a person about
+// a host nobody listed (EventSandboxAsk, PathContainerAnswer), and that pushes
+// one commit of a task (PathGitPushExact). On one without it such a host is
+// refused and a push is not offered.
+const FeatureSandboxAsk = "sandbox-ask-1"
+
+// FeatureSandboxTools is announced by a runner that carries out a recipe whose
+// tools are held to the project's settings, and that covers the connections of
+// other projects in the home that tasks share (sandbox.HideConnections). On one
+// without it a sandboxed task gets no connections.
+const FeatureSandboxTools = "sandbox-tools-1"
+
+// FeatureSandboxCheck is announced by a runner that gives a check of a
+// sandboxed run, and a command beside its agent, that run's recipe
+// (SandboxShot). Without it they would reach more than the run could, so the
+// server refuses them there.
+const FeatureSandboxCheck = "sandbox-check-1"
+
+// FeatureSandboxSearch is announced by a runner that switches an agent's web
+// search off in the task's home where the recipe says so (internal/taskhome).
+// The server refuses a start that needs it on any other runner.
+const FeatureSandboxSearch = "sandbox-search-1"
+
 // Container operations.
 const (
 	PathContainerPrepare = "/v1/container/prepare"
@@ -38,6 +87,7 @@ const (
 	PathContainerGateway = "/v1/container/gateway"
 	PathContainerList    = "/v1/container/list"
 	PathContainerRemove  = "/v1/container/remove"
+	PathContainerAnswer  = "/v1/container/answer"
 )
 
 // CodeContainerVM is an older runner's refusal of an engine whose
@@ -116,19 +166,29 @@ type ContainerPlan struct {
 // ContainerPrepareRequest prepares a run's container: its engine options,
 // home, files and gateway.
 type ContainerPrepareRequest struct {
-	Policy    ContainerPolicy   `json:"policy"`
-	Image     ContainerImage    `json:"image"`
-	TaskID    string            `json:"task_id"`
-	RunID     string            `json:"run_id"`
-	AgentKind string            `json:"agent_kind"`
-	Cwd       string            `json:"cwd"`
-	Name      string            `json:"name"`
-	Labels    map[string]string `json:"labels,omitempty"`
+	Policy    ContainerPolicy `json:"policy"`
+	Image     ContainerImage  `json:"image"`
+	TaskID    string          `json:"task_id"`
+	RunID     string          `json:"run_id"`
+	AgentKind string          `json:"agent_kind"`
+	// Account is the run's Claude account, whose sign-in the home that its
+	// agent's tasks share must hold.
+	Account string            `json:"account,omitempty"`
+	Cwd     string            `json:"cwd"`
+	Name    string            `json:"name"`
+	Labels  map[string]string `json:"labels,omitempty"`
 	// Env are the variables every task container gets, by name or
 	// name=value.
 	Env []string `json:"env,omitempty"`
 	// Sandboxed asks for the seccomp profile a CLI's own sandbox needs.
 	Sandboxed bool `json:"sandboxed,omitempty"`
+	// Recipe is the run's sandbox recipe (FeatureSandboxHosts): the mounts get the
+	// access it allows and the gateway its hosts. Policy then already holds
+	// its network, hosts and limits.
+	Recipe *model.SandboxRecipe `json:"recipe,omitempty"`
+	// TargetBranch is the branch the task's work is merged into, for a recipe
+	// that gives the task a Git folder of its own (FeatureGitTask).
+	TargetBranch string `json:"target_branch,omitempty"`
 	// StdinOnly gives the container no terminal, only its input kept open,
 	// for an agent driven over messages (FeatureCodexBridge).
 	StdinOnly bool `json:"stdin_only,omitempty"`
@@ -150,6 +210,10 @@ type ContainerPrepareResponse struct {
 	// from an older runner, which serves the socket only.
 	Transport string `json:"transport,omitempty"`
 	Relay     string `json:"relay,omitempty"`
+	// Home is the home the runner made for the task, when its recipe has one
+	// of its own, and PersonalSkipped the person's files it left out.
+	Home            string                 `json:"home,omitempty"`
+	PersonalSkipped []model.SandboxSkipped `json:"personal_skipped,omitempty"`
 }
 
 // ContainerImageRequest makes an image available on the runner. Check only
@@ -192,6 +256,22 @@ type ContainerRunRequest struct {
 	Sandboxed  bool                 `json:"sandboxed,omitempty"`
 	GatewayRun string               `json:"gateway_run,omitempty"`
 	TimeoutMS  int64                `json:"timeout_ms,omitempty"`
+	// Sandbox gives the container a run's recipe, home (Policy.Home) and
+	// gateway, and the task's Git folder read-only (FeatureSandboxCheck).
+	Sandbox *SandboxShot `json:"sandbox,omitempty"`
+}
+
+// SandboxShot is the sandboxed run that a one-shot container belongs to.
+// Policy then already holds the recipe's network and limits.
+type SandboxShot struct {
+	Recipe *model.SandboxRecipe `json:"recipe"`
+	TaskID string               `json:"task_id"`
+	// Opened are the hosts a person allowed since the run started.
+	Opened []egress.Opened `json:"opened,omitempty"`
+	// RunID and AgentKind name the run whose gateway it shares. A check has
+	// one of its own and leaves them out.
+	RunID     string `json:"run_id,omitempty"`
+	AgentKind string `json:"agent_kind,omitempty"`
 }
 
 // CheckContainer is a check's one-shot container on the runner,
@@ -203,6 +283,10 @@ type ContainerRunRequest struct {
 // (PathContainerImage); Logins are the registry logins it, or the relay
 // container of the gateway on the relay transport, may need. The runner
 // removes the container once the check has ended, however it ended.
+//
+// With Sandbox it gets that run's recipe instead, a home for the task's checks
+// that the runner makes, and a gateway of its own that asks nobody; the hosts
+// it was refused are named below the check's output.
 type CheckContainer struct {
 	Policy ContainerPolicy      `json:"policy"`
 	Image  ContainerImage       `json:"image"`
@@ -210,6 +294,9 @@ type CheckContainer struct {
 	Name   string               `json:"name"`
 	Labels map[string]string    `json:"labels,omitempty"`
 	Env    []string             `json:"env,omitempty"`
+	// Sandbox is set for a check of a run with a recipe
+	// (FeatureSandboxCheck).
+	Sandbox *SandboxShot `json:"sandbox,omitempty"`
 }
 
 // ContainerRunResponse holds the command's output.
@@ -228,6 +315,25 @@ type ContainerGatewayRequest struct {
 	RunID       string          `json:"run_id"`
 	AgentKind   string          `json:"agent_kind"`
 	TokenSHA256 string          `json:"token_sha256,omitempty"`
+	// Recipe is the run's sandbox recipe, whose hosts the gateway lets
+	// through.
+	Recipe *model.SandboxRecipe `json:"recipe,omitempty"`
+	// Opened are the hosts people allowed since the run started.
+	Opened []egress.Opened `json:"opened,omitempty"`
+}
+
+// ContainerAnswerRequest hands a run's gateway what a person decided about a
+// host it asked about.
+type ContainerAnswerRequest struct {
+	RunID  string        `json:"run_id"`
+	Host   string        `json:"host"`
+	Port   int           `json:"port"`
+	Answer egress.Answer `json:"answer"`
+}
+
+// ContainerAnswerResponse says whether a connection was still waiting for it.
+type ContainerAnswerResponse struct {
+	Heard bool `json:"heard,omitempty"`
 }
 
 // ContainerGatewayResponse lists the refused destinations not reported yet

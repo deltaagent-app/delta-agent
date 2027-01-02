@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -21,7 +22,8 @@ import (
 // A task runs its agent in one named mode. Delta Agent maps the mode onto the
 // CLI's own permission and sandbox controls at launch; the CLI enforces it.
 // The mapping below is the single source of truth: launches use it, GET
-// /api/permission-modes shows it, and the tests pin it. Verified against
+// /api/permission-modes shows it, and the tests pin it. A run in its project's
+// sandbox takes the row full in every mode (sandbox_cli.go). Verified against
 // Claude Code 2.1.339, codex-cli 0.174.0 and OpenCode 2.3.0.
 //
 //	mode       claude                               codex                                   opencode                                agy (Antigravity CLI)
@@ -483,6 +485,9 @@ type PermissionModes struct {
 	// CLIDefaults says, per agent kind, what the cli mode currently means
 	// according to that CLI's own configuration, when it can be read.
 	CLIDefaults map[string]string `json:"cli_defaults,omitempty"`
+	// Sandbox holds the modes of a project that runs its tasks in the sandbox.
+	// There every mode starts an agent CLI the same way, so they name no flags.
+	Sandbox []PermissionModeInfo `json:"sandbox"`
 	// Container names the engine (docker or podman) agents run in when
 	// [container] is on; empty when they run on the host.
 	Container string `json:"container,omitempty"`
@@ -514,6 +519,37 @@ func permissionLabel(mode string) string {
 	}
 	return mode
 }
+
+// sandboxLabels are the label and summary of each mode of a project that runs
+// its tasks in the sandbox (sandboxModes), as permissionLabels holds them for
+// any other; the panel's copy is permissionModeField.sandbox.*.
+var sandboxLabels = map[string][2]string{
+	model.PermissionReadOnly: {"Read only",
+		"Looks around and runs commands, but changes nothing in the workspace and reaches only its model."},
+	model.PermissionAsk: {"Ask first",
+		"Works freely inside the sandbox; asks you about a new host, a push or a secret that asks."},
+	model.PermissionSandbox: {"Unattended",
+		"Works freely inside the sandbox and never asks; anything outside it is refused."},
+	model.PermissionFull: {"Full auto",
+		"Works freely inside the sandbox with the public internet, but without your home folder, this machine's services or the local network."},
+}
+
+// modeLabel is permissionLabel for a task of a project that runs its tasks in
+// the sandbox or of one that does not. In the sandbox Auto-edit and the agent's
+// own settings are Ask first (sandboxMode).
+func modeLabel(sandboxed bool, mode string) string {
+	if !sandboxed {
+		return permissionLabel(mode)
+	}
+	column, err := sandboxMode(mode)
+	if err != nil {
+		return mode
+	}
+	return sandboxLabels[column][0]
+}
+
+// label is the display name of mode where the agent works.
+func (p ownPermission) label(mode string) string { return modeLabel(p.sandboxed, mode) }
 
 // permissionNeverAsks reports whether mode never stops for an approval.
 func permissionNeverAsks(mode string) bool {
@@ -551,6 +587,12 @@ func (o *Orchestrator) PermissionModes(ctx context.Context) *PermissionModes {
 			info.Agents[kind] = pl
 		}
 		out.Modes = append(out.Modes, info)
+	}
+	for _, mode := range sandboxModes {
+		out.Sandbox = append(out.Sandbox, PermissionModeInfo{
+			ID: mode, Label: sandboxLabels[mode][0], Summary: sandboxLabels[mode][1],
+			NeverAsks: mode != model.PermissionAsk, Agents: map[string]permissionLaunch{},
+		})
 	}
 	defaults := map[string]string{}
 	if acct, err := o.claudeAccount(ctx, ""); err == nil {
@@ -687,25 +729,40 @@ func projectPermissionDefault(project *model.Project, unattended bool) string {
 // an agent of Agent mode the project's default. ok is false for the human. An
 // agent whose task is unknown counts as ask, which lets it set up only modes
 // that need a person for anything beyond reading.
-func (o *Orchestrator) agentOwnPermission(ctx context.Context, c Caller) (own string, ok bool, err error) {
+func (o *Orchestrator) agentOwnPermission(ctx context.Context, c Caller) (own ownPermission, ok bool, err error) {
 	if !c.Agent {
-		return "", false, nil
+		return ownPermission{}, false, nil
 	}
 	if c.thread {
-		return firstPermission(c.permission, model.PermissionAsk), true, nil
+		return ownPermission{firstPermission(c.permission, model.PermissionAsk), c.sandboxed}, true, nil
 	}
+	own.mode = model.PermissionAsk
 	if c.TaskID == "" {
-		return model.PermissionAsk, true, nil
+		return own, true, nil
 	}
 	task, err := o.st.GetTask(ctx, c.TaskID)
 	if err != nil {
-		return "", true, err
+		return ownPermission{}, true, err
 	}
-	if task == nil || task.PermissionMode == "" {
-		return model.PermissionAsk, true, nil
+	if task == nil {
+		return own, true, nil
 	}
-	return task.PermissionMode, true, nil
+	if own.sandboxed, err = o.projectSandboxed(ctx, task.ProjectID); err != nil {
+		return ownPermission{}, true, err
+	}
+	own.mode = firstPermission(task.PermissionMode, model.PermissionAsk)
+	return own, true, nil
 }
+
+// ownPermission is an agent's own mode, and whether the project it works in
+// runs its tasks in the sandbox, which orders the modes differently.
+type ownPermission struct {
+	mode      string
+	sandboxed bool
+}
+
+// covers reports whether the agent may set up work in mode m.
+func (p ownPermission) covers(m string) bool { return modeWithin(p.sandboxed, m, p.mode) }
 
 // limitAgentPermission applies an agent caller's ceiling to a resolved mode.
 // The human passes unchanged. An explicit request beyond the agent's own
@@ -713,14 +770,14 @@ func (o *Orchestrator) agentOwnPermission(ctx context.Context, c Caller) (own st
 // agent's own mode.
 func (o *Orchestrator) limitAgentPermission(ctx context.Context, c Caller, mode string, explicit bool) (string, error) {
 	own, ok, err := o.agentOwnPermission(ctx, c)
-	if err != nil || !ok || mode == "" || permissionWithin(mode, own) {
+	if err != nil || !ok || mode == "" || own.covers(mode) {
 		return mode, err
 	}
 	if explicit {
 		return "", humanGate("an agent can give a task at most its own task's permission mode (%s); %s is the human's decision",
-			permissionLabel(own), permissionLabel(mode))
+			own.label(own.mode), own.label(mode))
 	}
-	return own, nil
+	return own.mode, nil
 }
 
 // authorizePermissionEdit refuses an agent's change to a schedule, trigger,
@@ -728,11 +785,11 @@ func (o *Orchestrator) limitAgentPermission(ctx context.Context, c Caller, mode 
 // task: rewriting what a more permissive run does is the human's decision.
 func (o *Orchestrator) authorizePermissionEdit(ctx context.Context, c Caller, what, stored string) error {
 	own, ok, err := o.agentOwnPermission(ctx, c)
-	if err != nil || !ok || stored == "" || permissionWithin(stored, own) {
+	if err != nil || !ok || stored == "" || own.covers(stored) {
 		return err
 	}
 	return humanGate("this %s runs in %s, more than this task's own permission mode (%s); only the human can change it",
-		what, permissionLabel(stored), permissionLabel(own))
+		what, own.label(stored), own.label(own.mode))
 }
 
 // authorizeAgentMessage refuses an agent's message to a live task whose run
@@ -751,8 +808,11 @@ func (o *Orchestrator) authorizeAgentMessage(ctx context.Context, c Caller, task
 	ar, live := o.active[taskID]
 	var mode string
 	var task model.Task
+	var recipe bool
+	var run model.Run
 	if live {
-		mode, task = ar.run.PermissionMode, ar.task
+		run = ar.run
+		mode, task, recipe = ar.run.PermissionMode, ar.task, ar.run.Sandbox != nil
 	}
 	o.mu.Unlock()
 	if !live {
@@ -761,40 +821,33 @@ func (o *Orchestrator) authorizeAgentMessage(ctx context.Context, c Caller, task
 	if mode == "" {
 		mode = model.PermissionCLI
 	}
-	if permissionWithin(mode, own) {
+	if err := o.authorizeSandboxReach(ctx, c, task, &run); err != nil {
+		return err
+	}
+	// A run from before its project got the sandbox has none to hold it.
+	own.sandboxed = own.sandboxed && recipe
+	if own.covers(mode) {
 		return nil
 	}
 	if c.thread {
 		return beyondProjectDefault(task, mode, own)
 	}
 	return humanGate("task %s runs in %s, more than this task's own permission mode (%s); an agent cannot instruct it, so ask the human to send the message",
-		taskID, permissionLabel(mode), permissionLabel(own))
+		taskID, own.label(mode), own.label(own.mode))
 }
 
 // beyondProjectDefault refuses an agent of Agent mode a task that runs with
 // more autonomy than its project gives a task by default.
-func beyondProjectDefault(task model.Task, mode, own string) error {
+func beyondProjectDefault(task model.Task, mode string, own ownPermission) error {
 	return humanGate("the task %q runs in %s, more than this project's default (%s); an agent cannot instruct or retry it, so the person has to do that on the task's page",
-		truncate(task.Title, 120), permissionLabel(mode), permissionLabel(own))
-}
-
-// checkPermissionForKind rejects a mode a custom agent cannot take. Custom
-// agents have no mapping, so they always run with their own settings.
-func (o *Orchestrator) checkPermissionForKind(kind, mode string) error {
-	if mode == "" || mode == model.PermissionCLI {
-		return nil
-	}
-	if _, custom := o.conf().CustomAgent(strings.TrimSpace(kind)); custom {
-		return fmt.Errorf("%w: custom agent %q runs with its own settings; permission_mode must be %s",
-			ErrInvalid, kind, model.PermissionCLI)
-	}
-	return nil
+		truncate(task.Title, 120), own.label(mode), own.label(own.mode))
 }
 
 // resolveTaskPermission decides a new task's mode. An explicit request wins;
 // otherwise the template's, the profile's, the parent task's and the creating
 // agent's own mode, then the project default for the kind of task. A custom
-// agent has no mapping and always runs with its own settings. An agent
+// agent has no mapping and runs with its own settings, except in a project with
+// the sandbox, which holds it to any mode. An agent
 // caller is held to its own task's mode, and one of Agent mode does not get a
 // template's.
 func (o *Orchestrator) resolveTaskPermission(ctx context.Context, in CreateTaskInput, kind string,
@@ -807,9 +860,9 @@ func (o *Orchestrator) resolveTaskPermission(ctx context.Context, in CreateTaskI
 		}
 		requested = m
 	}
-	if _, custom := o.conf().CustomAgent(kind); custom {
-		if err := o.checkPermissionForKind(kind, requested); err != nil {
-			return "", err
+	if _, custom := o.conf().CustomAgent(kind); custom && (project == nil || !project.Sandbox) {
+		if o.modeNeedsSandbox(kind, requested) {
+			return "", customModeError(kind, requested)
 		}
 		return model.PermissionCLI, nil
 	}
@@ -828,7 +881,7 @@ func (o *Orchestrator) resolveTaskPermission(ctx context.Context, in CreateTaskI
 	if own, ok, err := o.agentOwnPermission(ctx, in.caller); err != nil {
 		return "", err
 	} else if ok {
-		layers = append(layers, own)
+		layers = append(layers, own.mode)
 	}
 	unattended := strings.TrimSpace(in.ScheduleID) != "" || strings.TrimSpace(in.TriggerID) != ""
 	mode := firstPermission(append([]string{requested}, layers...)...)
@@ -847,14 +900,18 @@ func permissionModeOf(task model.Task) string {
 	return task.PermissionMode
 }
 
-// runPermissionLaunch is what the run's mode adds to its launch. OpenCode's
+// runPermissionLaunch is what the run's mode adds to its launch, or the one
+// start every mode has in the sandbox (uncheckedLaunch). OpenCode's
 // --standalone and Antigravity CLI's --mode auto are added by launchArgs, so
 // they are not repeated. A custom agent takes no permission flags.
 func (o *Orchestrator) runPermissionLaunch(run model.Run) permissionLaunch {
 	if _, custom := o.conf().CustomAgent(run.AgentKind); custom {
 		return permissionLaunch{}
 	}
-	pl := permissionLaunchFor(run.AgentKind, run.PermissionMode)
+	pl, ok := uncheckedLaunch(run)
+	if !ok {
+		pl = permissionLaunchFor(run.AgentKind, run.PermissionMode)
+	}
 	switch run.AgentKind {
 	case transcript.AgentOpenCode:
 		args := make([]string, 0, len(pl.Args))
@@ -881,9 +938,10 @@ func (o *Orchestrator) runPermissionLaunch(run model.Run) permissionLaunch {
 // libraryPermission is the permission mode a template or profile stores after
 // a write by c. stored is the row's current mode ("" inherits; "" on create).
 // An agent cannot change a row that already runs with more than its own mode,
-// nor set one above it. A custom agent kind keeps only the CLI's own
-// settings: an explicit other mode is refused, an inherited one dropped.
-func (o *Orchestrator) libraryPermission(ctx context.Context, c Caller, what, kind, stored string, in *string, creating bool) (string, error) {
+// nor set one above it. Without the project's sandbox a custom agent kind keeps
+// only the CLI's own settings: an explicit other mode is refused, an inherited
+// one dropped.
+func (o *Orchestrator) libraryPermission(ctx context.Context, c Caller, what, projectID, kind, stored string, in *string, creating bool) (string, error) {
 	if !creating {
 		if err := o.authorizePermissionEdit(ctx, c, what, stored); err != nil {
 			return "", err
@@ -902,11 +960,10 @@ func (o *Orchestrator) libraryPermission(ctx context.Context, c Caller, what, ki
 		}
 		mode = m
 	}
-	if _, custom := o.conf().CustomAgent(strings.TrimSpace(kind)); custom && mode != "" && mode != model.PermissionCLI {
-		if in != nil {
-			return "", o.checkPermissionForKind(kind, mode)
-		}
+	if err := o.checkPermissionForKind(ctx, projectID, kind, mode); errors.Is(err, ErrInvalid) && in == nil {
 		mode = ""
+	} else if err != nil {
+		return "", err
 	}
 	return mode, nil
 }
@@ -917,10 +974,13 @@ func (o *Orchestrator) libraryPermission(ctx context.Context, c Caller, what, ki
 // On create, and on an update that sends "", it comes from the template, then
 // the profile, then the project's unattended default. An absent field on
 // update keeps the stored mode. A custom agent kind only has the CLI's own
-// settings. An agent cannot change an automation that runs with more than
+// settings in a project without the sandbox. An agent cannot change an automation that runs with more than
 // its own task's mode, nor give one more.
 func (o *Orchestrator) automationPermission(ctx context.Context, c Caller, what, kind, stored string, in *string,
 	creating bool, tpl *model.Template, profile *model.AgentProfile, project *model.Project) (string, error) {
+	if err := o.authorizeSandboxAutomation(ctx, c, what, project); err != nil {
+		return "", err
+	}
 	if !creating {
 		if err := o.authorizePermissionEdit(ctx, c, what, stored); err != nil {
 			return "", err
@@ -950,9 +1010,9 @@ func (o *Orchestrator) automationPermission(ctx context.Context, c Caller, what,
 			mode = projectPermissionDefault(project, true)
 		}
 	}
-	if _, custom := o.conf().CustomAgent(strings.TrimSpace(kind)); custom {
-		if err := o.checkPermissionForKind(kind, requested); err != nil {
-			return "", err
+	if _, custom := o.conf().CustomAgent(strings.TrimSpace(kind)); custom && (project == nil || !project.Sandbox) {
+		if o.modeNeedsSandbox(kind, requested) {
+			return "", customModeError(kind, requested)
 		}
 		mode = model.PermissionCLI
 	}

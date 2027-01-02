@@ -2625,7 +2625,7 @@
     "description": "Why an action waits: the agent started a number of tasks that are not finished yet."
   },
   "agentAction.reason.newProject": {
-    "defaultMessage": "An agent asks before it creates a project, unless its level is Autopilot.",
+    "defaultMessage": "You decide about a new project, and choose whether its tasks run in the sandbox or on the host.",
     "description": "Why an action waits: it creates a project."
   },
   "agentAction.reason.openTask": {
@@ -3505,7 +3505,7 @@
     "description": "Agent level: the highest one."
   },
   "agentAutonomy.autopilot.hint": {
-    "defaultMessage": "Also creates projects, changes issues that are linked to an issue tracker, and finishes its own tasks: it merges their work and marks them done, under the conditions below. Still asks at a limit, and when a reply builds on web pages, files or the result of a task.",
+    "defaultMessage": "Also changes issues that are linked to an issue tracker, and finishes its own tasks: it merges their work and marks them done, under the conditions below. Still asks for a new project, at a limit, and when a reply builds on web pages, files or the result of a task.",
     "description": "What the agent level Autopilot means. A list of the conditions follows below it."
   },
   "agentAutonomy.builtin.description": {
@@ -6084,6 +6084,70 @@
     "defaultMessage": "Notes you keep stay in use in your other threads with this agent.",
     "description": "Agent mode: the notes an agent keeps for a person between threads. Under the checkbox in the question before deleting a thread."
   },
+  "agentNotices.accept": {
+    "defaultMessage": "Read and accept",
+    "description": "Settings: button that opens the warning."
+  },
+  "agentNotices.accept.confirm": {
+    "defaultMessage": "Accept for this server",
+    "description": "Button in the same dialog."
+  },
+  "agentNotices.accept.description": {
+    "defaultMessage": "In the sandbox, Claude Code runs commands and changes files without asking. What it does can go wrong, and text it reads can mislead it. You accept that for every sandboxed Claude task on this server. Delta Agent records your name and the time. You can take it back here.",
+    "description": "Text of the same dialog. “Full auto” is a permission mode: keep the name as it is translated elsewhere."
+  },
+  "agentNotices.accept.title": {
+    "defaultMessage": "Let Claude Code skip its permission checks?",
+    "description": "Title of the dialog in which an admin accepts the warning."
+  },
+  "agentNotices.accepted": {
+    "defaultMessage": "Accepted by {name} on {date}",
+    "description": "Settings: {name} is a person, {date} a date with a time."
+  },
+  "agentNotices.claude.label": {
+    "defaultMessage": "Claude Code",
+    "description": "Settings: the agent CLI whose warning about skipping permission checks the row is about. A product name."
+  },
+  "agentNotices.loadError": {
+    "defaultMessage": "The agent warnings could not be loaded.",
+    "description": "Settings: shown with a button to try again."
+  },
+  "agentNotices.note": {
+    "defaultMessage": "Claude Code warns once per home folder before it skips its permission checks. In a project in the sandbox, in every mode, a Claude task with a home folder of its own would stop at that warning. Accept it once here and those tasks start without it.",
+    "description": "Settings: text under “Agent warnings”. Skipping permission checks is what the permission mode “Full auto” does."
+  },
+  "agentNotices.status.accepted": {
+    "defaultMessage": "Accepted",
+    "description": "Settings: short state beside the warning’s name."
+  },
+  "agentNotices.status.open": {
+    "defaultMessage": "Not accepted",
+    "description": "Settings: short state beside the warning’s name: nobody accepted it yet."
+  },
+  "agentNotices.title": {
+    "defaultMessage": "Agent warnings",
+    "description": "Settings, Subscriptions › Advanced: heading above the one-time warnings of agent CLIs that an admin can accept."
+  },
+  "agentNotices.toast.accepted": {
+    "defaultMessage": "Warning accepted for this server",
+    "description": "Message after accepting."
+  },
+  "agentNotices.toast.withdrawn": {
+    "defaultMessage": "Acceptance taken back",
+    "description": "Message after taking it back."
+  },
+  "agentNotices.withdraw": {
+    "defaultMessage": "Take back",
+    "description": "Settings and dialog: button that takes the acceptance back."
+  },
+  "agentNotices.withdraw.description": {
+    "defaultMessage": "New sandboxed Claude tasks show the warning again and wait for an answer. Tasks that run now go on.",
+    "description": "Text of the same dialog."
+  },
+  "agentNotices.withdraw.title": {
+    "defaultMessage": "Take the acceptance back?",
+    "description": "Title of the dialog that takes the acceptance back."
+  },
   "agentPause.chat": {
     "defaultMessage": "{name} is paused. It still answers, but changes nothing in Work and does nothing by itself until you resume it.",
     "description": "Agent mode: notice in a chat with a paused agent, beside the button Resume agent. {name} is an agent."
@@ -6914,10 +6978,6 @@
   },
   "agentRules.alone.issues": {
     "defaultMessage": "Create, edit and triage issues",
-    "description": "One thing an agent does in Work without asking, as an item of a list on a card."
-  },
-  "agentRules.alone.new_project": {
-    "defaultMessage": "Create projects",
     "description": "One thing an agent does in Work without asking, as an item of a list on a card."
   },
   "agentRules.alone.pull": {
@@ -7847,6 +7907,10 @@
   "agentWaiting.open": {
     "defaultMessage": "Open in Work",
     "description": "Link beside a waiting request in a chat: opens the task's page in Work mode at that request."
+  },
+  "agentWaiting.sandbox.line": {
+    "defaultMessage": "Asks for something outside its sandbox",
+    "description": "One line for a closed request in a chat: the task's agent wants something from outside its sandbox, such as a new host, a push or a tool."
   },
   "agentWaiting.secret.line": {
     "defaultMessage": "Asks to read a secret",
@@ -11800,6 +11864,198 @@
     "defaultMessage": "The catalogue is unavailable: {error}",
     "description": "{error} is the reason, already worded."
   },
+  "connectionTools.api.description": {
+    "defaultMessage": "A task that may use it gets the connection’s credentials, and its sandbox opens the connection’s own host. Not decided: Ask first asks you once per task, Unattended refuses, Full auto allows. Read only never gets it.",
+    "description": "Explains the setting of an API connection."
+  },
+  "connectionTools.api.label": {
+    "defaultMessage": "May a sandboxed task use it?",
+    "description": "Label of the one setting of an API connection."
+  },
+  "connectionTools.changed": {
+    "defaultMessage": "Changed since it was set to “{setting}”",
+    "description": "On a tool whose server describes it differently than when a person decided. {setting} is Allow, Ask, Refuse or Not decided."
+  },
+  "connectionTools.description.label": {
+    "defaultMessage": "What the server says about {tool}",
+    "description": "Name of a scrolling text, for a screen reader."
+  },
+  "connectionTools.dialog.description": {
+    "defaultMessage": "For the tasks of {project} that run in a sandbox. Other tasks are not affected.",
+    "description": "Under the title of a dialog. {project} is the project's name."
+  },
+  "connectionTools.dialog.title": {
+    "defaultMessage": "{connection} in the sandbox",
+    "description": "Title of a dialog. {connection} is the connection's name."
+  },
+  "connectionTools.dropped": {
+    "defaultMessage": "{count, plural, one {# tool was left out: it has no usable name or input, or its name comes twice.} other {# tools were left out: they have no usable name or input, or a name that comes twice.}}",
+    "description": "Under the button that reads the tools."
+  },
+  "connectionTools.empty": {
+    "defaultMessage": "No tools are known yet. Read them to decide about them.",
+    "description": "In the dialog with a connection's tools."
+  },
+  "connectionTools.gone": {
+    "defaultMessage": "no longer offered",
+    "description": "Badge on a tool that its server does not have any more. Lowercase."
+  },
+  "connectionTools.inputs": {
+    "defaultMessage": "Called with: {names}",
+    "description": "On a tool. {names} are the names of its inputs, separated by commas."
+  },
+  "connectionTools.modes.ask": {
+    "defaultMessage": "Ask first: the allowed tools; you are asked about the rest.",
+    "description": "What a permission mode does with a connection's tools."
+  },
+  "connectionTools.modes.full": {
+    "defaultMessage": "Full auto: every tool, except those set to Ask or Refuse.",
+    "description": "What a permission mode does with a connection's tools."
+  },
+  "connectionTools.modes.readOnly": {
+    "defaultMessage": "Read only: the tools marked “Only reads”.",
+    "description": "What a permission mode does with a connection's tools."
+  },
+  "connectionTools.modes.sandbox": {
+    "defaultMessage": "Unattended: the allowed tools; the rest is refused.",
+    "description": "What a permission mode does with a connection's tools."
+  },
+  "connectionTools.noMatch": {
+    "defaultMessage": "No tool matches.",
+    "description": "Under the search field."
+  },
+  "connectionTools.open.api": {
+    "defaultMessage": "Change",
+    "description": "Button on an API connection: opens its setting for the sandbox."
+  },
+  "connectionTools.open.label": {
+    "defaultMessage": "Set what sandboxed tasks may do with {connection}",
+    "description": "Name of a button, for a screen reader. {connection} is the connection's name."
+  },
+  "connectionTools.open.tools": {
+    "defaultMessage": "Set tools",
+    "description": "Button on a connection: opens the settings of its tools."
+  },
+  "connectionTools.read": {
+    "defaultMessage": "Read the tools",
+    "description": "Button: asks the MCP server which tools it has."
+  },
+  "connectionTools.readAgain": {
+    "defaultMessage": "Read again",
+    "description": "Button: asks the MCP server again which tools it has."
+  },
+  "connectionTools.reading": {
+    "defaultMessage": "Reading…",
+    "description": "The same button while the server answers."
+  },
+  "connectionTools.reads": {
+    "defaultMessage": "Only reads",
+    "description": "Checkbox on a tool: a person's word that it changes nothing. Tasks in the mode Read only get such tools."
+  },
+  "connectionTools.saved": {
+    "defaultMessage": "Saved what sandboxed tasks in {project} may do with {connection}.",
+    "description": "Toast."
+  },
+  "connectionTools.saysReads": {
+    "defaultMessage": "The server says that this tool only reads. Delta Agent cannot check that.",
+    "description": "On a tool of a connection."
+  },
+  "connectionTools.search": {
+    "defaultMessage": "Search tools",
+    "description": "Label and placeholder of a search field."
+  },
+  "connectionTools.seen": {
+    "defaultMessage": "Read {when}",
+    "description": "When the tools were last read. {when} is a time such as “5 minutes ago”."
+  },
+  "connectionTools.setting.allow": {
+    "defaultMessage": "Allow",
+    "description": "Setting of a tool of a connection: sandboxed tasks may call it."
+  },
+  "connectionTools.setting.ask": {
+    "defaultMessage": "Ask",
+    "description": "Setting of a tool of a connection: a person is asked first."
+  },
+  "connectionTools.setting.label": {
+    "defaultMessage": "Setting of {tool}",
+    "description": "Name of the field, for a screen reader. {tool} is a tool's name."
+  },
+  "connectionTools.setting.open": {
+    "defaultMessage": "Not decided",
+    "description": "Setting of a tool of a connection that nobody decided about."
+  },
+  "connectionTools.setting.refuse": {
+    "defaultMessage": "Refuse",
+    "description": "Setting of a tool of a connection: sandboxed tasks never call it."
+  },
+  "connectionTools.suggest": {
+    "defaultMessage": "{count, plural, one {Allow # tool that says it only reads} other {Allow # tools that say they only read}}",
+    "description": "Button: fills in the settings of those tools; a person still saves them."
+  },
+  "connectionTools.suggest.note": {
+    "defaultMessage": "That is the server’s own word. Look at those tools before you save.",
+    "description": "Under the button that allows the tools that say they only read."
+  },
+  "connectionTools.summary.allow": {
+    "defaultMessage": "{count, plural, one {# tool allowed} other {# tools allowed}}",
+    "description": "Part of a list, lowercase."
+  },
+  "connectionTools.summary.api.allow": {
+    "defaultMessage": "In the sandbox: allowed.",
+    "description": "Line on an API connection, in a project whose tasks run in a sandbox."
+  },
+  "connectionTools.summary.api.ask": {
+    "defaultMessage": "In the sandbox: asks you once per task.",
+    "description": "Line on an API connection, in a project whose tasks run in a sandbox."
+  },
+  "connectionTools.summary.api.open": {
+    "defaultMessage": "In the sandbox: not decided, so the task’s permission mode does.",
+    "description": "Line on an API connection, in a project whose tasks run in a sandbox."
+  },
+  "connectionTools.summary.api.refuse": {
+    "defaultMessage": "In the sandbox: refused.",
+    "description": "Line on an API connection, in a project whose tasks run in a sandbox."
+  },
+  "connectionTools.summary.ask": {
+    "defaultMessage": "{count, plural, one {# asks} other {# ask}}",
+    "description": "Part of a list, lowercase: tools that ask a person first."
+  },
+  "connectionTools.summary.none": {
+    "defaultMessage": "In the sandbox: its tools are not read yet, so nothing is decided.",
+    "description": "Line on a connection, in a project whose tasks run in a sandbox."
+  },
+  "connectionTools.summary.open": {
+    "defaultMessage": "{count, plural, other {# not decided}}",
+    "description": "Part of a list, lowercase: tools nobody decided about."
+  },
+  "connectionTools.summary.refuse": {
+    "defaultMessage": "{count, plural, other {# refused}}",
+    "description": "Part of a list, lowercase: tools that are refused."
+  },
+  "connectionTools.summary.tools": {
+    "defaultMessage": "In the sandbox: {parts}.",
+    "description": "Line on a connection. {parts} is a list such as “3 tools allowed, 1 asks and 2 not decided”."
+  },
+  "connectionTools.unavailable.browser": {
+    "defaultMessage": "Not available in the sandbox: the agent’s CLI signs in to this connection through the browser. Set it up with a token instead.",
+    "description": "On a connection of a project whose tasks run in a sandbox."
+  },
+  "connectionTools.unavailable.git": {
+    "defaultMessage": "Not available in the sandbox: this connection holds a sign-in for a Git host, and a sandboxed task never gets one. Delta Agent pushes the task’s branch.",
+    "description": "On a connection of a project whose tasks run in a sandbox."
+  },
+  "connectionTools.unavailable.memory": {
+    "defaultMessage": "Not available in the sandbox: this connection is a program, and Delta Agent cannot limit its memory on this server. Settings › Health says what the server needs (Task memory limits).",
+    "description": "On a connection of a project whose tasks run in a sandbox. Settings › Health and Task memory limits are names in the app."
+  },
+  "connectionTools.unavailable.other": {
+    "defaultMessage": "Not available in the sandbox: {reason}",
+    "description": "On a connection of a project whose tasks run in a sandbox. {reason} is in English."
+  },
+  "connectionTools.unsaved": {
+    "defaultMessage": "{count, plural, one {# change not saved} other {# changes not saved}}",
+    "description": "Beside the Save button."
+  },
   "connections.sharing": {
     "defaultMessage": "Sharing in Settings",
     "description": "Button linking to the Settings section where connections are shared with projects."
@@ -12206,6 +12462,10 @@
   },
   "credentials.connections.projectIntro": {
     "defaultMessage": "Defined once for this instance and shared with every project or only some; who gets each one is set in <link>Settings</link>. {project} uses each enabled connection shared with it unless you switch it off here. MCP servers load into the agent at launch; an API connection puts its variables in the agent’s shell. Changes reach runs started afterwards."
+  },
+  "credentials.connections.projectIntroSandbox": {
+    "defaultMessage": "Defined once for this instance and shared with every project or only some; who gets each one is set in <link>Settings</link>. {project} uses each enabled connection shared with it unless you switch it off here. Its tasks run in a sandbox: the agent calls a tool through Delta Agent, which keeps the token and holds each tool to its setting here.",
+    "description": "Above the connections of a project whose tasks run in a sandbox."
   },
   "credentials.connections.tag": {
     "defaultMessage": "instance-wide",
@@ -13708,6 +13968,10 @@
   "dialogRulesField.rule.verb": {
     "defaultMessage": "{kind, select, prefix {Run commands starting with} edit {Edit files matching} fetch {Fetch from} tools {Use the MCP tools} server {Use every tool of} other {Run exactly}}",
     "description": "What an approval rule allows, shown before its pattern (a command, a glob, a host or an MCP server, in code type). Translate the phrases, never the keywords."
+  },
+  "dialogRulesField.sandboxed": {
+    "defaultMessage": "This project runs in the sandbox, which asks nothing these rules answer: they do nothing now. They are kept for a project that goes back.",
+    "description": "Project settings, under the heading of the approval rules, for a project in the sandbox."
   },
   "dialogRulesField.title": {
     "defaultMessage": "Approval rules",
@@ -17473,6 +17737,174 @@
     "defaultMessage": "Save changes",
     "description": "Button: save changes to the saved view."
   },
+  "keptCommits.announce": {
+    "defaultMessage": "{count, plural, one {A commit of this task waits for your choice.} other {# commits of this task wait for your choice.}}",
+    "description": "Read out by a screen reader when commits that were kept apart from the task's branch appear."
+  },
+  "keptCommits.busy": {
+    "defaultMessage": "The agent is at work. You can choose when its turn has ended.",
+    "description": "Notice in the dialog about a commit that was kept apart: its buttons are disabled meanwhile."
+  },
+  "keptCommits.changed": {
+    "defaultMessage": "The commits changed while you looked, and nothing was done. This is the new state: {branch} is on {tip}.",
+    "description": "Notice in the dialog about a commit that was kept apart. {branch} is a Git branch, {tip} a short commit id."
+  },
+  "keptCommits.choose": {
+    "defaultMessage": "Compare and choose",
+    "description": "Button: open the dialog that compares a commit that was kept apart with the branch, to use or drop it."
+  },
+  "keptCommits.choose.aria": {
+    "defaultMessage": "Compare and choose: commit {commit}",
+    "description": "Accessible name of the Compare and choose button. {commit} is a short commit id."
+  },
+  "keptCommits.dialog.title": {
+    "defaultMessage": "Use or drop commit {commit}",
+    "description": "Title of a dialog. {commit} is a short commit id."
+  },
+  "keptCommits.diff.label": {
+    "defaultMessage": "Changed files",
+    "description": "Heading of the file changes between the branch and a commit that was kept apart, while they load."
+  },
+  "keptCommits.diff.same": {
+    "defaultMessage": "The files are the same on both.",
+    "description": "The branch and the kept commit hold the same files."
+  },
+  "keptCommits.diff.title": {
+    "defaultMessage": "{count, plural, =0 {No changed files} one {# changed file} other {# changed files}}",
+    "description": "Heading above the file changes between the branch and a commit that was kept apart."
+  },
+  "keptCommits.diff.truncated": {
+    "defaultMessage": "The list of changes is cut off here.",
+    "description": "Below file changes that are too long to show."
+  },
+  "keptCommits.drop": {
+    "defaultMessage": "Drop it",
+    "description": "Button: delete a commit that was kept apart from the task's branch."
+  },
+  "keptCommits.effect.both": {
+    "defaultMessage": "To keep the work of both, cancel and ask the agent to merge {tip} into its branch.",
+    "description": "Hint in the dialog about a commit that was kept apart. {tip} is the short commit id the branch is on."
+  },
+  "keptCommits.effect.drop": {
+    "defaultMessage": "<b>Drop it</b> leaves {branch} on {tip} and deletes this commit for good.",
+    "description": "What a button does. <b> surrounds the button's label. {branch} is a Git branch, {tip} a short commit id."
+  },
+  "keptCommits.effect.files": {
+    "defaultMessage": "Either way, the files in the task's folder stay as they are.",
+    "description": "In the dialog about a commit that was kept apart."
+  },
+  "keptCommits.effect.use": {
+    "defaultMessage": "<b>Use this commit</b> puts {branch} on {commit}. It is on {tip} now.",
+    "description": "What a button does. <b> surrounds the button's label. {branch} is a Git branch, {commit} and {tip} are short commit ids."
+  },
+  "keptCommits.gains.none": {
+    "defaultMessage": "No commit is added.",
+    "description": "Under the heading of the commits a branch gets."
+  },
+  "keptCommits.gains.title": {
+    "defaultMessage": "{count, plural, =0 {New on the branch} one {New on the branch: # commit} other {New on the branch: # commits}}",
+    "description": "Heading of the commits the task's branch gets when a person uses a kept commit."
+  },
+  "keptCommits.gone": {
+    "defaultMessage": "This commit was settled already, by you or someone else. {branch} is on {tip}.",
+    "description": "The dialog about a kept commit, when the commit is no longer kept. {branch} is a Git branch, {tip} a short commit id."
+  },
+  "keptCommits.held": {
+    "defaultMessage": "The branch was left as it is. Merging, pushing and moving this task wait for your choice.",
+    "description": "On the card about commits that were kept apart from the task's branch."
+  },
+  "keptCommits.held.busy": {
+    "defaultMessage": "The branch was left as it is. Merging, pushing and moving this task wait for your choice, which you can make when the agent's turn has ended.",
+    "description": "On the card about commits that were kept apart, while the agent is at work."
+  },
+  "keptCommits.look": {
+    "defaultMessage": "Compare",
+    "description": "Button for a person who may only look: open the comparison of a kept commit with the branch."
+  },
+  "keptCommits.look.aria": {
+    "defaultMessage": "Compare commit {commit} with the branch",
+    "description": "Accessible name of the Compare button. {commit} is a short commit id."
+  },
+  "keptCommits.loses.none": {
+    "defaultMessage": "Nothing disappears from the branch.",
+    "description": "Under the heading of the commits that leave a branch."
+  },
+  "keptCommits.loses.title": {
+    "defaultMessage": "{count, plural, =0 {No longer on the branch} one {No longer on the branch: # commit} other {No longer on the branch: # commits}}",
+    "description": "Heading of the commits that disappear from the task's branch when a person uses a kept commit."
+  },
+  "keptCommits.more": {
+    "defaultMessage": "{count, plural, one {and # earlier commit} other {and # earlier commits}}",
+    "description": "Last line of a list of commits that is cut off."
+  },
+  "keptCommits.pushRefused": {
+    "defaultMessage": "{branch} was pushed with commits that this one lacks. If you use it, the next push is refused, because Delta Agent never forces one. Push it yourself with force, or delete the branch on the Git host first.",
+    "description": "Warning in the dialog about a kept commit. {branch} is a Git branch."
+  },
+  "keptCommits.reason.detached": {
+    "defaultMessage": "The agent committed this without a branch.",
+    "description": "Why a commit was kept apart from the task's branch."
+  },
+  "keptCommits.reason.diverged": {
+    "defaultMessage": "The branch got other commits while the agent worked, so this commit does not follow on it.",
+    "description": "Why a commit was kept apart from the task's branch."
+  },
+  "keptCommits.reason.earlier": {
+    "defaultMessage": "From an earlier turn. The agent went on without it, and nothing waits for it.",
+    "description": "About a kept commit that no longer holds the task back."
+  },
+  "keptCommits.reason.elsewhere": {
+    "defaultMessage": "The agent committed this on {other}, not on the task's branch.",
+    "description": "Why a commit was kept apart. {other} is a Git branch."
+  },
+  "keptCommits.reason.inUse": {
+    "defaultMessage": "The branch is checked out in another folder, so this commit was not put on it.",
+    "description": "Why a commit was kept apart from the task's branch."
+  },
+  "keptCommits.reason.rewritten": {
+    "defaultMessage": "The agent rewrote the branch, so this commit does not follow on what the branch holds.",
+    "description": "Why a commit was kept apart from the task's branch."
+  },
+  "keptCommits.refused.inUse": {
+    "defaultMessage": "{branch} is checked out in {folder}. You can use this commit once that folder is on another branch.",
+    "description": "Why Use this commit is disabled. {branch} is a Git branch, {folder} a folder path."
+  },
+  "keptCommits.refused.noBranch": {
+    "defaultMessage": "The task's branch no longer exists, so this commit can only be dropped here.",
+    "description": "Why Use this commit is disabled."
+  },
+  "keptCommits.refused.protected": {
+    "defaultMessage": "{branch} is a protected branch of this project, and Delta Agent never rewrites one. You can still drop this commit.",
+    "description": "Why Use this commit is disabled. {branch} is a Git branch."
+  },
+  "keptCommits.refused.switched": {
+    "defaultMessage": "The task started without a branch, and its folder is on one now. You can only drop this commit here.",
+    "description": "Why Use this commit is disabled."
+  },
+  "keptCommits.title.earlier": {
+    "defaultMessage": "{count, plural, one {An earlier commit is kept apart from {branch}} other {# earlier commits are kept apart from {branch}}}",
+    "description": "Title of a card on a task. Nothing waits for these commits. {branch} is the task's Git branch."
+  },
+  "keptCommits.title.waiting": {
+    "defaultMessage": "{count, plural, one {A commit is kept apart from {branch}} other {# commits are kept apart from {branch}}}",
+    "description": "Title of a card on a task: its agent made commits that do not follow on the branch. {branch} is the task's Git branch."
+  },
+  "keptCommits.toast.dropped": {
+    "defaultMessage": "Dropped {commit}.",
+    "description": "{commit} is a short commit id."
+  },
+  "keptCommits.toast.used": {
+    "defaultMessage": "{branch} is on {commit} now.",
+    "description": "Toast after a person used a kept commit. {branch} is a Git branch, {commit} a short commit id."
+  },
+  "keptCommits.unreadable": {
+    "defaultMessage": "The commits that were kept apart from the branch could not be read: {error}",
+    "description": "On a task. {error} is an error message."
+  },
+  "keptCommits.use": {
+    "defaultMessage": "Use this commit",
+    "description": "Button: put the task's branch on a commit that was kept apart."
+  },
   "keptSettings.core": {
     "defaultMessage": "Core",
     "description": "Row label: Delta Agent’s core instructions."
@@ -20477,6 +20909,10 @@
     "defaultMessage": "rubric",
     "description": "Summary chip of the advanced section: a rubric (checklist of criteria) is set. Lowercase."
   },
+  "newTaskDialog.more.sandbox": {
+    "defaultMessage": "own sandbox limits",
+    "description": "New task form, sandbox: part of the summary beside the folded “More options”."
+  },
   "newTaskDialog.optional": {
     "defaultMessage": "optional",
     "description": "Small badge next to a field label."
@@ -22240,6 +22676,30 @@
   "permissionModeField.noFlags": {
     "defaultMessage": "Delta Agent has no flags for {agent} in {mode}, so its own settings apply.",
     "description": "{agent} is the agent CLI’s name, {mode} a permission mode’s label."
+  },
+  "permissionModeField.sandbox.caution.unattended": {
+    "defaultMessage": "{mode} can stop for a question about a host, a push or a secret. Nobody may be watching an automation, so its tasks can wait there until you answer.",
+    "description": "Caution under the mode field of a schedule or trigger in a project in the sandbox. {mode} is Ask first."
+  },
+  "permissionModeField.sandbox.summary.ask": {
+    "defaultMessage": "Works freely inside the sandbox; asks you about a new host, a push or a secret that asks.",
+    "description": "Permission mode of a project that runs its tasks in Delta Agent's sandbox: Ask first."
+  },
+  "permissionModeField.sandbox.summary.full": {
+    "defaultMessage": "Works freely inside the sandbox with the public internet, but without your home folder, this machine’s services or the local network.",
+    "description": "Permission mode of a project that runs its tasks in Delta Agent's sandbox: Full auto."
+  },
+  "permissionModeField.sandbox.summary.readOnly": {
+    "defaultMessage": "Looks around and runs commands, but changes nothing in the workspace and reaches only its model.",
+    "description": "Permission mode of a project that runs its tasks in Delta Agent's sandbox: Read only."
+  },
+  "permissionModeField.sandbox.summary.unattended": {
+    "defaultMessage": "Works freely inside the sandbox and never asks; anything outside it is refused.",
+    "description": "Permission mode of a project that runs its tasks in Delta Agent's sandbox: Unattended."
+  },
+  "permissionModeField.sandbox.unattended": {
+    "defaultMessage": "Unattended",
+    "description": "Permission mode of a project in the sandbox: works without asking anyone. On the host the same mode is called Sandboxed."
   },
   "permissionModeField.summary.ask": {
     "defaultMessage": "Asks before editing files or running commands.",
@@ -24101,7 +24561,7 @@
     "description": "Checkbox in the dialog for a remote runner."
   },
   "runners.intro": {
-    "defaultMessage": "A runner is another machine, such as a workstation or a GPU box, that runs agents for this Delta Agent server. It runs <code>delta-agent runner</code>, connects out to this server with its own token, and keeps its own terminal host, worktrees and agent logs. Choose a runner for a project, or for one task when you start it; the board, conversation, approvals and diffs work as they do here. Merging, pull requests, checks, containers and the files pane stay on this machine for now.",
+    "defaultMessage": "A runner is another machine, such as a workstation or a GPU box, that runs agents for this Delta Agent server. It runs <code>delta-agent runner</code>, connects out to this server with its own token, and keeps its own terminal host, worktrees and agent logs. Choose a runner for a project, or for one task when you start it; the board, conversation, approvals and diffs work as they do here. So do merging, pull requests, checks, containers and the files pane.",
     "description": "delta-agent runner is a command; keep it as it is."
   },
   "runners.new": {
@@ -24177,6 +24637,24 @@
   "runners.row.rotateTooltip": {
     "defaultMessage": "Replace token"
   },
+  "runners.row.sandbox": {
+    "defaultMessage": "project sandbox: {engine}",
+    "description": "Lowercase, one of several facts about a runner. {engine} is the container engine that runs a project's sandbox there, such as podman version 6.2.1."
+  },
+  "runners.row.sandbox.bubblewrap": {
+    "defaultMessage": "Project sandbox: not on this runner. It needs a container engine there ({detail}). bubblewrap works there, but a runner does not use it yet.",
+    "description": "{detail} is what the runner said about the engine, in English. bubblewrap is a program."
+  },
+  "runners.row.sandbox.containersOff": {
+    "defaultMessage": "Project sandbox: not on this runner. It needs containers, which are off in the server's configuration ([container])."
+  },
+  "runners.row.sandbox.noEngine": {
+    "defaultMessage": "Project sandbox: not on this runner. It needs a container engine there ({detail}).",
+    "description": "{detail} is what the runner said about the engine, in English."
+  },
+  "runners.row.sandbox.oldRunner": {
+    "defaultMessage": "Project sandbox: not on this runner. It runs an older Delta Agent: update it there and start the runner again."
+  },
   "runners.row.slots": {
     "defaultMessage": "{active} of {limit} running",
     "description": "{active} counts tasks holding a queue slot on the runner; {limit} is its limit, a number or “the queue limit”."
@@ -24251,6 +24729,50 @@
     "defaultMessage": "This runner's version cannot report it; update it to see it here",
     "description": "A connected runner too old to report its plan usage."
   },
+  "runsIn.blocked": {
+    "defaultMessage": "The sandbox cannot start there yet, so it cannot be chosen:",
+    "description": "Form for a new project: above the finding and its fix."
+  },
+  "runsIn.description": {
+    "defaultMessage": "Choose one. An admin can change it at any time.",
+    "description": "Form for a new project, under “Where its tasks run”."
+  },
+  "runsIn.host.agentUser": {
+    "defaultMessage": "Tasks work directly on this machine as the system user {user}, with what that user can reach. The permission settings of each agent CLI decide what it may do there.",
+    "description": "Form for a new project: what running on the host means when agents have an operating system user of their own. {user} is its name."
+  },
+  "runsIn.host.container": {
+    "defaultMessage": "Tasks work in a container with the image and options of {where, select, runner {the runner} other {this server}}, without the sandbox’s own limits. The permission settings of each agent CLI decide what it may do there.",
+    "description": "Form for a new project: what running on the host means while containers are on."
+  },
+  "runsIn.host.description": {
+    "defaultMessage": "Tasks work directly on {where, select, runner {the runner’s machine} other {this machine}}, with its tools, services and graphics card. The permission settings of each agent CLI decide what it may do there.",
+    "description": "Form for a new project: what running on the host means. {where} is the machine the server or a remote runner is on."
+  },
+  "runsIn.label": {
+    "defaultMessage": "Where its tasks run",
+    "description": "Form for a new project: the choice between the sandbox and the host."
+  },
+  "runsIn.missing": {
+    "defaultMessage": "Choose the sandbox or the host.",
+    "description": "Form for a new project: error under the choice."
+  },
+  "runsIn.sandbox.description": {
+    "defaultMessage": "Each task works in a closed-off space with the project’s files and only the hosts you allow. Inside it agents work without asking about every step.",
+    "description": "Form for a new project: what running in the sandbox means."
+  },
+  "runsIn.submit": {
+    "defaultMessage": "Choose sandbox or host",
+    "description": "The button that creates a project, while that choice is missing. Pressing it goes to the choice."
+  },
+  "runsIn.unknown": {
+    "defaultMessage": "Could not check whether the sandbox starts there.",
+    "description": "Form for a new project: the check failed; the error and a button to try again follow."
+  },
+  "runsIn.unsure": {
+    "defaultMessage": "You can choose the sandbox, but Delta Agent could not confirm that it starts there:",
+    "description": "Form for a new project: above the finding."
+  },
   "sampleBriefs.discount.prompt": {
     "defaultMessage": "Build the TODO in shop/cart.py: discount codes. Its rules are not decided, so before you change anything, ask me which to follow (a percentage or a fixed amount, tax before or after the discount, whether two codes can be combined) and wait for my answer. Then build it with tests, run them and commit the work.",
     "description": "Brief sent to the agent on the sample project. shop/cart.py is a file of the sample; keep the path as it is."
@@ -24302,6 +24824,978 @@
   "sampleBriefs.useLabel": {
     "defaultMessage": "Brief it: {brief}",
     "description": "Accessible name of the button. {brief} is the brief's title."
+  },
+  "sandbox.api.label": {
+    "defaultMessage": "Delta Agent",
+    "description": "Task page, sandbox: label; what the agent may do in Delta Agent itself."
+  },
+  "sandbox.api.read": {
+    "defaultMessage": "Reads only",
+    "description": "Task page, sandbox: the agent reads Delta Agent’s data and changes nothing."
+  },
+  "sandbox.api.task": {
+    "defaultMessage": "What a task may do",
+    "description": "Task page, sandbox: the agent has the usual rights of a task."
+  },
+  "sandbox.asked.label": {
+    "defaultMessage": "Asked",
+    "description": "Task page, sandbox: label; the hosts and pushes the agent asked for since it started, each with the answer."
+  },
+  "sandbox.commits.anyBranch": {
+    "defaultMessage": "On any branch of the repository",
+    "description": "Task page, sandbox: where the agent can commit."
+  },
+  "sandbox.commits.label": {
+    "defaultMessage": "Commits",
+    "description": "Task page, sandbox: label; Git commits."
+  },
+  "sandbox.commits.none": {
+    "defaultMessage": "None",
+    "description": "Task page, sandbox: the agent cannot commit."
+  },
+  "sandbox.commits.ownBranch": {
+    "defaultMessage": "Only on its own branch",
+    "description": "Task page, sandbox: where the agent can commit."
+  },
+  "sandbox.credentials.connection": {
+    "defaultMessage": "connection {name}",
+    "description": "Task page, sandbox: in a list of credentials. {name} is a connection’s name."
+  },
+  "sandbox.credentials.label": {
+    "defaultMessage": "Credentials",
+    "description": "Task page, sandbox: label; what the run is signed in to. Names, never values."
+  },
+  "sandbox.credentials.runToken": {
+    "defaultMessage": "a token for this run",
+    "description": "Task page, sandbox: in a list of credentials: the token for Delta Agent’s API."
+  },
+  "sandbox.credentials.service": {
+    "defaultMessage": "the connection {name}, without its token",
+    "description": "Task page, sandbox: in a list of what the sandbox holds. The token of this connection stays with Delta Agent."
+  },
+  "sandbox.credentials.signIn": {
+    "defaultMessage": "{agent} sign-in",
+    "description": "Task page, sandbox: {agent} is an agent CLI’s name."
+  },
+  "sandbox.from.agent": {
+    "defaultMessage": "kept down by the agent that started it",
+    "description": "Task page, sandbox: the limit was cut down to what the agent that started the task has or asked for."
+  },
+  "sandbox.from.maximum": {
+    "defaultMessage": "the server’s maximum",
+    "description": "Task page, sandbox: the limit was cut down to the highest the server allows."
+  },
+  "sandbox.from.project": {
+    "defaultMessage": "from the project",
+    "description": "Task page, sandbox: where a host or limit comes from."
+  },
+  "sandbox.from.server": {
+    "defaultMessage": "from the server",
+    "description": "Task page, sandbox: where a host or limit comes from; beside the value, and also in the forms."
+  },
+  "sandbox.from.task": {
+    "defaultMessage": "set for this task",
+    "description": "Task page, sandbox: where a host or limit comes from."
+  },
+  "sandbox.from.value": {
+    "defaultMessage": "{value} ({from})",
+    "description": "Task page, sandbox: {value} is a host or a limit, {from} says where it comes from, such as “from the project”."
+  },
+  "sandbox.hosts.directNote": {
+    "defaultMessage": "Not held to: the network is direct.",
+    "description": "Task page, sandbox: under the listed hosts when the project chose a direct network."
+  },
+  "sandbox.hosts.list": {
+    "defaultMessage": "Also listed",
+    "description": "Task page, sandbox: label of the other hosts the run may reach."
+  },
+  "sandbox.hosts.model": {
+    "defaultMessage": "Model",
+    "description": "Task page, sandbox: label of the hosts of the agent’s model and sign-in."
+  },
+  "sandbox.hosts.none": {
+    "defaultMessage": "None",
+    "description": "Task page, sandbox: no hosts in the list."
+  },
+  "sandbox.hosts.ownModel": {
+    "defaultMessage": "Set in the server’s configuration: {hosts}",
+    "description": "Task page, sandbox: under the model’s hosts. {hosts} are addresses."
+  },
+  "sandbox.intro": {
+    "defaultMessage": "What this run may reach. The sandbox is still being built.",
+    "description": "Task page, sandbox: first line of the panel."
+  },
+  "sandbox.limits.cpus": {
+    "defaultMessage": "{cpus} CPUs",
+    "description": "Task page, sandbox: {cpus} is a number as configured, such as 2 or 1.5."
+  },
+  "sandbox.limits.label": {
+    "defaultMessage": "Limits",
+    "description": "Task page, sandbox: label; processor and memory."
+  },
+  "sandbox.limits.memory": {
+    "defaultMessage": "{memory} of memory",
+    "description": "Task page, sandbox: {memory} is a size as configured, such as 8G."
+  },
+  "sandbox.limits.none": {
+    "defaultMessage": "No limits set",
+    "description": "Task page, sandbox: no processor or memory limit."
+  },
+  "sandbox.mode.follows": {
+    "defaultMessage": "The task’s own mode follows these rules in the sandbox.",
+    "description": "Task page, sandbox: under the mode when the task has another one (Auto-edit or the agent’s own settings)."
+  },
+  "sandbox.mode.label": {
+    "defaultMessage": "Mode",
+    "description": "Task page, sandbox: label of the permission mode whose rules the run follows."
+  },
+  "sandbox.more.hint": {
+    "defaultMessage": "{hosts} hosts",
+    "description": "Task page, sandbox: beside “Hosts and credentials”. {hosts} is a number."
+  },
+  "sandbox.more.title": {
+    "defaultMessage": "Hosts and credentials",
+    "description": "Task page, sandbox: opens the lists."
+  },
+  "sandbox.notEnforced": {
+    "defaultMessage": "Planned, not enforced yet: {rule}",
+    "description": "Task page, sandbox: under a rule that Delta Agent does not enforce yet. {rule} is the planned rule as a sentence part, such as “Only on its own branch”."
+  },
+  "sandbox.otherHosts.any": {
+    "defaultMessage": "Any host, private addresses included",
+    "description": "Task page, sandbox: network rule."
+  },
+  "sandbox.otherHosts.ask": {
+    "defaultMessage": "You are asked about a new host",
+    "description": "Task page, sandbox: network rule."
+  },
+  "sandbox.otherHosts.direct": {
+    "defaultMessage": "Direct network: every host, no control per host",
+    "description": "Task page, sandbox: network rule when the project chose a direct network."
+  },
+  "sandbox.otherHosts.directNote": {
+    "defaultMessage": "The project chose this. The run also reaches private addresses and this network.",
+    "description": "Task page, sandbox: under “Direct network”."
+  },
+  "sandbox.otherHosts.label": {
+    "defaultMessage": "Network",
+    "description": "Task page, sandbox: label; what the agent reaches on the internet."
+  },
+  "sandbox.otherHosts.public": {
+    "defaultMessage": "Any public host; private addresses only when listed",
+    "description": "Task page, sandbox: network rule."
+  },
+  "sandbox.otherHosts.refuse": {
+    "defaultMessage": "Its model and the listed hosts; others are refused",
+    "description": "Task page, sandbox: network rule. The list is under “Hosts and credentials”."
+  },
+  "sandbox.personal.label": {
+    "defaultMessage": "Your own files",
+    "description": "Task page, sandbox: label of the person’s own agent instructions and skills."
+  },
+  "sandbox.personal.read": {
+    "defaultMessage": "Agent instructions and skills, read-only",
+    "description": "Task page, sandbox: what the run gets of the person’s own files."
+  },
+  "sandbox.push.agent": {
+    "defaultMessage": "Only the agent’s own settings hold it back",
+    "description": "Task page, sandbox: Delta Agent does not stop a push."
+  },
+  "sandbox.push.ask": {
+    "defaultMessage": "You are asked each time",
+    "description": "Task page, sandbox: what happens when the agent pushes."
+  },
+  "sandbox.push.label": {
+    "defaultMessage": "Push",
+    "description": "Task page, sandbox: label; git push."
+  },
+  "sandbox.push.none": {
+    "defaultMessage": "None",
+    "description": "Task page, sandbox: the agent cannot push."
+  },
+  "sandbox.push.ownBranch": {
+    "defaultMessage": "Its own branch, never a protected one",
+    "description": "Task page, sandbox: what the agent may push."
+  },
+  "sandbox.secrets.ask": {
+    "defaultMessage": "You are asked each time",
+    "description": "Task page, sandbox: what happens when the agent wants such a secret."
+  },
+  "sandbox.secrets.label": {
+    "defaultMessage": "Secrets that ask",
+    "description": "Task page, sandbox: label; project secrets set to “always ask”."
+  },
+  "sandbox.secrets.none": {
+    "defaultMessage": "None",
+    "description": "Task page, sandbox: the agent gets no secrets."
+  },
+  "sandbox.secrets.refuse": {
+    "defaultMessage": "Refused without asking",
+    "description": "Task page, sandbox: what happens when the agent wants such a secret."
+  },
+  "sandbox.shared.agentHome": {
+    "defaultMessage": "The agent’s home folder with its sign-in, with tasks of the same agent",
+    "description": "Task page, sandbox: a folder that is shared."
+  },
+  "sandbox.shared.git": {
+    "defaultMessage": "The Git folder, with the repository’s other tasks",
+    "description": "Task page, sandbox: a folder that is shared."
+  },
+  "sandbox.shared.home": {
+    "defaultMessage": "The agent’s home folder, with all tasks",
+    "description": "Task page, sandbox: a folder that is shared, for a run of an earlier version."
+  },
+  "sandbox.shared.label": {
+    "defaultMessage": "Shared",
+    "description": "Task page, sandbox: label of folders that other tasks use too."
+  },
+  "sandbox.shared.signIn": {
+    "defaultMessage": "The agent’s sign-in folder, with tasks of the same agent",
+    "description": "Task page, sandbox: a folder that is shared."
+  },
+  "sandbox.title": {
+    "defaultMessage": "Sandbox",
+    "description": "Task page, sandbox: title of the panel with what the run may reach."
+  },
+  "sandbox.tools.agent": {
+    "defaultMessage": "Only the agent’s own settings hold them back",
+    "description": "Task page, sandbox: Delta Agent does not stop a tool."
+  },
+  "sandbox.tools.allButAsk": {
+    "defaultMessage": "All, except those set to ask",
+    "description": "Task page, sandbox: which tools the agent may use."
+  },
+  "sandbox.tools.allowed": {
+    "defaultMessage": "Allowed tools; the rest is refused",
+    "description": "Task page, sandbox: which tools the agent may use."
+  },
+  "sandbox.tools.allowedAsk": {
+    "defaultMessage": "Allowed tools; you are asked about the rest",
+    "description": "Task page, sandbox: which tools the agent may use."
+  },
+  "sandbox.tools.label": {
+    "defaultMessage": "Connection tools",
+    "description": "Task page, sandbox: label; tools of the project’s connections, such as an issue tracker."
+  },
+  "sandbox.tools.read": {
+    "defaultMessage": "Only tools that read",
+    "description": "Task page, sandbox: which tools the agent may use."
+  },
+  "sandbox.unreadable": {
+    "defaultMessage": "The sandbox this run started from cannot be read. Its token only reads Delta Agent’s API.",
+    "description": "Task page, sandbox: shown instead of the rules when the stored data is damaged."
+  },
+  "sandbox.waiting": {
+    "defaultMessage": "{count, plural, one {# rule below is not enforced yet: the line under it says what is planned.} other {# rules below are not enforced yet: the line under each says what is planned.}}",
+    "description": "Task page, sandbox: second sentence of the first line."
+  },
+  "sandbox.webSearch.agentNote": {
+    "defaultMessage": "Switched off in the agent’s own settings. The sandbox itself cannot hold this.",
+    "description": "Note under the web search rule of a task’s sandbox. The search runs at the agent’s provider, so only a setting of the agent’s own program switches it off; an agent that starts its program again could leave that out."
+  },
+  "sandbox.webSearch.label": {
+    "defaultMessage": "Web search",
+    "description": "Label of a rule in a task’s sandbox: the web search the agent runs at its provider."
+  },
+  "sandbox.webSearch.none": {
+    "defaultMessage": "Off",
+    "description": "Value of the web search rule in a task’s sandbox: the agent cannot search the web at its provider."
+  },
+  "sandbox.webSearch.provider": {
+    "defaultMessage": "At the agent’s provider, past the hosts here",
+    "description": "Value of the web search rule in a task’s sandbox: the agent may search the web; its provider does the searching, so the list of hosts does not apply."
+  },
+  "sandbox.workspace.label": {
+    "defaultMessage": "Workspace",
+    "description": "Task page, sandbox: label; the folder the agent works in."
+  },
+  "sandbox.workspace.read": {
+    "defaultMessage": "Read only",
+    "description": "Task page, sandbox: the workspace is read-only."
+  },
+  "sandbox.workspace.readArtifacts": {
+    "defaultMessage": "Read only, except the folder for artifacts",
+    "description": "Task page, sandbox: the workspace is read-only."
+  },
+  "sandbox.workspace.write": {
+    "defaultMessage": "Can be changed",
+    "description": "Task page, sandbox: the workspace is writable."
+  },
+  "sandboxAsk.announce": {
+    "defaultMessage": "{count, plural, one {This task asks for something outside its sandbox.} other {This task asks for # things outside its sandbox.}}",
+    "description": "Read out by a screen reader when a question of a sandboxed task appears."
+  },
+  "sandboxAsk.chip.label": {
+    "defaultMessage": "asks to leave its sandbox",
+    "description": "Small chip on a task: it waits for a person to allow a new host, a push, a tool or a connection. Lowercase fragment after an icon."
+  },
+  "sandboxAsk.chip.title": {
+    "defaultMessage": "{count, plural, one {The agent asks for something outside its sandbox. Open the task to answer.} other {The agent asks for # things outside its sandbox. Open the task to answer.}}",
+    "description": "Tooltip of a chip on a task whose sandbox asks something."
+  },
+  "sandboxAsk.connection.note": {
+    "defaultMessage": "Delta Agent asks this once per task.",
+    "description": "Beside the buttons of a question about an API connection."
+  },
+  "sandboxAsk.connection.title": {
+    "defaultMessage": "This task wants to use {connection}",
+    "description": "{connection} is the name of an API connection, set in a code style."
+  },
+  "sandboxAsk.connection.what": {
+    "defaultMessage": "The agent gets the connection’s credentials, and its sandbox opens the connection’s own host.",
+    "description": "Line in a question about an API connection: what a yes does."
+  },
+  "sandboxAsk.doing.label": {
+    "defaultMessage": "What the agent was doing",
+    "description": "Label above the agent's last command, in a question of a sandboxed task."
+  },
+  "sandboxAsk.forProject": {
+    "defaultMessage": "Always in this project",
+    "description": "Button: allow the host, the tool or the connection for every task of the project."
+  },
+  "sandboxAsk.forTask": {
+    "defaultMessage": "For this task",
+    "description": "Button: allow the host, the tool or the connection for this task only."
+  },
+  "sandboxAsk.host.note": {
+    "defaultMessage": "The command waits up to 30 seconds. After that it fails, and the agent gets your answer as a message.",
+    "description": "Beside the buttons of a question about a new host."
+  },
+  "sandboxAsk.host.own": {
+    "defaultMessage": "This is on the machine the task runs on ({address}), not on the internet.",
+    "description": "Warning in a question about a new host. {address} is an IP address."
+  },
+  "sandboxAsk.host.private": {
+    "defaultMessage": "This is inside a private network ({address}), not on the internet.",
+    "description": "Warning in a question about a new host. {address} is an IP address."
+  },
+  "sandboxAsk.host.title": {
+    "defaultMessage": "This task wants to reach {host}",
+    "description": "{host} is a host and port, set in a code style."
+  },
+  "sandboxAsk.label": {
+    "defaultMessage": "What the sandbox of this task asks",
+    "description": "Name of the region with the questions of a sandboxed task, for a screen reader."
+  },
+  "sandboxAsk.no": {
+    "defaultMessage": "No",
+    "description": "Button: refuse what a sandboxed task asks for."
+  },
+  "sandboxAsk.push.note": {
+    "defaultMessage": "Delta Agent pushes it, never forced. A later commit asks again.",
+    "description": "Beside the buttons of a question about a push."
+  },
+  "sandboxAsk.push.title": {
+    "defaultMessage": "This task wants to push {branch}",
+    "description": "{branch} is a Git branch, set in a code style."
+  },
+  "sandboxAsk.push.what": {
+    "defaultMessage": "{count, plural, =0 {Up to commit {commit}.} one {One new commit: {commit}.} other {# new commits, up to {commit}.}}",
+    "description": "Line in a question about a push. {commit} is a short commit id."
+  },
+  "sandboxAsk.push.yes": {
+    "defaultMessage": "Push",
+    "description": "Button: push the task's branch."
+  },
+  "sandboxAsk.reason.label": {
+    "defaultMessage": "Reason the agent gave",
+    "description": "Label of the agent's own words in a question about a push or a connection."
+  },
+  "sandboxAsk.status.allowedProject": {
+    "defaultMessage": "allowed, always in this project",
+    "description": "Lowercase, after a connection or a tool in the sandbox panel."
+  },
+  "sandboxAsk.status.allowedTask": {
+    "defaultMessage": "allowed for this task",
+    "description": "Lowercase, after a connection or a tool in the sandbox panel."
+  },
+  "sandboxAsk.status.denied": {
+    "defaultMessage": "refused",
+    "description": "Lowercase, after a host or branch in the sandbox panel: a person said no."
+  },
+  "sandboxAsk.status.notPushed": {
+    "defaultMessage": "allowed, but not pushed: {reason}",
+    "description": "Lowercase, after a branch in the sandbox panel. {reason} is what went wrong, in English."
+  },
+  "sandboxAsk.status.pending": {
+    "defaultMessage": "waits for an answer",
+    "description": "Lowercase, after a host or branch in the sandbox panel."
+  },
+  "sandboxAsk.status.project": {
+    "defaultMessage": "open, always in this project",
+    "description": "Lowercase, after a host in the sandbox panel."
+  },
+  "sandboxAsk.status.pushed": {
+    "defaultMessage": "pushed",
+    "description": "Lowercase, after a branch in the sandbox panel."
+  },
+  "sandboxAsk.status.task": {
+    "defaultMessage": "open for this task",
+    "description": "Lowercase, after a host in the sandbox panel."
+  },
+  "sandboxAsk.toast.granted": {
+    "defaultMessage": "{what} is allowed for this task.",
+    "description": "{what} is the name of a tool or a connection."
+  },
+  "sandboxAsk.toast.grantedLater": {
+    "defaultMessage": "{what} is allowed. The agent hears it as soon as it can take a message.",
+    "description": "{what} is the name of a tool or a connection."
+  },
+  "sandboxAsk.toast.open": {
+    "defaultMessage": "{host} is open for this task.",
+    "description": "{host} is a host and port."
+  },
+  "sandboxAsk.toast.openLater": {
+    "defaultMessage": "{host} is open. The agent hears it as soon as it can take a message.",
+    "description": "{host} is a host and port."
+  },
+  "sandboxAsk.toast.pushFailed": {
+    "defaultMessage": "{branch} was not pushed: {reason}",
+    "description": "{branch} is a Git branch, {reason} what went wrong, in English."
+  },
+  "sandboxAsk.toast.pushRefused": {
+    "defaultMessage": "{branch} is not pushed.",
+    "description": "Toast after a no. {branch} is a Git branch."
+  },
+  "sandboxAsk.toast.pushed": {
+    "defaultMessage": "Pushed {branch}.",
+    "description": "{branch} is a Git branch."
+  },
+  "sandboxAsk.toast.refused": {
+    "defaultMessage": "{host} stays closed for this task.",
+    "description": "Toast after a no. {host} is a host and port."
+  },
+  "sandboxAsk.toast.withheld": {
+    "defaultMessage": "{what} is not allowed for this task.",
+    "description": "Toast after a no. {what} is the name of a tool or a connection."
+  },
+  "sandboxAsk.tool.input": {
+    "defaultMessage": "What it sends",
+    "description": "Label above the input of a tool, in a question of a sandboxed task."
+  },
+  "sandboxAsk.tool.inputCut": {
+    "defaultMessage": "What it sends (only the start is shown)",
+    "description": "Label above the input of a tool, in a question of a sandboxed task, when it is too long to show."
+  },
+  "sandboxAsk.tool.note": {
+    "defaultMessage": "The call waits up to 30 seconds. After that it fails, and the agent gets your answer as a message. A yes counts for every call of this tool, until the tool changes.",
+    "description": "Beside the buttons of a question about a tool."
+  },
+  "sandboxAsk.tool.title": {
+    "defaultMessage": "This task wants to call {tool} of {connection}",
+    "description": "{tool} is the name of an MCP server's tool and {connection} the name of the connection, both set in a code style."
+  },
+  "sandboxField.cpus.label": {
+    "defaultMessage": "Processors",
+    "description": "Project settings, sandbox: label of a field with a number of CPUs, also in the form for a new task."
+  },
+  "sandboxField.descriptionAdmin": {
+    "defaultMessage": "Only an admin can change this.",
+    "description": "Project settings, the sandbox: for a member."
+  },
+  "sandboxField.history.created": {
+    "defaultMessage": "Created: {to}, by {who} on {date}",
+    "description": "Project settings, sandbox or host: the choice when the project was created. {to} is “In the sandbox” or “On the host”."
+  },
+  "sandboxField.history.move": {
+    "defaultMessage": "{from} → {to}, by {who} on {date}",
+    "description": "Project settings, sandbox or host: one change. {from} and {to} are “In the sandbox” or “On the host”."
+  },
+  "sandboxField.history.note": {
+    "defaultMessage": "Note: {note}",
+    "description": "Project settings, sandbox or host: the note that a change to the host brought."
+  },
+  "sandboxField.history.noteChanged": {
+    "defaultMessage": "Note changed, by {who} on {date}",
+    "description": "Project settings, sandbox or host: only the note of a project on the host changed."
+  },
+  "sandboxField.history.title": {
+    "defaultMessage": "{count, plural, one {History: 1 entry} other {History: {count} entries}}",
+    "description": "Project settings, sandbox or host: opens the list of changes."
+  },
+  "sandboxField.hosts.description": {
+    "defaultMessage": "One per line. Without a port it opens 80 and 443. A private address opens only when its exact name or address is listed; *.example.com opens public addresses only.",
+    "description": "Project settings, sandbox: hint under a list of hosts, also in the form for a new task."
+  },
+  "sandboxField.hosts.label": {
+    "defaultMessage": "Hosts of this project",
+    "description": "Project settings, sandbox: label of a text field with one host per line."
+  },
+  "sandboxField.hosts.server": {
+    "defaultMessage": "Added to the server’s: {hosts}",
+    "description": "Project settings, sandbox: under the project’s hosts. {hosts} is a list of hosts."
+  },
+  "sandboxField.hosts.serverNone": {
+    "defaultMessage": "The server lists no hosts.",
+    "description": "Project settings, sandbox: under the project’s hosts."
+  },
+  "sandboxField.limit.hint": {
+    "defaultMessage": "Empty: {value}.",
+    "description": "Project settings, sandbox: hint under a limit. {value} is the limit that holds when the field is empty."
+  },
+  "sandboxField.limit.hintMax": {
+    "defaultMessage": "Empty: {value}. At most {maximum}.",
+    "description": "Project settings, sandbox: hint under a limit. {value} holds when the field is empty, {maximum} is the most the server allows."
+  },
+  "sandboxField.limit.none": {
+    "defaultMessage": "no limit",
+    "description": "Project settings, sandbox: inside “Empty: no limit.”"
+  },
+  "sandboxField.memory.label": {
+    "defaultMessage": "Memory",
+    "description": "Project settings, sandbox: label of a field with a size such as 8G, also in the form for a new task."
+  },
+  "sandboxField.move.host": {
+    "defaultMessage": "Change to the host…",
+    "description": "Project settings, sandbox or host: button that opens the preview."
+  },
+  "sandboxField.move.sandbox": {
+    "defaultMessage": "Change to the sandbox…",
+    "description": "Project settings, sandbox or host: button that opens the preview."
+  },
+  "sandboxField.network.direct": {
+    "defaultMessage": "Direct, without control per host",
+    "description": "Project settings, sandbox: option: the container engine’s own network."
+  },
+  "sandboxField.network.directHint": {
+    "defaultMessage": "Tasks then reach every host, private addresses on your network included, and the hosts below hold nothing back. Use it for tools that cannot work through a proxy. Read only keeps reaching its model alone.",
+    "description": "Project settings, sandbox: warning when the direct network is chosen."
+  },
+  "sandboxField.network.directNoContainers": {
+    "defaultMessage": "A direct network needs containers, which are off on this server. New tasks will fail to start, except in Read only.",
+    "description": "Project settings, sandbox: warning when the direct network is chosen and containers are off. Read only is a permission mode."
+  },
+  "sandboxField.network.directTitle": {
+    "defaultMessage": "No control per host",
+    "description": "Project settings, sandbox: title of a warning."
+  },
+  "sandboxField.network.gateway": {
+    "defaultMessage": "Through Delta Agent, per host",
+    "description": "Project settings, sandbox: option: Delta Agent decides for each host."
+  },
+  "sandboxField.network.gatewayHint": {
+    "defaultMessage": "Ask first and Unattended reach the model and the hosts below. Full auto reaches every public host.",
+    "description": "Project settings, sandbox: hint under the network picker. Names of permission modes."
+  },
+  "sandboxField.network.label": {
+    "defaultMessage": "Network",
+    "description": "Project settings, sandbox: label of a picker."
+  },
+  "sandboxField.noContainers": {
+    "defaultMessage": "Containers are off on this server. New tasks then start with bubblewrap, which needs Linux; where it does not work, and on every runner, they fail to start. Settings › Health shows whether it works here.",
+    "description": "Note under the checkbox while it is on and containers are off. bubblewrap is a program: keep its name. Settings › Health is a place in the panel."
+  },
+  "sandboxField.note.add": {
+    "defaultMessage": "Add a note…",
+    "description": "Project settings, a project on the host: button that opens a field for a note, such as why it runs there."
+  },
+  "sandboxField.note.change": {
+    "defaultMessage": "Change the note…",
+    "description": "Project settings, a project on the host: button that opens the note."
+  },
+  "sandboxField.personal.description": {
+    "defaultMessage": "Tasks with a home folder of their own get a read-only copy from the account Delta Agent runs as on that machine. Files that can hold a sign-in, and links that lead elsewhere, stay out; the task’s conversation names them.",
+    "description": "Hint under that checkbox. “Account” is the user account of the operating system."
+  },
+  "sandboxField.personal.label": {
+    "defaultMessage": "Bring my own agent instructions and skills",
+    "description": "Checkbox in a project’s settings, under the sandbox checkbox while that is on."
+  },
+  "sandboxField.state.host": {
+    "defaultMessage": "New tasks follow the permission settings of each agent CLI.",
+    "description": "Project settings, sandbox or host: after the state of a project on the host."
+  },
+  "sandboxField.state.sandbox": {
+    "defaultMessage": "Delta Agent limits what new tasks reach: files, hosts, secrets and memory.",
+    "description": "Project settings, the sandbox: after the state of a project in the sandbox."
+  },
+  "sandboxField.title": {
+    "defaultMessage": "Where tasks run",
+    "description": "Project settings, sandbox or host: heading."
+  },
+  "sandboxMove.chip.host": {
+    "defaultMessage": "Host",
+    "description": "Mark on a task: it runs on the host, with the agent CLI's own permission settings."
+  },
+  "sandboxMove.chip.host.title": {
+    "defaultMessage": "Runs on the host, with the agent CLI’s own permission settings",
+    "description": "Tooltip of the mark Host on a task."
+  },
+  "sandboxMove.chip.prefix": {
+    "defaultMessage": "Runs in:",
+    "description": "Read by screen readers before Sandbox or Host on a task."
+  },
+  "sandboxMove.chip.sandbox": {
+    "defaultMessage": "Sandbox",
+    "description": "Mark on a task: it runs in Delta Agent's sandbox."
+  },
+  "sandboxMove.chip.sandbox.title": {
+    "defaultMessage": "Runs in Delta Agent’s sandbox",
+    "description": "Tooltip of the mark Sandbox on a task."
+  },
+  "sandboxMove.choose.label": {
+    "defaultMessage": "Mode for {name}",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: label of the select for a schedule or trigger. {name} is its name."
+  },
+  "sandboxMove.choose.missing": {
+    "defaultMessage": "Choose a mode.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: error under the select."
+  },
+  "sandboxMove.choose.placeholder": {
+    "defaultMessage": "Choose a mode",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: nothing chosen yet."
+  },
+  "sandboxMove.confirm.host": {
+    "defaultMessage": "Change to the host",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: button that confirms."
+  },
+  "sandboxMove.confirm.note": {
+    "defaultMessage": "Save note",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: button when only the note changes."
+  },
+  "sandboxMove.confirm.sandbox": {
+    "defaultMessage": "Change to the sandbox",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: button that confirms."
+  },
+  "sandboxMove.done.host": {
+    "defaultMessage": "{name} now runs new tasks on the host",
+    "description": "Toast after a project changed to the host. {name} is the project."
+  },
+  "sandboxMove.done.note": {
+    "defaultMessage": "The note on {name} is saved",
+    "description": "Toast after the note of a project on the host changed. {name} is the project."
+  },
+  "sandboxMove.done.sandbox": {
+    "defaultMessage": "{name} now runs new tasks in the sandbox",
+    "description": "Toast after a project changed to the sandbox. {name} is the project."
+  },
+  "sandboxMove.effect.accepted": {
+    "defaultMessage": "Accepted for this server.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.commands": {
+    "defaultMessage": "Every agent can now run commands. It still changes nothing.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.customAgent": {
+    "defaultMessage": "On the host an agent you added has no modes, so it follows its own settings.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.editedSince": {
+    "defaultMessage": "Somebody changed it since then, so it stays.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.hostAdded": {
+    "defaultMessage": "{host} goes on the project’s list of hosts.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.hostFull": {
+    "defaultMessage": "Stops working: the project’s list of hosts is full, so {host} is not added.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.hostInvalid": {
+    "defaultMessage": "Stops working: the list of hosts cannot hold this address.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.hostListed": {
+    "defaultMessage": "{host} is on the project’s list of hosts already.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.hostPrivate": {
+    "defaultMessage": "Stops working. {host} is on this machine or a private network: add it to the project’s hosts yourself if tasks need it.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.hostRemoved": {
+    "defaultMessage": "{host} leaves the project’s list of hosts.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.inherits": {
+    "defaultMessage": "It follows the project, as it does now.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.madeSince": {
+    "defaultMessage": "It was made while the project ran in the sandbox, so it stays.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.noMachine": {
+    "defaultMessage": "It keeps the public internet, but loses your home folder, this machine’s services and the local network.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.noQuestions": {
+    "defaultMessage": "Edits and commands no longer ask. A new host, a push or a secret that asks still does.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.onHostAsk": {
+    "defaultMessage": "Stays Ask first. On the host the agent asks before edits and commands, and your approval rules answer.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what a mode means on the host for one row that keeps it. Read only, Ask first, Sandboxed and Full auto are permission modes."
+  },
+  "sandboxMove.effect.onHostFull": {
+    "defaultMessage": "Stays Full auto. On the host nothing limits the agent then.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what a mode means on the host for one row that keeps it. Read only, Ask first, Sandboxed and Full auto are permission modes."
+  },
+  "sandboxMove.effect.onHostReadOnly": {
+    "defaultMessage": "Stays Read only. On the host the agent CLI keeps to that itself, and some then run no commands.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what a mode means on the host for one row that keeps it. Read only, Ask first, Sandboxed and Full auto are permission modes."
+  },
+  "sandboxMove.effect.onHostUnattended": {
+    "defaultMessage": "Stays the same mode, called Sandboxed on the host. Each agent CLI then uses its own limits, and OpenCode runs no commands.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what a mode means on the host for one row that keeps it. Read only, Ask first, Sandboxed and Full auto are permission modes."
+  },
+  "sandboxMove.effect.ownRules": {
+    "defaultMessage": "The sandbox decides what it may do. Each agent’s own settings no longer do.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.ownRulesChoose": {
+    "defaultMessage": "It now follows each agent’s own settings, which the sandbox does not use. Choose what it becomes.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.ownRulesChosen": {
+    "defaultMessage": "It followed each agent’s own settings. An admin chose what it became.",
+    "description": "History of a project's changes between sandbox and host: what changed for a schedule or trigger."
+  },
+  "sandboxMove.effect.restored": {
+    "defaultMessage": "Gets back the mode it had on the host before.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.ruleOff": {
+    "defaultMessage": "It is switched off, and stays off.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.ruleStops": {
+    "defaultMessage": "Stops working: the sandbox does not ask about commands or edits.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.ruleWorks": {
+    "defaultMessage": "Answers permission questions again.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.stays": {
+    "defaultMessage": "Stays accepted for this server. Take it back in Settings.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.toolAllowed": {
+    "defaultMessage": "These tools are set to Allow: {tools}.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.toolDecided": {
+    "defaultMessage": "Somebody decided about these tools already, and that stays.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.toolStops": {
+    "defaultMessage": "Stops working: this server is no connection of the project.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.toolUnknown": {
+    "defaultMessage": "Stops working: Delta Agent has not read the tools of this connection yet. Set them in the project’s connections.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.toolUnset": {
+    "defaultMessage": "Nobody has decided about these tools again: {tools}.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.trustRemoved": {
+    "defaultMessage": "No longer trusted: the agent asks again.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.trusted": {
+    "defaultMessage": "Trusted for this project.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.effect.unattended": {
+    "defaultMessage": "Commits now work, and OpenCode can run commands.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what changes for one row. "
+  },
+  "sandboxMove.engine.blocked": {
+    "defaultMessage": "The sandbox cannot start on this machine, so the project cannot change to it yet. Solve this first:",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: above the finding and its fix."
+  },
+  "sandboxMove.engine.title": {
+    "defaultMessage": "Whether the sandbox can start",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: name of the section with what was found on the machine."
+  },
+  "sandboxMove.engine.unsure": {
+    "defaultMessage": "Delta Agent could not confirm that the sandbox starts where this project runs:",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: above the finding."
+  },
+  "sandboxMove.full.description": {
+    "defaultMessage": "{count, plural, one {One setting below stays} other {{count} settings below stay}} on Full auto. Agents can then reach your files, this machine’s services and the network without asking.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: warning. Full auto is a permission mode; {count} is how many rows have it."
+  },
+  "sandboxMove.full.title": {
+    "defaultMessage": "Full auto has no limits on the host",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: title of a warning."
+  },
+  "sandboxMove.group.profiles": {
+    "defaultMessage": "Agent profiles",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: heading."
+  },
+  "sandboxMove.group.project": {
+    "defaultMessage": "Project defaults",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: heading."
+  },
+  "sandboxMove.group.rules": {
+    "defaultMessage": "Approval rules",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: heading."
+  },
+  "sandboxMove.group.schedules": {
+    "defaultMessage": "Schedules",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: heading."
+  },
+  "sandboxMove.group.settled": {
+    "defaultMessage": "Settled with the change",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: heading in the history: the warning and the folders an admin accepted."
+  },
+  "sandboxMove.group.templates": {
+    "defaultMessage": "Templates",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: heading."
+  },
+  "sandboxMove.group.triggers": {
+    "defaultMessage": "Triggers",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: heading."
+  },
+  "sandboxMove.host.task": {
+    "defaultMessage": "This task runs with the agent CLI’s own permission settings. They decide what it may do on the machine.",
+    "description": "Task page, panel On the host."
+  },
+  "sandboxMove.intro.host": {
+    "defaultMessage": "This is everything that changes. What the last change to the sandbox altered gets its old value back, unless somebody changed it since.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: description."
+  },
+  "sandboxMove.intro.note": {
+    "defaultMessage": "This project runs its tasks on the host. A note can say why, or what to look out for.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: description when a project on the host only gets another note."
+  },
+  "sandboxMove.intro.sandbox": {
+    "defaultMessage": "This is everything that changes. Nothing changes until you confirm, and you can change it back at any time.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: description."
+  },
+  "sandboxMove.loading": {
+    "defaultMessage": "Looking up what changes…",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: while it loads."
+  },
+  "sandboxMove.mode.inherits": {
+    "defaultMessage": "Project’s mode",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: a template or agent profile without a mode of its own."
+  },
+  "sandboxMove.moving": {
+    "defaultMessage": "Saving…",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: the button while the change is made."
+  },
+  "sandboxMove.name.default": {
+    "defaultMessage": "Tasks people start",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: the project's default permission mode."
+  },
+  "sandboxMove.name.unattended": {
+    "defaultMessage": "Automations",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: the project's default permission mode for schedules and triggers."
+  },
+  "sandboxMove.none": {
+    "defaultMessage": "No stored value changes.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: when the list is empty."
+  },
+  "sandboxMove.note.by": {
+    "defaultMessage": "{who}, {date}",
+    "description": "Who wrote the note about a project on the host, and when; stands after the note."
+  },
+  "sandboxMove.note.description": {
+    "defaultMessage": "For example why it runs there. Everyone who opens one of its tasks can read it.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: under the note field."
+  },
+  "sandboxMove.note.label": {
+    "defaultMessage": "Note",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: field for what to know about this project running on the host."
+  },
+  "sandboxMove.row.next": {
+    "defaultMessage": "Becomes:",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: read by screen readers before the new mode."
+  },
+  "sandboxMove.row.now": {
+    "defaultMessage": "Now:",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: read by screen readers before the current mode."
+  },
+  "sandboxMove.row.off": {
+    "defaultMessage": "Off",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: badge on a paused schedule or trigger, or a rule that is switched off."
+  },
+  "sandboxMove.settle.note": {
+    "defaultMessage": "Optional. Without this, a task can stop at one of these questions until someone answers.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: under that heading."
+  },
+  "sandboxMove.settle.title": {
+    "defaultMessage": "Settle now what would stop each first task",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: heading."
+  },
+  "sandboxMove.someone": {
+    "defaultMessage": "an admin",
+    "description": "Stands for the person who made a change when no name is known."
+  },
+  "sandboxMove.stale.description": {
+    "defaultMessage": "Nothing was changed. Below is how it is now: look again and confirm.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: the server refused the move."
+  },
+  "sandboxMove.stale.title": {
+    "defaultMessage": "Something changed since you opened this",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: the server refused the move."
+  },
+  "sandboxMove.state.host": {
+    "defaultMessage": "On the host",
+    "description": "Where a project's new tasks run: on the machine itself, with each agent CLI's own permission settings. Also an option in the form for a new project and a panel title."
+  },
+  "sandboxMove.state.sandbox": {
+    "defaultMessage": "In the sandbox",
+    "description": "Where a project's new tasks run; also an option in the form for a new project."
+  },
+  "sandboxMove.stays.running": {
+    "defaultMessage": "Tasks that run now finish in the sandbox.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: list."
+  },
+  "sandboxMove.stays.settings": {
+    "defaultMessage": "Hosts and limits that an admin set for the sandbox are kept for a next time.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: list."
+  },
+  "sandboxMove.stays.title": {
+    "defaultMessage": "What this leaves as it is",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: heading."
+  },
+  "sandboxMove.stays.warning": {
+    "defaultMessage": "An accepted warning of Claude Code stays accepted for the server. Take it back in Settings.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: list."
+  },
+  "sandboxMove.tasks": {
+    "defaultMessage": "{live, plural, =0 {No task runs now.} one {1 running task finishes the way it started.} other {{live} running tasks finish the way they started.}} {queued, plural, =0 {} one {1 queued task follows the project.} other {{queued} queued tasks follow the project.}}",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: what happens to its tasks."
+  },
+  "sandboxMove.title.host": {
+    "defaultMessage": "Run the tasks of {name} on the host",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: title. {name} is the project."
+  },
+  "sandboxMove.title.note": {
+    "defaultMessage": "Note on {name}",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: title when a project on the host only gets another note. {name} is the project."
+  },
+  "sandboxMove.title.sandbox": {
+    "defaultMessage": "Run the tasks of {name} in the sandbox",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: title. {name} is the project."
+  },
+  "sandboxMove.trust.already": {
+    "defaultMessage": "Trusted already.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: under that checkbox."
+  },
+  "sandboxMove.trust.description": {
+    "defaultMessage": "It otherwise asks about this folder before its first task works.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: under that checkbox."
+  },
+  "sandboxMove.trust.label": {
+    "defaultMessage": "Trust {path} for {agent}",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: checkbox. {path} is the project's folder, {agent} an agent CLI."
+  },
+  "sandboxMove.warning.description": {
+    "defaultMessage": "Claude Code warns about this before it works in the sandbox, in every mode. The sandbox holds it instead. You accept this for every sandboxed Claude task on this server.",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: under that checkbox."
+  },
+  "sandboxMove.warning.label": {
+    "defaultMessage": "Let Claude Code skip its own permission checks",
+    "description": "Dialog that shows everything that changes when a project goes to the sandbox or to the host: checkbox: accepts Claude Code's warning for the server."
   },
   "saveAsMenu.button.label": {
     "defaultMessage": "More",
@@ -26404,6 +27898,26 @@
     "defaultMessage": "Container sandbox",
     "description": "Settings › Health: the title of the check that an agent CLI's own command sandbox (bubblewrap) runs inside a task container."
   },
+  "server.health.container.sandboxSignIn.fix": {
+    "defaultMessage": "Sign it in for the sandbox",
+    "description": "Settings › Health: a fix; the command is shown beside it."
+  },
+  "server.health.container.sandboxSignIn.missing": {
+    "defaultMessage": "sandbox: {kind} is not signed in for its sandboxed tasks",
+    "description": "Settings › Health: {kind} is the agent's kind, such as codex."
+  },
+  "server.health.container.sandboxSignIn.missing.explain": {
+    "defaultMessage": "In a project with the sandbox on, {agent} signs in apart from the container home. Its tasks there do not start without a sign-in. Nothing is wrong if you use {agent} only in other projects.",
+    "description": "Settings › Health: what the missing sign-in means. {agent} is an agent CLI's name."
+  },
+  "server.health.container.sandboxSignIn.ok": {
+    "defaultMessage": "sandbox: {kind} is signed in for its sandboxed tasks",
+    "description": "Settings › Health: {kind} is the agent's kind, such as codex."
+  },
+  "server.health.container.sandboxSignIn.title": {
+    "defaultMessage": "{agent} in projects with the sandbox on",
+    "description": "Settings › Health: the title of a check. {agent} is an agent CLI's name."
+  },
   "server.health.container.signIn.title": {
     "defaultMessage": "{agent} in containers",
     "description": "Settings › Health: the title of an agent CLI's sign-in check inside task containers. {agent} is a product name."
@@ -26803,6 +28317,10 @@
   "server.health.place.notifications": {
     "defaultMessage": "Notifications",
     "description": "Settings › Health: a place in the panel a fix links to (Settings › Notifications)."
+  },
+  "server.health.place.runners": {
+    "defaultMessage": "Settings › Remote runners",
+    "description": "Settings › Health: a place in the panel a fix links to."
   },
   "server.health.place.secrets": {
     "defaultMessage": "Settings › Secrets",
@@ -27264,6 +28782,102 @@
     "defaultMessage": "Linux-only protections",
     "description": "Settings › Health: the title of the note that names the protections this system does not have."
   },
+  "server.health.security.projectSandbox.agentUser": {
+    "defaultMessage": "agents run as another user ([agent_user] name), and bubblewrap cannot start as that user",
+    "description": "Settings › Health: a check's finding. [agent_user] name is a setting: keep it. bubblewrap is a program."
+  },
+  "server.health.security.projectSandbox.agentUser.unused": {
+    "defaultMessage": "[agent_user] is for projects on the host and keeps working there. For a project in the sandbox, [container] is its alternative.",
+    "description": "Settings › Health: what it means that agents run as their own user, while no project uses the sandbox. [agent_user] and [container] are config.toml sections: keep them."
+  },
+  "server.health.security.projectSandbox.agentUser.used": {
+    "defaultMessage": "{count, plural, one {# project runs tasks in the sandbox. They fail} other {# projects run tasks in the sandbox. They fail}} at start; they never run on the host instead. [agent_user] is for projects on the host; for the sandbox, [container] is its alternative.",
+    "description": "Settings › Health: what it means that agents run as their own user, while projects use the sandbox. [agent_user] and [container] are config.toml sections: keep them."
+  },
+  "server.health.security.projectSandbox.apparmor": {
+    "defaultMessage": "AppArmor does not let bubblewrap make user namespaces",
+    "description": "Settings › Health: a check's finding. AppArmor and bubblewrap are programs; user namespaces are a Linux kernel feature."
+  },
+  "server.health.security.projectSandbox.container": {
+    "defaultMessage": "the container Delta Agent runs in does not let bubblewrap start a sandbox",
+    "description": "Settings › Health: a check's finding. bubblewrap is a program."
+  },
+  "server.health.security.projectSandbox.failed": {
+    "defaultMessage": "bubblewrap cannot start a sandbox here",
+    "description": "Settings › Health: a check's finding; what the program said is shown beside it. bubblewrap is a program."
+  },
+  "server.health.security.projectSandbox.fix.agentUser": {
+    "defaultMessage": "Turn on [container], take [agent_user] name out of the configuration, or run this work on the host: agents keep their own user there",
+    "description": "Settings › Health: a fix. [agent_user] name and [container] are settings: keep them."
+  },
+  "server.health.security.projectSandbox.fix.apparmor": {
+    "defaultMessage": "Load the AppArmor profile for bwrap that Ubuntu ships, or turn on [container]",
+    "description": "Settings › Health: a fix; the command is shown beside it. AppArmor, bwrap and Ubuntu are names. [container] is a config.toml section: keep it."
+  },
+  "server.health.security.projectSandbox.fix.container": {
+    "defaultMessage": "Add compose.sandbox.yaml to the compose files the container starts with; docs/guides/remote.md says what its settings open",
+    "description": "Settings › Health: a fix. compose.sandbox.yaml and docs/guides/remote.md are files: keep both names."
+  },
+  "server.health.security.projectSandbox.fix.containers": {
+    "defaultMessage": "Install Docker or Podman, and turn on [container]",
+    "description": "Settings › Health: a fix. Docker and Podman are programs; [container] is a config.toml section: keep them."
+  },
+  "server.health.security.projectSandbox.fix.install": {
+    "defaultMessage": "Install bubblewrap {min} or later, or turn on [container]",
+    "description": "Settings › Health: a fix; the install command is shown beside it. {min} is a version. [container] is a config.toml section: keep it."
+  },
+  "server.health.security.projectSandbox.fix.kernel": {
+    "defaultMessage": "Allow unprivileged user namespaces in the kernel's settings (sysctl), or turn on [container]",
+    "description": "Settings › Health: a fix. sysctl is a program; [container] is a config.toml section: keep both."
+  },
+  "server.health.security.projectSandbox.fix.mac": {
+    "defaultMessage": "Install and start Docker Desktop or Podman, and turn on [container]",
+    "description": "Settings › Health: a fix. Docker Desktop and Podman are programs; [container] is a config.toml section: keep them."
+  },
+  "server.health.security.projectSandbox.fix.other": {
+    "defaultMessage": "Solve what bwrap reports, or turn on [container]",
+    "description": "Settings › Health: a fix. bwrap is a program; [container] is a config.toml section: keep both."
+  },
+  "server.health.security.projectSandbox.kernel": {
+    "defaultMessage": "this system's kernel settings do not allow user namespaces, which bubblewrap needs",
+    "description": "Settings › Health: a check's finding. bubblewrap is a program; user namespaces are a Linux kernel feature."
+  },
+  "server.health.security.projectSandbox.mac": {
+    "defaultMessage": "on a Mac the sandbox needs containers, and [container] is off",
+    "description": "Settings › Health: a check's finding. [container] is a config.toml section: keep it."
+  },
+  "server.health.security.projectSandbox.missing": {
+    "defaultMessage": "bubblewrap (bwrap) is not installed",
+    "description": "Settings › Health: a check's finding. bubblewrap and bwrap are a program: keep both names."
+  },
+  "server.health.security.projectSandbox.ok": {
+    "defaultMessage": "bubblewrap can start a project's sandbox here, without containers",
+    "description": "Settings › Health: a check's finding, in lower case like the other findings. bubblewrap is a program: keep its name."
+  },
+  "server.health.security.projectSandbox.old": {
+    "defaultMessage": "{version} is too old: {min} or later is needed",
+    "description": "Settings › Health: a check's finding. {version} is what the program says, such as bubblewrap 0.6.1; {min} is a version."
+  },
+  "server.health.security.projectSandbox.otherSystem": {
+    "defaultMessage": "on this system the sandbox needs containers, and [container] is off",
+    "description": "Settings › Health: a check's finding. [container] is a config.toml section: keep it."
+  },
+  "server.health.security.projectSandbox.stops": {
+    "defaultMessage": "{count, plural, =0 {No project runs in the sandbox now. Tasks of one that does would fail} one {# project runs tasks in the sandbox. They fail} other {# projects run tasks in the sandbox. They fail}} at start; they never run on the host instead.",
+    "description": "Settings › Health: what it means that the sandbox does not work where it needs containers."
+  },
+  "server.health.security.projectSandbox.title": {
+    "defaultMessage": "Project sandbox",
+    "description": "Settings › Health: the title of the check that the sandbox a project can run its tasks in works on this machine."
+  },
+  "server.health.security.projectSandbox.unused": {
+    "defaultMessage": "No project runs in the sandbox now. Without containers Delta Agent starts it with bubblewrap, so tasks of one that does would fail at start. Projects on the host need none of this.",
+    "description": "Settings › Health: what it means that the sandbox does not work while no project uses it. bubblewrap is a program."
+  },
+  "server.health.security.projectSandbox.used": {
+    "defaultMessage": "{count, plural, one {# project runs} other {# projects run}} tasks in the sandbox. Without containers Delta Agent starts it with bubblewrap, so those tasks fail at start; they never run on the host instead.",
+    "description": "Settings › Health: what it means that the sandbox does not work while projects use it. bubblewrap is a program."
+  },
   "server.health.security.remote.acmePending": {
     "defaultMessage": "no certificate for {host} yet: the first HTTPS visit gets one",
     "description": "Settings › Health: a check's finding. {host} is a host name."
@@ -27348,6 +28962,46 @@
     "defaultMessage": "Remote access",
     "description": "Settings › Health: the title of the check of how other devices reach Delta Agent."
   },
+  "server.health.security.runnerSandbox.explain": {
+    "defaultMessage": "Tasks of a project with the sandbox on fail at start on this runner; they never run outside it.",
+    "description": "Settings › Health: what it means that a remote runner cannot start the sandbox."
+  },
+  "server.health.security.runnerSandbox.fix.none": {
+    "defaultMessage": "Install or start Docker or Podman on the runner's machine",
+    "description": "Settings › Health: a fix. Docker and Podman are programs."
+  },
+  "server.health.security.runnerSandbox.fix.off": {
+    "defaultMessage": "Turn on [container] in the server's configuration",
+    "description": "Settings › Health: a fix. [container] is a config.toml section: keep it."
+  },
+  "server.health.security.runnerSandbox.fix.old": {
+    "defaultMessage": "Update Delta Agent on the runner's machine and start the runner again",
+    "description": "Settings › Health: a fix."
+  },
+  "server.health.security.runnerSandbox.none": {
+    "defaultMessage": "runner {name} cannot start a project's sandbox: no container engine answers there",
+    "description": "Settings › Health: a check's finding; what the runner said is shown beside it. {name} is a remote runner."
+  },
+  "server.health.security.runnerSandbox.off": {
+    "defaultMessage": "runner {name} cannot start a project's sandbox: on a runner that needs containers, and [container] is off",
+    "description": "Settings › Health: a check's finding. {name} is a remote runner; [container] is a config.toml section: keep it."
+  },
+  "server.health.security.runnerSandbox.ok": {
+    "defaultMessage": "runner {name} can start a project's sandbox ({engine})",
+    "description": "Settings › Health: a check's finding, in lower case like the other findings. {name} is a remote runner; {engine} is what the container engine calls itself, such as Docker version 29.1.0."
+  },
+  "server.health.security.runnerSandbox.old": {
+    "defaultMessage": "runner {name} cannot start a project's sandbox: it runs an older Delta Agent",
+    "description": "Settings › Health: a check's finding. {name} is a remote runner."
+  },
+  "server.health.security.runnerSandbox.title": {
+    "defaultMessage": "Project sandbox on runner {name}",
+    "description": "Settings › Health: the title of a check. {name} is the name a person gave a remote runner."
+  },
+  "server.health.security.runnerSandbox.unknown": {
+    "defaultMessage": "runner {name} {connected, select, yes {has not said yet whether it} other {is not connected, so it is not known whether it}} can start a project's sandbox",
+    "description": "Settings › Health: a check's finding. {name} is a remote runner."
+  },
   "server.health.security.secrets": {
     "defaultMessage": "secrets: {state, select, pending {no key yet; it will be locked with the operator's token} sealed {key locked with the operator's token; nothing on disk opens it} passwords {key locked with admins' passwords or passkeys alone; nothing on disk opens it} openPasswords {key open, locked with admins' passwords or passkeys alone} none {key none} plain {key plain} locked {key locked} open {key open} other {key {state}}}",
     "description": "Settings › Health: the state of the key that seals stored connection values and secrets. none is no key yet, plain is a key stored as it is, locked is a key only the operator's token opens, open is a key opened for this server. passwords and openPasswords are a key only admins' passwords and passkeys open, locked or open."
@@ -27429,7 +29083,7 @@
     "description": "Settings › Health: a check's finding when Delta Agent itself runs in its Docker image."
   },
   "server.health.security.taskScope.image.explain": {
-    "defaultMessage": "There is no systemd in the container to cap each task, and the container may not write its own cgroup. A task's build or browser can use all the memory the container may; when that runs out, the kernel kills a task's build or browser before an agent or the server.",
+    "defaultMessage": "There is no systemd in the container to cap each task, and the container may not write its own cgroup. A task's build or browser can use all the memory the container may; when that runs out, the kernel kills a task's build or browser before an agent or the server. An MCP server that runs as a program does not start in the bubblewrap sandbox without such a limit.",
     "description": "Settings › Health: what running inside Delta Agent's container image without per-task cgroups means for task memory. A cgroup is the kernel's group of processes with its own limits."
   },
   "server.health.security.taskScope.image.fix": {
@@ -27445,7 +29099,7 @@
     "description": "Settings › Health: a check's finding. {high} and {max} are sizes such as 4G; high slows a task down, max is its limit."
   },
   "server.health.security.taskScope.ranks.explain": {
-    "defaultMessage": "Delta Agent starts each task in a systemd scope capped at {max} when a systemd user manager runs; without one, a task's build or browser can take the whole machine, though the kernel kills it before an agent or the server when memory runs out.",
+    "defaultMessage": "Delta Agent starts each task in a systemd scope capped at {max} when a systemd user manager runs; without one, a task's build or browser can take the whole machine, though the kernel kills it before an agent or the server when memory runs out. An MCP server that runs as a program does not start in the bubblewrap sandbox without such a limit.",
     "description": "Settings › Health: what tasks without a memory limit but with OOM ranks means. systemd is a program; a scope is its group of processes. {max} is a size such as 6G."
   },
   "server.health.security.taskScope.reason.noRuntimeDir": {
@@ -27469,7 +29123,7 @@
     "description": "Settings › Health: a check's finding. {reason} says why (such as no systemd user manager), worded by its own message."
   },
   "server.health.security.taskScope.unavailable.explain": {
-    "defaultMessage": "Delta Agent starts each task in a systemd scope capped at {max} when a systemd user manager runs; without one, a task's build or browser can take the whole machine.",
+    "defaultMessage": "Delta Agent starts each task in a systemd scope capped at {max} when a systemd user manager runs; without one, a task's build or browser can take the whole machine. An MCP server that runs as a program does not start in the bubblewrap sandbox without such a limit.",
     "description": "Settings › Health: what tasks without a memory limit means. systemd is a program; a scope is its group of processes. {max} is a size such as 6G."
   },
   "server.health.security.taskScope.unbounded.explain": {
@@ -27996,6 +29650,34 @@
     "defaultMessage": "herdr {version} speaks protocol {have}; Delta Agent needs herdr {min} or later (protocol {want}). Update herdr and restart its server, which ends the agents in it{host, select, yes {, or switch to the built-in terminal host} other {}}.",
     "description": "The dashboard and Settings › Runtime: the herdr that answers is too old. herdr is a program: keep its name. {version} and {min} are versions; {have} and {want} are protocol numbers."
   },
+  "server.sandboxMove.blocked": {
+    "defaultMessage": "No task would start in the sandbox until this is solved.",
+    "description": "The choice between sandbox and host for a project: what a finding that rules the sandbox out means."
+  },
+  "server.sandboxMove.containers.fix": {
+    "defaultMessage": "Turn on [container] in config.toml",
+    "description": "The choice between sandbox and host for a project: a fix. [container] and config.toml are a setting and a file: keep them."
+  },
+  "server.sandboxMove.direct": {
+    "defaultMessage": "this project gives its tasks a direct network, which only a sandbox in containers has",
+    "description": "The choice between sandbox and host for a project: a finding, in lower case like those in Settings › Health."
+  },
+  "server.sandboxMove.direct.fix": {
+    "defaultMessage": "Set the project's network to “Through Delta Agent”, or turn on [container]",
+    "description": "The choice between sandbox and host for a project: a fix. “Through Delta Agent” is the option’s label in the project's sandbox settings; [container] is a config.toml section: keep it."
+  },
+  "server.sandboxMove.engineOk": {
+    "defaultMessage": "{engine} can start a project's sandbox here",
+    "description": "The choice between sandbox and host for a project: a finding, in lower case like those in Settings › Health. {engine} is Docker or Podman's program name."
+  },
+  "server.sandboxMove.runner": {
+    "defaultMessage": "on a remote runner the sandbox needs containers, and [container] is off",
+    "description": "The choice between sandbox and host for a project: a finding, in lower case like those in Settings › Health."
+  },
+  "server.sandboxMove.runnerUnknown": {
+    "defaultMessage": "no runner could say now whether the sandbox starts there; if it cannot, a task fails at its start and never runs on the host instead",
+    "description": "The choice between sandbox and host for a project: a finding, in lower case like those in Settings › Health."
+  },
   "server.secrets.key.authOff": {
     "defaultMessage": "Sign-in is off, so the key is stored as it is: an agent can read it and open every value. Turning sign-in on under Settings › Access locks it.",
     "description": "Settings › Connections, about the key that seals every stored value. Settings › Access is a place in the panel."
@@ -28240,6 +29922,18 @@
     "defaultMessage": "Claude Code runs in its terminal app, where it can ask about the MCP servers this repository brings along (.mcp.json). Tasks use structured messages once it has your answer.",
     "description": "Status line in a task's conversation when a run starts while the setting agents.claude_stream_json is on, but the repository has MCP servers that were neither approved nor refused in Claude Code."
   },
+  "server.status.claudeSkipWarning": {
+    "defaultMessage": "Claude Code runs in its terminal app, where it can show its warning about skipping permission checks. Tasks use structured messages once an admin has accepted it for the server, under Settings → Subscriptions → Advanced → Agent warnings.",
+    "description": "Status line in a task's conversation when a run starts in the sandbox while the setting agents.claude_stream_json is on, but nobody accepted Claude Code's warning. Use the names the settings page has."
+  },
+  "server.status.commitsAside": {
+    "defaultMessage": "{reason, select, rewritten {The agent rewrote its branch {branch}, so its last commit ({commit}) does not follow on what the branch holds here} diverged {The branch {branch} got other commits while the agent worked, so the agent''s commit ({commit}) does not follow on it} in_use {The branch {branch} is checked out in another folder, so the agent''s commit ({commit}) was not put on it} other {The agent committed ({commit}) outside its branch {branch}}}. The branch was left as it is and the commit is kept as {ref}. Nothing merges or pushes this task until you choose on this page to use the commit or to drop it.",
+    "description": "Status line in a task's conversation. {branch} is a branch, {commit} a short commit id and {ref} a git ref."
+  },
+  "server.status.commitsNotTaken": {
+    "defaultMessage": "The agent''s commits could not be brought into the repository: {error}. They stay in the task''s own Git folder, and Delta Agent tries again.",
+    "description": "Status line in a task's conversation. {error} is an error message, in English."
+  },
   "server.status.containerNoAPI": {
     "defaultMessage": "This container cannot reach Delta Agent's API, so the agent works without it: {error}",
     "description": "Status line in a task's conversation. {error} is in English."
@@ -28299,6 +29993,14 @@
   "server.status.issuesNoProject": {
     "defaultMessage": "Issue blocks are ignored: this task has no project.",
     "description": "Status line in a task's conversation."
+  },
+  "server.status.keptDropped": {
+    "defaultMessage": "The agent''s commit {commit} was dropped. {branch} stays on {from}.",
+    "description": "Status line in a task's conversation, after a person chose to drop a commit that was kept apart. {branch} is a branch, {commit} and {from} are short commit ids."
+  },
+  "server.status.keptUsed": {
+    "defaultMessage": "{branch} is now on the agent''s commit {commit}. It was on {from}{count, plural, =0 {} one {, and # commit is no longer on it} other {, and # commits are no longer on it}}.",
+    "description": "Status line in a task's conversation, after a person chose to use a commit that was kept apart. {branch} is a branch, {commit} and {from} are short commit ids."
   },
   "server.status.learningsProposed": {
     "defaultMessage": "{count, plural, one {# learning proposal} other {# learning proposals}} waiting in the library for review.",
@@ -28388,6 +30090,62 @@
     "defaultMessage": "Resumed the previous agent session.",
     "description": "Status line in a task's conversation."
   },
+  "server.status.sandboxAskedConnection": {
+    "defaultMessage": "Waiting for a person: this task wants to use {connection}.",
+    "description": "Status line in a task's conversation. {connection} is the name of an API connection."
+  },
+  "server.status.sandboxAskedHost": {
+    "defaultMessage": "Waiting for a person: this task wants to reach {destination}.",
+    "description": "Status line in a task's conversation. {destination} is a host and port."
+  },
+  "server.status.sandboxAskedPush": {
+    "defaultMessage": "Waiting for a person: this task wants to push {branch}, commit {commit}.",
+    "description": "Status line in a task's conversation. {branch} is a Git branch, {commit} a short commit id."
+  },
+  "server.status.sandboxAskedTool": {
+    "defaultMessage": "Waiting for a person: this task wants to call {tool} of {connection}.",
+    "description": "Status line in a task's conversation. {tool} is the name of an MCP server's tool, {connection} the name of the connection."
+  },
+  "server.status.sandboxGranted": {
+    "defaultMessage": "{what} is allowed for this task.",
+    "description": "Status line in a task's conversation, after a person allowed it. {what} is a connection, or a tool of one."
+  },
+  "server.status.sandboxHomeChanged": {
+    "defaultMessage": "This task has another home folder than before, so the agent starts a new session and gets the conversation so far with its brief.",
+    "description": "Status line in a task's conversation, after the project's sandbox was switched or Delta Agent got the account's sign-in."
+  },
+  "server.status.sandboxNotPushed": {
+    "defaultMessage": "{branch} was not pushed: {reason}.",
+    "description": "Status line in a task's conversation. {branch} is a Git branch, {reason} a clause in lower case."
+  },
+  "server.status.sandboxOpened": {
+    "defaultMessage": "{destination} is open for this task.",
+    "description": "Status line in a task's conversation, after a person allowed it. {destination} is a host and port."
+  },
+  "server.status.sandboxPermissions": {
+    "defaultMessage": "Permissions: {mode, select, read_only {Read only. Works in a sandbox where the workspace cannot be changed and only the agent’s model can be reached.} ask {Ask first. Works in its sandbox; you are asked about a new host, a push or a secret that asks.} sandbox {Unattended. Works in its sandbox; anything outside it is refused, never asked.} full {Full auto. Works in its sandbox and reaches the internet without asking.} other {{mode}}}",
+    "description": "Status line in a task's conversation when a run starts in Delta Agent's sandbox: the permission mode's label and what the sandbox lets the agent do. Each branch is a mode; keep the labels as the permission-mode field words them for a project in the sandbox."
+  },
+  "server.status.sandboxPersonalSkipped": {
+    "defaultMessage": "{count, plural, one {# of your own instruction or skill files stayed out of the sandbox} other {# of your own instruction and skill files stayed out of the sandbox}}: {files}. A file that can hold a sign-in, a link that leads elsewhere and a file that is too large are never copied.",
+    "description": "Status line in a task's conversation. {files} lists the first few file names, separated by commas."
+  },
+  "server.status.sandboxPushRefused": {
+    "defaultMessage": "A person did not allow the push of {branch}.",
+    "description": "Status line in a task's conversation. {branch} is a Git branch."
+  },
+  "server.status.sandboxPushed": {
+    "defaultMessage": "Pushed {branch} at {commit}.",
+    "description": "Status line in a task's conversation. {branch} is a Git branch, {commit} a short commit id."
+  },
+  "server.status.sandboxRefused": {
+    "defaultMessage": "{destination} stays closed for this task.",
+    "description": "Status line in a task's conversation, after a person refused it. {destination} is a host and port."
+  },
+  "server.status.sandboxWithheld": {
+    "defaultMessage": "{what} is not allowed for this task.",
+    "description": "Status line in a task's conversation, after a person refused it. {what} is a connection, or a tool of one."
+  },
   "server.status.sessionNotKept": {
     "defaultMessage": "The agent's session could not go on after the switch. A new agent session starts; its brief carries the conversation so far.",
     "description": "Status line at the start of a run, when the person asked to keep the agent's session in a switch to another account and that did not work."
@@ -28472,6 +30230,18 @@
     "defaultMessage": "Moved from {from} to {to}. The agent starts a new session there; its brief carries the conversation so far.",
     "description": "Status line in a task's conversation after a person moved the task to another machine. {from} and {to} are machine names: a runner's name, or \"this server\"."
   },
+  "server.status.toolsFailed": {
+    "defaultMessage": "{connection} is not available: {reason}.",
+    "description": "Status line in a task's conversation. {connection} is the name of a connection to an MCP server; {reason} is in English."
+  },
+  "server.status.toolsSignIn": {
+    "defaultMessage": "{connection} is not available: it signs in through the browser, which a sandboxed task cannot do.",
+    "description": "Status line in a task's conversation. {connection} is the name of a connection to an MCP server."
+  },
+  "server.status.toolsStopped": {
+    "defaultMessage": "{connection} stopped working: {reason}. Delta Agent starts it again when the agent calls it.",
+    "description": "Status line in a task's conversation. {connection} is the name of a connection to an MCP server that is a program; {reason} is in English."
+  },
   "server.status.transcriptMissing": {
     "defaultMessage": "Delta Agent has not found {agent}'s conversation log for this run, so nothing is shown here yet. It keeps looking. To watch the agent now, open the terminal drawer, or run `herdr session attach {session}` and open workspace {workspace}.",
     "description": "Status line in a task's conversation. {agent} is an agent CLI's name (Claude Code, Codex, OpenCode, Antigravity CLI); the text in backticks is a command; {workspace} is a herdr workspace's name."
@@ -28519,6 +30289,10 @@
   "server.task.warning.poolNoFitLabels": {
     "defaultMessage": "no connected runner labelled {labels} has {agent} and the folder {path}",
     "description": "Advisory on a queued task that runs on any remote runner with these labels: none of the connected ones has the agent CLI or the folder. {labels} lists labels such as “gpu, macos”; {agent} is an agent CLI such as claude; {path} is a folder. Lowercase: several advisories are joined with a semicolon."
+  },
+  "server.task.warning.poolNoSandbox": {
+    "defaultMessage": "no connected runner that could take the task can start this project's sandbox (Settings › Remote runners says why)",
+    "description": "Advisory on a queued task that may run on any remote runner, in a project whose tasks run in the sandbox. “Settings › Remote runners” is a place in the panel. Lowercase: several advisories are joined with a semicolon."
   },
   "server.task.warning.poolOffline": {
     "defaultMessage": "no runner is connected; the task starts on the first one with a free slot",
@@ -29651,11 +31425,11 @@
     "description": "Label of the permission mode for a project. {project} is the project's name."
   },
   "setupWizard.security.permissions.note": {
-    "defaultMessage": "The project you create next starts with it; each task can pick another. Schedules and triggers default to the sandbox.",
-    "description": "Hint under the permission mode before a project exists."
+    "defaultMessage": "Each task can pick another. Schedules and triggers have a default of their own in the project’s settings.",
+    "description": "Hint under the permission mode of the project the wizard creates."
   },
   "setupWizard.security.permissions.noteProject": {
-    "defaultMessage": "Each task can still pick another. Schedules and triggers default to the sandbox.",
+    "defaultMessage": "Each task can still pick another. Schedules and triggers have a default of their own in the project’s settings.",
     "description": "Hint under the permission mode for an existing project."
   },
   "setupWizard.security.remote": {
@@ -32852,6 +34626,66 @@
     "defaultMessage": "Worktree",
     "description": "Heading of the rail panel about the task's git worktree."
   },
+  "taskSandbox.direct": {
+    "defaultMessage": "The project chose a direct network: every host is reachable, without control per host.",
+    "description": "New task form, sandbox: what the task reaches."
+  },
+  "taskSandbox.held": {
+    "defaultMessage": "This task is held down to less than its project gives.",
+    "description": "Edit form of a queued task, sandbox: above a list of what it gets at most."
+  },
+  "taskSandbox.held.hint": {
+    "defaultMessage": "Whoever started the task set this, usually an agent. Hosts you add below come on top.",
+    "description": "Edit form of a queued task, sandbox: hint beside the button Remove restriction."
+  },
+  "taskSandbox.held.hosts": {
+    "defaultMessage": "Hosts",
+    "description": "Edit form of a queued task, sandbox: label in the list of what the task gets at most."
+  },
+  "taskSandbox.held.hosts.none": {
+    "defaultMessage": "None besides its model’s",
+    "description": "Edit form of a queued task, sandbox: the task reaches no hosts but those of its agent’s model."
+  },
+  "taskSandbox.held.hosts.only": {
+    "defaultMessage": "No more than {hosts}",
+    "description": "Edit form of a queued task, sandbox: {hosts} is a list such as “github.com and db.internal:5432”."
+  },
+  "taskSandbox.held.most": {
+    "defaultMessage": "At most {value}",
+    "description": "Edit form of a queued task, sandbox: {value} is a number of processors, or an amount of memory such as 4G."
+  },
+  "taskSandbox.held.remove": {
+    "defaultMessage": "Remove restriction",
+    "description": "Edit form of a queued task, sandbox: button; the task then gets what its project gives again, once the form is saved."
+  },
+  "taskSandbox.held.removed": {
+    "defaultMessage": "Removed when you save. The task then gets what its project gives.",
+    "description": "Edit form of a queued task, sandbox: shown after Remove restriction was pressed."
+  },
+  "taskSandbox.held.undo": {
+    "defaultMessage": "Keep restriction",
+    "description": "Edit form of a queued task, sandbox: button that undoes Remove restriction before saving."
+  },
+  "taskSandbox.hint": {
+    "defaultMessage": "For this task only, on top of the project’s. Read only reaches its model alone.",
+    "description": "New task form, sandbox: hint under the heading."
+  },
+  "taskSandbox.hosts": {
+    "defaultMessage": "Reaches its model and {hosts}.",
+    "description": "New task form, sandbox: what the task reaches without a change. {hosts} is a list such as “github.com (from the server)”."
+  },
+  "taskSandbox.more.label": {
+    "defaultMessage": "More hosts for this task",
+    "description": "New task form, sandbox: label of a text field with one host per line."
+  },
+  "taskSandbox.noHosts": {
+    "defaultMessage": "Reaches its model; no other hosts are listed.",
+    "description": "New task form, sandbox: what the task reaches without a change."
+  },
+  "taskSandbox.title": {
+    "defaultMessage": "Sandbox",
+    "description": "New task form, sandbox: heading."
+  },
   "taskWatch.hint.briefed": {
     "defaultMessage": "You briefed this task, so its alerts already reach you. {reach}",
     "description": "Tooltip of the disabled Watch button on a task the person briefed. {reach} is a sentence naming who alerts reach."
@@ -35354,6 +37188,22 @@
   "waitingOnMe.review.title": {
     "defaultMessage": "To review",
     "description": "Section title on Waiting on me: tasks whose turn settled in review."
+  },
+  "waitingOnMe.sandbox.connection": {
+    "defaultMessage": "Wants to use {connection}",
+    "description": "One line for a task that waits for a person. {connection} is the name of an API connection."
+  },
+  "waitingOnMe.sandbox.host": {
+    "defaultMessage": "Wants to reach {host}",
+    "description": "One line for a task that waits for a person. {host} is a host and port."
+  },
+  "waitingOnMe.sandbox.push": {
+    "defaultMessage": "Wants to push {branch}",
+    "description": "One line for a task that waits for a person. {branch} is a Git branch."
+  },
+  "waitingOnMe.sandbox.tool": {
+    "defaultMessage": "Wants to call {tool} of {connection}",
+    "description": "One line for a task that waits for a person. {tool} is the name of an MCP server's tool, {connection} the name of the connection."
   },
   "waitingOnMe.scope.all": {
     "defaultMessage": "Every project",

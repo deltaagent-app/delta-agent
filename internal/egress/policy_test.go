@@ -102,3 +102,11 @@ func TestAgentRules(t *testing.T) {
 		t.Error("an unknown kind has built-in hosts")
 	}
 }
+
+// An open policy allows every host; only a host and a port are needed.
+func TestOpenPolicy(t *testing.T) {
+	p := NewOpenPolicy()
+	if !p.Allows("example.net", 8443) || p.Allows("", 443) || p.Allows("example.net", 0) {
+		t.Error("the open policy is not open to hosts alone")
+	}
+}

@@ -98,7 +98,7 @@ func (o *Orchestrator) publishFacts(ctx context.Context, task model.Task, full b
 	ctx, cancel := context.WithTimeout(ctx, publishReadTimeout)
 	defer cancel()
 	c := &publishCase{task: task}
-	_, ref, err := o.taskBranch(ctx, task.ID)
+	_, ref, err := o.settledBranch(ctx, task.ID)
 	if err != nil {
 		if errors.Is(err, ErrNoBranch) {
 			c.hold("it has no branch of its own")
@@ -137,6 +137,11 @@ func (o *Orchestrator) publishRecords(ctx context.Context, c *publishCase) {
 	}
 	if slices.ContainsFunc(asked, func(r model.SecretRequest) bool { return r.Status == model.SecretRequestPending }) {
 		c.hold("a request for a secret waits for the person")
+	}
+	if waits, err := o.questionWaits(ctx, c.task.ID); err != nil {
+		o.publishUnread(c, "sandbox questions", err)
+	} else if waits {
+		c.hold("a question of its sandbox waits for the person")
 	}
 	runs, err := o.st.ListBranchRuns(ctx, c.task.ProjectID)
 	if err != nil {

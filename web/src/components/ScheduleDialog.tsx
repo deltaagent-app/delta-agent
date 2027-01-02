@@ -444,6 +444,7 @@ export function ScheduleDialog({
               )}
               agentKind={runKind}
               unattended
+              sandboxed={project?.sandbox}
               disabled={busy}
               note={
                 editing

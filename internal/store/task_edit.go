@@ -42,6 +42,8 @@ type TaskEdit struct {
 	DependsOn     *string
 	AutoStart     *bool
 	Worktree      *bool
+	// Sandbox replaces what the task changes about its project's sandbox.
+	Sandbox *model.TaskSandbox
 	// Context replaces the context snapshot. ContextInputs is written with
 	// it, and so is PlatformCore when it is set: the two are rendered
 	// together.
@@ -139,6 +141,13 @@ func (s *Store) EditQueuedTask(ctx context.Context, id string, e TaskEdit) (appl
 	}
 	if e.Worktree != nil {
 		set("worktree", boolInt(*e.Worktree))
+	}
+	if e.Sandbox != nil {
+		value, err := encodeTaskSandbox(e.Sandbox)
+		if err != nil {
+			return false, nil, wrapID("edit task", id, err)
+		}
+		set("sandbox_settings", value)
 	}
 	if e.Context != nil {
 		set("context", nullString(*e.Context))
@@ -471,6 +480,7 @@ func deleteTaskRows(ctx context.Context, tx *sql.Tx, ids []string) (int, error) 
 			{"images", `DELETE FROM image WHERE task_id IN ` + in, args},
 			// Consent requests are per task; the timeline keeps no copy.
 			{"secret requests", `DELETE FROM secret_request WHERE task_id IN ` + in, args},
+			{"sandbox questions", `DELETE FROM sandbox_question WHERE task_id IN ` + in, args},
 			// Who watched the task.
 			{"watches", `DELETE FROM task_watch WHERE task_id IN ` + in, args},
 			// Who read it in the notification tray.

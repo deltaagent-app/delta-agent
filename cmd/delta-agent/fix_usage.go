@@ -16,6 +16,7 @@ import (
 	"deltaagent.app/delta-agent/internal/orchestrator"
 	"deltaagent.app/delta-agent/internal/pricing"
 	"deltaagent.app/delta-agent/internal/store"
+	"deltaagent.app/delta-agent/internal/taskhome"
 )
 
 // runFixUsage is `delta-agent doctor --fix-usage`. It recounts the token usage
@@ -34,6 +35,8 @@ import (
 // only in its boot-time transcript recovery and in the read of the agent's
 // exit record in the seconds after the end, which counts the same log.
 func runFixUsage(cfg config.Config, dryRun bool) error {
+	// A recorded log can be in a task's own home, which its agent writes in.
+	taskhome.Confine(cfg.Storage.DataDir)
 	st, err := store.Open(cfg.Server.DB, storeOptions(cfg, nil)...)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)

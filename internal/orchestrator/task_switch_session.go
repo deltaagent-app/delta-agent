@@ -118,6 +118,26 @@ func (o *Orchestrator) claudeLogHome(ctx context.Context, h *host, task model.Ta
 	return selectedClaudeDir(transcript.RunRef{ConfigDir: task.AgentConfigDir}), nil
 }
 
+// takeSessionAlong brings the session of latest, the last run of from, where the
+// next run of to looks for it: the task before and after the switch.
+func (o *Orchestrator) takeSessionAlong(ctx context.Context, from, to model.Task, latest model.Run) error {
+	if o.runHomeChanges(ctx, to, latest) {
+		return errors.New("the task gets another home with this account, without the session")
+	}
+	if latest.Sandbox != nil {
+		// It is in the home that the next run has too.
+		return nil
+	}
+	return o.shareClaudeSession(ctx, from, to, latest.AgentSessionID)
+}
+
+// onClaudeAccount is task as a switch to acct would leave it, for what only
+// depends on the account.
+func onClaudeAccount(task model.Task, acct model.ClaudeAccount) model.Task {
+	task.AgentKind, task.AgentAccount, task.AgentConfigDir = transcript.AgentClaude, normalizeAgentAccountID(acct.ID), acct.ConfigDir
+	return task
+}
+
 // shareClaudeSession puts the log of session where the account of to looks for
 // it, next to the files Claude Code keeps with it. from and to are the task
 // before and after the switch.

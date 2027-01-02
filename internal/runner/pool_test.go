@@ -29,6 +29,9 @@ func post(t *testing.T, r *Runner, path string, req any, resp any) int {
 			t.Fatalf("decode %s: %v", path, err)
 		}
 	}
+	if rec.Code >= 400 {
+		t.Logf("%s: %d %s", path, rec.Code, rec.Body)
+	}
 	return rec.Code
 }
 

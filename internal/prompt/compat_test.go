@@ -394,6 +394,21 @@ func renderCompat(m compatManifest, readers map[string][]string) string {
 		}
 	}
 
+	w("\n## The sandbox without containers on Ubuntu\n\n")
+	w("The [sandbox of a project](user/concepts/permissions.md#the-sandbox-without-containers)\n" +
+		"in bubblewrap, tried in January 2027 on Ubuntu's own server cloud images with\n" +
+		"`TestLiveSandbox...` and a running server. No CLI was signed in. WSL 2 is not tested.\n\n")
+	w("| | Ubuntu 24.04.5 | Ubuntu 26.04.1 |\n| --- | --- | --- |\n")
+	w("| Kernel | 6.8.0-155 | 7.0.0-48 |\n| AppArmor | 4.0.1 | 5.0.2 |\n| bubblewrap | 0.9.0 | 0.11.1 |\n")
+	w("| As installed | Blocked: the task fails at start | Works |\n")
+	w("| With the AppArmor profile doctor names | Works, also after a reboot | Works; it is in place already |\n")
+	w("| Each permission mode's rules, questions, homes, limits, stop | As on Arch Linux | As on Arch Linux |\n")
+	w("| Claude Code 2.1.358, without its own sandbox | Starts | Starts |\n")
+	w("| Codex 0.180.0, without its own sandbox | Starts | Starts |\n")
+	w("| OpenCode 2.7.0, Antigravity CLI 1.6.7 | `--version` runs | `--version` runs |\n")
+	w("| A CLI or Node.js from a snap | Refused | Refused |\n")
+	w("\nNo CLI uses a sandbox of its own there: every mode starts it the way these starts\n")
+	w("did. Each mode with each CLI ran on Arch Linux only.\n")
 	w("\n## Keeping this current\n\n")
 	w("- A new screen goes in `internal/prompt/testdata` with an entry in\n")
 	w("  `fixtures.json`, and a test that reads it. When it is from a newer\n")

@@ -69,10 +69,11 @@ func LiftMemoryHigh(cgroupRoot, unit, path string) error {
 }
 
 // scopeDir is the folder of the cgroup named unit at path. Both must name a
-// run's scope, so that neither a wrong path nor a pid reused by another
-// process leads to any other cgroup.
+// run's scope, or that of an MCP server's program, so that neither a wrong path
+// nor a pid reused by another process leads to any other cgroup.
 func scopeDir(cgroupRoot, unit, path string) (string, error) {
-	if !strings.HasPrefix(unit, "delta-agent-task-") || !strings.HasSuffix(unit, ".scope") || strings.Contains(unit, "/") {
+	ours := strings.HasPrefix(unit, "delta-agent-task-") || strings.HasPrefix(unit, "delta-agent-mcp-")
+	if !ours || !strings.HasSuffix(unit, ".scope") || strings.Contains(unit, "/") {
 		return "", fmt.Errorf("%q is not a run's scope", unit)
 	}
 	clean := filepath.Clean("/" + path)

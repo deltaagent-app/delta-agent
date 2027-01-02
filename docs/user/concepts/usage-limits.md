@@ -204,6 +204,10 @@ Before you keep it:
 - **Background work ends.** Commands and subagents that still ran stop, as with any
   switch. The agent is told to check where the work stands.
 
+In a project with the sandbox the session is in the task's home folder. You can keep
+it when both accounts give the task the same home, for example when Delta Agent
+holds both sign-ins. Otherwise the choice is not offered.
+
 When the session cannot go on, a new one starts by itself and the conversation says
 so. Other agents, and a switch to another agent, always start a new session.
 

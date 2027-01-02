@@ -484,7 +484,7 @@ func TestInstallCommand(t *testing.T) {
 		t.Skip("shell script stand-ins")
 	}
 	stubPath(t)
-	if got := installCommand("git"); got != "" {
+	if got := health.InstallCommand("git"); got != "" {
 		t.Fatalf("without a package manager = %q", got)
 	}
 	stubPath(t, "dnf", "brew")
@@ -492,7 +492,7 @@ func TestInstallCommand(t *testing.T) {
 	if os.Getuid() == 0 {
 		want = "dnf install bubblewrap socat"
 	}
-	if got := installCommand("bubblewrap", "socat"); got != want {
+	if got := health.InstallCommand("bubblewrap", "socat"); got != want {
 		t.Fatalf("installCommand = %q, want %q", got, want)
 	}
 }

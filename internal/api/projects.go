@@ -50,6 +50,24 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusCreated, project)
 }
 
+// handleProjectPlaces answers what to know before choosing sandbox or host for
+// a project that does not exist yet, on the runner or pool it would run on.
+func (s *Server) handleProjectPlaces(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	in := orchestrator.PlaceInput{RunnerID: q.Get("runner_id"), RunnerPool: queryFlag(r, "runner_pool")}
+	for _, label := range strings.Split(q.Get("runner_labels"), ",") {
+		if label = strings.TrimSpace(label); label != "" {
+			in.RunnerLabels = append(in.RunnerLabels, label)
+		}
+	}
+	places, err := s.orch.ProjectPlaces(r.Context(), requestCaller(r), in)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, places)
+}
+
 func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
 	project, err := s.orch.GetProject(r.Context(), r.PathValue("id"))
 	if err != nil {
@@ -294,4 +312,91 @@ func (s *Server) handleSetProjectCostPolicy(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleProjectSandbox answers a project's sandbox with what the server gives
+// it, for its settings and the form for a new task.
+func (s *Server) handleProjectSandbox(w http.ResponseWriter, r *http.Request) {
+	view, err := s.orch.ProjectSandbox(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, view)
+}
+
+// handleSetProjectSandboxPersonal switches whether the project's sandboxed
+// tasks get the person's own instructions and skills, read-only.
+func (s *Server) handleSetProjectSandboxPersonal(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Enabled == nil {
+		s.writeErrorCode(w, http.StatusBadRequest, "invalid", "enabled is required")
+		return
+	}
+	project, err := s.orch.SetProjectSandboxPersonal(r.Context(), r.PathValue("id"), *in.Enabled)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, project)
+}
+
+// handlePreviewSandboxMove answers everything that changes when the project
+// goes into the sandbox or onto the host (?to=), without changing it.
+func (s *Server) handlePreviewSandboxMove(w http.ResponseWriter, r *http.Request) {
+	plan, err := s.orch.PreviewSandboxMove(r.Context(), requestCaller(r), r.PathValue("id"), r.URL.Query().Get("to"))
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, plan)
+}
+
+// handleSandboxMove makes the move a preview showed.
+func (s *Server) handleSandboxMove(w http.ResponseWriter, r *http.Request) {
+	var in orchestrator.SandboxMoveInput
+	if !decodeStrict(w, r, &in, maxJSONBody) {
+		return
+	}
+	project, err := s.orch.MoveProjectSandbox(r.Context(), requestCaller(r), r.PathValue("id"), in)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, project)
+}
+
+// handleSandboxMoves answers the moves the project made, newest first.
+func (s *Server) handleSandboxMoves(w http.ResponseWriter, r *http.Request) {
+	history, err := s.orch.SandboxMoves(r.Context(), requestCaller(r), r.PathValue("id"))
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, history)
+}
+
+// handleSetProjectSandbox changes the sandbox of a project's new runs: its
+// hosts, limits and network. It is a route of its own so that neither
+// an edit of the project nor an agent's proposal for one reaches them.
+func (s *Server) handleSetProjectSandbox(w http.ResponseWriter, r *http.Request) {
+	var in orchestrator.SandboxProjectInput
+	if !decode(w, r, &in) {
+		return
+	}
+	if in == (orchestrator.SandboxProjectInput{}) {
+		s.writeErrorCode(w, http.StatusBadRequest, "invalid", "name at least one of hosts, cpus, memory and network")
+		return
+	}
+	project, err := s.orch.UpdateProjectSandbox(r.Context(), r.PathValue("id"), in)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, project)
 }

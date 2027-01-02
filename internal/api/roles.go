@@ -52,11 +52,16 @@ var adminRoutes = []struct{ method, pattern string }{
 	{http.MethodPost, "/api/projects/clone"},
 	{"", "/api/projects/clone/**"},
 	{http.MethodPost, "/api/projects/sample"},
+	{http.MethodGet, "/api/projects/places"},
 	{http.MethodPatch, "/api/projects/*"},
 	{http.MethodDelete, "/api/projects/*"},
 	{http.MethodDelete, "/api/projects/*/sample"},
 	{http.MethodPost, "/api/projects/*/import"},
 	{http.MethodPut, "/api/projects/*/cost-policy"},
+	{http.MethodPut, "/api/projects/*/sandbox"},
+	{http.MethodPut, "/api/projects/*/sandbox/personal"},
+	{"", "/api/projects/*/sandbox/move"},
+	{http.MethodGet, "/api/projects/*/sandbox/moves"},
 	{http.MethodPut, "/api/spend-policy"},
 	// Commands the server runs, and standing answers given in a person's
 	// name.
@@ -73,6 +78,7 @@ var adminRoutes = []struct{ method, pattern string }{
 	// Credentials: secrets and their consent, connections, registry and
 	// agent sign-ins, billing, the issue tracker's configuration.
 	{http.MethodGet, "/api/tasks/*/secrets/*"},
+	{http.MethodGet, "/api/tasks/*/connections/*/values/*"},
 	{http.MethodPost, "/api/secrets"},
 	{http.MethodPatch, "/api/secrets/*"},
 	{http.MethodDelete, "/api/secrets/*"},
@@ -82,6 +88,8 @@ var adminRoutes = []struct{ method, pattern string }{
 	{http.MethodPatch, "/api/connections/*"},
 	{http.MethodDelete, "/api/connections/*"},
 	{http.MethodPatch, "/api/projects/*/connections/*"},
+	{http.MethodPut, "/api/projects/*/connections/*/tools"},
+	{http.MethodPost, "/api/projects/*/connections/*/tools/refresh"},
 	{http.MethodPost, "/api/registry-logins"},
 	{http.MethodPatch, "/api/registry-logins/*"},
 	{http.MethodDelete, "/api/registry-logins/*"},
@@ -98,6 +106,7 @@ var adminRoutes = []struct{ method, pattern string }{
 	{http.MethodPut, "/api/agent-billing"},
 	{http.MethodPut, "/api/agent-logins"},
 	{http.MethodDelete, "/api/agent-logins"},
+	{http.MethodPut, "/api/agent-notices/*"},
 	{http.MethodPut, "/api/issues/tracker"},
 	{http.MethodDelete, "/api/issues/tracker"},
 	{http.MethodPatch, "/api/issues/settings"},

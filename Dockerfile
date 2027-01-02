@@ -111,6 +111,7 @@ COPY deploy/entrypoint.sh /usr/local/bin/delta-agent-entrypoint
 # The compose files, so a server needs no checkout to get them:
 #   docker run --rm --entrypoint tar <image> -cC /usr/share/delta-agent deploy | tar -x
 COPY deploy/compose.yaml deploy/compose.proxy.yaml deploy/compose.tailscale.yaml deploy/tailscale-serve.json \
+     deploy/compose.sandbox.yaml deploy/sandbox-seccomp.json \
      /usr/share/delta-agent/deploy/
 # Delta Agent's own license. The agent CLIs and Debian packages keep theirs.
 COPY LICENSE /usr/share/delta-agent/LICENSE

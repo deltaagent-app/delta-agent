@@ -5,9 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path"
-	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -40,15 +38,7 @@ func WriteSkillFiles(root, skillID string, files []SkillFile) error {
 	if !safeName(skillID) {
 		return fmt.Errorf("skill id %q is not a file name", skillID)
 	}
-	work, err := ensureDir(root, WorkDir)
-	if err != nil {
-		return err
-	}
-	dir := filepath.Join(work, skillFilesDir, skillID)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	r, err := os.OpenRoot(dir)
+	r, err := openWorkDir(root, skillFilesDir, skillID)
 	if err != nil {
 		return err
 	}

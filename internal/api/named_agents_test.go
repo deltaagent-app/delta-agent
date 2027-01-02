@@ -62,7 +62,7 @@ func TestNamedAgentsAreReadOnly(t *testing.T) {
 	repo := t.TempDir()
 
 	var project model.Project
-	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"name": "Atlas", "path": repo}, &project); code != http.StatusCreated {
+	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"runs_in": "host", "name": "Atlas", "path": repo}, &project); code != http.StatusCreated {
 		t.Fatalf("create project status = %d", code)
 	}
 	var skill model.Skill

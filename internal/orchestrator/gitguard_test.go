@@ -65,7 +65,7 @@ func TestReplacedRepositoryIsRefused(t *testing.T) {
 	if err := o.st.SetRunBaseTree(ctx, "run_cc", tree); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := o.containerMounts(ctx, repo); err != nil {
+	if _, err := o.containerMounts(ctx, repo, gitguard.TaskSpec{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := o.TaskDiff(ctx, "tsk_cc"); err != nil {
@@ -88,7 +88,7 @@ func TestReplacedRepositoryIsRefused(t *testing.T) {
 		t.Errorf("status = %v, want ErrRepositoryChanged", err)
 	}
 	noneRan(t, marker)
-	if _, err := o.containerMounts(ctx, repo); !errors.Is(err, worktree.ErrRepositoryChanged) {
+	if _, err := o.containerMounts(ctx, repo, gitguard.TaskSpec{}); !errors.Is(err, worktree.ErrRepositoryChanged) {
 		t.Errorf("mounts = %v, want ErrRepositoryChanged", err)
 	}
 	createCheck(t, o, project, "verify", "true", testCheckTimeoutSeconds, true)
@@ -157,7 +157,7 @@ func TestLiveConfigAfterHostChange(t *testing.T) {
 	gitIn("branch", "other")
 	o.wt = worktree.New(t.TempDir())
 	o.openGuard(ctx)
-	mounts, err := o.containerMounts(ctx, repo)
+	mounts, err := o.containerMounts(ctx, repo, gitguard.TaskSpec{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestLiveConfigAfterHostChange(t *testing.T) {
 		gitIn("config", "user.name", "Someone")
 	})
 	for _, next := range []func(){
-		func() { _, _ = o.containerMounts(ctx, repo) },
+		func() { _, _ = o.containerMounts(ctx, repo, gitguard.TaskSpec{}) },
 		func() { o.openGuard(ctx) },
 		func() {},
 	} {

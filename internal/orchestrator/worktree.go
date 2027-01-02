@@ -120,6 +120,7 @@ func (o *Orchestrator) TaskDiff(ctx context.Context, taskID string) (*model.Diff
 
 func (o *Orchestrator) taskDiffFor(ctx context.Context, task *model.Task, summary bool) (*model.DiffResult, error) {
 	taskID := task.ID
+	o.showCommits(ctx, *task)
 	runs, err := o.st.ListRuns(ctx, taskID)
 	if err != nil {
 		return nil, err
@@ -203,6 +204,9 @@ func (o *Orchestrator) mergeTask(ctx context.Context, taskID, base string, rival
 	if task.Status.Active() || task.Status == model.TaskQueued {
 		return nil, conflict("task %s is still active; stop it before merging", taskID)
 	}
+	if err := o.settledCommits(ctx, *task); err != nil {
+		return nil, err
+	}
 	// Folding a branch into a checkout that another live task is using would
 	// change its working tree under a running agent: the guard refuses it when
 	// the merge runs in a checkout. A merge written without a checkout touches
@@ -221,6 +225,10 @@ func (o *Orchestrator) mergeTask(ctx context.Context, taskID, base string, rival
 		return nil, err
 	}
 	if parentID != "" {
+		// Its own commits go first, or they would not follow on the merge.
+		if err := o.takeParentCommits(ctx, *task); err != nil {
+			return nil, err
+		}
 		exclude = append(exclude, parentID)
 	}
 	out, err := g.MergeInto(ctx, task.RepoPath, ref.Branch, base, exclude)
@@ -283,6 +291,9 @@ func (o *Orchestrator) CleanupTask(ctx context.Context, taskID string, force boo
 	if err := o.refuseWorktreeInUse(ctx, *task, *run); err != nil {
 		return nil, err
 	}
+	if _, err := o.takeCommits(ctx, *task); err != nil && !force {
+		return nil, err
+	}
 	// Removal also clears a stale git registration when the directory is
 	// confirmed absent. An uninspectable path may still hold unmerged work, so
 	// refuse without removing files or records.
@@ -304,6 +315,7 @@ func (o *Orchestrator) CleanupTask(ctx context.Context, taskID string, force boo
 	if !removed {
 		return &CleanupResult{Removed: false}, nil
 	}
+	o.releaseTaskGit(ctx, taskID, task.RunnerID, force)
 	o.timeline(ctx, taskID, run.ID, "worktree.removed", map[string]any{
 		"path": run.WorktreePath, "force": force,
 	})
@@ -363,6 +375,9 @@ type FollowupInput struct {
 	DependsOn   string   `json:"depends_on"`
 	ArtifactIDs []string `json:"artifact_ids"`
 	ImageIDs    []string `json:"image_ids"`
+	// Sandbox changes what the follow-up takes over of the parent's hosts and
+	// limits, as at task creation.
+	Sandbox *SandboxInput `json:"sandbox"`
 	// id is the new task's, set by an Agent action (taskIDFor).
 	id string
 }
@@ -431,6 +446,7 @@ func (o *Orchestrator) FollowUpAs(ctx context.Context, c Caller, parentID string
 		DependsOn:         dependsOn,
 		ArtifactIDs:       in.ArtifactIDs,
 		ImageIDs:          in.ImageIDs,
+		Sandbox:           in.Sandbox,
 		kept:              kept,
 	})
 }

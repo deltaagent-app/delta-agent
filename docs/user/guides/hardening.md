@@ -31,8 +31,10 @@ the isolation layers below.
 
 | Layer | Protects against | Needs | Guide |
 | --- | --- | --- | --- |
+| The sandbox of a project | A task reaching your files, other tasks, other agents' sign-ins, or hosts you did not list | Docker or Podman, or bubblewrap on Linux; an admin moves the project | [Permissions](/docs/user/concepts/permissions.md#the-sandbox-of-a-project) |
 | Separate OS user | Agents reading your files, credentials, ssh keys and Delta Agent's database | Linux, sudo, systemd | [Agent user](/docs/user/guides/agent-user.md) |
 | Containers | Agents reaching your home directory or Delta Agent's state; also bounds task resources | Docker or Podman; Linux or macOS | [Container isolation](/docs/user/guides/container-isolation.md) |
+| [The sandbox of a project](/docs/user/concepts/permissions.md#the-sandbox-of-a-project) (still being built) | A task reaching your files, other tasks, or hosts and secrets nobody listed | Containers, or bubblewrap on Linux | [Permissions](/docs/user/concepts/permissions.md#the-sandbox-of-a-project) |
 | Remote access hardening | Strangers on the network reaching your API | A public URL, HTTPS, strong sign-in | [Remote access](/docs/guides/remote.md) |
 | Secrets key | Stored credentials being read off disk by an agent or other local process | `token_sha256` (default) or admin passwords/passkeys | [Secrets key](/docs/user/guides/secrets-key.md) |
 | Checks and commands | A command a task wrote running with your rights | Agent user or containers on | [Changes and review](/docs/user/concepts/changes-and-review.md#project-checks) |
@@ -42,7 +44,10 @@ your machine. Enabling containers lets tasks and project checks run in a
 sandboxed home with only the workspace, the repository's git folder and the
 task's own container home visible. Enabling an agent user gives agents and
 checks a separate account with no route to root and no access to your
-credentials. Neither is required for a local personal install.
+credentials. Neither is required for a local personal install. The sandbox of a
+project uses containers when they are on, and bubblewrap when both are off. With
+`[agent_user]` on, the sandbox cannot start on this machine, so that account is for
+projects on the host.
 
 ## A practical hardening path
 
@@ -56,6 +61,10 @@ credentials. Neither is required for a local personal install.
    `delta-agent doctor`: its isolation probe expects your home files, ssh
    keys, Delta Agent's database and secrets key, and container-engine sockets
    to be out of reach.
+   Then decide per project:
+   [sandbox or host](/docs/user/concepts/permissions.md#sandbox-or-host). In the
+   sandbox Delta Agent limits what each task reaches; on the host only the agent
+   user, the container and each agent CLI's own flags do.
 3. **Isolate checks and commands.** With containers or the agent user on,
    project checks run as the agent user or in a container instead of as you.
    Set `[task_scope] enabled = true` (the default on Linux) so each run's

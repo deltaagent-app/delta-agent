@@ -24,7 +24,8 @@ const taskColumns = `id, title, prompt, repo_path, agent_kind, status,
 	COALESCE(bake_off_id, ''), COALESCE(created_by_task_id, ''),
 	start_branch, start_worktree, permission_mode, runner_id,
 	COALESCE(created_by_user_id, ''), runner_pool, platform_core, autocompact_tokens,
-	COALESCE(choice, ''), COALESCE(question, ''), COALESCE(merge_follow, '')`
+	COALESCE(choice, ''), COALESCE(question, ''), COALESCE(merge_follow, ''),
+	sandbox_settings`
 
 // taskColumnsQualified is taskColumns prefixed with the table name for joins.
 const taskColumnsQualified = `task.id, task.title, task.prompt, task.repo_path,
@@ -45,7 +46,8 @@ const taskColumnsQualified = `task.id, task.title, task.prompt, task.repo_path,
 	task.start_branch, task.start_worktree, task.permission_mode, task.runner_id,
 	COALESCE(task.created_by_user_id, ''), task.runner_pool,
 	task.platform_core, task.autocompact_tokens, COALESCE(task.choice, ''),
-	COALESCE(task.question, ''), COALESCE(task.merge_follow, '')`
+	COALESCE(task.question, ''), COALESCE(task.merge_follow, ''),
+	task.sandbox_settings`
 
 // CreateTask inserts a new task together with its full-text index row.
 // CreatedAt defaults to now, UpdatedAt to CreatedAt, and Status to queued.
@@ -86,6 +88,10 @@ func insertTask(ctx context.Context, tx *sql.Tx, t model.Task) error {
 	if err != nil {
 		return err
 	}
+	sandbox, err := encodeTaskSandbox(t.Sandbox)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO task (id, title, prompt, repo_path, agent_kind, status,
 		                  created_at, updated_at, finished_at, error,
@@ -97,8 +103,8 @@ func insertTask(ctx context.Context, tx *sql.Tx, t model.Task) error {
 		                  usage_limited, queue_hold, context_inputs, bake_off_id,
 		                  created_by_task_id, start_branch, start_worktree, permission_mode, runner_id,
 		                  created_by_user_id, runner_pool, platform_core, autocompact_tokens,
-		                  choice, question)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		                  choice, question, sandbox_settings)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		t.ID, t.Title, t.Prompt, t.RepoPath, t.AgentKind, string(t.Status),
 		toMillis(t.CreatedAt), toMillis(t.UpdatedAt), millisPtr(t.FinishedAt),
 		nullString(t.Error), nullString(t.ParentID), nullString(t.DependsOn),
@@ -117,7 +123,7 @@ func insertTask(ctx context.Context, tx *sql.Tx, t model.Task) error {
 		nullString(t.BakeOffID), nullString(t.CreatedByTaskID),
 		t.StartBranch, t.StartWorktree, permissionModeOrCLI(t.PermissionMode), t.RunnerID,
 		nullString(t.CreatedByUserID), EncodeRunnerPool(t.RunnerPool, t.RunnerLabels),
-		t.PlatformCore, t.AutocompactTokens, nullString(encodeTaskChoice(t.Choice)), question); err != nil {
+		t.PlatformCore, t.AutocompactTokens, nullString(encodeTaskChoice(t.Choice)), question, sandbox); err != nil {
 		return err
 	}
 	// The brief's images now belong to the task: retention deletes them with
@@ -575,6 +581,7 @@ func scanTask(sc rowScanner) (*model.Task, error) {
 		choiceJSON string
 		question   string
 		follow     string
+		sandbox    string
 	)
 	if err := sc.Scan(&t.ID, &t.Title, &t.Prompt, &t.RepoPath, &t.AgentKind,
 		&status, &createdAt, &updatedAt, &finishedAt, &t.Error,
@@ -585,12 +592,13 @@ func scanTask(sc rowScanner) (*model.Task, error) {
 		&imagesJSON, &t.TriggerID, &t.IssueID, &usageLimit, &holdJSON,
 		&inputsJSON, &t.BakeOffID, &t.CreatedByTaskID,
 		&t.StartBranch, &t.StartWorktree, &t.PermissionMode, &t.RunnerID, &t.CreatedByUserID, &poolJSON,
-		&t.PlatformCore, &t.AutocompactTokens, &choiceJSON, &question, &follow); err != nil {
+		&t.PlatformCore, &t.AutocompactTokens, &choiceJSON, &question, &follow, &sandbox); err != nil {
 		return nil, err
 	}
 	t.Choice = decodeTaskChoice(choiceJSON, t)
 	t.Question = decodeTaskQuestion(question)
 	t.MergeFollow = decodeMergeFollow(follow)
+	t.Sandbox = decodeTaskSandbox(sandbox)
 	t.UsageLimited = usageLimit != 0
 	t.RunnerPool, t.RunnerLabels = DecodeRunnerPool(poolJSON)
 	t.QueueHold = decodeQueueHold(holdJSON)

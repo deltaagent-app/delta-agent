@@ -486,7 +486,7 @@ func (o *Orchestrator) goneTree(ctx context.Context, c *closeCase, run model.Run
 		c.hold(closeFolderGone, "")
 		return
 	}
-	_, ref, err := o.taskBranch(ctx, c.task.ID)
+	_, ref, err := o.settledBranch(ctx, c.task.ID)
 	if errors.Is(err, ErrNoBranch) {
 		c.hold(closeNoBranch, "")
 		return

@@ -36,34 +36,6 @@ var (
 	hostSupported = termhost.Supported
 )
 
-// packageManagers are the package managers doctor writes an install command
-// for, in the order it looks for them.
-var packageManagers = []struct{ binary, install string }{
-	{"apt-get", "sudo apt-get install"},
-	{"dnf", "sudo dnf install"},
-	{"pacman", "sudo pacman -S"},
-	{"zypper", "sudo zypper install"},
-	{"apk", "sudo apk add"},
-	{"brew", "brew install"},
-}
-
-// installCommand installs packages with this machine's package manager, or
-// is empty when none is known. The packages it is asked for (git, sudo, acl,
-// bubblewrap, socat) carry the same name in each of them.
-func installCommand(packages ...string) string {
-	for _, m := range packageManagers {
-		if _, err := exec.LookPath(m.binary); err != nil {
-			continue
-		}
-		install := m.install
-		if os.Getuid() == 0 {
-			install = strings.TrimPrefix(install, "sudo ")
-		}
-		return install + " " + strings.Join(packages, " ")
-	}
-	return ""
-}
-
 // --- operating system --------------------------------------------------------
 
 // The operating system checks: a system the server cannot run on, and one
@@ -402,7 +374,7 @@ func sandboxToolsCheck() health.Check {
 	if len(missing) > 0 {
 		c.Status = health.Info
 		c.Summary, c.SummaryMsg = msgSandboxToolsMissing.Say(i18n.Args{"missing": strings.Join(missing, ", "), "count": len(missing)})
-		c.Fix = health.NewFix(msgSandboxToolsFix, nil).WithCommand(installCommand("bubblewrap", "socat"))
+		c.Fix = health.NewFix(msgSandboxToolsFix, nil).WithCommand(health.InstallCommand("bubblewrap", "socat"))
 		return c
 	}
 	c.Summary, c.SummaryMsg = msgSandboxToolsOK.Say(nil)

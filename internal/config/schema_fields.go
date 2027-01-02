@@ -437,9 +437,32 @@ func configSections() []SectionDef {
 				field("cpus", `""`, `positive decimal number as text (e.g. "2")`, ApplyRestart,
 					"Caps the CPUs a container may use; empty sets no cap.").
 					withTrailing("           # e.g. \"2\"; empty: no CPU cap"),
+				field("max_cpus", `""`, `positive decimal number as text (e.g. "4"); empty uses cpus`, ApplyRestart,
+					"The most CPUs a project or a task can ask for in the sandbox; empty takes the value of cpus.").
+					withTrailing("       # the most a project or task in the sandbox can set; empty: cpus"),
+				field("max_memory", `""`, `systemd size such as "16G"; empty uses [task_scope] memory_max`, ApplyRestart,
+					"The most memory a project or a task can ask for in the sandbox; empty takes [task_scope] memory_max.").
+					withTrailing("     # the same for memory; empty: [task_scope] memory_max"),
+				field("model_addresses", `[]`, `list of "<agent>=<address>"`, ApplyRestart,
+					"Addresses of models an agent was pointed at instead of its maker's. In the sandbox that agent reaches them in every permission mode, also on a private network.").
+					withTrailing("# e.g. \"claude=http://192.0.2.20:11434\"; the sandbox lets that agent reach it in every mode"),
 				field("home", `""`, "absolute directory path; empty uses <data dir>/container-home", ApplyRestart,
 					"The host directory that is the agent's home in every container.").
 					withTrailing("           # default: <data dir>/container-home"),
+			},
+		},
+		{
+			Path:        "sandbox",
+			Description: "The sandbox of a project (chosen when it is created, or later in its settings), where this server has no containers and bubblewrap carries it out.",
+			Fields: []FieldDef{
+				field("tool_folders", `[]`, "list of absolute folders; not the home folder itself", ApplyRestart,
+					"Folders with tools that every sandbox started with bubblewrap also sees, read-only. Their bin folder goes on PATH.").
+					withNotes(
+						"# A project in the sandbox runs its tasks with bubblewrap when",
+						"# [container] is off (Linux). They see the system's programs and the agent's",
+						"# CLI. List further folders with tools here, read-only, e.g. \"~/.cargo\" or",
+						"# \"/opt/node\"; everything in them is readable for the agents.",
+					),
 			},
 		},
 		{

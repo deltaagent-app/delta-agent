@@ -3483,6 +3483,16 @@ details.md-alert[open] > .md-alert__body {
   color: var(--muted);
 }
 
+/* The sandbox recipe: one rule per row, its words wrapping beside the label. */
+.sandbox-rules {
+  margin: 0;
+}
+
+.sandbox-rules dd {
+  margin: 0;
+  line-height: 1.45;
+}
+
 .usage-breakdown {
   margin: 4px 0 8px;
   padding: 8px 10px;

@@ -62,6 +62,9 @@ const (
 	// MaxEntries bounds one scan; a home folder full of skills must not turn
 	// the slash menu into a multi-megabyte response.
 	MaxEntries = 600
+	// maxLooked bounds the files and folders one scan looks at: links to a
+	// folder above them make a small tree endless.
+	maxLooked = 20000
 	// maxHeaderBytes is how much of a file is read to find its frontmatter.
 	maxHeaderBytes = 32 * 1024
 	// maxDescription caps a description shown in the menu.
@@ -269,9 +272,10 @@ type scanner struct {
 	prefix   string // plugin name prefix, "frontend-design:"
 	location string // overrides the displayed folder
 	in       folder // where the scan may read
+	looked   int    // files and folders looked at
 }
 
-func (s *scanner) full() bool { return len(s.entries) >= MaxEntries }
+func (s *scanner) full() bool { return len(s.entries) >= MaxEntries || s.looked >= maxLooked }
 
 // skills walks a skills root for folders holding SKILL.md.
 func (s *scanner) skills(root, source, scope string, agents ...string) {
@@ -292,6 +296,9 @@ func (s *scanner) skills(root, source, scope string, agents ...string) {
 			return
 		}
 		for _, child := range children {
+			if s.looked++; s.full() {
+				return
+			}
 			name := child.Name()
 			// Dot folders are bundles of their own (Codex's .system).
 			if strings.HasPrefix(name, ".") {
@@ -332,6 +339,9 @@ func (s *scanner) commands(root, source, scope string, agents ...string) {
 			return
 		}
 		for _, child := range children {
+			if s.looked++; s.full() {
+				return
+			}
 			name := child.Name()
 			if strings.HasPrefix(name, ".") {
 				continue

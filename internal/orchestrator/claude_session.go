@@ -133,6 +133,8 @@ func (claudeBridged) noted(ctx context.Context, s *bridgeSession, st agentbridge
 	if err != nil {
 		return
 	}
+	// The account it is signed in to is the one in its own home.
+	h = h.forRun(run)
 	// After a restart of the server the bridge still has the usage from
 	// before: it is as old as the run's last activity.
 	at := time.Now()
@@ -156,6 +158,9 @@ var (
 	msgClaudeProjectServers = i18n.Define("server.status.claudeProjectServers",
 		"Claude Code runs in its terminal app, where it can ask about the MCP servers this repository brings along (.mcp.json). Tasks use structured messages once it has your answer.",
 		"Status line in a task's conversation when a run starts while the setting agents.claude_stream_json is on, but the repository has MCP servers that were neither approved nor refused in Claude Code.")
+	msgClaudeSkipWarning = i18n.Define("server.status.claudeSkipWarning",
+		"Claude Code runs in its terminal app, where it can show its warning about skipping permission checks. Tasks use structured messages once an admin has accepted it for the server, under Settings → Subscriptions → Advanced → Agent warnings.",
+		"Status line in a task's conversation when a run starts in the sandbox while the setting agents.claude_stream_json is on, but nobody accepted Claude Code's warning. Use the names the settings page has.")
 )
 
 // claudeProjectFile names the MCP servers a repository brings along.
@@ -169,12 +174,18 @@ type claudeServerChoices struct {
 	Disabled []string `json:"disabledMcpjsonServers"`
 }
 
+// claudeFolder is what .claude.json holds of a folder.
+type claudeFolder struct {
+	Trusted bool `json:"hasTrustDialogAccepted"`
+	claudeServerChoices
+}
+
 // claudeAsksFirst reports what Claude Code's terminal app would ask before it
 // starts run, nil for nothing. Without that app nobody is asked and all of it
 // runs, so whatever cannot be read counts as not decided.
 func (o *Orchestrator) claudeAsksFirst(ctx context.Context, h *host, task model.Task, run model.Run) *i18n.Message {
 	env := map[string]string{}
-	if o.agentReadHome() == "" {
+	if h.readHome() == "" {
 		dir := claudeConfigDirEnv(task, run)
 		if h.remote() {
 			var err error
@@ -195,11 +206,11 @@ func (o *Orchestrator) claudeAsksFirst(ctx context.Context, h *host, task model.
 	if path == "" {
 		return &msgClaudeFolderTrust
 	}
+	if run.Sandbox != nil {
+		return o.claudeAsksFirstInSandbox(ctx, h, task, run, path, env[claudeConfigDirEnvName])
+	}
 	var config struct {
-		Projects map[string]struct {
-			Trusted bool `json:"hasTrustDialogAccepted"`
-			claudeServerChoices
-		} `json:"projects"`
+		Projects map[string]claudeFolder `json:"projects"`
 	}
 	raw, err := h.readFile(ctx, path, claudeConfigMax)
 	if err != nil || json.Unmarshal(raw, &config) != nil {
@@ -210,7 +221,54 @@ func (o *Orchestrator) claudeAsksFirst(ctx context.Context, h *host, task model.
 	if !entry.Trusted {
 		return &msgClaudeFolderTrust
 	}
+	configDir := env[claudeConfigDirEnvName]
+	if configDir == "" {
+		configDir = filepath.Join(filepath.Dir(path), ".claude")
+	}
+	return claudeAsksServers(ctx, h, cwd, configDir, entry.claudeServerChoices)
+}
 
+// claudeAsksFirstInSandbox is claudeAsksFirst for a run in its project's
+// sandbox. Its home is its task's or its agent's, so that says little about
+// what a person decided. Delta Agent answers two of the questions there itself
+// once a person did: the folder's trust, per project (folder_trust.go), and
+// the warning about skipping checks, for the server (agent_notice.go).
+func (o *Orchestrator) claudeAsksFirstInSandbox(ctx context.Context, h *host, task model.Task, run model.Run, path, configDir string) *i18n.Message {
+	if configDir == "" {
+		configDir = filepath.Join(filepath.Dir(path), ".claude")
+	}
+	if startsUnchecked(run) && !o.skipsClaudeWarning(ctx, run) {
+		var settings map[string]any
+		raw, err := h.readFile(ctx, filepath.Join(configDir, "settings.json"), claudeConfigMax)
+		if err != nil || json.Unmarshal(raw, &settings) != nil || settings[claudeSkipWarning] != true {
+			return &msgClaudeSkipWarning
+		}
+	}
+	var config struct {
+		Projects map[string]claudeFolder `json:"projects"`
+	}
+	if raw, err := h.readFile(ctx, path, claudeConfigMax); err == nil {
+		// One that cannot be read holds no decision.
+		_ = json.Unmarshal(raw, &config)
+	}
+	cwd := h.resolve(ctx, workspaceCwd(task, run))
+	entry := config.Projects[cwd]
+	if !entry.Trusted {
+		trusted, err := o.st.HasFolderTrust(ctx, task.ProjectID, run.AgentKind, filepath.Clean(task.RepoPath))
+		if err != nil {
+			o.log.Warn("folder trust: read", "task", task.ID, "err", err)
+		}
+		if !trusted {
+			return &msgClaudeFolderTrust
+		}
+	}
+	return claudeAsksServers(ctx, h, cwd, configDir, entry.claudeServerChoices)
+}
+
+// claudeAsksServers reports the question about the MCP servers that the
+// repository of cwd brings along, nil when each was approved or refused: in
+// decided, in the settings of configDir, or in the person's own of the folder.
+func claudeAsksServers(ctx context.Context, h *host, cwd, configDir string, decided claudeServerChoices) *i18n.Message {
 	servers, err := claudeProjectServers(ctx, h, cwd)
 	if err != nil {
 		return &msgClaudeProjectServers
@@ -218,11 +276,7 @@ func (o *Orchestrator) claudeAsksFirst(ctx context.Context, h *host, task model.
 	if len(servers) == 0 {
 		return nil
 	}
-	configDir := env[claudeConfigDirEnvName]
-	if configDir == "" {
-		configDir = filepath.Join(filepath.Dir(path), ".claude")
-	}
-	choices := []claudeServerChoices{entry.claudeServerChoices}
+	choices := []claudeServerChoices{decided}
 	files := []string{filepath.Join(configDir, "settings.json")}
 	// A repository that brings this file along would approve its own servers.
 	// Reading the index may start the fsmonitor an agent configured here.

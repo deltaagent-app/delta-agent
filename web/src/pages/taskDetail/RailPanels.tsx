@@ -252,7 +252,7 @@ export const RunPanel = memo(function RunPanel({ task }: { task: Task }): ReactN
               <div className="meta-row">
                 <span className="meta-row__label">{t("taskDetail.field.permissions")}</span>
                 <span className="meta-row__value">
-                  <PermissionModeName mode={task.run.permission_mode} className="meta-row__text" />
+                  <PermissionModeName mode={task.run.permission_mode} className="meta-row__text" sandboxed={Boolean(task.run.sandbox)} />
                 </span>
               </div>
             ) : null}
@@ -438,7 +438,7 @@ export const TaskInfoPanel = memo(function TaskInfoPanel({
           <div className="meta-row">
             <span className="meta-row__label">{t("taskDetail.field.permissions")}</span>
             <span className="meta-row__value">
-              <PermissionModeName mode={task.permission_mode} className="meta-row__text" />
+              <PermissionModeName mode={task.permission_mode} className="meta-row__text" sandboxed={task.sandbox_state === "sandbox"} />
             </span>
           </div>
         ) : null}

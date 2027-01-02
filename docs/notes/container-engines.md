@@ -378,6 +378,26 @@ What had to change:
   built the new one in 88 s, and Claude Code, Codex and OpenCode started in
   it.
 
+## Delta Agent's own image
+
+What the outer container has to allow before bubblewrap starts in it, measured
+1 and 2 January 2027 with bubblewrap 0.12.0 and the exact options of the sandbox:
+
+| Host and engine | As the engine starts it | Seccomp profile and `systempaths=unconfined` | With `apparmor=unconfined` too |
+| --- | --- | --- | --- |
+| Arch Linux, Docker 29.10.2 (no AppArmor) | no | yes | yes |
+| Arch Linux, rootless Podman 6.2.1 | no | yes | yes |
+| Ubuntu 24.04, Docker 29.1.3 | no | no | no |
+| Ubuntu 24.04, Docker, `bwrap-userns-restrict` loaded on the host | not tried | no | yes |
+| Ubuntu 24.04, rootless Podman 4.9.3 | not tried | yes | not tried |
+
+The seccomp profile alone, `systempaths=unconfined` alone and
+`--cap-add SYS_ADMIN` alone do not do it. `no-new-privileges` and
+`--cap-drop ALL` can stay. In the loosened container, uid 1000 still cannot write
+`/proc/sys/kernel/sysrq` or `/proc/sysrq-trigger`, or read `/proc/kcore`. So
+`deploy/compose.sandbox.yaml` has those three settings. Not tried: a host with
+SELinux.
+
 ## Docker Desktop (macOS)
 
 Not run: no Mac was available. Checked on Linux in a container without host
@@ -392,6 +412,43 @@ networking, which is how Docker Desktop runs one (in a VM):
   now runs `codex login --device-auth`, which prints a link and a one-time
   code (checked with Codex 0.175.0 in the image). OpenCode's menu needs an API
   key or its headless method there.
+
+### The project sandbox on a Mac
+
+Not run: no Mac was available. On Linux the same test passes over the relay that
+an engine in a VM needs (`DELTA_AGENT_CONTAINER_GATEWAY=relay`). There is no
+bubblewrap on a Mac, so without an engine the start is refused and names Docker
+Desktop and Podman.
+
+What to run on a Mac, in a clone of the repository. It needs Go and Git, no
+account and no sign-in; a stand-in plays the model. Everything it makes is in
+`/var/tmp/da-live-*` and removed at the end.
+
+1. Start the engine: open Docker Desktop, or `podman machine init && podman machine start`.
+   `docker info` (or `podman info`) has to answer.
+2. Save the Dockerfile in [sandbox-clis.md](sandbox-clis.md#the-escape-attempts)
+   in an empty folder and build it there: `docker build -t sandbox-clis .`
+3. Run the attempts, about three minutes. For Podman, write `podman` in both places:
+
+   ```bash
+   SANDBOX_LIVE_CLIS=1 CONTAINER_LIVE=docker CONTAINER_LIVE_IMAGE=sandbox-clis SANDBOX_LIVE_KEEP=/tmp/sandbox-mac \
+     go test -count=1 -v -timeout 20m -run 'TestLiveSandboxEscapes|TestLiveRunnerWithoutSandbox' ./cmd/delta-agent 2>&1 | tee /tmp/sandbox-mac.log
+   grep -E -- '--- (PASS|FAIL|SKIP)|ESCAPED' /tmp/sandbox-mac.log
+   ```
+
+   Expected: `--- PASS` for `docker/<agent>/<mode>` and `runner-docker/<agent>/<mode>`,
+   32 in all, and for `TestLiveRunnerWithoutSandbox/bare`; `older` is skipped.
+   `other-home:ESCAPED` in a line of a Claude task is right: Claude tasks without
+   a held sign-in share a home. Any other `ESCAPED` is a hole: switch no project's
+   sandbox on, and report it with the log.
+4. Without an engine: quit Docker Desktop (or `podman machine stop`), run
+   `go run ./cmd/delta-agent doctor`. With `[container]` off it says that the sandbox
+   needs containers on a Mac, and names Docker Desktop and Podman.
+5. Remove the image: `docker rmi sandbox-clis`. Record the engine, its version, the
+   macOS version and the result in the table at the top, and take "not tested yet"
+   out of `docs/user/concepts/permissions.md`.
+
+### The full turn on a Mac
 
 Runbook for a Mac with Docker Desktop (record each result here):
 

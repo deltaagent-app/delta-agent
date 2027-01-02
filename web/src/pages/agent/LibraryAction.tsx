@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { permissionModeLabel, useProjectSandboxed } from "../../components/PermissionModeField";
 import { t } from "../../i18n";
 import type { AgentAction } from "../../lib/api";
 import { formatList } from "../../lib/format";
@@ -113,6 +114,7 @@ export function Difference({ before, after }: { before: string; after: string })
 export function AskedLibrary({ action }: { action: AgentAction }): ReactNode {
   const { input, now } = action;
   const dismisses = input.decision === "dismiss";
+  const sandboxed = useProjectSandboxed(action.project?.id);
   const permission = typeof now?.permission_mode === "string" ? now.permission_mode : "";
   const kept = typeof now?.name === "string" && input.name === undefined ? now.name : "";
   return (
@@ -149,7 +151,7 @@ export function AskedLibrary({ action }: { action: AgentAction }): ReactNode {
           );
         })}
       </dl>
-      {permission ? <p className="agent-file__hint">{t("agentAction.library.permission", { mode: permission })}</p> : null}
+      {permission ? <p className="agent-file__hint">{t("agentAction.library.permission", { mode: permissionModeLabel(null, permission, sandboxed) })}</p> : null}
       <p className="agent-file__hint">{dismisses ? t("agentAction.library.dismisses") : t("agentAction.library.steers")}</p>
     </div>
   );

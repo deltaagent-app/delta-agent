@@ -41,7 +41,7 @@ func newMembershipWorld(t *testing.T) *membershipWorld {
 				t.Fatal(err)
 			}
 		}
-		if code, raw := ada.do(http.MethodPost, "/api/projects", map[string]any{"name": p.name, "path": dir}, p.out); code != http.StatusCreated {
+		if code, raw := ada.do(http.MethodPost, "/api/projects", map[string]any{"runs_in": "host", "name": p.name, "path": dir}, p.out); code != http.StatusCreated {
 			t.Fatalf("create %s = %d %s", p.name, code, raw)
 		}
 	}

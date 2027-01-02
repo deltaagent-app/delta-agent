@@ -100,7 +100,13 @@ added with only an API key has no folder on either machine and runs
 only on that key, in every runtime. A `claude setup-token` token that an older
 version stored goes to a runner only when it is marked **This is my own machine**, until
 Delta Agent deletes it
-([A stored token from an older version](../concepts/sign-ins.md#a-stored-token-from-an-older-version)). Auto-answer
+([A stored token from an older version](../concepts/sign-ins.md#a-stored-token-from-an-older-version)). In a project with
+[the sandbox](/docs/user/concepts/permissions.md#the-sandbox-of-a-project) on,
+agents have a sign-in of their own on the runner, apart from the container home:
+run `delta-agent container login codex --sandbox --data-dir DIR` there (or another
+agent), where DIR is the runner's data directory. An added Claude account also
+takes `--account` with its id. Claude Code and OpenCode need no sign-in there
+with an API key that Delta Agent holds. Auto-answer
 rules that need the agent's log to name the tool read it on the runner. In a
 container on a runner, the agent reaches Delta Agent through the run's gateway
 on the runner, which forwards `/api/` to the server with the run's token
@@ -113,6 +119,18 @@ Engines in a VM above); on the full network such a runner refuses the
 container while this server takes no token. A destination the allowlist
 refuses on a runner is on the task's timeline and in its conversation as it
 happens, as here: the runner pushes it to the server at once.
+
+**The sandbox on a runner.** A project with the sandbox on needs Docker or Podman
+on its runner and `[container]` on in this server's configuration; bubblewrap
+alone is not enough there. The runner says what it can start: its card in
+Settings › Runners names the engine, or the reason the sandbox cannot start
+there, and Settings › Health lists it too. Delta Agent asks again at every start
+and refuses a task the runner cannot isolate before anything is made there. A
+pool passes over such a runner. The task never runs without the sandbox, and
+never on the server instead. A runner from before the
+sandbox is refused: update it. One that has the sandbox but cannot report yet
+fails the start while it makes the container. `delta-agent doctor` on the command line
+reports on this machine only.
 
 A runner started from an older Delta Agent refuses what it cannot do with a
 message to update it: reviewing its tasks, starting a task from one of its

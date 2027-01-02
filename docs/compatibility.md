@@ -15,7 +15,7 @@ endpoints it reads.
 
 | Agent | Oldest supported | Newest tested | Recorded screens |
 | --- | --- | --- | --- |
-| Claude Code | 2.1.0 | 2.1.x | 37, recorded with 2.1 to 2.1.358 |
+| Claude Code | 2.1.0 | 2.1.x | 38, recorded with 2.1 to 2.1.358 |
 | Codex | 0.170.0 | 0.180.x | 37, recorded with 0.169 to 0.180.0 |
 | OpenCode | 2.0.0 | 2.7.x | 45, recorded with 2.0.32 to 2.7.0 |
 | Antigravity CLI | 1.6.0 | 1.6.x | 35, recorded with 1.6.1 to 1.6.7 |
@@ -57,6 +57,7 @@ was not recorded. Each is read by the tests of the packages named.
 | `claude_358_question_steps_q2` | Second of two questions, several answers | 2.1.358 | dialog parsing, agent status (built-in host), answers and rules |
 | `claude_358_question_steps_q2_cursor_next` | Second of two questions, cursor on Next | 2.1.358 | dialog parsing, agent status (built-in host), answers and rules |
 | `claude_358_question_steps_q2_toggled` | Second of two questions, one box ticked | 2.1.358 | dialog parsing, agent status (built-in host) |
+| `claude_358_trust` | Folder trust question without Claude Code's own checks | 2.1.358 | dialog parsing, answers and rules |
 | `claude_bash` | Bash command approval | 2.1.325 | dialog parsing, agent status (built-in host), answers and rules |
 | `claude_bash_long` | Bash approval of a command that wraps | 2.1.341 | dialog parsing |
 | `claude_bash_multiline` | Bash approval of a multi-line command | 2.1.340 | dialog parsing |
@@ -235,6 +236,28 @@ verified against.
 | OpenCode | Session log parts | SQLite session_part rows | 2.4.3 | `internal/transcript` |
 | OpenCode | MCP servers | The run's own OpenCode server (opencode serve) | 2.3.0 | `internal/orchestrator` |
 | OpenCode | Plan usage | The OpenCode background service's discovery record | 2.3.0 | `internal/limits` |
+
+## The sandbox without containers on Ubuntu
+
+The [sandbox of a project](user/concepts/permissions.md#the-sandbox-without-containers)
+in bubblewrap, tried in January 2027 on Ubuntu's own server cloud images with
+`TestLiveSandbox...` and a running server. No CLI was signed in. WSL 2 is not tested.
+
+| | Ubuntu 24.04.5 | Ubuntu 26.04.1 |
+| --- | --- | --- |
+| Kernel | 6.8.0-155 | 7.0.0-48 |
+| AppArmor | 4.0.1 | 5.0.2 |
+| bubblewrap | 0.9.0 | 0.11.1 |
+| As installed | Blocked: the task fails at start | Works |
+| With the AppArmor profile doctor names | Works, also after a reboot | Works; it is in place already |
+| Each permission mode's rules, questions, homes, limits, stop | As on Arch Linux | As on Arch Linux |
+| Claude Code 2.1.358, without its own sandbox | Starts | Starts |
+| Codex 0.180.0, without its own sandbox | Starts | Starts |
+| OpenCode 2.7.0, Antigravity CLI 1.6.7 | `--version` runs | `--version` runs |
+| A CLI or Node.js from a snap | Refused | Refused |
+
+No CLI uses a sandbox of its own there: every mode starts it the way these starts
+did. Each mode with each CLI ran on Arch Linux only.
 
 ## Keeping this current
 

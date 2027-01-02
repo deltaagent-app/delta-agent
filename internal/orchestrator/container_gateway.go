@@ -18,6 +18,8 @@ import (
 	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/egress"
 	"deltaagent.app/delta-agent/internal/i18n"
+	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/sandbox"
 	"deltaagent.app/delta-agent/internal/store"
 )
 
@@ -48,7 +50,8 @@ import (
 // removed by it once the run has ended; the port is kept in the gateway's
 // folder, so a restarted server listens on it again. One-shot containers
 // (project checks, probes, `opencode api`) on the allowlist network share
-// one proxy-only gateway.
+// one proxy-only gateway; a check of a sandboxed run has one of its own while
+// it runs (sandbox_check.go).
 //
 // The host network has no gateway: it reaches Delta Agent's API as the host
 // does. The allowlist network fails the start when its probe fails; the
@@ -75,6 +78,8 @@ type runGateway struct {
 	dir    string
 	mode   string
 	srv    *egress.Server
+	// gate takes the answers to what the gateway asked.
+	gate *egress.Gateway
 	// transport is container.TransportSocket or TransportRelay; port is
 	// the relay transport's TCP port on this machine's loopback.
 	transport string
@@ -82,6 +87,8 @@ type runGateway struct {
 
 	mu      sync.Mutex
 	blocked map[string]bool
+	// refused is what a check says of it below its output.
+	refused egress.Refusals
 
 	// relayMu serialises starting the relay container; relayOK is set
 	// once it runs with this gateway's port, guarded by relayMu.
@@ -171,7 +178,57 @@ func (o *Orchestrator) gatewayPolicy(mode string, kinds ...string) *egress.Polic
 
 // openRunGateway opens the gateway of run's container on transport.
 func (o *Orchestrator) openRunGateway(taskID, runID, kind, mode, transport string) (*runGateway, error) {
-	return o.openGateway(runID, taskID, runID, mode, transport, true, kind)
+	return o.openGateway(runID, taskID, runID, mode, transport, true, o.gatewayPolicy(mode, kind), nil)
+}
+
+// openRecipeGateway opens the gateway of a run that started from a sandbox
+// recipe: its only way out, to the recipe's hosts, or on a direct network the
+// API alone.
+func (o *Orchestrator) openRecipeGateway(taskID, runID string, recipe *model.SandboxRecipe, transport string) (*runGateway, error) {
+	policy, err := sandbox.Policy(recipe)
+	if err != nil {
+		return nil, err
+	}
+	mode, _ := recipeNetwork(recipe)
+	if policy == nil || recipe.Hosts.Other.Now != model.SandboxAsk {
+		return o.openGateway(runID, taskID, runID, mode, transport, true, policy, nil)
+	}
+	// Opened again after a restart, with what people allowed since the start.
+	opened, err := o.openedHosts(context.Background(), runID)
+	if err != nil {
+		return nil, fmt.Errorf("read the hosts opened for the run: %w", err)
+	}
+	for _, h := range opened {
+		policy.Open(h.Host, h.Port, h.Private)
+	}
+	return o.openGateway(runID, taskID, runID, mode, transport, true, policy, &egress.Asks{
+		Raise: func(ctx context.Context, q egress.Question) (*egress.Answer, error) {
+			return o.raiseHost(ctx, runID, q)
+		},
+		Hold: o.asks.hold,
+	})
+}
+
+// recipeNetwork is the gateway and the engine network of a recipe's run,
+// whatever [container] network says.
+func recipeNetwork(recipe *model.SandboxRecipe) (mode, network string) {
+	if sandbox.Direct(recipe) {
+		return gatewayFull, ""
+	}
+	return gatewayAllowlist, container.NetworkNone
+}
+
+// reservedPorts is Delta Agent's own port on this machine.
+func (o *Orchestrator) reservedPorts() []int {
+	_, port, err := net.SplitHostPort(o.conf().Server.Addr)
+	if err != nil {
+		return nil
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil {
+		return nil
+	}
+	return []int{n}
 }
 
 // sharedGateway is the proxy-only gateway of one-shot containers on the
@@ -179,12 +236,14 @@ func (o *Orchestrator) openRunGateway(taskID, runID, kind, mode, transport strin
 // hosts of every configured agent (an `opencode api` call needs OpenCode's)
 // and [container] allow.
 func (o *Orchestrator) sharedGateway(transport string) (*runGateway, error) {
-	return o.openGateway(sharedGatewayKey, "", "", gatewayAllowlist, transport, false, o.conf().AgentKinds()...)
+	return o.openGateway(sharedGatewayKey, "", "", gatewayAllowlist, transport, false,
+		o.gatewayPolicy(gatewayAllowlist, o.conf().AgentKinds()...), nil)
 }
 
 // openGateway opens (or returns the open) gateway key on transport.
-// withAPI serves the task's API on it.
-func (o *Orchestrator) openGateway(key, taskID, runID, mode, transport string, withAPI bool, kinds ...string) (*runGateway, error) {
+// withAPI serves the task's API on it; policy is what it lets through, and asks,
+// for a sandboxed run alone, asks a person about the rest.
+func (o *Orchestrator) openGateway(key, taskID, runID, mode, transport string, withAPI bool, policy *egress.Policy, asks *egress.Asks) (*runGateway, error) {
 	o.ctr.mu.Lock()
 	defer o.ctr.mu.Unlock()
 	if gw := o.ctr.gateways[key]; gw != nil {
@@ -214,9 +273,11 @@ func (o *Orchestrator) openGateway(key, taskID, runID, mode, transport string, w
 	}
 	gw := &runGateway{key: key, taskID: taskID, runID: runID, dir: dir, mode: mode, transport: transport}
 	handler := &egress.Gateway{
-		Policy:  o.gatewayPolicy(mode, kinds...),
-		Port:    container.GatewayPort,
-		OnBlock: func(host string, port int, reason string) { o.noteEgressBlocked(gw, host, port, reason) },
+		Policy:   policy,
+		Port:     container.GatewayPort,
+		Reserved: o.reservedPorts(),
+		Asks:     asks,
+		OnBlock:  func(host string, port int, reason string) { o.noteEgressBlocked(gw, host, port, reason) },
 	}
 	if withAPI {
 		handler.API = o.gatewayAPI(taskID)
@@ -230,7 +291,7 @@ func (o *Orchestrator) openGateway(key, taskID, runID, mode, transport string, w
 	if err != nil {
 		return nil, fmt.Errorf("listen for the gateway: %w", err)
 	}
-	gw.srv, gw.port = srv, srv.Port()
+	gw.srv, gw.port, gw.gate = srv, srv.Port(), handler
 	if o.ctr.gateways == nil {
 		o.ctr.gateways = map[string]*runGateway{}
 	}
@@ -355,6 +416,12 @@ func (o *Orchestrator) gatewayRelayLive(ctx context.Context, key string) bool {
 	if key == sharedGatewayKey {
 		return o.containerGatewayMode() == gatewayAllowlist
 	}
+	if strings.HasPrefix(key, toolGatewayPrefix) {
+		return o.toolGatewayLive(key)
+	}
+	if container.IsCheckGatewayKey(key) {
+		return o.checkGatewayLive(key)
+	}
 	run, err := o.st.GetRun(ctx, key)
 	if err != nil {
 		return !errors.Is(err, store.ErrNotFound)
@@ -469,6 +536,9 @@ var (
 // host and port and at most maxEgressBlockNotes times a gateway: on the
 // task's timeline for a run's gateway, in the log for the shared one.
 func (o *Orchestrator) noteEgressBlocked(gw *runGateway, host string, port int, reason string) {
+	if container.IsCheckGatewayKey(gw.key) {
+		gw.refused.Note(host, port, reason)
+	}
 	key := net.JoinHostPort(host, strconv.Itoa(port))
 	gw.mu.Lock()
 	if gw.blocked == nil {
@@ -562,8 +632,21 @@ func (o *Orchestrator) sweepContainerGateways(ctx context.Context) {
 		if !e.IsDir() {
 			continue
 		}
+		if strings.HasPrefix(key, toolGatewayPrefix) {
+			if !o.toolGatewayLive(key) {
+				o.closeGateway(key, true)
+			}
+			continue
+		}
 		if key == sharedGatewayKey {
-			if o.containerGatewayMode() != gatewayAllowlist {
+			// With containers off it serves the checks of bubblewrap runs.
+			if o.containerEnabled() && o.containerGatewayMode() != gatewayAllowlist {
+				o.closeGateway(key, true)
+			}
+			continue
+		}
+		if container.IsCheckGatewayKey(key) {
+			if !o.checkGatewayLive(key) {
 				o.closeGateway(key, true)
 			}
 			continue
@@ -580,8 +663,14 @@ func (o *Orchestrator) sweepContainerGateways(ctx context.Context) {
 			continue
 		}
 		dir := filepath.Join(root, key)
-		mode := o.runGatewayMode(dir)
-		if _, err := o.openRunGateway(run.TaskID, run.ID, run.AgentKind, mode, runGatewayTransport(dir)); err != nil {
+		if run.Sandbox != nil {
+			// The run keeps the hosts it started with. A recipe this build
+			// cannot read opens nothing: the run then has no way out.
+			_, err = o.openRecipeGateway(run.TaskID, run.ID, run.Sandbox, runGatewayTransport(dir))
+		} else {
+			_, err = o.openRunGateway(run.TaskID, run.ID, run.AgentKind, o.runGatewayMode(dir), runGatewayTransport(dir))
+		}
+		if err != nil {
 			o.log.Warn("container gateway: reopen for a live run", "run", run.ID, "err", err)
 		}
 	}
@@ -675,9 +764,12 @@ func (o *Orchestrator) ensureContainerGateway(ctx context.Context, taskID, runID
 // probeGateway runs container.GatewayProbe in a one-shot container on the
 // run's network with the run's gateway folder mounted.
 func (o *Orchestrator) probeGateway(ctx context.Context, l *containerLaunch) error {
-	spec, err := o.baseOneShotSpec(ctx, l.Runtime, "")
+	spec, err := o.baseOneShotSpec(ctx, l.Runtime, "", "")
 	if err != nil {
 		return err
+	}
+	if l.Recipe != nil {
+		_, spec.Network = recipeNetwork(l.Recipe)
 	}
 	spec.Mounts = append(spec.Mounts, o.gatewayMount(l.Gateway))
 	spec.Labels = map[string]string{containerLabelInstance + ".api": containerInstance(o.conf().Storage.DataDir)}

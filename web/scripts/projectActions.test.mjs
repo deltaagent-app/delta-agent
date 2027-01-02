@@ -14,6 +14,7 @@ function world(t) {
   let next = 0;
   let plan = FOLDER;
   const projects = [];
+  const places = [];
   const clones = new Map();
   const create = (input) => {
     projects.push({ id: `prj_${projects.length + 1}`, name: input.name, archived: false });
@@ -34,7 +35,8 @@ function world(t) {
     },
     projectActions: createProjectActionsMock({
       nowIso: () => new Date().toISOString(),
-      create(input, ended) {
+      create(input, runsIn, ended) {
+        places.push(runsIn);
         if (input.start !== "clone") return create(input);
         const id = `cln_${clones.size + 1}`;
         clones.set(id, (error) => ended(error ? { status: 502, body: { error: { message: error } } } : create(input)));
@@ -46,7 +48,7 @@ function world(t) {
   const call = (method, path, body = {}, as = "one") => mock.route(as, method, new URL("/api/" + path, "http://mock.invalid"), body);
   const last = (thread) => call("GET", `threads/${thread}`).body.messages.flatMap((message) => message.actions ?? []).at(-1);
   return {
-    call, last, projects, clones,
+    call, last, projects, clones, places,
     ask(thread, input = FOLDER) {
       plan = input;
       call("POST", `threads/${thread}/messages`, { client_id: `c${++next}`, content: "Make it" });
@@ -57,19 +59,21 @@ function world(t) {
       const agent = call("POST", "thread-agents", { name: "Scout", project_ids: [], autonomy }).body;
       return { agent: agent.id, id: call("POST", "threads", { title: "T", agent_id: agent.id }).body.id };
     },
-    decide: (thread, decision) => call("POST", `threads/${thread}/actions/${last(thread).id}`, { decision }),
+    decide: (thread, decision, more = decision === "accept" ? { runs_in: "host" } : {}) => call("POST", `threads/${thread}/actions/${last(thread).id}`, { decision, ...more }),
   };
 }
 
-test("a new project waits below Autopilot and is linked to its agent", (t) => {
+test("a new project waits at every level, for the person who chooses sandbox or host, and is linked to its agent", (t) => {
   const w = world(t);
-  for (const [level, approval] of [["ask", "ask_first"], ["manage", "new_project"], ["autopilot", undefined]]) {
+  for (const [level, approval] of [["ask", "ask_first"], ["manage", "new_project"], ["autopilot", "new_project"]]) {
     const { id, agent } = w.thread(level);
     const before = w.projects.length;
     const asked = w.ask(id);
-    assert.deepEqual([asked.state, asked.approval], [approval ? "waiting" : "done", approval]);
-    assert.equal(w.projects.length, approval ? before : before + 1);
-    if (approval) assert.equal(w.decide(id, "accept").body.state, "done");
+    assert.deepEqual([asked.state, asked.approval], ["waiting", approval]);
+    assert.equal(w.decide(id, "accept", {}).status, 400, "nothing is made without the choice");
+    assert.deepEqual([w.projects.length, w.last(id).state], [before, "waiting"]);
+    assert.equal(w.decide(id, "accept", { runs_in: "sandbox" }).body.state, "done");
+    assert.deepEqual([w.projects.length, w.places.at(-1)], [before + 1, "sandbox"]);
     const made = w.projects.at(-1).id;
     assert.deepEqual(w.last(id).project, { id: made, name: "Atlas", access: "ok" });
     const links = w.call("GET", "thread-agents").body.agents.find((candidate) => candidate.id === agent).projects;
@@ -121,7 +125,8 @@ test("someone else's agent gets no link to the project it creates", (t) => {
 test("deleting a thread stops the clone it runs", (t) => {
   const w = world(t);
   const { id } = w.thread("autopilot");
-  assert.equal(w.ask(id, CLONE).clone_job, "cln_1");
+  w.ask(id, CLONE);
+  assert.equal(w.decide(id, "accept").body.clone_job, "cln_1");
   assert.equal(w.clones.size, 1);
   assert.deepEqual(w.call("DELETE", `threads/${id}`).body, { id, deleted: true });
   assert.equal(w.clones.size, 0);

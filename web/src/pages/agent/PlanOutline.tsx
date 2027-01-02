@@ -7,6 +7,7 @@ import { ErrorText } from "../../components/ErrorText";
 import { Icon, type IconName } from "../../components/Icon";
 import { PriorityMark } from "../../components/IssueMarks";
 import { Markdown } from "../../components/Markdown";
+import { focusRunsIn, RunsInField } from "../../components/RunsInField";
 import { t } from "../../i18n";
 import { MAX_PLAN_ITEMS, moveItem, newItemId, planEdit, putItem, removeItem, waitingFor } from "../../lib/agentPlans";
 import {
@@ -21,6 +22,7 @@ import {
   type PlanEdit,
   type PlanItem,
   type PlanIssue,
+  type SandboxState,
 } from "../../lib/api";
 import { formatList } from "../../lib/format";
 import { trackerName } from "../../lib/issueTracker";
@@ -128,6 +130,10 @@ function DraftPlan(props: PlanProps): ReactNode {
   const [removing, setRemoving] = useState<PlanItem | null>(null);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [start, setStart] = useState(false);
+  /** Sandbox or host for the project it creates: the person chooses, never the agent. */
+  const [runsIn, setRunsIn] = useState<SandboxState | "">("");
+  const [missing, setMissing] = useState(false);
+  const runsInRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState<"edit" | "approve" | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [said, setSaid] = useState("");
@@ -194,9 +200,16 @@ function DraftPlan(props: PlanProps): ReactNode {
     focus.current = [...(near ? [`edit ${near.id}`] : []), "title"];
     setSaid(t("agentPlan.item.removed", { title: item.title }));
   };
-  const approve = () => void send("approve", () => approveThreadPlan(threadId, plan.id, {
-    revision: plan.revision, ...(start ? { start } : {}), ...(plan.tracker ? { tracker: plan.tracker } : {}),
-  }));
+  const approve = () => {
+    setMissing(Boolean(project) && !runsIn);
+    if (project && !runsIn) {
+      focusRunsIn(runsInRef);
+      return;
+    }
+    void send("approve", () => approveThreadPlan(threadId, plan.id, {
+      revision: plan.revision, ...(start ? { start } : {}), ...(plan.tracker ? { tracker: plan.tracker } : {}), ...(project && runsIn ? { runs_in: runsIn } : {}),
+    }));
+  };
 
   const editor = (item: PlanItem, isNew: boolean) => (
     <ItemEditor
@@ -332,6 +345,9 @@ function DraftPlan(props: PlanProps): ReactNode {
           <span>{t("agentPlan.tracker", { tracker: trackerName(plan.tracker) })}</span>
         </p>
       ) : null}
+      {may && project ? (
+        <RunsInField value={runsIn} onChange={setRunsIn} missing={missing} disabled={busy !== null} fieldRef={runsInRef} />
+      ) : null}
       {may ? (
         <CheckboxInput
           size="sm"
@@ -350,7 +366,7 @@ function DraftPlan(props: PlanProps): ReactNode {
         <div className="agent-file__buttons">
           {may ? (
             <Button
-              label={t("agentPlan.approve", { project: !project ? "none" : project.start === "clone" ? "clone" : "folder", count: items.length + 1 })}
+              label={project && !runsIn ? t("runsIn.submit") : t("agentPlan.approve", { project: !project ? "none" : project.start === "clone" ? "clone" : "folder", count: items.length + 1 })}
               size="sm" variant="primary" isDisabled={Boolean(editing) || busy === "edit"} isLoading={busy === "approve"} onClick={approve}
             />
           ) : null}

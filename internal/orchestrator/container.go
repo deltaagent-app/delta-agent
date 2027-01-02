@@ -1,6 +1,7 @@
 package orchestrator
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -16,10 +17,13 @@ import (
 
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/container"
+	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/i18n"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
+	"deltaagent.app/delta-agent/internal/sandbox"
 	"deltaagent.app/delta-agent/internal/store"
+	"deltaagent.app/delta-agent/internal/taskhome"
 	"deltaagent.app/delta-agent/internal/transcript"
 )
 
@@ -140,6 +144,9 @@ type containerLaunch struct {
 	RunnerImage   runnerapi.ContainerImage
 	RunnerGateway bool
 	RunnerRelay   string
+	// Recipe is the sandbox recipe the container starts from, nil in a
+	// project without the switch (sandbox_recipe.go).
+	Recipe *model.SandboxRecipe
 }
 
 // containerEnabled reports whether agents run in containers.
@@ -153,9 +160,11 @@ func (o *Orchestrator) containerEnabled() bool { return o.conf().Container.Enabl
 // beyond the loopback is reached through the engine's gateway address. The
 // allowlist network has no network to reach it with, and the host network
 // shares this machine's by the operator's choice.
-func (o *Orchestrator) refuseOpenListener(rt container.Runtime) error {
+//
+// network is the one the container gets, as [container] network names it.
+func (o *Orchestrator) refuseOpenListener(rt container.Runtime, network string) error {
 	cfg := o.conf()
-	if cfg.Container.Network != config.ContainerNetworkFull || cfg.Server.Token != "" || cfg.Server.TokenSHA256 != "" {
+	if network != config.ContainerNetworkFull || cfg.Server.Token != "" || cfg.Server.TokenSHA256 != "" {
 		return nil
 	}
 	how, reached := container.ListenerReach(rt, cfg.Server.Addr)
@@ -333,7 +342,35 @@ func containerName(runID string) string {
 
 // prepareRunScope writes the run's wrapper: a container launch when
 // [container] is enabled, otherwise the task scope (or agent user) wrapper.
+// A run with a sandbox recipe starts in a container, in bubblewrap or not at
+// all.
 func (o *Orchestrator) prepareRunScope(ctx context.Context, h *host, task model.Task, run model.Run) (*taskScope, error) {
+	scope, err := o.makeRunScope(ctx, h, task, run)
+	if err == nil && run.Sandbox.OwnGit() {
+		task.RunnerID = h.runnerID()
+		o.offerSubtaskBranches(ctx, task)
+	}
+	return scope, err
+}
+
+// makeRunScope is prepareRunScope without the subtasks' branches.
+func (o *Orchestrator) makeRunScope(ctx context.Context, h *host, task model.Task, run model.Run) (*taskScope, error) {
+	if run.Sandbox != nil {
+		if h == nil {
+			return nil, errSandboxOldRunner
+		}
+		bwrap, err := o.sandboxBubblewrap(ctx, h.runnerID())
+		if err != nil {
+			return nil, err
+		}
+		if bwrap != "" {
+			scope, err := o.prepareBoxScope(ctx, bwrap, task, run)
+			if err != nil {
+				return nil, fmt.Errorf("sandbox: %w", err)
+			}
+			return scope, nil
+		}
+	}
 	if h == nil {
 		// A runner of an older build starts its agents without a wrapper:
 		// no task scope. A container or agent user was refused before the
@@ -348,19 +385,24 @@ func (o *Orchestrator) prepareRunScope(ctx context.Context, h *host, task model.
 		if h.remote() {
 			scope, err = o.prepareRunnerContainerScope(ctx, h, task, run)
 		} else {
-			scope, err = o.prepareContainerScope(ctx, task, run)
+			scope, err = o.prepareContainerScope(ctx, h, task, run)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("container: %w", err)
 		}
 		return scope, nil
 	}
+	// An agent without the sandbox works in the repository itself: what an
+	// earlier run left in a Git folder of its own comes in, and that goes.
+	if _, err := o.taskGitSpec(ctx, h, task, run); err != nil {
+		return nil, err
+	}
 	return o.prepareTaskScopeOn(ctx, h, task, run)
 }
 
 // prepareContainerScope writes the wrapper that starts run's agent in its
 // container. Every failure is returned: the agent must not run on the host.
-func (o *Orchestrator) prepareContainerScope(ctx context.Context, task model.Task, run model.Run) (*taskScope, error) {
+func (o *Orchestrator) prepareContainerScope(ctx context.Context, h *host, task model.Task, run model.Run) (*taskScope, error) {
 	cfg := o.conf()
 	dataDir := strings.TrimSpace(cfg.Storage.DataDir)
 	if dataDir == "" {
@@ -370,28 +412,62 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, task model.Tas
 	if err != nil {
 		return nil, err
 	}
-	if err := o.refuseOpenListener(rt); err != nil {
+	// A recipe's run has no network but its gateway, or the direct one its
+	// project chose, whatever [container] network says.
+	recipe := run.Sandbox
+	gwMode, network, named := o.containerGatewayMode(), o.containerSpecNetwork(), cfg.Container.Network
+	if recipe != nil {
+		gwMode, network = recipeNetwork(recipe)
+		named = gwMode
+	}
+	if err := o.refuseOpenListener(rt, named); err != nil {
 		return nil, err
 	}
-	home := cfg.Container.Home
-	if err := container.EnsureHome(home); err != nil {
-		return nil, err
-	}
-	cwd := filepath.Clean(workspaceCwd(task, run))
-	mounts, err := o.containerMounts(ctx, cwd)
+	home, homeMounts, err := o.containerRunHome(ctx, h, task, run)
 	if err != nil {
 		return nil, err
 	}
-	mounts = append(mounts, container.Mount{Source: home})
+	cwd := filepath.Clean(workspaceCwd(task, run))
+	own, err := o.taskGitSpec(ctx, o.localHost(), task, run)
+	if err != nil {
+		return nil, err
+	}
+	defer o.lockTaskGit(task.ID)()
+	mounts, err := o.containerMounts(ctx, cwd, own)
+	if err != nil {
+		return nil, err
+	}
+	if recipe != nil {
+		if mounts, err = sandbox.Mounts(recipe, mounts, cwd); err != nil {
+			return nil, err
+		}
+	}
+	mounts = append(mounts, homeMounts...)
+	if recipe != nil {
+		over, err := o.overSharedHome(home)
+		if err != nil {
+			return nil, err
+		}
+		mounts = append(mounts, over...)
+	}
 	plan, err := o.containerPlan(ctx, task.ProjectID, rt)
 	if err != nil {
 		return nil, fmt.Errorf("image: %w", err)
 	}
+	if recipe.ApartHome() && plan.AgentGroups() {
+		// The image's passwd names the home every container shares, which is
+		// the run's here.
+		mounts = append(mounts, container.Mount{Source: home, Target: cfg.Container.Home})
+	}
 	// The run's gateway serves Delta Agent's API to the agent and, on the
 	// allowlist network, is its only way out.
 	var gw *runGateway
-	if mode := o.containerGatewayMode(); mode != "" {
-		gw, err = o.openRunGateway(task.ID, run.ID, run.AgentKind, mode, container.Transport(rt))
+	if gwMode != "" {
+		if recipe != nil {
+			gw, err = o.openRecipeGateway(task.ID, run.ID, recipe, container.Transport(rt))
+		} else {
+			gw, err = o.openRunGateway(task.ID, run.ID, run.AgentKind, gwMode, container.Transport(rt))
+		}
 		if err != nil {
 			return nil, fmt.Errorf("container gateway: %w", err)
 		}
@@ -412,7 +488,7 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, task model.Tas
 		Home:    home,
 		Env:     containerEnv(rt),
 		Mounts:  mounts,
-		Network: o.containerSpecNetwork(),
+		Network: network,
 		UID:     os.Getuid(),
 		GID:     os.Getgid(),
 		CPUs:    cfg.Container.CPUs,
@@ -433,9 +509,13 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, task model.Tas
 		}
 		spec.SandboxProfile = profile
 	}
-	containerLimits(&spec, cfg.TaskScope)
+	if recipe != nil {
+		recipeLimits(&spec, recipe)
+	} else {
+		containerLimits(&spec, cfg.TaskScope)
+	}
 	if rt.NeedsPasswd() {
-		userFile, groupFile, err := container.WriteUserFiles(filepath.Join(dataDir, "container"), home)
+		userFile, groupFile, err := container.WriteUserFiles(taskhome.PasswdDir(home, filepath.Join(dataDir, "container")), home)
 		if err != nil {
 			return nil, err
 		}
@@ -468,7 +548,7 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, task model.Tas
 	launch := &containerLaunch{
 		Runtime: rt, Name: name, Plan: plan, ProjectID: task.ProjectID,
 		SandboxProfile: spec.SandboxProfile, Agent: run.AgentKind, Binary: binary,
-		Gateway: gw,
+		Gateway: gw, Recipe: recipe,
 	}
 	if gw != nil {
 		launch.APIURL = container.GatewayURL()
@@ -477,8 +557,12 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, task model.Tas
 }
 
 // runCLISandboxed reports whether run's agent runs its commands in its own
-// bubblewrap sandbox. A custom agent has no mode mapping and never does.
+// bubblewrap sandbox. A custom agent has no mode mapping and never does, and a
+// run with a recipe has Delta Agent's sandbox instead.
 func (o *Orchestrator) runCLISandboxed(run model.Run) bool {
+	if startsUnchecked(run) {
+		return false
+	}
 	if _, custom := o.conf().CustomAgent(run.AgentKind); custom {
 		return false
 	}
@@ -548,7 +632,7 @@ func (o *Orchestrator) ensureContainerSandbox(ctx context.Context, l *containerL
 	if l.Runner != nil {
 		err = o.runRunnerSandboxProbe(pctx, l, argv)
 	} else {
-		_, err = o.runContainerOnce(pctx, "", l, argv...)
+		_, err = o.runContainerOnce(pctx, "", "", l, argv...)
 	}
 	if err != nil {
 		label := l.Agent
@@ -609,13 +693,14 @@ func containerLimits(spec *container.Spec, ts config.TaskScopeConfig) {
 // itself, the hooks and the config (gitguard.Repo). It refuses a workspace
 // whose repository is not the one recorded for it, and one that would show the
 // container Delta Agent's own state.
-func (o *Orchestrator) containerMounts(ctx context.Context, cwd string) ([]container.Mount, error) {
+//
+// A task with a key gets a Git folder of its own instead (gitguard.TaskRepo).
+// It lies in the data directory; its agent sees that one folder of it.
+func (o *Orchestrator) containerMounts(ctx context.Context, cwd string, own gitguard.TaskSpec) ([]container.Mount, error) {
 	if !filepath.IsAbs(cwd) || !isDir(cwd) {
 		return nil, fmt.Errorf("workspace %s is not a folder", cwd)
 	}
-	gctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	repo, err := o.guard.Isolate(gctx, cwd)
+	repo, err := o.guard.Mounts(ctx, cwd, own)
 	if err != nil {
 		return nil, err
 	}
@@ -969,18 +1054,19 @@ func (o *Orchestrator) sweepContainers(ctx context.Context) {
 // dir mounted with its git directory when set, else the container home as
 // the working directory. It returns stdout.
 func (o *Orchestrator) runInContainer(ctx context.Context, dir string, argv ...string) ([]byte, error) {
-	return o.runContainerOnce(ctx, dir, nil, argv...)
+	return o.runContainerOnce(ctx, "", dir, nil, argv...)
 }
 
 // runContainerOnce is runInContainer in like's image, in a container that
 // lets a CLI's own sandbox run inside it when like has a SandboxProfile.
-// A nil like takes the configured image and the engine's defaults.
-func (o *Orchestrator) runContainerOnce(ctx context.Context, dir string, like *containerLaunch, argv ...string) ([]byte, error) {
+// A nil like takes the configured image and the engine's defaults. home is a
+// task's own home, "" for the one all tasks share.
+func (o *Orchestrator) runContainerOnce(ctx context.Context, home, dir string, like *containerLaunch, argv ...string) ([]byte, error) {
 	rt, err := o.containerRuntime(ctx)
 	if err != nil {
 		return nil, err
 	}
-	spec, relay, err := o.oneShotSpec(ctx, rt, dir)
+	spec, relay, err := o.oneShotSpec(ctx, rt, home, dir)
 	if err != nil {
 		return nil, err
 	}
@@ -1010,14 +1096,14 @@ func (o *Orchestrator) runContainerOnce(ctx context.Context, dir string, like *c
 
 // oneShotSpec is a container like a task's without a terminal: dir mounted
 // with its git directory (containerMounts) as the working directory when
-// set, else the container home; the container home as $HOME; the
-// configured network; the operator's ids. On the allowlist network it has
+// set, else the home; home as $HOME, or the container home when it is "";
+// the configured network; the operator's ids. On the allowlist network it has
 // no network but the shared gateway (sharedGateway), mounted with the proxy
 // variables set, and relay is true: the caller runs its command through
 // container.RelayArgv. Name, labels, other environment, limits and sandbox
 // options are the caller's.
-func (o *Orchestrator) oneShotSpec(ctx context.Context, rt container.Runtime, dir string) (spec container.Spec, relay bool, err error) {
-	spec, err = o.baseOneShotSpec(ctx, rt, dir)
+func (o *Orchestrator) oneShotSpec(ctx context.Context, rt container.Runtime, home, dir string) (spec container.Spec, relay bool, err error) {
+	spec, err = o.baseOneShotSpec(ctx, rt, home, dir)
 	if err != nil {
 		return container.Spec{}, false, err
 	}
@@ -1038,12 +1124,12 @@ func (o *Orchestrator) oneShotSpec(ctx context.Context, rt container.Runtime, di
 
 // baseOneShotSpec is oneShotSpec without a gateway: the caller mounts its
 // own, or none.
-func (o *Orchestrator) baseOneShotSpec(ctx context.Context, rt container.Runtime, dir string) (container.Spec, error) {
-	if err := o.refuseOpenListener(rt); err != nil {
+func (o *Orchestrator) baseOneShotSpec(ctx context.Context, rt container.Runtime, home, dir string) (container.Spec, error) {
+	if err := o.refuseOpenListener(rt, o.conf().Container.Network); err != nil {
 		return container.Spec{}, err
 	}
 	cfg := o.conf()
-	home := cfg.Container.Home
+	home = cmp.Or(home, cfg.Container.Home)
 	if err := container.EnsureHome(home); err != nil {
 		return container.Spec{}, err
 	}
@@ -1056,15 +1142,19 @@ func (o *Orchestrator) baseOneShotSpec(ctx context.Context, rt container.Runtime
 		GID:     os.Getgid(),
 	}
 	if dir != "" {
-		mounts, err := o.containerMounts(ctx, filepath.Clean(dir))
+		dir = filepath.Clean(dir)
+		mounts, err := o.containerMounts(ctx, dir, gitguard.TaskSpec{})
 		if err != nil {
 			return container.Spec{}, err
 		}
-		spec.Workdir = filepath.Clean(dir)
+		if o.guard.TaskIn(dir) {
+			mounts = sandbox.ReadOnlyGit(mounts, dir)
+		}
+		spec.Workdir = dir
 		spec.Mounts = append(mounts, spec.Mounts...)
 	}
 	if rt.NeedsPasswd() {
-		userFile, groupFile, err := container.WriteUserFiles(filepath.Join(cfg.Storage.DataDir, "container"), home)
+		userFile, groupFile, err := container.WriteUserFiles(taskhome.PasswdDir(home, filepath.Join(cfg.Storage.DataDir, "container")), home)
 		if err != nil {
 			return container.Spec{}, err
 		}

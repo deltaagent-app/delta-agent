@@ -63,10 +63,6 @@ func TestAloneMatchesTheTools(t *testing.T) {
 			startedID(t, actingTurn(t, w.o, chatOwner, thread, startIssueCall(iss, nil))[0])
 			return world{w.o, thread, startIssueCall(iss, map[string]any{"again": true})}
 		}},
-		aloneNewProject: {nil, func(t *testing.T) world {
-			o, _ := projectWorld(t)
-			return world{o, agentThread(t, o, chatOwner, model.AutonomyManage), createProjectCall(map[string]any{"start": "new_folder", "name": "Borealis"})}
-		}},
 		aloneStopAll: {nil, func(t *testing.T) world {
 			w, thread := start(t)
 			startedID(t, actingTurn(t, w.o, chatOwner, thread, startTaskCall(w.project.ID, "Fix the export", nil))[0])

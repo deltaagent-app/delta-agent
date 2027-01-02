@@ -57,6 +57,18 @@ func connectTestRunnerAs(t *testing.T, o *Orchestrator, id, name string) (string
 	return connectTestRunnerWith(t, o, name, testRunnerOptions{id: id})
 }
 
+// withoutEngine is a runner's handler that looks for no container engine:
+// asking Podman leaves files in the home folder that a test cannot remove.
+func withoutEngine(own http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == runnerapi.PathSandboxReport {
+			runnerapi.WriteJSON(w, http.StatusOK, runnerapi.SandboxReport{Problem: "no container engine in this test"})
+			return
+		}
+		own.ServeHTTP(w, req)
+	})
+}
+
 // connectTestRunnerWith is connectTestRunner with opts.
 func connectTestRunnerWith(t *testing.T, o *Orchestrator, name string, opts testRunnerOptions) (string, func()) {
 	t.Helper()
@@ -107,7 +119,7 @@ func connectTestRunnerWith(t *testing.T, o *Orchestrator, name string, opts test
 	}
 	sctx, stopServe := context.WithCancel(context.Background())
 	served := make(chan struct{})
-	handler := r.Handler()
+	handler := withoutEngine(r.Handler())
 	if opts.wrap != nil {
 		handler = opts.wrap(handler)
 	}

@@ -111,7 +111,7 @@ func TestProjectModulesOverrideTheGlobalSet(t *testing.T) {
 		c.Modules.Enabled = &keys
 	})
 
-	created, err := o.CreateProject(ctx, ProjectInput{
+	created, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host",
 		Name: strp("Atlas"), Path: strp(t.TempDir()),
 		Modules: &map[string]bool{modules.Fleet: true},
 	})

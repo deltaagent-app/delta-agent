@@ -21,7 +21,7 @@ import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import { KeptFact, KeptFacts } from "../components/KeptSettings";
 import { PageTitle } from "../components/PageHelp";
-import { PermissionModeName } from "../components/PermissionModeField";
+import { PermissionModeName, useProjectSandboxed } from "../components/PermissionModeField";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { SkeletonRows } from "../components/Skeleton";
 
@@ -104,6 +104,7 @@ function ArchivedAgent({
 }): ReactNode {
   const [open, setOpen] = useState(startOpen || linked);
   const summary = useRef<HTMLElement>(null);
+  const sandboxed = useProjectSandboxed();
   useEffect(() => {
     if (!linked) return;
     setOpen(true);
@@ -139,7 +140,7 @@ function ArchivedAgent({
                 {agent.worktree ? t("archivedAgents.checkout.worktree") : t("archivedAgents.checkout.folder")}
               </KeptFact>
               <KeptFact label={t("archivedAgents.permissions")}>
-                {agent.permission_mode ? <PermissionModeName mode={agent.permission_mode} /> : null}
+                {agent.permission_mode ? <PermissionModeName mode={agent.permission_mode} sandboxed={sandboxed} /> : null}
               </KeptFact>
               <KeptFact label={t("archivedAgents.created")}>{formatDateTime(agent.created_at)}</KeptFact>
             </dl>

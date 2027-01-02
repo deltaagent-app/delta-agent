@@ -26,6 +26,7 @@ import (
 	"deltaagent.app/delta-agent/internal/instancelock"
 	"deltaagent.app/delta-agent/internal/orchestrator"
 	"deltaagent.app/delta-agent/internal/pricing"
+	"deltaagent.app/delta-agent/internal/sandbox"
 	"deltaagent.app/delta-agent/internal/servetls"
 	"deltaagent.app/delta-agent/internal/store"
 	"deltaagent.app/delta-agent/internal/transcript"
@@ -33,8 +34,13 @@ import (
 
 func main() {
 	args := os.Args[1:]
+	// A box is started from its run's environment, before anything clears it.
+	if sandbox.RunCommand(args) {
+		return
+	}
 	// Consumers need the caller's credentials only until they have read them.
 	switch {
+	case len(args) > 0 && callsAsTask(args[0]):
 	case len(args) == 0:
 		clearTaskEnv()
 	case args[0] == "token" || args[0] == "pause" || args[0] == "resume" || args[0] == "stop-all" || args[0] == "runner" ||
@@ -195,7 +201,9 @@ Usage:
                                 agent-user remove undoes it
   delta-agent container build      build the agent image for [container] (--pull: newest agents)
   delta-agent container login [AGENT]
-                                sign an agent in inside a container (default claude)
+                                sign an agent in inside a container (default claude);
+                                codex or agy with --sandbox: for its tasks in projects
+                                with the sandbox on
   delta-agent container shell      open a shell in a container with the container home
   delta-agent token url            print a one-time link that signs a browser in to the
                                 running server, without the operator token
@@ -561,7 +569,7 @@ func runServe(args []string) int {
 			client := runChecks(ctx, checkEnv{
 				cfg: effective, configPath: shownConfig, opts: opts,
 				fromSettings: effective.Runtime.Backend != cfg.Runtime.Backend,
-				runtime:      live, server: true, secrets: orch.SecretsKey, outbound: orch.OutboundChecks,
+				runtime:      live, server: true, secrets: orch.SecretsKey, outbound: orch.OutboundChecks, runnerSandboxes: orch.RunnerSandboxChecks,
 				configIssues: configIssues, configIssuesChecked: issuesChecked,
 			}, rep)
 			if client != nil && client != live {

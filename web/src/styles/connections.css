@@ -246,6 +246,166 @@
   line-height: 1.45;
 }
 
+/* ── What a sandboxed task asks: a secret request with more to tell ────── */
+
+.sandbox-ask + .sandbox-ask {
+  margin-top: 8px;
+}
+
+.sandbox-ask:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.sandbox-ask .secret-request__reason {
+  max-height: 76px;
+  margin-top: 4px;
+}
+
+.sandbox-ask__line,
+.sandbox-ask__private {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.sandbox-ask__private {
+  display: flex;
+  gap: 6px;
+  color: var(--on-yellow);
+}
+
+.sandbox-ask__private > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* ── A connection's tools in the sandbox (project view) ─────────────────── */
+
+.connection-tools__line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.connection-tools__off {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  max-width: 80ch;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.connection-tools__off > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.tool-modes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.6;
+}
+
+.tool-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tool-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tool-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 176px;
+  gap: 8px 20px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.tool-row__main,
+.tool-row__side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tool-row__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+}
+
+.tool-row__name {
+  color: var(--text);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.tool-row__changed {
+  color: var(--on-yellow);
+  font-size: var(--fs-12);
+}
+
+.tool-row__title,
+.tool-row__note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.tool-row__note {
+  color: var(--muted);
+}
+
+/* The server's own words: mono, as written, in a well that scrolls. */
+.tool-row__text {
+  max-height: 88px;
+  margin: 0;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  font-variant-ligatures: none;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tool-row__text:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+@media (max-width: 720px) {
+  .tool-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* ── Secret requests (task rail) ───────────────────────────────────────── */
 
 .secret-requests__list {

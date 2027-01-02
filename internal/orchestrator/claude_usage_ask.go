@@ -25,6 +25,9 @@ import (
 // It also runs for an account whose older reading holds queued tasks, since
 // the person may have used a usage reset in Claude meanwhile.
 //
+// A run in its project's sandbox is not asked for: its sign-in is in the home
+// it has there, and only its status line reports.
+//
 // A held token cannot answer: Anthropic gives plan usage to a session with
 // user:profile, and `claude setup-token` makes one without. A Claude Code
 // without --safe-mode refuses the option, and nothing is asked.
@@ -106,6 +109,10 @@ func (o *Orchestrator) claudeUsageAsks(ctx context.Context, now time.Time) []cla
 	o.mu.Lock()
 	for _, ar := range o.active {
 		if _, custom := o.conf().CustomAgent(ar.task.AgentKind); custom || !runsOnClaudeAccount(ar.task.AgentKind, ar.task.AgentModel) {
+			continue
+		}
+		if ar.run.Sandbox != nil {
+			// It is signed in where its home is, not where this would ask.
 			continue
 		}
 		live[ar.run.ID] = claudeUsageWait{

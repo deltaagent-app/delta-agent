@@ -29,6 +29,11 @@ an admin types the values on its card.
   Codex `default_tools_approval_mode = "approve"`, OpenCode a
   `"<name>_*": "allow"` permission). The run's timeline says which
   connections started with auto-approved tools.
+- **In a project whose tasks run in the sandbox**, an MCP server's values stay with
+  Delta Agent, which passes the calls on and holds each tool to its setting.
+  Antigravity CLI gets MCP servers there too. An API connection is handed out when
+  its setting and the task's permission mode allow it. See
+  [Connections in the sandbox](/docs/user/concepts/permissions.md#connections-in-the-sandbox).
 - **API**: a base URL plus credentials that land in the agent's shell
   environment (for example `STRIPE_API_KEY`). The task context names the
   variables, never their values.

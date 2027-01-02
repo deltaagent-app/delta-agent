@@ -34,6 +34,14 @@ type Gateway struct {
 	Port int
 	// OnBlock, when set, is told about every refused proxy destination.
 	OnBlock func(host string, port int, reason string)
+	// Asks, when set, asks about a host that a sandbox policy does not open
+	// and holds the connection for the answer. A destination that a question
+	// stands for is not told to OnBlock.
+	Asks *Asks
+	// Reserved are Delta Agent's own ports on this machine. A sandbox policy
+	// never opens them, listed or not: the API there may take a caller
+	// without a token for the person.
+	Reserved []int
 	// MaxTunnels bounds the connections proxied at once; 0 takes 256.
 	MaxTunnels int
 
@@ -128,6 +136,11 @@ func (g *Gateway) refuse(w http.ResponseWriter, host string, port int, status in
 	if g.OnBlock != nil && status == http.StatusForbidden {
 		g.OnBlock(host, port, reason)
 	}
+	refusal(w, host, port, status, reason)
+}
+
+// refusal answers a proxy request the gateway will not serve.
+func refusal(w http.ResponseWriter, host string, port int, status int, reason string) {
 	w.Header().Set(BlockedHeader, "blocked")
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Connection", "close")
@@ -144,11 +157,22 @@ func (g *Gateway) check(ctx context.Context, host string, port int) ([]netip.Add
 		return nil, http.StatusForbidden, "this container reaches the internet itself; the gateway is no proxy"
 	}
 	if !g.Policy.Allows(host, port) {
-		return nil, http.StatusForbidden, "not on the container allowlist ([container] allow)"
+		reason := g.Policy.Refusal
+		if reason == "" {
+			reason = "not on the container allowlist ([container] allow)"
+		}
+		return nil, http.StatusForbidden, reason
 	}
 	addrs, err := g.resolve(ctx, host)
 	if err != nil {
 		return nil, http.StatusBadGateway, "cannot resolve: " + err.Error()
+	}
+	if g.Policy.sandbox {
+		allowed, reason := g.reach(host, port, addrs)
+		if reason != "" {
+			return nil, http.StatusForbidden, reason
+		}
+		return allowed, 0, ""
 	}
 	allowed := g.publicAddrs(addrs)
 	if len(allowed) == 0 {
@@ -309,14 +333,20 @@ func (g *Gateway) serveConnect(w http.ResponseWriter, r *http.Request) {
 	host = normalizeHost(host)
 	// A client that half-closes after its CONNECT (nc -N, a probe piping
 	// one request) makes the server cancel the request's context; the
-	// lookup and the dial have their own deadline instead.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*dialTimeout)
-	defer cancel()
-	addrs, status, reason := g.check(ctx, host, port)
+	// lookup, the wait for an answer and the dial have their own deadlines
+	// instead.
+	detached := context.WithoutCancel(r.Context())
+	addrs, status, reason, asked := g.admit(detached, host, port)
 	if reason != "" {
+		if asked {
+			refusal(w, host, port, status, reason)
+			return
+		}
 		g.refuse(w, host, port, status, reason)
 		return
 	}
+	ctx, cancel := context.WithTimeout(detached, dialTimeout)
+	defer cancel()
 	select {
 	case g.slots <- struct{}{}:
 	default:
@@ -380,6 +410,9 @@ func (g *Gateway) untrack(conns ...net.Conn) {
 
 // closeTunnels ends every open tunnel and refuses new ones.
 func (g *Gateway) closeTunnels() {
+	if g.Asks != nil {
+		g.Asks.close()
+	}
 	g.mu.Lock()
 	g.closed = true
 	conns := make([]net.Conn, 0, len(g.tunnels))
@@ -438,7 +471,11 @@ func (g *Gateway) serveForward(w http.ResponseWriter, r *http.Request) {
 		}
 		port = n
 	}
-	if _, status, reason := g.check(r.Context(), host, port); reason != "" {
+	if _, status, reason, asked := g.admit(r.Context(), host, port); reason != "" {
+		if asked {
+			refusal(w, host, port, status, reason)
+			return
+		}
 		g.refuse(w, host, port, status, reason)
 		return
 	}

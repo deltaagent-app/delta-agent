@@ -128,7 +128,8 @@ model and effort.
   review or done, **Send outcome** on its row in the parent's Subtasks panel
   (or **Send outcome to parent** on the subtask page) previews a message
   headed `Subtask outcome: <key>` containing the final reply (up to 8 KiB),
-  artifacts, changed files and definition-of-done verdicts. Edit it and
+  artifacts, changed files, definition-of-done verdicts and, when the parent
+  runs in the sandbox, the branch to look at. Edit it and
   optionally mark the subtask done in the same step. Every message wakes the
   parent's agent for a turn that reads its whole context again.
 - The dialog ticks every other finished subtask not yet sent (up to eight
@@ -178,12 +179,17 @@ calls, usage and permission requests from what the agent reports; the terminal
 view does not. Some things are the agent's own:
 
 - **Sign-in.** Sign in with its own command first, on the machine, as the user
-  or in the container the task runs in. A start without one fails and says so.
+  or in the container the task runs in. For a project with
+  [the sandbox](/docs/user/concepts/permissions.md#the-sandbox-of-a-project) on,
+  `delta-agent container login <kind> --sandbox` starts it in the home that its
+  tasks share there. A start without a sign-in fails and says so.
 - **What it asks.** Delta Agent shows every permission the agent asks for and
   decides none of them itself, but the agent's own configuration says when it
   asks. Goose asks nothing by default: set its `GOOSE_MODE` to `approve` or
   `smart_approve`. For a limit that does not depend on the agent, use
-  [container isolation](/docs/user/guides/container-isolation.md).
+  the sandbox or [container isolation](/docs/user/guides/container-isolation.md).
+  The sandbox does not switch these questions off, in any mode: where nobody
+  should have to answer, set the agent to ask nothing.
 - **Model.** Set it in the agent's own configuration, or with `model_flag`
   where its ACP command takes one.
 - **Questions.** The protocol carries permission requests only. An agent that
