@@ -64,6 +64,12 @@ func TestSubmoduleMounts(t *testing.T) {
 			if !tc.checkout {
 				// A person checks it out and starts the task again.
 				run(t, dir, "-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init")
+				// Its address is a path here, and a new one of those is refused
+				// (harmless). A submodule mostly comes from a server.
+				if _, err := s.TaskRepo(t.Context(), TaskSpec{Key: "tsk_1", Dir: dir}); !errors.Is(err, ErrChanged) {
+					t.Errorf("a new submodule from a path on this machine: %v", err)
+				}
+				run(t, dir, "config", "submodule.lib.url", "https://example.com/lib.git")
 				a.start()
 				if !slices.Contains(a.repo.Mounts, there) {
 					t.Errorf("the submodule is not there after it was checked out: %+v", a.repo.Mounts)

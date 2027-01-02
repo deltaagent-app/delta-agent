@@ -576,7 +576,9 @@ system", and the agent is told so at its start.
 - **To let the agent read submodules**, check them out before the task starts. In
   the project's own folder, run `git submodule update --init --recursive` once. A
   new worktree starts without them: run it in the task's folder and retry the
-  task. The agent can also clone one into its folder itself when the sandbox
+  task. A submodule whose address is a path on this machine has to be checked out
+  before the project's first task in the sandbox; later the start is refused with
+  what to do. The agent can also clone one into its folder itself when the sandbox
   reaches its host and it needs no sign-in. Commits in such a clone are not
   brought in.
 
