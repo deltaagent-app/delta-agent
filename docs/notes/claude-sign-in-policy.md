@@ -9,14 +9,14 @@ answer from Anthropic.
 
 | Case | Decision | Use instead |
 | --- | --- | --- |
-| One person, own server: a stored `claude setup-token` token | **Stop offering it** | An Anthropic API key, or a config directory per account that Claude Code itself signed in |
+| One person, own server: a stored `claude setup-token` token | **Not offered**; one stored by an older version is deleted after 30 days | An Anthropic API key, or a config directory per account that Claude Code itself signed in |
 | A server with several people | **Everyone brings their own subscription**, used for their own tasks only. Nobody's subscription runs work for somebody else | An API key may be shared by the key owner's authorized users |
 | Remote runners | **A subscription only on your own machines**, for your own tasks | On a runner others use or manage: an API key |
 | Reading plan usage and using resets | **Only through Claude Code**, never with a request of Delta Agent's own | Claude Code's status line reports the 5-hour and weekly windows; use a reset in Claude |
 
-With the stored token gone, a subscription on a runner is signed in by Claude
-Code on that runner. Until then, a token that is still stored goes only to
-runners that are its owner's own machines.
+A subscription on a runner is signed in by Claude Code on that runner. Until a
+stored token is deleted, it goes only to runners that an admin marked as their
+own machine.
 
 ## What Anthropic says
 
@@ -67,10 +67,9 @@ Agent, there are no separate windows per model, and resets are not listed.
 
 | Gap | Where |
 | --- | --- |
-| Settings still takes a setup token, and runs still get a stored one | `internal/orchestrator/agent_logins.go`, `web/src/components/AgentLoginSettings.tsx` |
-| A runner gets the stored token of its task's account, and with each usage reading every stored Claude credential, API keys included | `readRunnerLimits` in `internal/orchestrator/runner_pool.go` |
+| A token stored by an older version still serves its account's runs until its end, 30 days after the upgrade | `internal/orchestrator/claude_token_retirement.go` |
+| A runner gets every stored Anthropic API key with each usage reading | `readRunnerLimits` in `internal/orchestrator/runner_pool.go` |
 | Usage and resets are requested directly, as `claude-cli` | `internal/limits/claude.go`, `claude_resets.go` |
-| Which organization a stored token belongs to is asked directly | `internal/orchestrator/claude_login_identity.go` |
 | The status line is read only for runs on a stored token | `internal/orchestrator/claude_run_usage.go` |
 | A Claude account has no owner | `claude_account`, `internal/orchestrator/project_cost.go` |
 

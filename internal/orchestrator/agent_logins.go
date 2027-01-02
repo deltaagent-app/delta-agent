@@ -23,15 +23,14 @@ import (
 	"deltaagent.app/delta-agent/internal/transcript"
 )
 
-// Delta Agent holds an agent account's sign-in. Without one, a run
-// signs in wherever it runs: on the host with the operator's own sign-in
-// (~/.claude, or an added account's CLAUDE_CONFIG_DIR), in a container with
-// the container home's (`delta-agent container login`), as the agent user with
-// that account's. Switching runtimes then means signing in again, the
-// task's Claude account is ignored in a container, and two copies of a
-// sign-in drift apart.
+// An agent account signs in where its runs run: on the host with the
+// operator's own sign-in (~/.claude, or an added account's CLAUDE_CONFIG_DIR),
+// in a container with the container home's (`delta-agent container login`), as
+// the agent user with that account's (`delta-agent agent-user login`). In the
+// last two an added Claude account has a folder of its own
+// (claude_home_accounts.go).
 //
-// The credential files cannot be shared instead. Claude Code (2.1.346)
+// The credential files cannot be shared between those. Claude Code (2.1.346)
 // replaces <config dir>/.credentials.json with a new file on every token
 // refresh, and refresh tokens rotate: a bind-mounted copy goes stale after a
 // refresh on the host, a refresh in the container cannot replace the
@@ -40,32 +39,27 @@ import (
 // replaces ~/.codex/auth.json the same way and refuses a refresh token that
 // was used once ("your refresh token was already used").
 //
-// So Delta Agent stores, per account, a credential that does not rotate:
-// Claude Code's long-lived token from `claude setup-token`, or an API key.
-// It is sealed with the secrets key and write-only like a secret. Every run
-// of the account gets it by name in the workspace environment (herdr's
-// workspace.create env, never typed into the pane); a container receives it
-// through DELTA_AGENT_AGENT_ENV (`--env NAME`, never a value in argv), the
-// agent user through sudo's keep list. It is masked from what Delta Agent
-// stores from a task (redact.go).
+// So for one sign-in everywhere Delta Agent can store, per account, an API
+// key, which does not rotate. It is sealed with the secrets key and write-only
+// like a secret. Every run of the account gets it by name in the workspace
+// environment (herdr's workspace.create env, never typed into the pane); a
+// container receives it through DELTA_AGENT_AGENT_ENV (`--env NAME`, never a
+// value in argv), the agent user through sudo's keep list. It is masked from
+// what Delta Agent stores from a task (redact.go).
 //
-//   - The setup token goes in CLAUDE_CODE_OAUTH_TOKEN, which Claude Code
-//     uses before any credential file.
+//   - A token from `claude setup-token` is no longer taken. One stored before
+//     goes in CLAUDE_CODE_OAUTH_TOKEN, which Claude Code uses before any
+//     credential file, until it is deleted (claude_token_retirement.go).
 //   - An API key does not go in ANTHROPIC_API_KEY: interactive Claude Code
 //     then asks once whether to use "a custom API key", showing the key's
 //     end on screen. It goes in DELTA_AGENT_CLAUDE_API_KEY instead, and an
 //     apiKeyHelper in the run's --settings prints it; the command names
-//     only the variable.
+//     only the variable. The Claude Code that OpenCode's Claude Agent starts
+//     gets no --settings and asks nothing, so there it is ANTHROPIC_API_KEY.
 //   - A home that never ran Claude Code starts with the theme picker. A run
 //     with a held sign-in gets hasCompletedOnboarding in the .claude.json it
 //     reads when that file lacks it; folder trust stays a dialog for the
 //     human.
-//
-// A held token is also authoritative for the account's plan usage and
-// resets: the usage reader sends it directly to Anthropic (limits.HeldLogins).
-// Anthropic refuses usage to a setup token (user:inference only); the reader
-// then uses the config directory's own sign-in, when Anthropic names the same
-// organization for the token (ClaudeUsageSignInCheck).
 //
 // Codex keeps its own sign-in per runtime: its TUI ignores OPENAI_API_KEY
 // and CODEX_API_KEY. So does OpenCode for its own account (OpenCode Go);
@@ -95,12 +89,12 @@ const claudeAPIKeyHelper = `printf '%s' "$` + envClaudeAPIKey + `"`
 const claudeGlobalConfigName = ".claude.json"
 
 // agentLoginMethods are the sign-ins Delta Agent can hold for an account of
-// kind: a Claude account's token or API key, an OpenCode provider's API key,
+// kind: a Claude account's API key, an OpenCode provider's API key,
 // OpenCode Go's API key for Claude Code and Codex.
 func agentLoginMethods(kind, account string) []string {
 	switch kind {
 	case transcript.AgentClaude:
-		return []string{model.LoginOAuthToken, model.LoginAPIKey}
+		return []string{model.LoginAPIKey}
 	case transcript.AgentOpenCode:
 		if _, ok := opencodeProviderFor(account); ok {
 			return []string{model.LoginAPIKey}
@@ -161,8 +155,13 @@ func (o *Orchestrator) loginAccount(ctx context.Context, kind, account string) (
 	return "", label, nil
 }
 
+// errClaudeTokenRefused answers an attempt to store a token from
+// `claude setup-token`, by its method or its shape.
+var errClaudeTokenRefused = fmt.Errorf("%w: Delta Agent no longer stores a token from `claude setup-token`; "+
+	"sign Claude Code in with its own login in the account's config directory, or store an Anthropic API key", ErrInvalid)
+
 // agentLoginValue trims a pasted credential and checks it against the
-// method, so a key pasted as a token is refused with a reason instead of
+// method, so a token pasted as a key is refused with a reason instead of
 // failing every run.
 func agentLoginValue(kind, account, method, s string) (string, error) {
 	s = strings.TrimSpace(s)
@@ -185,13 +184,8 @@ func agentLoginValue(kind, account, method, s string) (string, error) {
 		// do not.
 		return "", fmt.Errorf("%w: this looks like an Anthropic or OpenAI key, not the provider's API key", ErrInvalid)
 	}
-	if kind == transcript.AgentClaude {
-		switch {
-		case method == model.LoginOAuthToken && strings.HasPrefix(s, "sk-ant-api"):
-			return "", fmt.Errorf("%w: this is an Anthropic API key, not a token from `claude setup-token`; store it as an API key", ErrInvalid)
-		case method == model.LoginAPIKey && strings.HasPrefix(s, "sk-ant-oat"):
-			return "", fmt.Errorf("%w: this is a Claude Code token from `claude setup-token`, not an API key; store it as a token", ErrInvalid)
-		}
+	if kind == transcript.AgentClaude && strings.HasPrefix(s, "sk-ant-oat") {
+		return "", errClaudeTokenRefused
 	}
 	return s, nil
 }
@@ -207,6 +201,10 @@ func (o *Orchestrator) ListAgentLogins(ctx context.Context) ([]model.AgentLogin,
 	held := make(map[[2]string]store.AgentLoginRecord, len(stored))
 	for _, r := range stored {
 		held[[2]string{r.Kind, r.Account}] = r
+	}
+	ends, err := o.st.ListClaudeTokenRetirements(ctx)
+	if err != nil {
+		return nil, err
 	}
 	cfg := *o.conf()
 	out := make([]model.AgentLogin, 0, 4)
@@ -226,7 +224,23 @@ func (o *Orchestrator) ListAgentLogins(ctx context.Context) ([]model.AgentLogin,
 			entry.UpdatedAt = &at
 			entry.Locked, entry.Unreadable = o.agentLoginOpenState(r)
 		}
+		if kind == transcript.AgentClaude {
+			entry.NoFolder = strings.TrimSpace(configDir) == ""
+			if end, ok := ends[account]; ok {
+				switch {
+				case entry.Method == model.LoginOAuthToken:
+					entry.TokenRetiresAt = &end.RetiresAt
+				case entry.Method == "" && !end.RemovedAt.IsZero():
+					entry.TokenRemovedAt = &end.RemovedAt
+				}
+			}
+		}
 		entry.Runtimes = loginRuntimes(cfg, entry, configDir, probe, agySignedIn)
+		for _, r := range entry.Runtimes {
+			if r.Active && r.SignedIn {
+				entry.TokenRemovedAt = nil
+			}
+		}
 		out = append(out, entry)
 	}
 	for _, kind := range config.BuiltinAgentKinds() {
@@ -323,12 +337,15 @@ func loginRuntimes(cfg config.Config, l model.AgentLogin, configDir string, prob
 	provider, isProvider := opencodeProviderFor(l.Account)
 	isProvider = isProvider && l.Kind == transcript.AgentOpenCode
 	claude := l.Kind == transcript.AgentClaude
-	// An added Claude account without a config directory uses the default
-	// ~/.claude config and must run with a stored sign-in. Without one, no
-	// runtime's local files may claim it: there is nothing to point them at.
+	// An added Claude account without a config directory has nothing on the host
+	// to sign in with, so no files there may claim it.
 	configLessClaude := claude && strings.TrimSpace(configDir) == ""
+	token := claude && l.Method == model.LoginOAuthToken
 	at := func(runtime string, active bool, files func() (bool, string), shared bool) model.AgentLoginRuntime {
 		r := model.AgentLoginRuntime{Runtime: runtime, Active: active}
+		if claude {
+			r.LoginCommand = claudeLoginCommandIn(cfg, runtime, l.Account, configDir)
+		}
 		if l.Method != "" {
 			r.Source, r.SignedIn = model.LoginSourcePlatform, heldOK
 			if isProvider {
@@ -336,10 +353,10 @@ func loginRuntimes(cfg config.Config, l model.AgentLogin, configDir string, prob
 					r.Overridden, r.Where = true, where
 				}
 			}
+			if token && !shared {
+				r.OwnSignIn, _ = files()
+			}
 			return r
-		}
-		if configLessClaude {
-			return model.AgentLoginRuntime{Runtime: runtime, Active: active, Source: model.LoginSourceFiles}
 		}
 		r.Source = model.LoginSourceFiles
 		r.SignedIn, r.Where = files()
@@ -355,6 +372,9 @@ func loginRuntimes(cfg config.Config, l model.AgentLogin, configDir string, prob
 	inContainer := cfg.Container.Enabled
 	asAgentUser := cfg.AgentUser.Enabled()
 	out := []model.AgentLoginRuntime{at(model.LoginRuntimeHost, !inContainer && !asAgentUser, func() (bool, string) {
+		if configLessClaude {
+			return false, ""
+		}
 		if claude {
 			return claudeSignedIn(configDir, l.Account == DefaultClaudeAccountID, probe), configDir
 		}
@@ -368,17 +388,25 @@ func loginRuntimes(cfg config.Config, l model.AgentLogin, configDir string, prob
 		}
 		return homeSignedIn(home, l.Kind), home
 	}, false)}
+	// inHome is a container's or the agent user's home: an added Claude account
+	// signs in there in its own folder, else it shares the home's sign-in. One
+	// without a folder on the host, or whose token Delta Agent deleted, does not
+	// share it: its runs fail until it has a folder there.
+	inHome := func(runtime, home string) model.AgentLoginRuntime {
+		if dir := claudeHomeAccountDir(home, l.Account); claude && dir != "" {
+			if isDir(dir) || l.TokenRemovedAt != nil || configLessClaude {
+				return at(runtime, true, func() (bool, string) { return claudeSignedIn(dir, false, nil), dir }, false)
+			}
+		}
+		// Only the default account's own sign-in is the home's.
+		shared := claude && (!token || l.Account != DefaultClaudeAccountID)
+		return at(runtime, true, func() (bool, string) { return signedIn(home), home }, shared)
+	}
 	if inContainer {
-		home := cfg.Container.Home
-		out = append(out, at(model.LoginRuntimeContainer, true, func() (bool, string) {
-			return signedIn(home), home
-		}, claude))
+		out = append(out, inHome(model.LoginRuntimeContainer, cfg.Container.Home))
 	}
 	if asAgentUser {
-		home := cfg.AgentUser.HomeView
-		out = append(out, at(model.LoginRuntimeAgentUser, true, func() (bool, string) {
-			return signedIn(home), home
-		}, claude))
+		out = append(out, inHome(model.LoginRuntimeAgentUser, cfg.AgentUser.HomeView))
 	}
 	return out
 }
@@ -417,6 +445,9 @@ func (o *Orchestrator) SetAgentLogin(ctx context.Context, in AgentLoginInput) (m
 		return model.AgentLogin{}, err
 	}
 	method := strings.TrimSpace(in.Method)
+	if kind == transcript.AgentClaude && method == model.LoginOAuthToken {
+		return model.AgentLogin{}, errClaudeTokenRefused
+	}
 	methods := agentLoginMethods(kind, account)
 	if len(methods) == 0 {
 		return model.AgentLogin{}, fmt.Errorf("%w: Delta Agent cannot hold %s's sign-in yet; sign it in in each runtime", ErrInvalid, label)
@@ -427,15 +458,6 @@ func (o *Orchestrator) SetAgentLogin(ctx context.Context, in AgentLoginInput) (m
 	value, err := agentLoginValue(kind, account, method, in.Value)
 	if err != nil {
 		return model.AgentLogin{}, err
-	}
-	if kind == transcript.AgentClaude {
-		acct, err := o.claudeAccount(ctx, account)
-		if err != nil {
-			return model.AgentLogin{}, err
-		}
-		if err := o.checkClaudeLoginAccount(ctx, acct, method, value); err != nil {
-			return model.AgentLogin{}, fmt.Errorf("%w: %w", ErrInvalid, err)
-		}
 	}
 	box, err := o.sealer()
 	if err != nil {
@@ -451,6 +473,7 @@ func (o *Orchestrator) SetAgentLogin(ctx context.Context, in AgentLoginInput) (m
 	if err != nil {
 		return model.AgentLogin{}, err
 	}
+	o.forgetClaudeTokenEnd(ctx, kind, account)
 	o.agentLoginChanged(ctx, "stored", kind, account, method)
 	entry := model.AgentLogin{
 		Kind: kind, Account: account, Label: label, Methods: methods, Method: r.Method, UpdatedAt: &r.UpdatedAt,
@@ -458,8 +481,15 @@ func (o *Orchestrator) SetAgentLogin(ctx context.Context, in AgentLoginInput) (m
 	if _, ok := agentProviderKey(kind, account); ok {
 		entry.UsedBy = providerKeyUsers(*o.conf())
 	}
+	configDir := ""
+	if kind == transcript.AgentClaude {
+		if acct, err := o.claudeAccount(ctx, account); err == nil {
+			configDir = acct.ConfigDir
+		}
+		entry.NoFolder = configDir == ""
+	}
 	// A held sign-in takes precedence in every runtime.
-	entry.Runtimes = loginRuntimes(*o.conf(), entry, "", nil, false)
+	entry.Runtimes = loginRuntimes(*o.conf(), entry, configDir, nil, false)
 	return entry, nil
 }
 
@@ -477,13 +507,30 @@ func (o *Orchestrator) DeleteAgentLogin(ctx context.Context, kind, account strin
 		}
 		return err
 	}
+	if kind == transcript.AgentClaude {
+		if err := o.st.EndClaudeToken(ctx, account, time.Now().UTC()); err != nil {
+			o.log.Warn("record the removal of a stored Claude token", "account", account, "err", err)
+		}
+	}
 	o.agentLoginChanged(ctx, "removed", kind, account, "")
 	return nil
+}
+
+// forgetClaudeTokenEnd drops the record of an account's deleted or ending
+// token once another sign-in took its place or the account is gone.
+func (o *Orchestrator) forgetClaudeTokenEnd(ctx context.Context, kind, account string) {
+	if kind != transcript.AgentClaude {
+		return
+	}
+	if err := o.st.ForgetClaudeTokenRetirement(ctx, account); err != nil {
+		o.log.Warn("forget the end of a stored Claude token", "account", account, "err", err)
+	}
 }
 
 // dropAgentLogin removes the sign-in of a Claude account that is being
 // removed; a credential must not outlive the account it was given for.
 func (o *Orchestrator) dropAgentLogin(ctx context.Context, kind, account string) {
+	o.forgetClaudeTokenEnd(ctx, kind, account)
 	err := o.st.DeleteAgentLogin(ctx, kind, account)
 	if err == nil {
 		o.agentLoginChanged(ctx, "removed", kind, account, "")
@@ -620,20 +667,35 @@ func (o *Orchestrator) runAgentLogin(ctx context.Context, task model.Task, run m
 
 // heldClaudeLogin resolves the sign-in Delta Agent holds for the Claude account
 // task runs on, or nil when it holds none. An added Claude account without a
-// config directory uses the default ~/.claude files, so it never runs without
-// a stored sign-in.
+// config directory would run on the default ~/.claude files, so without a
+// stored sign-in it runs only where it has a folder of its own
+// (claude_home_accounts.go).
 func (o *Orchestrator) heldClaudeLogin(ctx context.Context, task model.Task) (*runLogin, error) {
 	kind, account := transcript.AgentClaude, claudeAccountID(task)
 	r, err := o.st.GetAgentLogin(ctx, kind, account)
 	if errors.Is(err, store.ErrNotFound) {
 		if account != "" && account != DefaultClaudeAccountID && strings.TrimSpace(task.AgentConfigDir) == "" {
-			return nil, fmt.Errorf("Claude account %s has no config directory, so it needs a sign-in Delta Agent holds: "+
-				"store a token from `claude setup-token` or an API key under Settings › Subscriptions › Advanced", account)
+			if h, err := o.hostFor(task.RunnerID); err == nil {
+				if dir, err := o.claudeHomeAccount(ctx, h, account); err == nil && dir != "" {
+					return nil, nil
+				}
+			}
+			if o.agentReadHome() != "" {
+				return nil, fmt.Errorf("Claude account %s has no config directory and no stored sign-in: run `%s` where this task runs, "+
+					"or store an API key under Settings › Subscriptions › Advanced", account, claudeLoginCommand(*o.conf(), account, ""))
+			}
+			return nil, fmt.Errorf("Claude account %s has no config directory and no stored sign-in: give it a folder that "+
+				"Claude Code is signed in to, or store an API key, under Settings › Subscriptions", account)
 		}
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read the sign-in Delta Agent holds: %w", err)
+	}
+	if r.Method == model.LoginOAuthToken {
+		if err := o.claudeTokenOnRunner(ctx, task.RunnerID, account); err != nil {
+			return nil, err
+		}
 	}
 	box, err := o.sealer()
 	if errors.Is(err, ErrSecretsLocked) {
@@ -647,13 +709,6 @@ func (o *Orchestrator) heldClaudeLogin(ctx context.Context, task model.Task) (*r
 	if err != nil {
 		return nil, errors.New("the sign-in Delta Agent holds for this account cannot be opened with this secrets key: " +
 			"enter it again under Settings › Subscriptions › Advanced")
-	}
-	acct, err := o.claudeAccount(ctx, account)
-	if err != nil {
-		return nil, fmt.Errorf("the sign-in Delta Agent holds is for Claude account %s: %w", account, err)
-	}
-	if err := o.checkClaudeLoginAccount(ctx, acct, r.Method, value); err != nil {
-		return nil, err
 	}
 	switch {
 	case kind == transcript.AgentClaude && r.Method == model.LoginOAuthToken:
@@ -671,14 +726,13 @@ func (o *Orchestrator) heldClaudeLogin(ctx context.Context, task model.Task) (*r
 // runClaudeAgentLogin adds to login, the keys Delta Agent holds for OpenCode's
 // providers (nil for none), what an OpenCode run on Claude Agent needs: the
 // sign-in Delta Agent holds for the task's Claude account, which the Claude Code
-// OpenCode starts takes from the run's environment (opencode_providers.go).
-// Without one, Claude Code signs in from the account's config directory as a
-// Claude run does; a config-less account has none and fails to start until a
-// sign-in is stored. A run whose OpenCode has no Claude Agent connection
-// (checked on this machine, and on runners supporting
-// opencode-credential-1) fails, as does a held API key, which Claude Agent
-// passes no apiKeyHelper to: falling back would run the task on another
-// sign-in.
+// OpenCode starts takes from the run's environment (opencode_providers.go): an
+// API key as ANTHROPIC_API_KEY, which it uses before a sign-in in its config
+// directory. Without a held one, Claude Code signs in from the account's config
+// directory as a Claude run does; a config-less account has none and fails to
+// start. A run whose OpenCode has no Claude Agent connection (checked on this
+// machine, and on runners supporting opencode-credential-1) fails: falling back
+// would run the task on another sign-in.
 func (o *Orchestrator) runClaudeAgentLogin(ctx context.Context, task model.Task, login *runLogin) (*runLogin, error) {
 	if where, ok := o.claudeAgentConnected(ctx, task.RunnerID); !ok {
 		return nil, fmt.Errorf("OpenCode in %s has no Claude Agent connection, so it offers no %s/<model> model: "+
@@ -689,9 +743,8 @@ func (o *Orchestrator) runClaudeAgentLogin(ctx context.Context, task model.Task,
 	if err != nil || held == nil {
 		return login, err
 	}
-	if held.method != model.LoginOAuthToken {
-		return nil, fmt.Errorf("Delta Agent holds an Anthropic API key for Claude account %s, which OpenCode's Claude Agent cannot pass to Claude Code: "+
-			"store a token from `claude setup-token` for the account instead, or run the task in Claude Code", claudeAccountID(task))
+	if held.method == model.LoginAPIKey {
+		held = &runLogin{method: held.method, env: map[string]string{envAnthropicAPIKey: held.env[envClaudeAPIKey]}}
 	}
 	if login == nil {
 		return held, nil
@@ -744,7 +797,7 @@ func withClaudeSettings(args []string, extra map[string]any) ([]string, error) {
 // agent user's home through its view, the server's own home).
 func (o *Orchestrator) claudeRunConfigFile(env map[string]string) string {
 	if dir := strings.TrimSpace(env[claudeConfigDirEnvName]); dir != "" {
-		return filepath.Join(dir, claudeGlobalConfigName)
+		return filepath.Join(o.claudeEnvDirOn(nil, dir), claudeGlobalConfigName)
 	}
 	if home := o.agentReadHome(); home != "" {
 		return filepath.Join(home, claudeGlobalConfigName)
@@ -819,7 +872,7 @@ func (o *Orchestrator) claudeRunConfigFileOn(h *host, env map[string]string) str
 		return o.claudeRunConfigFile(env)
 	}
 	if dir := strings.TrimSpace(env[claudeConfigDirEnvName]); dir != "" {
-		return filepath.Join(dir, claudeGlobalConfigName)
+		return filepath.Join(o.claudeEnvDirOn(h, dir), claudeGlobalConfigName)
 	}
 	if home := h.rebase(o.agentReadHome()); home != "" {
 		return filepath.Join(home, claudeGlobalConfigName)

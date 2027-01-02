@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"path/filepath"
 	"testing"
 
 	"deltaagent.app/delta-agent/internal/model"
@@ -131,11 +132,11 @@ func TestConfigLessClaudeAccountEndpoints(t *testing.T) {
 		t.Fatalf("created = %+v, want empty config_dir and not signed in", created)
 	}
 
-	const token = "sk-ant-oat01-ConfigLessApiToken0123456789abcdefgh"
+	const key = "sk-ant-api03-ConfigLessApiKey0123456789abcdefgh"
 	var login model.AgentLogin
 	if code := doJSON(t, http.MethodPut, srv.URL+"/api/agent-logins", map[string]string{
-		"kind": "claude", "account": created.ID, "method": "oauth_token", "value": token,
-	}, &login); code != http.StatusOK || login.Method != model.LoginOAuthToken {
+		"kind": "claude", "account": created.ID, "method": "api_key", "value": key,
+	}, &login); code != http.StatusOK || login.Method != model.LoginAPIKey {
 		t.Fatalf("set held sign-in = %d %+v, want 200", code, login)
 	}
 
@@ -171,7 +172,7 @@ func TestConfigLessClaudeAccountEndpoints(t *testing.T) {
 	for _, entry := range logins.Accounts {
 		if entry.Kind == "claude" && entry.Account == created.ID {
 			found = true
-			if entry.Method != model.LoginOAuthToken || len(entry.Runtimes) == 0 ||
+			if entry.Method != model.LoginAPIKey || len(entry.Runtimes) == 0 ||
 				entry.Runtimes[0].Source != model.LoginSourcePlatform || !entry.Runtimes[0].SignedIn {
 				t.Fatalf("config-less login = %+v, want platform sign-in", entry)
 			}
@@ -191,5 +192,39 @@ func TestConfigLessClaudeAccountEndpoints(t *testing.T) {
 		if entry.Kind == "claude" && entry.Account == created.ID {
 			t.Fatalf("removed account still has a sign-in row: %+v", entry)
 		}
+	}
+}
+
+// An account without a config directory can be given one later, once.
+func TestSetClaudeAccountFolderEndpoint(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	srv, _ := testServer(t)
+	var created model.ClaudeAccount
+	if code := doJSON(t, http.MethodPost, srv.URL+"/api/claude/accounts", map[string]any{"label": "Work"}, &created); code != http.StatusCreated {
+		t.Fatalf("create = %d", code)
+	}
+	dir := t.TempDir()
+	put := func(id, dir string, out any) int {
+		return doJSON(t, http.MethodPut, srv.URL+"/api/claude/accounts/"+id+"/folder", map[string]any{"config_dir": dir}, out)
+	}
+	for name, tc := range map[string]struct {
+		id, dir string
+		want    int
+	}{
+		"missing folder":  {created.ID, filepath.Join(dir, "missing"), http.StatusBadRequest},
+		"no folder":       {created.ID, " ", http.StatusBadRequest},
+		"default account": {"default", dir, http.StatusBadRequest},
+		"unknown account": {"cacct_unknown", dir, http.StatusNotFound},
+	} {
+		if code := put(tc.id, tc.dir, nil); code != tc.want {
+			t.Errorf("%s = %d, want %d", name, code, tc.want)
+		}
+	}
+	var updated model.ClaudeAccount
+	if code := put(created.ID, dir, &updated); code != http.StatusOK || updated.ConfigDir != dir || updated.Label != "Work" {
+		t.Fatalf("set folder = %d %+v", code, updated)
+	}
+	if code := put(created.ID, t.TempDir(), nil); code != http.StatusConflict {
+		t.Fatalf("a second folder = %d, want 409", code)
 	}
 }

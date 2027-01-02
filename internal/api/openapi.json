@@ -4440,12 +4440,26 @@
             },
             "type": "array"
           },
+          "no_folder": {
+            "description": "NoFolder marks an added Claude account without a config directory: it\nruns on a held sign-in until it gets a folder.",
+            "type": "boolean"
+          },
           "runtimes": {
             "description": "Runtimes says, per runtime this instance can run agents in, where a\nrun of the account signs in from.",
             "items": {
               "$ref": "#/components/schemas/AgentLoginRuntime"
             },
             "type": "array"
+          },
+          "token_removed_at": {
+            "description": "TokenRemovedAt is when it deleted that token, while nothing signs the\naccount in where new runs start.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "token_retires_at": {
+            "description": "TokenRetiresAt is when Delta Agent deletes the token from\n`claude setup-token` it still holds for a Claude account.",
+            "format": "date-time",
+            "type": "string"
           },
           "unreadable": {
             "type": "boolean"
@@ -4497,6 +4511,14 @@
             "description": "Active marks the runtime new runs start in now.",
             "type": "boolean"
           },
+          "login_command": {
+            "description": "LoginCommand signs Claude Code in for the account in this runtime, run\nin a terminal on the machine. Empty for other agents.",
+            "type": "string"
+          },
+          "own_sign_in": {
+            "description": "OwnSignIn is set while Delta Agent holds a token from\n`claude setup-token`: Claude Code itself is signed in for the account in\nthis runtime too, so its runs no longer need the token.",
+            "type": "boolean"
+          },
           "overridden": {
             "description": "Overridden marks an OpenCode provider whose key Delta Agent holds while\nOpenCode in this runtime stores a credential of its own for it, in\nWhere: OpenCode uses that one first, so a task that chose the\nprovider's model does not start there until one of them is removed.",
             "type": "boolean"
@@ -4506,7 +4528,7 @@
             "type": "string"
           },
           "shared": {
-            "description": "Shared marks a Claude account that has no held sign-in in a runtime\nwith one home for every account (a container, the agent user): its\nruns sign in with that home's sign-in, whichever account they chose.",
+            "description": "Shared marks a Claude account with neither a held sign-in nor a folder\nof its own in a runtime with one home (a container, the agent user):\nits runs sign in with that home's sign-in, whichever account they chose.",
             "type": "boolean"
           },
           "signed_in": {
@@ -6685,6 +6707,15 @@
           "label",
           "signed_in"
         ],
+        "type": "object"
+      },
+      "ClaudeAccountFolderInput": {
+        "description": "ClaudeAccountFolderInput gives an account without a config directory one.",
+        "properties": {
+          "config_dir": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ClaudeAccountInput": {
@@ -15208,6 +15239,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "own_machine": {
+            "description": "OwnMachine marks a machine of the person whose Claude account is stored\nhere (model.Runner).",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -20563,6 +20598,10 @@
           "os": {
             "type": "string"
           },
+          "own_machine": {
+            "description": "OwnMachine: an admin marked it as a machine of the person whose Claude\naccount is stored here. Only such a runner gets a token from\n`claude setup-token` that is still stored.",
+            "type": "boolean"
+          },
           "server_url": {
             "description": "ServerURL, Home and DataDir are what a connected runner reported:\nthe address its agents reach Delta Agent at, its home and data folder.",
             "type": "string"
@@ -20591,6 +20630,7 @@
           "labels",
           "max_concurrent",
           "name",
+          "own_machine",
           "tasks",
           "updated_at"
         ],
@@ -27833,6 +27873,90 @@
           }
         },
         "summary": "Removes an additional account",
+        "tags": [
+          "Agents"
+        ],
+        "x-human-gate": true,
+        "x-required-role": "admin"
+      }
+    },
+    "/api/claude/accounts/{id}/folder": {
+      "put": {
+        "description": "handleSetClaudeAccountFolder gives an account without a config directory the\nfolder Claude Code is signed in to for it. An account that has one answers\n409.\n\n**Documented contract:** Body: `{config_dir}` · Returns: `ClaudeAccount` (409 when it has a folder)",
+        "operationId": "putClaudeAccountsByIDFolder",
+        "parameters": [
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaudeAccountFolderInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeAccount"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Gives an account without a config directory one",
         "tags": [
           "Agents"
         ],

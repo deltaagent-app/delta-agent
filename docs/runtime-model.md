@@ -275,35 +275,39 @@ keeps the short invariants; this is the full text they summarise.
   (a VM engine, or a non-loopback `addr`) is refused (`refuseOpenListener`).
   `delta-agent container login` signs an agent in, and `delta-agent doctor`
   probes isolation, the gateway and the allowlist from inside a container.
-  A Claude account whose sign-in Delta Agent holds needs no container login.
-- **Held sign-ins.** Storing a `claude setup-token` token and reading usage
-  directly are decided to go ([why](notes/claude-sign-in-policy.md)); build
-  nothing new on them. Today Delta Agent can hold a Claude account's sign-in (the
-  `claude setup-token` token or an API key, sealed, write-only;
-  `agent_logins.go`) and give it to every run of that account in every
-  runtime, by name only: `CLAUDE_CODE_OAUTH_TOKEN`, or
-  `DELTA_AGENT_CLAUDE_API_KEY` printed by an `apiKeyHelper` merged into the
-  run's `--settings` (`withClaudeSettings`). It reaches the pane through
+  A Claude account whose API key Delta Agent holds needs no container login.
+- **Claude Code's own sign-in.** An account signs in where its runs are: its
+  config directory on the host and on a runner, and in a container or as the
+  agent user the home's `~/.claude`, or for an added account its own
+  `<home>/.claude-accounts/<id>` once `delta-agent container login claude
+  --account` or `delta-agent agent-user login --account` made it
+  (`claude_home_accounts.go`). The folder's `projects` links to the home's, so
+  sessions stay resumable. Without that folder an added account uses the home's
+  sign-in, except when it has no config directory or its stored token was
+  removed: then the start fails and names the command.
+- **Held sign-ins.** Delta Agent can hold an Anthropic API key for a Claude
+  account (sealed, write-only; `agent_logins.go`) and give it to every run of
+  that account in every runtime, by name only: `DELTA_AGENT_CLAUDE_API_KEY`
+  printed by an `apiKeyHelper` merged into the run's `--settings`
+  (`withClaudeSettings`). It reaches the pane through
   `workspace.create`'s env, the container through `DELTA_AGENT_AGENT_ENV`, the
   agent user through its keep list; `seedClaudeOnboarding` marks the run's
   `.claude.json` onboarded. A held sign-in that cannot be opened fails the
   start, never falls back to the runtime's own files, and every held value
-  is in the run's masker. The held token is also authoritative for the
-  account's plan usage and resets (`claude.go`, `claude_resets.go`): a stored
-  OAuth token is sent to Anthropic directly without local file fallback or a
-  Claude Code refresh, a stored API key has no plan usage, and an unopenable
-  token reports that instead of reading local credentials. The server sends
-  held credentials to runners with plan-usage requests (`runnerapi.LimitsRequest`
-  `HeldCredentials`, beside the legacy `HeldLogins` methods) so a runner uses
-  them too. Identity is checked against the account's config directory
-  (`claude_login_identity.go`); several accounts may share one directory
-  (migration 0090), and the identity check is skipped there because the
-  directory no longer names one account. An added account may have an empty
-  `config_dir`: it starts without `CLAUDE_CONFIG_DIR` (as Default does) and
-  only with its held sign-in, never reading `~/.claude`; without one the
-  start fails clearly, its limits row is unavailable without reading
-  `~/.claude`, identity checking is skipped, and removing the account removes
-  the held sign-in so its existing tasks cannot start until switched. Codex, OpenCode and Antigravity CLI's own sign-in
+  is in the run's masker. An account with a held key has no plan usage. Several
+  accounts may share one directory (migration 0090). An added account may have
+  an empty `config_dir`: it starts without `CLAUDE_CONFIG_DIR` (as Default does)
+  and only with its held key, never reading `~/.claude`; without one the start
+  fails clearly. `SetClaudeAccountFolder` gives it a folder once, and its tasks
+  adopt that folder with their conversations at their next start
+  (`adoptClaudeFolder`).
+- **Stored setup tokens end.** No token from `claude setup-token` is taken
+  ([why](notes/claude-sign-in-policy.md)); build nothing new on them. One that an
+  older version stored serves its account's runs as `CLAUDE_CODE_OAUTH_TOKEN`
+  for 30 days after the first boot, then `claudeTokenPass` deletes it
+  (`claude_token_retirement.go`). Account and tasks stay. A runner gets it, for
+  a run or a usage reading, only when it is marked `own_machine`.
+  Codex, OpenCode and Antigravity CLI's own sign-in
   stay per runtime; Delta Agent holds no Antigravity CLI credential. Its host
   sign-in is probed with `agy login --status` (for Settings sign-ins and
   doctor), while its container and agent-user sign-in is not checked
@@ -342,11 +346,10 @@ keeps the short invariants; this is the full text they summarise.
 - **Claude Agent.** An OpenCode task on a `claude-agent/<model>` model runs
   on a Claude account (`runsOnClaudeAccount`): OpenCode's Claude Agent
   provider starts the runtime's own Claude Code with the pane's environment,
-  so the run gets the account's `CLAUDE_CONFIG_DIR` and held token as a
-  Claude run does (`runClaudeAgentLogin`), and its plan holds and billing
-  are that account's (`planAccount`). A held API key cannot reach Claude
-  Code through Claude Agent, and an OpenCode with no Claude Agent connection
-  lists no such model, so either fails the start rather than run on another
+  so the run gets the account's `CLAUDE_CONFIG_DIR` as a Claude run does, and
+  a held API key as `ANTHROPIC_API_KEY` (`runClaudeAgentLogin`), and its plan holds and billing
+  are that account's (`planAccount`). An OpenCode with no Claude Agent
+  connection lists no such model, so the start fails rather than run on another
   sign-in. Tool calls stay OpenCode's: Claude Code calls only the tools
   OpenCode lends it, under the task's OpenCode permission rules.
 - **Lost agent server.** An OpenCode TUI whose `opencode serve` died shows

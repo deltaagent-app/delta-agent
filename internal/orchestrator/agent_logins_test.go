@@ -72,12 +72,12 @@ func TestAgentLoginsSealedAndWriteOnly(t *testing.T) {
 	ctx := context.Background()
 
 	l, err := o.SetAgentLogin(ctx, AgentLoginInput{
-		Kind: "claude", Account: "default", Method: model.LoginOAuthToken, Value: " " + heldClaudeToken + "\n",
+		Kind: "claude", Account: "default", Method: model.LoginAPIKey, Value: " " + heldClaudeKey + "\n",
 	})
 	if err != nil {
 		t.Fatalf("SetAgentLogin: %v", err)
 	}
-	if l.Kind != "claude" || l.Account != DefaultClaudeAccountID || l.Method != model.LoginOAuthToken || l.UpdatedAt == nil {
+	if l.Kind != "claude" || l.Account != DefaultClaudeAccountID || l.Method != model.LoginAPIKey || l.UpdatedAt == nil {
 		t.Fatalf("stored = %+v", l)
 	}
 	if len(l.Runtimes) == 0 || l.Runtimes[0].Runtime != model.LoginRuntimeHost || !l.Runtimes[0].Active ||
@@ -85,14 +85,14 @@ func TestAgentLoginsSealedAndWriteOnly(t *testing.T) {
 		t.Fatalf("runtimes = %+v", l.Runtimes)
 	}
 	raw, _ := json.Marshal(l)
-	if strings.Contains(string(raw), heldClaudeToken) {
+	if strings.Contains(string(raw), heldClaudeKey) {
 		t.Fatalf("the login's JSON carries its credential: %s", raw)
 	}
 	rec, err := st.GetAgentLogin(ctx, "claude", DefaultClaudeAccountID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(rec.Sealed, "v1:") || strings.Contains(rec.Sealed, heldClaudeToken) {
+	if !strings.HasPrefix(rec.Sealed, "v1:") || strings.Contains(rec.Sealed, heldClaudeKey) {
 		t.Fatalf("stored credential is not sealed: %q", rec.Sealed)
 	}
 
@@ -102,12 +102,12 @@ func TestAgentLoginsSealedAndWriteOnly(t *testing.T) {
 	}
 	// Claude, Codex, OpenCode, OpenCode's Mistral and Gemini keys and the
 	// OpenCode Go key Claude and Codex use.
-	if len(list) != 6 || list[0].Kind != "claude" || list[0].Method != model.LoginOAuthToken || len(list[0].Methods) != 2 ||
+	if len(list) != 6 || list[0].Kind != "claude" || list[0].Method != model.LoginAPIKey || len(list[0].Methods) != 1 ||
 		list[0].UsedBy != nil || list[5].Account != openCodeGo.ID {
 		t.Fatalf("list = %+v", list)
 	}
 	raw, _ = json.Marshal(list)
-	if strings.Contains(string(raw), heldClaudeToken) {
+	if strings.Contains(string(raw), heldClaudeKey) {
 		t.Fatal("the list carries the credential")
 	}
 	evs, err := st.ListEvents(ctx, "", 0)
@@ -115,11 +115,12 @@ func TestAgentLoginsSealedAndWriteOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ = json.Marshal(evs)
-	if !strings.Contains(string(raw), "agent_login.changed") || strings.Contains(string(raw), heldClaudeToken) {
+	if !strings.Contains(string(raw), "agent_login.changed") || strings.Contains(string(raw), heldClaudeKey) {
 		t.Fatalf("timeline = %s", raw)
 	}
 
 	for name, in := range map[string]AgentLoginInput{
+		"token":          {Kind: "claude", Method: model.LoginOAuthToken, Value: heldClaudeToken},
 		"key as token":   {Kind: "claude", Method: model.LoginOAuthToken, Value: heldClaudeKey},
 		"token as key":   {Kind: "claude", Method: model.LoginAPIKey, Value: heldClaudeToken},
 		"empty":          {Kind: "claude", Method: model.LoginAPIKey, Value: "  "},
@@ -136,6 +137,9 @@ func TestAgentLoginsSealedAndWriteOnly(t *testing.T) {
 	}
 
 	// A replacement changes the method and keeps one row.
+	if _, err := seedLogin(ctx, o, AgentLoginInput{Kind: "claude", Method: model.LoginOAuthToken, Value: heldClaudeToken}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := o.SetAgentLogin(ctx, AgentLoginInput{Kind: "claude", Method: model.LoginAPIKey, Value: heldClaudeKey}); err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +159,7 @@ func TestAgentLoginsSealedAndWriteOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := o.SetAgentLogin(ctx, AgentLoginInput{Kind: "claude", Account: work.ID, Method: model.LoginOAuthToken, Value: heldClaudeWorkToken}); err != nil {
+	if _, err := seedLogin(ctx, o, AgentLoginInput{Kind: "claude", Account: work.ID, Method: model.LoginOAuthToken, Value: heldClaudeWorkToken}); err != nil {
 		t.Fatal(err)
 	}
 	if err := o.DeleteClaudeAccount(ctx, work.ID); err != nil {
@@ -248,7 +252,7 @@ func TestStartWithHeldClaudeToken(t *testing.T) {
 	repo := newGitRepo(t)
 	o, st, fake := newPhase3Test(t, nil)
 	ctx := context.Background()
-	if _, err := o.SetAgentLogin(ctx, AgentLoginInput{Kind: "claude", Method: model.LoginOAuthToken, Value: heldClaudeToken}); err != nil {
+	if _, err := seedLogin(ctx, o, AgentLoginInput{Kind: "claude", Method: model.LoginOAuthToken, Value: heldClaudeToken}); err != nil {
 		t.Fatal(err)
 	}
 	createSharedTask(t, st, "tsk_held", repo)
@@ -287,7 +291,7 @@ func TestHeldClaudeLoginsOpensValues(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	o, _ := newTestOrchestrator(t)
 	ctx := context.Background()
-	if _, err := o.SetAgentLogin(ctx, AgentLoginInput{
+	if _, err := seedLogin(ctx, o, AgentLoginInput{
 		Kind: "claude", Method: model.LoginOAuthToken, Value: heldClaudeToken,
 	}); err != nil {
 		t.Fatal(err)
@@ -336,12 +340,12 @@ func TestStartSharedClaudeConfigDirUsesHeldTokens(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := o.SetAgentLogin(ctx, AgentLoginInput{
+			if _, err := seedLogin(ctx, o, AgentLoginInput{
 				Kind: "claude", Method: model.LoginOAuthToken, Value: heldClaudeToken,
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := o.SetAgentLogin(ctx, AgentLoginInput{
+			if _, err := seedLogin(ctx, o, AgentLoginInput{
 				Kind: "claude", Account: work.ID, Method: model.LoginOAuthToken, Value: heldClaudeWorkToken,
 			}); err != nil {
 				t.Fatal(err)
@@ -557,7 +561,7 @@ func TestMaskerMasksHeldLogins(t *testing.T) {
 	o, _ := newTestOrchestrator(t)
 	ctx := context.Background()
 	const odd = "held-credential-without-a-known-shape-0123"
-	if _, err := o.SetAgentLogin(ctx, AgentLoginInput{Kind: "claude", Method: model.LoginOAuthToken, Value: odd}); err != nil {
+	if _, err := seedLogin(ctx, o, AgentLoginInput{Kind: "claude", Method: model.LoginOAuthToken, Value: odd}); err != nil {
 		t.Fatal(err)
 	}
 	got := o.maskerFor(ctx, "").Mask("token=" + odd)
@@ -567,7 +571,8 @@ func TestMaskerMasksHeldLogins(t *testing.T) {
 }
 
 // An added Claude account with no config directory reports no runtime as
-// signed in from local files; a held sign-in, when present, is what makes it
+// signed in from local files, and no home's sign-in as shared: it needs a
+// folder of its own there; a held sign-in, when present, is what makes it
 // run everywhere. Local defaults cannot claim it.
 func TestAgentLoginRuntimesConfigLessClaude(t *testing.T) {
 	cfg := config.Defaults()
@@ -579,8 +584,11 @@ func TestAgentLoginRuntimesConfigLessClaude(t *testing.T) {
 		t.Fatalf("claimed runtimes = %+v, want host, container and agent user", claimed)
 	}
 	for i, rt := range claimed {
-		if rt.Source != model.LoginSourceFiles || rt.SignedIn || rt.Where != "" || rt.Shared {
-			t.Errorf("runtime %d = %+v, want unclaimed local files with no location", i, rt)
+		where := claudeHomeAccountDir(map[string]string{
+			model.LoginRuntimeContainer: cfg.Container.Home, model.LoginRuntimeAgentUser: cfg.AgentUser.HomeView,
+		}[rt.Runtime], "cacct_shared")
+		if rt.Source != model.LoginSourceFiles || rt.SignedIn || rt.Where != where || rt.Shared {
+			t.Errorf("runtime %d = %+v, want unclaimed local files in %q", i, rt, where)
 		}
 		if rt.Active != (i > 0) {
 			t.Errorf("runtime %d active = %v, want only the active runtime marked", i, rt.Active)
@@ -671,7 +679,7 @@ func TestStartConfigLessClaudeAccountNeedsHeldLogin(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := o.SetAgentLogin(ctx, AgentLoginInput{
+			if _, err := seedLogin(ctx, o, AgentLoginInput{
 				Kind: "claude", Account: account.ID, Method: tc.method, Value: tc.value,
 			}); err != nil {
 				t.Fatal(err)

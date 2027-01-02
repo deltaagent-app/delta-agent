@@ -395,6 +395,8 @@ func downgradeTo137(t *testing.T, path string) {
 		`DROP TABLE reply_capture`,
 		`ALTER TABLE run DROP COLUMN captured_until`,
 		`ALTER TABLE run DROP COLUMN transport`,
+		`DROP TABLE claude_token_retirement`,
+		`ALTER TABLE runner DROP COLUMN own_machine`,
 		`DELETE FROM schema_migrations WHERE version >= 138`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {

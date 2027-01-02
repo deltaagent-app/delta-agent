@@ -877,20 +877,15 @@ against its plan. Connect it once per [runtime](#runtime) with
 
 ### Held sign-in
 
-A [Claude account](#claude-account)'s sign-in that Delta Agent stores (the token
-from `claude setup-token`, or an API key) and gives to every run of that
-account, on this machine, in a [container](#container-isolation) or as the
-agent user; the stored token is also what reads that account's plan usage and
-redeems its resets, even when the config folder has no sign-in of its own.
-Anthropic does not let a `claude setup-token` token read usage, so then the
-config folder's own sign-in for the same account reads it, or the account's
-own Claude Code runs report it.
-An account added with only a held sign-in has no config folder. A
-Mistral or Gemini API key that every OpenCode run gets for
-that provider's models (a Gemini key spends a Google AI Pro or Ultra plan's
-monthly API credits), or an OpenCode Go API key with which Claude Code and Codex run
-[other models](#other-models). Prefer an API key for Claude: storing a
-`claude setup-token` token is being removed. Store one under Settings → Subscriptions → Advanced → Sign-ins;
+An API key that Delta Agent stores and gives to an agent's runs by itself, on
+this machine, in a [container](#container-isolation) or as the agent user: an
+Anthropic API key for a [Claude account](#claude-account), a Mistral or Gemini
+API key that every OpenCode run gets for that provider's models (a Gemini key
+spends a Google AI Pro or Ultra plan's monthly API credits), or an OpenCode Go
+API key with which Claude Code and Codex run [other models](#other-models). An
+account added with only a key has no config folder. A Claude subscription is not
+held: Claude Code signs in to it itself. A `claude setup-token` token that an
+older version stored is deleted 30 days after the upgrade. Store one under Settings → Subscriptions → Advanced → Sign-ins;
 without one, each [runtime](#runtime) signs in on its own (Codex, OpenCode and
 Antigravity CLI only sign in that way; Delta Agent cannot hold their own sign-in).
 [Docs: Sign-ins Delta Agent holds](user/concepts/sign-ins.md#sign-ins-delta-agent-holds)

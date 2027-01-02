@@ -28,8 +28,9 @@ var retentionCloseWait = 10 * time.Second
 // runs a pass at once, as a restart with that value would. The loop also
 // runs the tool output trim ([storage] trim_tool_output_days, trim_output.go)
 // after each retention pass and when that setting changes, so the two never
-// share the store's connection at once, and sweeps the wrapper folders of
-// deleted tasks at boot and daily.
+// share the store's connection at once, sweeps the wrapper folders of deleted
+// tasks, and deletes stored Claude tokens that reached their end
+// (claude_token_retirement.go), both at boot and daily.
 func (o *Orchestrator) StartRetention(ctx context.Context) {
 	o.mu.Lock()
 	if o.closed || o.retentionCancel != nil {
@@ -70,6 +71,7 @@ func (o *Orchestrator) waitRetention() {
 // runner. A runner that connects later is
 // swept when it connects (sweepConnectedRunnerTaskScope).
 func (o *Orchestrator) retentionLoop(ctx context.Context) {
+	o.claudeTokenPass(ctx, time.Now().UTC())
 	o.runRetention(ctx)
 	o.runOutputTrim(ctx)
 	o.sweepTaskScopeDirs(ctx)
@@ -80,6 +82,7 @@ func (o *Orchestrator) retentionLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			o.claudeTokenPass(ctx, time.Now().UTC())
 			o.runRetention(ctx)
 			o.runOutputTrim(ctx)
 			o.sweepTaskScopeDirs(ctx)

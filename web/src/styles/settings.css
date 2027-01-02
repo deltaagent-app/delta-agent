@@ -230,10 +230,6 @@
   margin-top: 18px;
 }
 
-.settings-account-add--token {
-  grid-template-columns: minmax(120px, 0.7fr) minmax(140px, 0.8fr) minmax(220px, 1.4fr) auto;
-}
-
 .settings-note {
   max-width: 80ch;
   margin-top: 14px;
@@ -307,6 +303,16 @@
   flex: none;
   margin-top: 3px;
   color: var(--on-yellow);
+}
+
+/* A stored token's end, and what to do about it. */
+.agent-login__steps {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Settings › Runtime: the terminal host's build (components/HostBuild.tsx). */
@@ -1849,8 +1855,7 @@
     font-size: var(--fs-11);
   }
 
-  .settings-account-add,
-  .settings-account-add--token {
+  .settings-account-add {
     grid-template-columns: minmax(0, 1fr);
     grid-auto-flow: row;
     row-gap: 12px;

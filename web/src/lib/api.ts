@@ -3156,6 +3156,8 @@ export interface Runner {
   version_mismatch?: boolean;
   /** The words a runner pool asks for ("gpu", "macos"): lowercase, sorted. */
   labels: string[];
+  /** An admin marked it as their own machine: only such a runner gets a Claude token that is still stored. */
+  own_machine: boolean;
   /** Its tasks holding a queue slot now, and its tasks that have not ended. */
   active: number;
   tasks: number;
@@ -3180,6 +3182,8 @@ export interface RunnerInput {
    * most 16. The server lowercases, dedupes and sorts them.
    */
   labels?: string[];
+  /** The runner is the admin's own machine. */
+  own_machine?: boolean;
 }
 
 /** Create or update a registry login. On update an absent password keeps the stored one. */
@@ -5720,9 +5724,10 @@ export function setAgentBilling(input: {
 }
 
 /**
- * A sign-in Platform can hold for an agent account: Claude Code's long-lived
- * token from `claude setup-token`, or an API key (Anthropic's for a Claude
- * account, a model provider's such as Mistral's or Google's for OpenCode).
+ * A sign-in Platform holds for an agent account: an API key (Anthropic's for a
+ * Claude account, a model provider's such as Mistral's or Google's for
+ * OpenCode), or "oauth_token", a token from `claude setup-token` stored by an
+ * older version, which it deletes at `token_retires_at` and takes no more of.
  */
 export type AgentLoginMethod = "oauth_token" | "api_key";
 
@@ -5736,8 +5741,12 @@ export interface AgentLoginRuntime {
   signed_in: boolean;
   /** The home or config directory the files are read in; absent for a config-less account with no held sign-in. */
   where?: string;
-  /** A Claude account without a held sign-in in a runtime with one home for every account. */
+  /** A Claude account with no held sign-in and no folder of its own in a runtime with one home for every account. */
   shared?: boolean;
+  /** While a token is held: Claude Code itself is signed in here too, so the token is no longer needed. */
+  own_sign_in?: boolean;
+  /** Signs Claude Code in for the account in this runtime, in a terminal on the machine. */
+  login_command?: string;
   /**
    * An OpenCode provider whose key Platform holds while OpenCode in this
    * runtime stores its own credential for it, in `where`: OpenCode uses that
@@ -5767,6 +5776,12 @@ export interface AgentLogin {
   /** The held sign-in's method; absent when Platform holds none. */
   method?: AgentLoginMethod;
   updated_at?: string;
+  /** When Platform deletes the Claude token it still holds. */
+  token_retires_at?: string;
+  /** When it deleted that token, while nothing signs the account in where runs start. */
+  token_removed_at?: string;
+  /** An added Claude account without a config directory. */
+  no_folder?: boolean;
   /** The secrets key is locked: runs of this account wait for it to open. */
   locked?: boolean;
   /** This instance's key cannot open the stored credential: enter it again. */
@@ -5782,7 +5797,7 @@ export function listAgentLogins(signal?: AbortSignal): Promise<{ accounts: Agent
 export function setAgentLogin(input: {
   kind: string;
   account: string;
-  method: AgentLoginMethod;
+  method: "api_key";
   value: string;
 }): Promise<AgentLogin> {
   return changesAgentModels(request<AgentLogin>("PUT", "/api/agent-logins", input));
@@ -6986,6 +7001,11 @@ export function createClaudeAccount(
   signal?: AbortSignal,
 ): Promise<ClaudeAccount> {
   return request<ClaudeAccount>("POST", "/api/claude/accounts", input, signal);
+}
+
+/** Gives an account without a config directory one; 409 when it has one. */
+export function setClaudeAccountFolder(id: string, config_dir: string): Promise<ClaudeAccount> {
+  return request<ClaudeAccount>("PUT", `/api/claude/accounts/${encodeURIComponent(id)}/folder`, { config_dir });
 }
 
 export function deleteClaudeAccount(

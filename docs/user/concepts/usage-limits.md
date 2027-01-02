@@ -20,33 +20,19 @@ reports during a run, and leave Claude's resets to Claude. The text below
 describes this version.
 
 - **Claude** uses Claude Code's OAuth usage endpoint for the 5-hour and
-  weekly windows. A sign-in Delta Agent holds for the account (the token
-  from `claude setup-token` or an API key, see
-  [Sign-ins Delta Agent holds](sign-ins.md)) is authoritative: a stored token
-  is sent to Anthropic directly, even when the config directory has no
-  sign-in or another account's, and a stored API key shows no plan usage
-  (it uses no plan). A stored token that cannot be opened says so instead of
-  reading another sign-in. Anthropic does not let a token from
-  `claude setup-token` read plan usage (it can only run Claude): the row then
-  reads usage with Claude Code's own sign-in in the account's config
-  directory, but only when that directory is signed in to the organization
-  Anthropic names for the token, and it does not ask with the token again for
-  6 hours. Without such a sign-in the row says how to get one, or why the
-  directory's sign-in is not used (for example, the stored token belongs to
-  another account), until the account's next Claude Code run: every run on a
-  stored token reports the 5-hour and weekly usage Anthropic sends with each
-  answer, and the row shows the newest report when nothing more current can be
-  read. Those rows say so, and have no model limits or resets; use outside
-  Delta Agent shows after the next run. Without a stored sign-in, on macOS Delta Agent
+  weekly windows, with Claude Code's own sign-in in the account's config
+  directory. An account with an API key that Delta Agent holds shows no plan
+  usage (it uses no plan). While an older version's stored token is still there
+  (see [Sign-ins](sign-ins.md#a-stored-token-from-an-older-version)), the row
+  shows what the account's own Claude Code runs reported: Anthropic does not let
+  that token read usage. Otherwise, on macOS Delta Agent
   asks the login Keychain for the selected account. If the item is missing,
   it reads `.credentials.json` in that account's folder, as on Linux. If
   macOS denies access, check Keychain permissions and refresh usage.
   Additional Claude accounts added in Settings → Subscriptions are reported
-  in their own rows; several accounts can share one config directory, each
-  reporting the plan of its own stored token. An account added with a stored
-  sign-in only has no config directory: its stored token is used directly, a
-  stored API key shows no plan usage, and with no stored sign-in its row is
-  unavailable with a reason and never reads `~/.claude`.
+  in their own rows; several accounts can share one config directory, and then
+  show the plan that directory is signed in to. An account without a config
+  directory has no plan usage and never reads `~/.claude`.
 - **Codex** reads live account limits through the local Codex app server. It
   falls back to the last `token_count` reading in a recent rollout when the
   live read fails.

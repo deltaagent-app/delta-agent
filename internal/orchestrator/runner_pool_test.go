@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -94,30 +95,48 @@ func (f *fakeRunnerAPI) limitsRequest() runnerapi.LimitsRequest {
 	return f.limitReq
 }
 
-// The server sends a held Claude sign-in's method in the legacy field (for
-// older runners) and its opened credential in the new field, so a current
-// runner can read plan usage with the stored token.
-func TestReadRunnerLimitsSendsHeldCredentials(t *testing.T) {
+// A runner that is the person's own machine gets a token that is still stored,
+// to read its account's plan usage with. Any other runner gets neither the
+// token nor its method; an API key goes to both.
+func TestReadRunnerLimitsSendsTokensToOwnMachinesOnly(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	o, _ := newTestOrchestrator(t)
 	ctx := context.Background()
-	if _, err := o.SetAgentLogin(ctx, AgentLoginInput{
+	if _, err := seedLogin(ctx, o, AgentLoginInput{
 		Kind: "claude", Method: model.LoginOAuthToken, Value: heldClaudeToken,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	api := &fakeRunnerAPI{folders: map[string]bool{}}
-	connectFakeRunnerAPI(t, o, "remote", t.TempDir(), api)
-	if _, err := o.readRunnerLimits(ctx, "remote", false); err != nil {
-		t.Fatalf("readRunnerLimits: %v", err)
+	work := addTestClaudeAccount(t, o, "Work")
+	if _, err := o.SetAgentLogin(ctx, AgentLoginInput{
+		Kind: "claude", Account: work.ID, Method: model.LoginAPIKey, Value: heldClaudeKey,
+	}); err != nil {
+		t.Fatal(err)
 	}
-	req := api.limitsRequest()
-	if req.HeldLogins["default"] != model.LoginOAuthToken {
-		t.Errorf("legacy held_logins = %v, want the default method", req.HeldLogins)
-	}
-	held, ok := req.HeldCredentials["default"]
-	if !ok || held.Method != model.LoginOAuthToken || held.Value != heldClaudeToken {
-		t.Errorf("held_credentials = %+v, want the opened default token", req.HeldCredentials)
+	for _, own := range []bool{false, true} {
+		reg, err := o.CreateRunner(ctx, RunnerInput{Name: strp(fmt.Sprintf("own-%v", own)), OwnMachine: boolp(own)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if reg.Runner.OwnMachine != own {
+			t.Fatalf("runner = %+v, want own_machine %v", reg.Runner, own)
+		}
+		api := &fakeRunnerAPI{folders: map[string]bool{}}
+		connectFakeRunnerAPI(t, o, reg.Runner.ID, t.TempDir(), api)
+		if _, err := o.readRunnerLimits(ctx, reg.Runner.ID, false); err != nil {
+			t.Fatalf("readRunnerLimits: %v", err)
+		}
+		req := api.limitsRequest()
+		token := req.HeldCredentials["default"]
+		if got := token.Value == heldClaudeToken && req.HeldLogins["default"] == model.LoginOAuthToken; got != own {
+			t.Errorf("own %v: default sign-in = %+v, %v", own, token.Method, req.HeldLogins)
+		}
+		if !own && (token.Method != "" || req.HeldLogins["default"] != "") {
+			t.Errorf("another machine was told about the token: %v", req.HeldLogins)
+		}
+		if req.HeldCredentials[work.ID].Value != heldClaudeKey {
+			t.Errorf("own %v: the API key did not go along", own)
+		}
 	}
 }
 

@@ -80,6 +80,30 @@ func (s *Store) CreateClaudeAccount(ctx context.Context, account model.ClaudeAcc
 	return nil
 }
 
+// SetClaudeAccountFolder gives an account without a config directory one.
+// An account that has one keeps it: ErrNotFound, as for an unknown account.
+func (s *Store) SetClaudeAccountFolder(ctx context.Context, id, dir string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE claude_account SET config_dir = ? WHERE id = ? AND config_dir = ''`, dir, id)
+	if err != nil {
+		return wrapID("set claude account folder", id, err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return wrapID("set claude account folder", id, err)
+	} else if n == 0 {
+		return wrapID("set claude account folder", id, ErrNotFound)
+	}
+	return nil
+}
+
+// SetTaskClaudeFolder records the folder of the task's Claude account on a
+// task created while the account had none.
+func (s *Store) SetTaskClaudeFolder(ctx context.Context, taskID, account, dir string) error {
+	_, err := s.db.ExecContext(ctx, `
+		UPDATE task SET agent_config_dir = ?
+		WHERE id = ? AND agent_account = ? AND COALESCE(agent_config_dir, '') = ''`, dir, taskID, account)
+	return wrapErr("set task claude folder", taskID, err)
+}
+
 // DeleteClaudeAccount removes one additional account.
 func (s *Store) DeleteClaudeAccount(ctx context.Context, id string) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM claude_account WHERE id = ?`, id)

@@ -1275,13 +1275,14 @@ the username or password.
   and `secret.changed` rows; consent writes `secret.requested`,
   `secret.approved`, `secret.denied` and `secret.revoked` on the task.
 - **Sign-ins Delta Agent holds** (`agent_logins.go`, table `agent_login`,
-  migration 0062). A Claude account's `claude setup-token` token or API key,
-  sealed with the same key and write-only (`agent_login.changed` carries the
-  method, never the value; `heldLoginValues` adds every one to the masker).
-  `runAgentLogin` opens the run's account's sign-in after the run scope is
-  prepared: a token becomes `CLAUDE_CODE_OAUTH_TOKEN`, a key
+  migration 0062). An Anthropic API key for a Claude account, or a provider's
+  key for OpenCode, sealed with the same key and write-only
+  (`agent_login.changed` carries the method, never the value; `heldLoginValues`
+  adds every one to the masker). `runAgentLogin` opens the run's account's
+  sign-in after the run scope is prepared: a key becomes
   `DELTA_AGENT_CLAUDE_API_KEY` plus an `apiKeyHelper` merged into the run's last
-  `--settings` object (`withClaudeSettings`). The values join the run
+  `--settings` object (`withClaudeSettings`), or `ANTHROPIC_API_KEY` for
+  OpenCode's Claude Agent (`runClaudeAgentLogin`). The values join the run
   environment before `DELTA_AGENT_AGENT_ENV` and the agent user's keep list are
   built, so the three runtimes get them the same way connection values do: by
   value in `workspace.create`, by name through `--env` and sudo. The run's
@@ -1289,45 +1290,32 @@ the username or password.
   onboarded first (`seedClaudeOnboarding`). A locked key or an unopenable
   value fails the start; there is no fallback to the runtime's own files.
   The built-in host drops an inherited `CLAUDE_CODE_OAUTH_TOKEN` from panes,
-  like `CLAUDE_CONFIG_DIR`. A stored credential is also authoritative for the
-  account's plan usage and resets: the limits collector opens held sign-ins
-  best-effort (`Options.HeldLogins map[string]limits.HeldLogin{Method, Value}`)
-  and sends a held OAuth token directly to Anthropic's usage and reset
-  endpoints without reading `.credentials.json`/Keychain or asking Claude Code
-  to refresh; a held API key has no plan usage, and an unopenable token reports
-  that instead of falling back to local files. Anthropic answers 403 to a
-  setup token (`user:inference` only) on the usage endpoint: the collector
-  remembers the refusal by the token's hash for 6 hours and reads usage and
-  resets with the config directory's own sign-in when
-  `Options.SameAccountSignIn` (`Orchestrator.ClaudeUsageSignInCheck`: the
-  token's probed organization equals the directory's `.claude.json`
-  organization) says so; a runner's collector has no such hook and never
-  falls back. That sign-in goes stale when only runs use the account, so a
-  Claude run on a held OAuth token also reports usage itself
-  (`claude_run_usage.go`): its `--settings` name a status line command that
-  saves Claude Code's input, whose `rate_limits` hold the 5-hour and weekly
-  percentages Anthropic sent with the last answer, in the run folder, then
-  runs the status line the user or project configured. The 20-second sweep
-  stores the newest reading per account (`claude_run_usage`), dated by the
-  answer it came with, and `limits.WithRunReports` shows it, for this machine
-  and for runners, in a row the endpoint has no current reading for. A
-  reading from a run that started before the token was stored is not used. The server sends both the legacy
-  method map (`HeldLogins`) and the opened credentials
-  (`HeldCredentials`) in `runnerapi.LimitsRequest`; a current runner merges
-  them (credentials win) so its own collector reads plan usage with the stored
-  token too. Storing or running with a credential checks its account identity
-  (`claude_login_identity.go`: `.claude.json`/`.credentials.json` identity and
-  Anthropic's `anthropic-organization-id` response header on a rejected
-  `/v1/messages` request); an unshared config directory refuses a credential
-  confirmed for another account, while a config directory shared by several
-  accounts skips that check because it no longer names one account. Multiple
+  like `CLAUDE_CONFIG_DIR`. An account with a held API key has no plan usage.
+  The server sends both the legacy method map (`HeldLogins`) and the opened
+  credentials (`HeldCredentials`) in `runnerapi.LimitsRequest`. Multiple
   `claude_account` rows may share a `config_dir` (migration 0090 drops the
   unique constraint); an added account may have an empty `config_dir` and
-  run only through a held sign-in without `CLAUDE_CONFIG_DIR` (the identity
-  check is skipped too, and its limits row is unavailable with no held
-  sign-in rather than reading `~/.claude`). Wrong-account log/owner warnings
-  are skipped for a task with a held sign-in since its token decides the
-  spending account.
+  run only through a held key, without `CLAUDE_CONFIG_DIR`, until
+  `SetClaudeAccountFolder` gives it one. Wrong-account log/owner warnings
+  are skipped for a task with a held sign-in, since that decides who pays.
+- **Claude Code's own sign-in in a container or as the agent user**
+  (`claude_home_accounts.go`). Those have one home. `ClaudeHomeLoginScript`,
+  run by `delta-agent container login claude --account` and `delta-agent
+  agent-user login --account`, makes `<home>/.claude-accounts/<id>`, whose
+  `projects` links to `~/.claude/projects`, and a run of the account gets it as
+  `CLAUDE_CONFIG_DIR`. Without that folder the account uses the home's sign-in.
+- **The end of stored setup tokens** (`claude_token_retirement.go`, table
+  `claude_token_retirement`, migration 0141). No new one is stored. At boot and
+  daily `claudeTokenPass` gives each token an older version stored an end 30
+  days on and deletes those that reached it, with an `agent_login.changed`
+  (`expired`). Until then it goes to the run as `CLAUDE_CODE_OAUTH_TOKEN`, and
+  to a runner only with `runner.own_machine`. Anthropic refuses it plan usage,
+  so such a run reports usage itself (`claude_run_usage.go`): its `--settings`
+  name a status line command that saves the `rate_limits` Claude Code shows in
+  the run folder, then runs the person's own status line; the 20-second sweep
+  stores the newest reading per account (`claude_run_usage`). Once a token was
+  removed, an added account does not use the shared home's sign-in, which may be
+  another account's: its run fails and names the sign-in command.
 
 ## Lifecycle
 

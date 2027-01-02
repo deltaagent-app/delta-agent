@@ -183,6 +183,11 @@ func (o *Orchestrator) claudeAsksFirst(ctx context.Context, h *host, task model.
 		if dir != "" {
 			env[claudeConfigDirEnvName] = dir
 		}
+	} else if dir, err := o.claudeHomeAccount(ctx, h, claudeAccountID(task)); err != nil {
+		return &msgClaudeFolderTrust
+	} else if dir != "" {
+		// An added account's own folder there keeps its own answers.
+		env[claudeConfigDirEnvName] = dir
 	}
 	path := o.claudeRunConfigFileOn(h, env)
 	if path == "" {

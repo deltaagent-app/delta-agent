@@ -385,6 +385,7 @@ var humanGateRoutes = []struct{ method, pattern string }{
 	// A manual release check makes an outbound request as the operator.
 	{http.MethodPost, "/api/updates/check"},
 	{http.MethodPost, "/api/claude/accounts"},
+	{http.MethodPut, "/api/claude/accounts/*/folder"},
 	{http.MethodDelete, "/api/claude/accounts/*"},
 	// An account's default platform decides what new tasks of that account
 	// run on, so an agent cannot change it on its own.

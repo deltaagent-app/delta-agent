@@ -264,11 +264,11 @@ func (o *Orchestrator) pickVersion(ctx context.Context, p modelPlace, menu Agent
 // (runAgentEnvOn): an agent user's or container's own, the account's folder,
 // or the default ~/.claude for an account that has none there.
 func (o *Orchestrator) claudeSettingsDirOn(ctx context.Context, h *host, account, configDir string) string {
+	if o.agentReadHome() != "" {
+		return o.claudeHomeDirOn(ctx, h, account)
+	}
 	if !h.remote() {
 		return o.claudeReadConfigDir(configDir)
-	}
-	if home := o.agentReadHome(); home != "" {
-		return filepath.Join(h.rebase(home), ".claude")
 	}
 	if account != DefaultClaudeAccountID {
 		if dir := h.claudeAccountDir(configDir); dir != "" && h.isDir(ctx, dir) {

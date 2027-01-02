@@ -23,7 +23,10 @@ type RunnerRecord struct {
 	TokenSHA256   string
 	MaxConcurrent int
 	// Labels are the words a runner pool asks for, lowercase and sorted.
-	Labels     []string
+	Labels []string
+	// OwnMachine: the runner is a machine of the person whose Claude account
+	// is stored here, so it may get a stored token.
+	OwnMachine bool
 	Hostname   string
 	OS         string
 	Version    string
@@ -35,7 +38,7 @@ type RunnerRecord struct {
 }
 
 const runnerColumns = `id, name, token_sha256, max_concurrent, hostname, os, version,
-	backend, agents, last_seen_at, created_at, updated_at, labels`
+	backend, agents, last_seen_at, created_at, updated_at, labels, own_machine`
 
 func scanRunner(row rowScanner) (*RunnerRecord, error) {
 	var (
@@ -44,7 +47,7 @@ func scanRunner(row rowScanner) (*RunnerRecord, error) {
 		seen, created, updated int64
 	)
 	if err := row.Scan(&r.ID, &r.Name, &r.TokenSHA256, &r.MaxConcurrent, &r.Hostname, &r.OS,
-		&r.Version, &r.Backend, &agents, &seen, &created, &updated, &labels); err != nil {
+		&r.Version, &r.Backend, &agents, &seen, &created, &updated, &labels, &r.OwnMachine); err != nil {
 		return nil, err
 	}
 	_ = json.Unmarshal([]byte(agents), &r.Agents)
@@ -81,11 +84,11 @@ func (s *Store) CreateRunner(ctx context.Context, r RunnerRecord) (*RunnerRecord
 	labels, _ := json.Marshal(nonNilStrings(r.Labels))
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO runner (id, name, token_sha256, max_concurrent, hostname, os, version,
-		                    backend, agents, last_seen_at, created_at, updated_at, labels)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		                    backend, agents, last_seen_at, created_at, updated_at, labels, own_machine)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.ID, r.Name, r.TokenSHA256, r.MaxConcurrent, r.Hostname, r.OS, r.Version,
 		r.Backend, string(agents), millisOrZero(r.LastSeenAt), toMillis(r.CreatedAt), toMillis(r.UpdatedAt),
-		string(labels))
+		string(labels), r.OwnMachine)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return nil, fmt.Errorf("store: create runner %q: %w", r.Name, ErrDuplicate)
@@ -144,17 +147,17 @@ func (s *Store) ListRunners(ctx context.Context) ([]RunnerRecord, error) {
 	return out, nil
 }
 
-// UpdateRunner changes a runner's name, queue limit and labels. A taken
-// name is ErrDuplicate.
-func (s *Store) UpdateRunner(ctx context.Context, id, name string, maxConcurrent int, labels []string) (*RunnerRecord, error) {
+// UpdateRunner changes a runner's name, queue limit, labels and whether it is
+// the person's own machine. A taken name is ErrDuplicate.
+func (s *Store) UpdateRunner(ctx context.Context, id, name string, maxConcurrent int, labels []string, ownMachine bool) (*RunnerRecord, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, errors.New("store: update runner: name is required")
 	}
 	data, _ := json.Marshal(nonNilStrings(labels))
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE runner SET name = ?, max_concurrent = ?, labels = ?, updated_at = ? WHERE id = ?`,
-		name, maxConcurrent, string(data), toMillis(time.Now().UTC()), id)
+		`UPDATE runner SET name = ?, max_concurrent = ?, labels = ?, own_machine = ?, updated_at = ? WHERE id = ?`,
+		name, maxConcurrent, string(data), ownMachine, toMillis(time.Now().UTC()), id)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return nil, fmt.Errorf("store: update runner %q: %w", name, ErrDuplicate)

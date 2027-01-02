@@ -170,7 +170,7 @@ func TestStartOpenCodeOnClaudeAgent(t *testing.T) {
 		{Kind: "claude", Method: model.LoginOAuthToken, Value: heldClaudeToken},
 		{Kind: "opencode", Account: "mistral", Method: model.LoginAPIKey, Value: heldMistralKey},
 	} {
-		if _, err := o.SetAgentLogin(ctx, in); err != nil {
+		if _, err := seedLogin(ctx, o, in); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -239,11 +239,10 @@ func TestStartOpenCodeOnClaudeAgentDefaultAccount(t *testing.T) {
 }
 
 // A run on Claude Agent does not start where OpenCode has no Claude Agent
-// connection (no claude-agent model to run), nor on a held API key, which
-// Claude Agent cannot hand Claude Code.
-func TestStartOpenCodeOnClaudeAgentRefused(t *testing.T) {
+// connection (no claude-agent model to run). With one, a held API key is enough.
+func TestStartOpenCodeOnClaudeAgentNeedsConnection(t *testing.T) {
 	installFakeAgent(t, "opencode")
-	o, _, fake := newPhase3Test(t, nil)
+	o, st, fake := newPhase3Test(t, nil)
 	t.Setenv("XDG_DATA_HOME", "")
 	o.opencodeAPI = (&fakeOpenCodeAPI{}).run
 	ctx := context.Background()
@@ -264,12 +263,20 @@ func TestStartOpenCodeOnClaudeAgentRefused(t *testing.T) {
 	if _, err := o.SetAgentLogin(ctx, AgentLoginInput{Kind: "claude", Method: model.LoginAPIKey, Value: heldClaudeKey}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := o.StartTask(ctx, create()); err == nil || !strings.Contains(err.Error(), "claude setup-token") {
-		t.Fatalf("start on a held API key = %v", err)
-	}
 	if n := len(fake.workspaceEnvs()); n != 0 {
 		t.Fatalf("%d workspaces were created", n)
 	}
+	// A held API key reaches Claude Code in its own variable: OpenCode passes
+	// it no settings file an apiKeyHelper could be in.
+	id := create()
+	if _, err := o.StartTask(ctx, id); err != nil {
+		t.Fatalf("start on a held API key = %v", err)
+	}
+	env := fake.workspaceEnvs()[0]
+	if env["ANTHROPIC_API_KEY"] != heldClaudeKey || env[envClaudeAPIKey] != "" || env[envClaudeOAuthToken] != "" {
+		t.Fatalf("workspace env = %v", env)
+	}
+	assertNowhere(t, heldClaudeKey, st, id, fake, "")
 }
 
 // The queue holds a Claude Agent task while its Claude account's plan is

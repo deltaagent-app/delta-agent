@@ -157,8 +157,9 @@ func (o *Orchestrator) agentReadHome() string {
 }
 
 // claudeReadConfigDir is the Claude config directory the server reads a
-// task's transcripts from. A separate agent user signs in with its own
-// default ~/.claude; the operator's added accounts do not apply to it.
+// task's transcripts from. A separate agent user or container keeps them in its
+// own ~/.claude, whichever account a run is on: an account's folder there links
+// to the same projects (claude_home_accounts.go).
 func (o *Orchestrator) claudeReadConfigDir(configDir string) string {
 	if home := o.agentReadHome(); home != "" {
 		return filepath.Join(home, ".claude")
@@ -170,12 +171,13 @@ func (o *Orchestrator) claudeReadConfigDir(configDir string) string {
 }
 
 // agentEnvList is the DELTA_AGENT_AGENT_ENV value for env: its names, sorted,
-// without PATH (the agent's login shell sets its own) and without
-// CLAUDE_CONFIG_DIR (the agent user has its own config).
+// without PATH (the agent's login shell sets its own) and without a
+// CLAUDE_CONFIG_DIR of the operator's (the agent user has its own config); the
+// folder an account has in the agent's own home goes along.
 func agentEnvList(env map[string]string) string {
 	names := make([]string, 0, len(env))
-	for k := range env {
-		if k == "PATH" || k == claudeConfigDirEnvName || k == envPlatformAgentEnv || !envNameOK(k) {
+	for k, v := range env {
+		if k == "PATH" || (k == claudeConfigDirEnvName && !inClaudeHomeAccounts(v)) || k == envPlatformAgentEnv || !envNameOK(k) {
 			continue
 		}
 		names = append(names, k)

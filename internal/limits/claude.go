@@ -252,7 +252,7 @@ func (c *Collector) claudeAuth(ctx context.Context, account Account) (claudeCred
 	}
 	if claudeConfigLess(account) {
 		return claudeCredentials{}, false, errors.New("Delta Agent holds no sign-in for this Claude account and it has no config directory. " +
-			"Store a token from `claude setup-token` under Settings › Subscriptions › Advanced.")
+			"Give it a folder that Claude Code is signed in to under Settings › Subscriptions.")
 	}
 	creds, err := c.claudeCredentials(ctx, account)
 	return creds, false, err
@@ -285,7 +285,7 @@ func (c *Collector) heldClaudeCredentials(account Account) (creds claudeCredenti
 		return creds, true, nil
 	default:
 		return creds, true, fmt.Errorf("Delta Agent holds an unknown sign-in method for this account (%q). "+
-			"Store a token from `claude setup-token` again under Settings › Subscriptions › Advanced.", login.Method)
+			"Sign Claude Code in in the account's config directory instead.", login.Method)
 	}
 }
 

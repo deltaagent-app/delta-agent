@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"deltaagent.app/delta-agent/internal/config"
+	"deltaagent.app/delta-agent/internal/events"
 	"deltaagent.app/delta-agent/internal/limits"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/store"
@@ -71,23 +72,14 @@ func (o *Orchestrator) ClaudeAccountConfigs(ctx context.Context) ([]model.Claude
 // CreateClaudeAccount validates and stores an additional Claude account. When
 // a config directory is given, it is expanded from ~ and must be an existing
 // directory; it may be shared with the default account or another entry because
-// stored sign-ins are authoritative, so one directory without its own sign-in
+// a stored API key is authoritative, so one directory without its own sign-in
 // can serve several accounts. An account without a config directory uses the
-// default ~/.claude config, requires labels because no directory names it, and
-// needs a stored sign-in before any run can start.
+// default ~/.claude config, requires a label because no directory names it, and
+// needs a stored API key before any run can start.
 func (o *Orchestrator) CreateClaudeAccount(ctx context.Context, in ClaudeAccountInput) (*model.ClaudeAccount, error) {
-	rawDir := strings.TrimSpace(in.ConfigDir)
-	dir := ""
-	if rawDir != "" {
-		dir = config.Expand(rawDir)
-		info, err := os.Stat(dir)
-		if err != nil {
-			return nil, fmt.Errorf("%w: config_dir %s: %v", ErrInvalid, dir, err)
-		}
-		if !info.IsDir() {
-			return nil, fmt.Errorf("%w: config_dir %s is not a directory", ErrInvalid, dir)
-		}
-		dir = filepath.Clean(dir)
+	dir, err := claudeAccountFolder(in.ConfigDir)
+	if err != nil {
+		return nil, err
 	}
 
 	label := strings.TrimSpace(in.Label)
@@ -110,6 +102,71 @@ func (o *Orchestrator) CreateClaudeAccount(ctx context.Context, in ClaudeAccount
 	defer cancel()
 	account.SignedIn = claudeSignedIn(account.ConfigDir, false, probe)
 	return &account, nil
+}
+
+// claudeAccountFolder is an account's config directory as entered, expanded
+// from ~; "" stays "". It must exist.
+func claudeAccountFolder(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	dir := config.Expand(raw)
+	info, err := os.Stat(dir)
+	if err != nil {
+		return "", fmt.Errorf("%w: config_dir %s: %v", ErrInvalid, dir, err)
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("%w: config_dir %s is not a directory", ErrInvalid, dir)
+	}
+	return filepath.Clean(dir), nil
+}
+
+// ClaudeAccountFolderInput gives an account without a config directory one.
+type ClaudeAccountFolderInput struct {
+	ConfigDir string `json:"config_dir"`
+}
+
+// SetClaudeAccountFolder gives an added account without a config directory the
+// folder Claude Code is signed in to for it. Its tasks take the folder, with
+// their conversations, when they start next (adoptClaudeFolder). An account
+// that has a folder keeps it: its tasks' transcripts are there.
+func (o *Orchestrator) SetClaudeAccountFolder(ctx context.Context, id string, in ClaudeAccountFolderInput) (*model.ClaudeAccount, error) {
+	id = strings.TrimSpace(id)
+	if id == "" || id == DefaultClaudeAccountID {
+		return nil, fmt.Errorf("%w: the default Claude account always uses ~/.claude", ErrInvalid)
+	}
+	account, err := o.st.GetClaudeAccount(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, fmt.Errorf("%w: Claude account %s", ErrNotFound, id)
+	}
+	if err != nil {
+		return nil, err
+	}
+	dir, err := claudeAccountFolder(in.ConfigDir)
+	if err != nil {
+		return nil, err
+	}
+	if dir == "" {
+		return nil, fmt.Errorf("%w: config_dir is required", ErrInvalid)
+	}
+	if err := o.st.SetClaudeAccountFolder(ctx, id, dir); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, conflict("Claude account %s already has a config directory", account.Label)
+		}
+		return nil, err
+	}
+	o.bus.Publish(events.Event{Type: events.AgentLoginUpdated})
+	accounts, err := o.ListClaudeAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range accounts {
+		if a.ID == id {
+			return &a, nil
+		}
+	}
+	return nil, fmt.Errorf("%w: Claude account %s", ErrNotFound, id)
 }
 
 // DeleteClaudeAccount removes an additional account, and the sign-in Delta Agent

@@ -92,6 +92,7 @@ var adminRoutes = []struct{ method, pattern string }{
 	{http.MethodDelete, "/api/runners/*"},
 	{http.MethodPost, "/api/runners/*/token"},
 	{http.MethodPost, "/api/claude/accounts"},
+	{http.MethodPut, "/api/claude/accounts/*/folder"},
 	{http.MethodDelete, "/api/claude/accounts/*"},
 	{http.MethodPut, "/api/agent-accounts"},
 	{http.MethodPut, "/api/agent-billing"},

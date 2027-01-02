@@ -116,9 +116,8 @@ again.
 What the stub leaves untested: Claude Code's sign-in inside the container and
 its OAuth token refresh, the container's egress to `api.anthropic.com`, and a
 real model following the brief. A signed-in run is still to do, with
-`delta-agent container login` or with a sign-in Delta Agent holds (a
-`claude setup-token` token or an API key, which reaches the container without
-a container login).
+`delta-agent container login` or with an Anthropic API key Delta Agent holds,
+which reaches the container without a container login.
 
 ## The agent's groups in a project image
 

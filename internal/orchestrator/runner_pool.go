@@ -222,7 +222,14 @@ func (o *Orchestrator) readRunnerLimits(ctx context.Context, id string, refresh 
 	req := runnerapi.LimitsRequest{Kinds: o.ConfiguredAgentKinds(), Refresh: refresh}
 	// Older runners read only the methods (HeldLogins); current ones also
 	// receive the opened credentials so they can read plan usage with them.
-	if held := o.HeldClaudeLogins(); len(held) > 0 {
+	held := o.HeldClaudeLogins()
+	for account, login := range held {
+		// A stored token goes to the person's own machines only.
+		if login.Method == model.LoginOAuthToken && o.claudeTokenOnRunner(ctx, id, account) != nil {
+			delete(held, account)
+		}
+	}
+	if len(held) > 0 {
 		req.HeldLogins = make(map[string]string, len(held))
 		req.HeldCredentials = held
 		for account, login := range held {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 
 	deltaagent "deltaagent.app/delta-agent"
 	"deltaagent.app/delta-agent/internal/config"
@@ -26,6 +28,10 @@ const agentUserUsage = `Usage:
                                create the separate account agents run as, its sudo
                                rule and the view of its home (on WSL, also what
                                keeps it away from Windows); safe to run again
+  delta-agent agent-user login [--account A]
+                               sign Claude Code in as that account; with --account,
+                               one added Claude account (its name or id) in a
+                               folder of its own in that account's home
   delta-agent agent-user remove [--agent NAME] [--view DIR] [--dry-run]
                                undo it: the services, the view, the sudo rule, and
                                the account with its home
@@ -47,6 +53,9 @@ func runAgentUser(args []string) {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		fmt.Print(agentUserUsage)
 		return
+	}
+	if args[0] == "login" {
+		os.Exit(runAgentUserLogin(args[1:]))
 	}
 	scriptArgs, err := agentUserScriptArgs(args, hostOS, os.Geteuid())
 	if errors.Is(err, flag.ErrHelp) {
@@ -75,6 +84,62 @@ func runAgentUser(args []string) {
 	}
 }
 
+// runAgentUserLogin starts Claude Code as the agent user, to sign it in there,
+// and returns the exit code. The sudo rule setup made for the runs allows it.
+func runAgentUserLogin(args []string) int {
+	fs := flag.NewFlagSet("agent-user login", flag.ExitOnError)
+	fs.Usage = func() { fmt.Fprint(fs.Output(), agentUserUsage) }
+	accountArg := fs.String("account", "", "an added Claude account's name or id")
+	file := fs.String("config", "", "configuration file")
+	_ = fs.Parse(args)
+	fail := func(err error) int {
+		fmt.Fprintf(os.Stderr, "delta-agent agent-user: %v\n", err)
+		return 1
+	}
+	if fs.NArg() != 0 {
+		return fail(errors.New("login takes no arguments, only flags"))
+	}
+	cfg, err := config.Load(*file)
+	if err != nil {
+		return fail(fmt.Errorf("config: %w", err))
+	}
+	if !cfg.AgentUser.Enabled() {
+		return fail(errors.New("no [agent_user] is configured; run delta-agent agent-user setup first"))
+	}
+	account, err := claudeAccountRef(context.Background(), cfg, *accountArg)
+	if err != nil {
+		return fail(err)
+	}
+	sudo, err := exec.LookPath("sudo")
+	if err != nil {
+		return fail(errors.New("sudo not found"))
+	}
+	fmt.Println("Claude Code starts as " + strings.TrimSpace(cfg.AgentUser.Name) + ". Sign in when it asks, then leave it with /exit.")
+	signal.Notify(make(chan os.Signal, 1), os.Interrupt)
+	cmd := exec.Command(sudo, agentUserLoginArgs(strings.TrimSpace(cfg.AgentUser.Name), account)...)
+	// The account may not read the folder this runs in.
+	cmd.Dir = "/"
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() > 0 {
+			return exit.ExitCode()
+		}
+		return fail(err)
+	}
+	return 0
+}
+
+// agentUserLoginArgs are sudo's arguments: Claude Code in the account's own
+// home, or in an added Claude account's folder there.
+func agentUserLoginArgs(user, account string) []string {
+	argv := []string{"/bin/sh", "-lc", "cd && exec claude"}
+	if account != "" {
+		argv = claudeAccountLoginArgs(account)
+	}
+	return append([]string{"-u", user, "-H", "--"}, argv...)
+}
+
 // agentUserSudoArgs hands root the embedded script as an argument: a file
 // could be changed while sudo waits for the password, and on stdin the
 // script's own commands could read it.
@@ -88,7 +153,7 @@ func agentUserSudoArgs(scriptArgs []string) []string {
 func agentUserScriptArgs(args []string, goos string, euid int) ([]string, error) {
 	sub := args[0]
 	if sub != "setup" && sub != "remove" {
-		return nil, fmt.Errorf("unknown command %q (setup or remove)", sub)
+		return nil, fmt.Errorf("unknown command %q (setup, login or remove)", sub)
 	}
 	fs := flag.NewFlagSet("agent-user "+sub, flag.ContinueOnError)
 	fs.Usage = func() { fmt.Fprint(fs.Output(), agentUserUsage) }

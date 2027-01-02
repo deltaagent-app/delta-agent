@@ -13,101 +13,111 @@ To add a second subscription, sign it in to a folder of its own with
 `CLAUDE_CONFIG_DIR=~/.claude-work claude`, then add the account with that
 folder.
 
-Do not store a token from `claude setup-token` any more. Anthropic says that
-developers may not store Claude sign-ins, and does not say whether software you
-host yourself is an exception. Settings still accepts such a token, and stored
-ones keep working, until a later version removes the option.
+Delta Agent does not store a token from `claude setup-token`. Anthropic says
+that developers may not store Claude sign-ins, and does not say whether software
+you host yourself is an exception. If an older version stored one for you, see
+[A stored token from an older version](#a-stored-token-from-an-older-version).
 
 Delta Agent does not yet tie a Claude account to one person. On a shared
 server, limit which Claude accounts a project may use in the project's
 settings.
 
+## Signing Claude Code in
+
+Claude Code signs in itself, once per account in each place its tasks run. Run
+the command in a terminal on that machine, sign in to the account in the
+browser, then leave Claude Code with `/exit`:
+
+| Tasks run | Default account | An added account |
+| --- | --- | --- |
+| On this machine | `claude` | `CLAUDE_CONFIG_DIR=~/.claude-work claude` |
+| In a [container](../guides/container-isolation.md) | `delta-agent container login claude` | `delta-agent container login claude --account Work` |
+| As the [agent user](../guides/agent-user.md) | `delta-agent agent-user login` | `delta-agent agent-user login --account Work` |
+| On a [remote runner](../guides/remote-runners.md) | `claude` on the runner | `CLAUDE_CONFIG_DIR=~/.claude-work claude` on the runner |
+
+`Work` is the account's name or id. On a runner whose tasks run in a container
+or as the agent user, run that command on the runner with the account's id.
+
+A container and the agent user have one home for every account. An added account
+that you sign in there with `--account` gets a folder of its own in that home,
+`~/.claude-accounts/<id>`. Conversations stay in the home's `~/.claude`, so a
+task goes on where it was. An added account without such a folder uses the
+home's own sign-in.
+
+Add an account under **Settings → Subscriptions**, with its config directory or
+with an Anthropic API key. An account without a config directory runs only on
+its API key: without one its tasks do not start, and never fall back to
+`~/.claude`. Choose **Set its folder** on its row to give it a folder that
+Claude Code is signed in to. Its tasks use that folder from their next start,
+with their conversations.
+
+## A stored token from an older version
+
+Older versions could store a token from `claude setup-token`. Delta Agent takes
+no new one and deletes a stored one **30 days** after the first start of a
+version that says so. Until then tasks run on it as before. The account, its
+tasks and their conversations stay.
+
+**Settings → Subscriptions → Advanced → Sign-ins** shows each account that still
+has one, the day it goes and what to do. `delta-agent doctor` and **Settings →
+Health** say so too. For each account:
+
+1. Sign Claude Code in where its tasks run ([the commands](#signing-claude-code-in)),
+   or choose **Replace** and store an Anthropic API key. An account without a
+   config directory needs a folder first: **Set its folder**.
+2. Choose **Remove the token now** once the row says that Claude Code is signed
+   in itself. Until the token is gone, tasks keep using it.
+
+If you do nothing, the account's tasks run on Claude Code's own sign-in once the
+token is gone. Where there is none, a task stops at Claude Code's sign-in screen
+or does not start, and the account's row says how to sign in. In a container or
+as the agent user an added account does not start then, rather than use the
+home's sign-in, which may be another account's.
+
+A stored token goes to a remote runner only when an admin marked that runner as
+**This is my own machine** under **Settings → Remote runners**. No runner is marked
+after an upgrade.
+
+Backups made before the token was deleted still contain it, sealed. Delete those
+you no longer need, and revoke the token in your Claude account if you want it
+to stop working at once.
+
 ## Sign-ins Delta Agent holds
 
-Where an agent signs in depends on where it runs: on this machine with your
-own `~/.claude` (or an added account's config directory), in a container
-with the container home's, as the agent user with that user's. Claude Code
-rewrites its credentials file on every refresh and the refresh token
-rotates, so one file cannot be shared between them. Instead Delta Agent can hold
-a Claude account's sign-in itself and give it to every run of that account,
-wherever it runs. Add a Claude account under **Settings → Subscriptions**:
-either with a config directory (its folder of Claude settings and
-transcripts), or with **Stored sign-in** (a token or API key), which needs only
-a label and stores the sign-in straight away, leaving the account with no
-config directory of its own. Set or replace a sign-in for any account under
-**Settings → Subscriptions → Advanced → Sign-ins**; several accounts can share one
-config directory when each has its own stored sign-in:
-
-- **Token from `claude setup-token`** (being removed, see
-  [Which Claude sign-in to use](#which-claude-sign-in-to-use)): run `claude setup-token` in your own
-  terminal, sign in to the account in the browser and paste the long-lived
-  token it prints. Runs use the account's Claude plan.
-- **Anthropic API key**: billed per use. Mark the account as billed by API key
-  under Billing, so spend limits count its work.
+Delta Agent can hold an **Anthropic API key** for a Claude account and give it
+to every run of that account, on this machine, in a container, as the agent user
+or on a runner. It is billed per use: mark the account as billed by API key
+under Billing, so spend limits count its work. Store or replace it under
+**Settings → Subscriptions → Advanced → Sign-ins**. Several accounts can share
+one config directory when each has its own key.
 
 The value is stored sealed with the secrets key, like a connection value,
 and is never shown again, exported, logged or put on the timeline. A run
 gets it in its environment by name only: through herdr's or the built-in
 host's `workspace.create` on this machine, as `--env NAME` in a container,
 through sudo's keep list for the agent user. It is never on a command line
-or typed into the terminal. A token is passed as `CLAUDE_CODE_OAUTH_TOKEN`;
-a key as `DELTA_AGENT_CLAUDE_API_KEY`, which an `apiKeyHelper` in the run's
-`--settings` prints, so Claude Code does not stop to ask about it. Delta Agent
-also marks Claude's first-run screens done in the run's `.claude.json`, so a
-fresh container home starts straight away.
+or typed into the terminal. It is passed as `DELTA_AGENT_CLAUDE_API_KEY`, which
+an `apiKeyHelper` in the run's `--settings` prints, so Claude Code does not stop
+to ask about it. Delta Agent also marks Claude's first-run screens done in the
+run's `.claude.json`, so a fresh container home starts straight away.
 
-The task's Claude account then applies in every runtime, including the
-container (whose home otherwise has one sign-in for every account) and the
-agent user. A stored token is also authoritative for the account's plan
-usage: the usage bar, queue and resets ask Anthropic with the stored token
-directly, even when the account's config directory has no sign-in of its own
-or is shared by several accounts, and never fall back to local
-`.credentials.json` or the macOS Keychain. A stored API key reports no plan
-usage, and a stored token that cannot be opened shows that reason instead of
-reading local files. The one exception: Anthropic does not let a token from
-`claude setup-token` read plan usage, so usage is then read with the config
-directory's own Claude Code sign-in when it belongs to the same organization
-(see [Usage limits](usage-limits.md)); runs still use the stored token, and
-report the usage Claude Code shows them, which fills the row otherwise. If the held sign-in cannot be opened (the secrets key is
-locked, or another instance's key sealed it), the run fails with the reason
-rather than start on another account's files.
+A held key comes before the runtime's own sign-in. If it cannot be opened (the
+secrets key is locked, or another instance's key sealed it), the run fails with
+the reason rather than start on another account's files. An account with a key
+has no plan usage. Removing the account removes its key.
 
-An account added with no config directory runs only from its stored sign-in:
-a run fails until one is stored, starts without `CLAUDE_CONFIG_DIR` (so it
-never falls back to `~/.claude`'s sign-in or settings), and cannot start while
-the sign-in is missing or cannot be opened. For plan usage it never reads
-`~/.claude`: with no stored sign-in its row is unavailable with a reason, a
-stored API key has no plan usage, and a stored token is used directly (a
-`claude setup-token` token shows usage once a Claude Code run on it has
-reported some).
-Removing the account removes its stored sign-in, so tasks already created on
-it cannot start anymore until you choose another account.
-
-Delta Agent also checks that a token or API key belongs to the account it is
-stored for, using the account identity in that account's Claude config
-directory: storing another account's sign-in is refused, and a run refuses
-one stored before that check, naming the account it really belongs to instead
-of spending its plan. When several accounts share one config directory, or
-an account has no config directory at all, the files cannot identify which
-account a credential belongs to, so the check is skipped there: store each
-account's own sign-in, and the stored token decides which account runs and
-whose plan usage is read. For a config directory used by one account, run
-`claude setup-token` while Claude is signed in to the account whose row you
-are storing it under.
 The list shows, per account and runtime, which sign-in a run would use and
-whether it is there; an account with no config directory says that its runs
-require the stored sign-in and that no local files apply. `delta-agent
-doctor` no longer warns that Claude is not signed in inside the container
-while Delta Agent holds a sign-in for one of its accounts, and `delta-agent
-container login` is only needed for the accounts without one.
-Codex, OpenCode's own account (OpenCode Go) and Antigravity CLI still sign in
-per runtime: a ChatGPT plan's refresh token rotates too, Codex's TUI ignores
+whether it is there. `delta-agent doctor` does not warn that Claude is not
+signed in inside the container while Delta Agent holds a key for one of its
+accounts, and only the accounts without one need `delta-agent container login`.
+Codex, OpenCode's own account (OpenCode Go) and Antigravity CLI sign in
+per runtime: a ChatGPT plan's refresh token rotates, Codex's TUI ignores
 an API key in its environment, and Delta Agent does not read or hold
 Antigravity CLI's credential store. Its host sign-in row is probed with
 `agy login --status`, while container and agent-user rows stay unprobed
-(source `files`, not signed in). Delta Agent can also hold a Mistral or Gemini key for
-OpenCode and an OpenCode Go key for Claude Code and Codex, and a held Claude
-token also serves an OpenCode task on Claude Agent (below).
+(source `files`, not signed in). Delta Agent can also hold a Mistral or Gemini
+key for OpenCode and an OpenCode Go key for Claude Code and Codex. A held
+Anthropic key also serves an OpenCode task on Claude Agent (below).
 
 ## Mistral for OpenCode
 
@@ -125,7 +135,7 @@ without signing OpenCode in on each runtime:
    models while Delta Agent holds the key), or set one as OpenCode's default.
 
 Every OpenCode run then gets the key as `MISTRAL_API_KEY`, the variable
-OpenCode's built-in Mistral provider reads, the same way a Claude token
+OpenCode's built-in Mistral provider reads, the same way an Anthropic key
 travels: sealed at rest, in the environment by name only, masked in what
 Delta Agent stores. OpenCode uses a Mistral credential it stores itself
 (`opencode auth login`) before that variable, so the list marks a runtime
@@ -251,15 +261,11 @@ efforts `low` to `max`), and runs on a Claude account like a Claude Code task:
    account and platform like New task.
 
 - **Sign-in.** OpenCode starts `claude` with its own environment, so Claude
-  Code reads the task's account like a Claude Code task: its config
-  directory as `CLAUDE_CONFIG_DIR`, and a token Delta Agent holds for it (see
-  [Sign-ins Delta Agent holds](/docs/user/concepts/sign-ins.md)) as
-  `CLAUDE_CODE_OAUTH_TOKEN`. Without a held sign-in Claude Code signs in from
-  the account's directory; an account with no config directory has none and
-  does not start until a token is stored. A held Anthropic API key does not reach it (Claude
-  Agent passes Claude Code no settings, so no `apiKeyHelper`): such a task
-  does not start; store a `claude setup-token` token for the account
-  instead. A task whose OpenCode has no Claude Agent connection does not
+  Code reads the task's account like a Claude Code task: it signs in from the
+  account's config directory, `CLAUDE_CONFIG_DIR`. An Anthropic API key that
+  Delta Agent holds for the account goes to it as `ANTHROPIC_API_KEY`, which
+  Claude Code uses before the folder's sign-in. An account with neither does not
+  start. A task whose OpenCode has no Claude Agent connection does not
   start either: Delta Agent checks the connection on this machine and on
   runners that support it (`opencode-credential-1`, returning only whether a
   row exists, never a credential value); older runners fall back to OpenCode

@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { t, tRich } from "../i18n";
@@ -10,13 +9,13 @@ import {
   errorMessage,
   listAgentLogins,
   setAgentLogin,
+  setClaudeAccountFolder,
   type AgentLogin,
-  type AgentLoginMethod,
   type AgentLoginRuntime,
   type ClaudeAccount,
 } from "../lib/api";
 import { PlainButton, TextInput } from "../lib/astryx";
-import { formatDateTime, formatRelative } from "../lib/format";
+import { formatDate, formatDateTime, formatRelative } from "../lib/format";
 import { useServerEvents } from "../lib/serverEvents";
 import { AgentBadge } from "./AgentBadge";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -25,13 +24,16 @@ import { Icon } from "./Icon";
 import { Skeleton } from "./Skeleton";
 
 /*
- * Settings › Subscriptions › Advanced › Sign-ins and API keys. Platform can hold a Claude
- * account's sign-in (the long-lived token from `claude setup-token`, or an
- * API key) and give it to every run of that account, on this machine, in a
- * container or as the agent user, the API key of an OpenCode model provider
- * (Mistral, Google) for every OpenCode run, and OpenCode Go's API key for
- * Claude Code and Codex runs on Go's models. Without one, each runtime signs
- * in on its own. The credential is write-only: the server never returns it.
+ * Settings › Subscriptions › Advanced › Sign-ins and API keys. Platform can hold an
+ * Anthropic API key for a Claude account and give it to every run of that
+ * account, on this machine, in a container or as the agent user, the API key of
+ * an OpenCode model provider (Mistral, Google) for every OpenCode run, and
+ * OpenCode Go's API key for Claude Code and Codex runs on Go's models. Without
+ * one, each runtime signs in on its own. The credential is write-only: the
+ * server never returns it.
+ *
+ * An older version also stored a token from `claude setup-token`. Its row says
+ * when the server deletes it and how to sign the account in instead.
  */
 
 function accountKey(login: AgentLogin): string {
@@ -131,16 +133,88 @@ function RuntimeLine({
   );
 }
 
+/** A day in the reader's own form: 1 Feb 2027. */
+function day(iso: string): string {
+  return formatDate(iso, { day: "numeric", month: "short", year: "numeric" });
+}
+
+/**
+ * What to do about a stored Claude token, or one the server has deleted:
+ * remove it when Claude Code is signed in itself, else how to sign it in.
+ */
+function TokenNotice({
+  login,
+  onRemove,
+  onFolder,
+}: {
+  login: AgentLogin;
+  onRemove: () => void;
+  onFolder: () => void;
+}): ReactNode {
+  const held = login.method === "oauth_token";
+  if (!held && !login.token_removed_at) return null;
+  const label = accountLabel(login);
+  const active = login.runtimes.filter((runtime) => runtime.active);
+  const ready = held && active.length > 0 && active.every((runtime) => runtime.own_sign_in);
+  const command = active.find((runtime) => runtime.login_command && !runtime.own_sign_in)?.login_command;
+  return (
+    <div className="agent-login__warning" role="note">
+      <Icon name="warning" size={12} />
+      <div className="agent-login__steps">
+        <span>
+          {held
+            ? login.token_retires_at
+              ? t("agentLogins.token.ends", { date: day(login.token_retires_at) })
+              : t("agentLogins.token.endsSoon")
+            : t("agentLogins.token.removed", { date: day(login.token_removed_at ?? "") })}
+        </span>
+        <span>
+          {ready
+            ? t("agentLogins.token.ready")
+            : command
+              ? tRich("agentLogins.token.command", { command: <code className="code-inline">{command}</code> })
+              : t("agentLogins.token.folder")}
+        </span>
+        {ready ? (
+          <PlainButton
+            aria-label={t("agentLogins.action.removeTokenFor", { account: label })}
+            className="link-button"
+            onClick={onRemove}
+          >
+            {t("agentLogins.action.removeToken")}
+          </PlainButton>
+        ) : !command && login.no_folder ? (
+          <FolderLink label={label} onFolder={onFolder} />
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function FolderLink({ label, onFolder }: { label: string; onFolder: () => void }): ReactNode {
+  return (
+    <PlainButton
+      aria-label={t("agentLogins.action.folderFor", { account: label })}
+      className="link-button"
+      onClick={onFolder}
+    >
+      {t("agentLogins.action.folder")}
+    </PlainButton>
+  );
+}
+
 function LoginRow({
   login,
   claudeAccounts,
   onStore,
   onRemove,
+  onFolder,
 }: {
   login: AgentLogin;
   claudeAccounts: ClaudeAccount[] | undefined;
   onStore: () => void;
   onRemove: () => void;
+  onFolder: () => void;
 }): ReactNode {
   const label = accountLabel(login);
   const configLess = isConfigLessClaude(login, claudeAccounts);
@@ -211,11 +285,15 @@ function LoginRow({
             ))}
           </ul>
         ) : null}
-        {configLess && !login.method ? (
-          <p className="agent-login__warning" role="note">
+        <TokenNotice login={login} onRemove={onRemove} onFolder={onFolder} />
+        {configLess && !login.method && !login.token_removed_at ? (
+          <div className="agent-login__warning" role="note">
             <Icon name="warning" size={12} />
-            {t("agentLogins.configLessWarning")}
-          </p>
+            <div className="agent-login__steps">
+              <span>{t("agentLogins.configLessWarning")}</span>
+              <FolderLink label={label} onFolder={onFolder} />
+            </div>
+          </div>
         ) : null}
         {login.locked ? (
           <p className="agent-login__warning" role="note">
@@ -266,7 +344,6 @@ export function AgentLoginDialog({
   const label = accountLabel(login);
   const provider = isProviderKey(login);
   const otherAgents = isOtherAgentsKey(login);
-  const [method, setMethod] = useState<AgentLoginMethod>(login.method ?? login.methods[0] ?? "oauth_token");
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -275,13 +352,13 @@ export function AgentLoginDialog({
     event.preventDefault();
     if (busy) return;
     if (!value.trim()) {
-      setError(method === "api_key" ? t("agentLogins.error.keyRequired") : t("agentLogins.error.tokenRequired"));
+      setError(t("agentLogins.error.keyRequired"));
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await setAgentLogin({ kind: login.kind, account: login.account, method, value });
+      await setAgentLogin({ kind: login.kind, account: login.account, method: "api_key", value });
       toast.success(t("agentLogins.toast.stored", { account: label }));
       onSaved();
     } catch (saveError) {
@@ -333,40 +410,14 @@ export function AgentLoginDialog({
                     : t("agentLogins.dialog.providerKeyDescription", { provider: login.label })}
             </p>
           ) : (
-            <RadioList
-              label={t("agentLogins.dialog.method")}
-              value={method}
-              onChange={(next) => {
-                setMethod(next === "api_key" ? "api_key" : "oauth_token");
-                setError(null);
-              }}
-            >
-              {login.methods.includes("oauth_token") ? (
-                <RadioListItem
-                  value="oauth_token"
-                  align="first-line"
-                  label={t("agentLogins.dialog.tokenLabel")}
-                  description={t("agentLogins.dialog.tokenDescription")}
-                />
-              ) : null}
-              {login.methods.includes("api_key") ? (
-                <RadioListItem
-                  value="api_key"
-                  align="first-line"
-                  label={t("agentLogins.dialog.keyLabel")}
-                  description={t("agentLogins.dialog.keyDescription")}
-                />
-              ) : null}
-            </RadioList>
+            <p className="agent-login__muted">{t("agentLogins.dialog.keyDescription")}</p>
           )}
           <TextInput
             type="password"
             label={
               provider
                 ? t("agentLogins.dialog.providerKeyField", { provider: login.label })
-                : method === "api_key"
-                  ? t("agentLogins.dialog.keyField")
-                  : t("agentLogins.dialog.tokenField")
+                : t("agentLogins.dialog.keyLabel")
             }
             description={storeHint(login, otherAgents, provider)}
             isRequired
@@ -377,7 +428,99 @@ export function AgentLoginDialog({
               setValue(next);
               setError(null);
             }}
-            placeholder={provider ? undefined : method === "api_key" ? "sk-ant-api03-…" : "sk-ant-oat01-…"}
+            placeholder={provider ? undefined : "sk-ant-api03-…"}
+            autoComplete="off"
+            hasSpellCheck={false}
+          />
+          {error ? (
+            <div className="form-error-banner" role="alert">
+              {error}
+            </div>
+          ) : null}
+        </VStack>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Gives a Claude account without a config directory the folder Claude Code is signed in to for it. */
+function FolderDialog({
+  login,
+  onClose,
+  onSaved,
+}: {
+  login: AgentLogin;
+  onClose: () => void;
+  onSaved: () => void;
+}): ReactNode {
+  const formId = useId();
+  const label = accountLabel(login);
+  const [dir, setDir] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+    if (!dir.trim()) {
+      setError(t("agentLogins.folder.required"));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await setClaudeAccountFolder(login.account, dir.trim());
+      toast.success(t("agentLogins.toast.folder", { account: label }));
+      onSaved();
+    } catch (saveError) {
+      setError(errorMessage(saveError));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      title={t("agentLogins.folder.title", { account: label })}
+      description={t("agentLogins.folder.description")}
+      width={600}
+      footer={
+        <>
+          <Button label={t("common.cancel")} variant="ghost" isDisabled={busy} onClick={onClose} />
+          <Button
+            label={busy ? t("common.saving") : t("agentLogins.folder.save")}
+            variant="primary"
+            type="submit"
+            form={formId}
+            isDisabled={busy}
+          />
+        </>
+      }
+    >
+      <form id={formId} onSubmit={submit} noValidate>
+        <VStack gap={5}>
+          <p className="agent-login__muted">
+            {tRich("agentLogins.folder.step", {
+              command: <code className="code-inline">CLAUDE_CONFIG_DIR=~/.claude-work claude</code>,
+              exit: <code className="code-inline">/exit</code>,
+            })}
+          </p>
+          <TextInput
+            label={t("settings.claude.field.dir")}
+            isRequired
+            hasAutoFocus
+            controlClassName="input--mono"
+            value={dir}
+            onChange={(next) => {
+              setDir(next);
+              setError(null);
+            }}
+            placeholder="~/.claude-work"
+            autoCapitalize="off"
             autoComplete="off"
             hasSpellCheck={false}
           />
@@ -399,14 +542,18 @@ export function AgentLoginDialog({
 export function AgentLoginSettings({
   refreshKey,
   claudeAccounts,
+  onAccountsChanged,
 }: {
   refreshKey: string;
   claudeAccounts?: ClaudeAccount[];
+  /** A Claude account got its config directory here. */
+  onAccountsChanged?: () => void;
 }): ReactNode {
   const logins = useApi((signal) => listAgentLogins(signal), [refreshKey]);
   const { refresh } = logins;
   const [editing, setEditing] = useState<AgentLogin | null>(null);
   const [removing, setRemoving] = useState<AgentLogin | null>(null);
+  const [foldering, setFoldering] = useState<AgentLogin | null>(null);
   const [busy, setBusy] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
   useServerEvents((event) => {
@@ -452,6 +599,7 @@ export function AgentLoginSettings({
                 login={login}
                 claudeAccounts={claudeAccounts}
                 onStore={() => setEditing(login)}
+                onFolder={() => setFoldering(login)}
                 onRemove={() => {
                   setRemoveError(null);
                   setRemoving(login);
@@ -476,6 +624,18 @@ export function AgentLoginSettings({
           onSaved={() => {
             setEditing(null);
             refresh();
+          }}
+        />
+      ) : null}
+
+      {foldering ? (
+        <FolderDialog
+          login={foldering}
+          onClose={() => setFoldering(null)}
+          onSaved={() => {
+            setFoldering(null);
+            refresh();
+            onAccountsChanged?.();
           }}
         />
       ) : null}

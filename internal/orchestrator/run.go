@@ -492,6 +492,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 	if err != nil {
 		return nil, err
 	}
+	if err := o.adoptClaudeFolder(ctx, task, runs); err != nil {
+		return nil, fmt.Errorf("the folder of the task's Claude account: %w", err)
+	}
 	now := time.Now().UTC()
 	resumeFrom := o.resumeCandidateFor(*task, runs, opts)
 	// A retry whose latest session never got a turn starts fresh; the
@@ -960,10 +963,10 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			for k, v := range login.env {
 				env[k] = v
 			}
-			if run.AgentKind == transcript.AgentClaude && !legacy {
-				if err := o.seedClaudeOnboardingOn(actx, mh, o.claudeRunConfigFileOn(mh, env)); err != nil {
-					o.log.Warn("mark claude onboarding done", "task", taskID, "err", err)
-				}
+		}
+		if run.AgentKind == transcript.AgentClaude && !legacy && (login != nil || inClaudeHomeAccounts(env[claudeConfigDirEnvName])) {
+			if err := o.seedClaudeOnboardingOn(actx, mh, o.claudeRunConfigFileOn(mh, env)); err != nil {
+				o.log.Warn("mark claude onboarding done", "task", taskID, "err", err)
 			}
 		}
 		if scope != nil {
@@ -1448,10 +1451,11 @@ func (o *Orchestrator) runAgentEnv(task model.Task, run model.Run, runToken stri
 	}
 	env := platformAPIEnv(o.platformBaseURL(), runToken, task)
 	if o.agentReadHome() != "" {
-		// A separate agent user, or a container, runs with its own default
-		// config; the operator's account directories are not readable to
-		// it. The account still applies through the sign-in Delta Agent holds
-		// for it, which the start adds (runAgentLogin).
+		// A separate agent user, or a container, runs with its own config; the
+		// operator's account directories are not readable to it. The account
+		// applies through its folder there (claudeHomeAccountEnv) or the
+		// sign-in Delta Agent holds for it, which the start adds
+		// (runAgentLogin).
 		return env
 	}
 	if dir := claudeConfigDirEnv(task, run); dir != "" {
@@ -1466,15 +1470,20 @@ func (o *Orchestrator) runAgentEnv(task model.Task, run model.Run, runToken stri
 // that account's folder on the runner (runnerClaudeConfigDir): one the
 // runner has not signed in fails the start, unless Delta Agent holds the
 // account's sign-in (held), which then applies to the runner's default
-// configuration as before.
+// configuration as before. In a container or as the agent user, on either
+// machine, the account uses its folder in that home (claudeHomeAccountEnv).
 func (o *Orchestrator) runAgentEnvOn(ctx context.Context, h *host, task model.Task, run model.Run, runToken string, held bool) (map[string]string, error) {
-	if task.RunnerID == "" {
-		return o.runAgentEnv(task, run, runToken), nil
+	own, err := o.claudeHomeAccountEnv(ctx, h, task, run, held)
+	if err != nil {
+		return nil, err
 	}
-	env := platformAPIEnv(o.runnerAPIURL(task.RunnerID), runToken, task)
-	if h == nil || o.agentReadHome() != "" {
-		// An older runner, or a separate agent user or container, runs with
-		// its own default config; a held sign-in still applies.
+	env := o.runAgentEnv(task, run, runToken)
+	if own != "" {
+		env[claudeConfigDirEnvName] = own
+	}
+	if task.RunnerID == "" || h == nil || o.agentReadHome() != "" {
+		// An older runner runs with its own default config; a held sign-in
+		// still applies.
 		return env, nil
 	}
 	dir, err := o.runnerClaudeConfigDir(ctx, h, task, run)
@@ -1483,9 +1492,10 @@ func (o *Orchestrator) runAgentEnvOn(ctx context.Context, h *host, task model.Ta
 	}
 	if dir == "" && !held && claudeConfigDirEnv(task, run) != "" {
 		account := claudeAccountID(task)
-		return nil, fmt.Errorf("Claude account %s is not signed in on runner %s (no %s there): sign it in there, "+
-			"or let Delta Agent hold its sign-in under Settings › Subscriptions › Advanced",
-			account, o.runnerName(ctx, task.RunnerID), h.claudeAccountDir(task.AgentConfigDir))
+		return nil, fmt.Errorf("Claude account %s is not signed in on runner %s (no %s there): run `%s` on the runner, "+
+			"or store an API key under Settings › Subscriptions › Advanced",
+			account, o.runnerName(ctx, task.RunnerID), h.claudeAccountDir(task.AgentConfigDir),
+			claudeLoginCommand(*o.conf(), account, h.claudeAccountDir(task.AgentConfigDir)))
 	}
 	if dir != "" {
 		env[claudeConfigDirEnvName] = dir
