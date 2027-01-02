@@ -27,13 +27,19 @@ import (
 // the database, and then looks at the upgrade as well: nothing differs until the
 // move, and the schedules and triggers start the same work. A version that knew
 // an exception outside the sandbox makes a second project with one.
+// SANDBOX_LIVE_ENGINES=docker, with CONTAINER_LIVE and CONTAINER_LIVE_IMAGE as
+// there, takes containers in place of bubblewrap.
 //
 //	SANDBOX_LIVE_CLIS=1 go test -count=1 -v -run TestLiveSandboxMove ./cmd/delta-agent
 func TestLiveSandboxMove(t *testing.T) {
 	if os.Getenv("SANDBOX_LIVE_CLIS") == "" {
 		t.Skip("set SANDBOX_LIVE_CLIS=1 to run the installed agent CLIs against a stand-in model")
 	}
-	s := newLiveServer(t, "bubblewrap")
+	engine := "bubblewrap"
+	if only := os.Getenv("SANDBOX_LIVE_ENGINES"); only != "" {
+		engine = only
+	}
+	s := newLiveServer(t, engine)
 	if s.real["claude"] == "" {
 		t.Skip("claude is not installed")
 	}
@@ -41,8 +47,13 @@ func TestLiveSandboxMove(t *testing.T) {
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
-	// Outside the sandbox Claude uses the person's own home.
-	liveWrite(t, filepath.Join(s.person, ".claude.json"), `{"hasCompletedOnboarding":true}`, 0o600)
+	// On the host Claude uses the person's own home, or in a container the one
+	// that tasks share there.
+	shared := s.person
+	if engine != "bubblewrap" {
+		shared = filepath.Join(s.data, "container-home")
+	}
+	liveWrite(t, filepath.Join(shared, ".claude.json"), `{"hasCompletedOnboarding":true}`, 0o600)
 	where := []modelstub.Step{liveShell(`echo "home $HOME"; echo "token $DELTA_AGENT_TOKEN"`), {Text: "done"}}
 	s.rest = &modelstub.Server{Steps: []modelstub.Step{liveShell("sleep 2"), {Text: "done"}}}
 
@@ -218,7 +229,7 @@ func TestLiveSandboxMove(t *testing.T) {
 	// A task that runs when the project moves, and one that waits.
 	running, _ := s.start(t, "claude", "ask", where)
 	got := ran(running)
-	if got["home"] != s.person || state(running) != "host" {
+	if got["home"] != shared || state(running) != "host" {
 		t.Fatalf("on the host: home %q, state %s", got["home"], state(running))
 	}
 	agent := got["token"]
@@ -309,11 +320,11 @@ func TestLiveSandboxMove(t *testing.T) {
 		t.Errorf("running %s, waiting %s", state(running), state(waiting))
 	}
 	s.must(t, "POST", "/api/tasks/"+running+"/messages", map[string]any{"text": "Say it again."})
-	if got := ran(running); got["home"] != s.person || state(running) != "host" {
+	if got := ran(running); got["home"] != shared || state(running) != "host" {
 		t.Errorf("the running task moved: home %q, state %s", got["home"], state(running))
 	}
 	s.must(t, "POST", "/api/tasks/"+waiting+"/start", nil)
-	if got := ran(waiting); got["home"] == s.person || got["home"] == "" || state(waiting) != "sandbox" {
+	if got := ran(waiting); got["home"] == shared || got["home"] == "" || state(waiting) != "sandbox" {
 		t.Errorf("the queued task did not follow: home %q, state %s", got["home"], state(waiting))
 	} else {
 		closed(got["token"])
@@ -338,7 +349,7 @@ func TestLiveSandboxMove(t *testing.T) {
 	covered := queue("covered")
 	toHost(map[string]any{"note": "the graphics card"})
 	s.must(t, "POST", "/api/tasks/"+covered+"/start", nil)
-	if got := ran(covered); got["home"] != s.person {
+	if got := ran(covered); got["home"] != shared {
 		t.Errorf("on the host the task runs in %q", got["home"])
 	}
 	if task := s.must(t, "GET", "/api/tasks/"+covered, nil); state(covered) != "host" || liveNote(task) != "the graphics card" {
