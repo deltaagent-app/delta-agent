@@ -250,6 +250,9 @@ func (o *Orchestrator) DeleteRunner(ctx context.Context, id string) error {
 		}
 		return err
 	}
+	if err := o.st.DeleteRunnerClaudeRunUsage(ctx, id); err != nil {
+		o.log.Warn("remove the plan usage of a removed runner", "runner", id, "err", err)
+	}
 	o.disconnectRunner(id, "runner removed")
 	o.forgetRunnerProbes(id)
 	o.bus.Publish(events.Event{Type: events.RunnerUpdated})

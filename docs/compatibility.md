@@ -222,8 +222,9 @@ verified against.
 | --- | --- | --- | --- | --- |
 | Claude Code | Session log | JSONL under ~/.claude/projects, or an added account's CLAUDE_CONFIG_DIR | 2.1.346 | `internal/transcript` |
 | Claude Code | MCP tool calls | PreToolUse hook input (Platform's own hook records) | 2.1.346 | `internal/transcript` |
-| Claude Code | Plan usage of a run on a held OAuth token | Status line command input: rate_limits.five_hour and seven_day (used_percentage, resets_at), cost.total_api_duration_ms | 2.1.355 | `internal/limits` |
-| Claude Code | Plan usage | .credentials.json's OAuth token or a held OAuth token, and the undocumented OAuth usage endpoint (anthropic-beta header) | 2.1 | `internal/limits` |
+| Claude Code | Plan usage of a run | Status line command input: rate_limits.five_hour and seven_day (used_percentage, resets_at), cost.total_api_duration_ms | 2.1.355 | `internal/limits` |
+| Claude Code | Plan usage of an Agent chat | stream-json rate_limit_event: rate_limit_info.unifiedWindows.five_hour and seven_day (utilization, resetsAt) | 2.1.358 | `internal/limits` |
+| Claude Code | Plan usage of a run that reported none | claude -p /usage --output-format stream-json: usage_report.rate_limits.limits (kind, percent, resets_at, scope.model.display_name) | 2.1.358 | `internal/limits` |
 | Claude Code | Which account a run used | ~/.claude.json oauthAccount | 2.1 | `internal/orchestrator` |
 | Codex | Session log | Rollout JSONL under $CODEX_HOME/sessions (~/.codex/sessions) | 0.174.0 | `internal/transcript` |
 | Codex | Session id | --no-daemon keeps the session in the pane, where herdr's SessionStart hook reports it | 0.170.0 | `internal/orchestrator` |

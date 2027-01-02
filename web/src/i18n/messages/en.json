@@ -34337,6 +34337,10 @@
     "defaultMessage": "+{count}",
     "description": "Chip showing how many more providers there are besides the one displayed. {count} is a number."
   },
+  "usageLimits.claudeResets": {
+    "defaultMessage": "If you have a usage reset, use it in Claude: type /usage in Claude Code, or open Settings > Usage on claude.ai.",
+    "description": "Under a Claude account whose plan usage is used up. Claude and Claude Code are product names; /usage is a command and stays as it is."
+  },
   "usageLimits.codexSettings": {
     "defaultMessage": "Open Codex usage settings",
     "description": "Link text. Codex is a product name."
@@ -34414,7 +34418,7 @@
     "description": "Button label while refreshing."
   },
   "usageLimits.pop.sources": {
-    "defaultMessage": "Sources: local agent credentials, transcripts and services.",
+    "defaultMessage": "Claude: what Claude Code reported in the account’s last run. Other agents: their local sign-in, transcripts and services.",
     "description": "Footnote of the usage popover."
   },
   "usageLimits.pop.title": {

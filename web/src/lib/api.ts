@@ -984,16 +984,17 @@ export interface ProviderLimits {
   /** Subscription name when the provider reports one. */
   plan?: string;
   status: "ok" | "unavailable";
-  /**
-   * Human explanation for an unavailable provider. On an "ok" row it notes
-   * that the figures are an older reading kept during a Claude rate limit.
-   */
+  /** Human explanation for an unavailable provider. */
   reason?: string;
   /** Antigravity CLI's configured default model (settings.json), if any. */
   default_model?: string;
   windows: LimitWindow[];
+  /** Codex only: a Claude reset is used in Claude. */
   resets?: { available: number; credits: UsageReset[] };
-  /** When the figures were produced (a live fetch or a Codex rollout event). */
+  /**
+   * When the figures were produced: a live fetch, a Codex rollout event, or
+   * for Claude the account's last run that reported them.
+   */
   updated_at?: string;
 }
 
@@ -6398,8 +6399,9 @@ export async function downloadSupportBundle(options: SupportBundleOptions): Prom
 }
 
 /**
- * Plan usage limits for Claude, Codex and OpenCode Go. The server reads local
- * agent credentials and state; an unavailable provider is a normal answer.
+ * Plan usage limits for Claude, Codex and OpenCode Go. Claude's are what
+ * Claude Code reported in a run; for the others the server reads local agent
+ * credentials and state. An unavailable provider is a normal answer.
  * `refresh` bypasses the server's cache for an explicit user refresh.
  */
 export function getLimits(

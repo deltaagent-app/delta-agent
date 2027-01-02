@@ -40,8 +40,9 @@ runner's own home) when the home folders differ. A manual start places
 the task the same way at once.
 
 **Plan usage on a runner.** Each runner reads the plan usage of the agents
-signed in on it, and any Claude sign-in Delta Agent holds for an account (sent
-with the limits request), and its tasks are held by that, not by the server's:
+signed in on it; Claude's is what Claude Code reported in the runs there
+([Claude usage](../concepts/usage-limits.md#claude-usage)). No sign-in is sent
+to a runner for this. Its tasks are held by that usage, not by the server's:
 a runner whose account is at its limit holds its own tasks until the
 window resets (the queue chip names the runner), and a pool passes over
 it. The runner's row in Settings shows its reading. A runner that is away

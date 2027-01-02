@@ -58,28 +58,17 @@ fresh container home starts straight away.
 
 The task's Claude account then applies in every runtime, including the
 container (whose home otherwise has one sign-in for every account) and the
-agent user. A stored token is also authoritative for the account's plan
-usage: the usage bar, queue and resets ask Anthropic with the stored token
-directly, even when the account's config directory has no sign-in of its own
-or is shared by several accounts, and never fall back to local
-`.credentials.json` or the macOS Keychain. A stored API key reports no plan
-usage, and a stored token that cannot be opened shows that reason instead of
-reading local files. The one exception: Anthropic does not let a token from
-`claude setup-token` read plan usage, so usage is then read with the config
-directory's own Claude Code sign-in when it belongs to the same organization
-(see [Usage limits](usage-limits.md)); runs still use the stored token, and
-report the usage Claude Code shows them, which fills the row otherwise. If the held sign-in cannot be opened (the secrets key is
+agent user. Plan usage comes from those runs: Claude Code reports it, and Delta
+Agent never asks Anthropic for it with a stored sign-in
+(see [Claude usage](usage-limits.md#claude-usage)). A stored API key has no
+plan usage. If the held sign-in cannot be opened (the secrets key is
 locked, or another instance's key sealed it), the run fails with the reason
 rather than start on another account's files.
 
 An account added with no config directory runs only from its stored sign-in:
 a run fails until one is stored, starts without `CLAUDE_CONFIG_DIR` (so it
 never falls back to `~/.claude`'s sign-in or settings), and cannot start while
-the sign-in is missing or cannot be opened. For plan usage it never reads
-`~/.claude`: with no stored sign-in its row is unavailable with a reason, a
-stored API key has no plan usage, and a stored token is used directly (a
-`claude setup-token` token shows usage once a Claude Code run on it has
-reported some).
+the sign-in is missing or cannot be opened.
 Removing the account removes its stored sign-in, so tasks already created on
 it cannot start anymore until you choose another account.
 
@@ -90,8 +79,7 @@ one stored before that check, naming the account it really belongs to instead
 of spending its plan. When several accounts share one config directory, or
 an account has no config directory at all, the files cannot identify which
 account a credential belongs to, so the check is skipped there: store each
-account's own sign-in, and the stored token decides which account runs and
-whose plan usage is read. For a config directory used by one account, run
+account's own sign-in, and the stored token decides which account runs. For a config directory used by one account, run
 `claude setup-token` while Claude is signed in to the account whose row you
 are storing it under.
 The list shows, per account and runtime, which sign-in a run would use and

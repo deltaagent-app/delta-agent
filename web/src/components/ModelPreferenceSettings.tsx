@@ -269,10 +269,11 @@ function OrderNote({
 }
 
 /** How much of a subscription is used. A figure that is missing, old or from
- *  before its window reset says nothing about what is left. */
+ *  before its window reset says nothing about what is left; an old one that was
+ *  used up still does. */
 function PlanUsage({ provider, now }: { provider: ProviderLimits | undefined; now: number }): ReactNode {
   const chip = provider && usageChip(provider);
-  if (chip?.window && freshReading(provider?.updated_at, chip.window.resets_at, now)) {
+  if (chip?.window && freshReading(provider?.updated_at, chip.window.resets_at, now, chip.severity === "critical")) {
     return <UsageChip chip={chip} now={now} withReset withName={false} />;
   }
   return (

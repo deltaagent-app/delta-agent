@@ -107,4 +107,9 @@ test("an old or unread figure is not fresh", () => {
   assert.equal(freshReading("2026-01-01T11:50:00Z", undefined, now), false);
   assert.equal(freshReading("2026-01-01T11:59:00Z", "2026-01-01T11:59:30Z", now), false);
   assert.equal(freshReading(undefined, undefined, now), false);
+  // A used-up window stays used up until it resets.
+  assert.equal(freshReading("2026-01-01T09:00:00Z", "2026-01-01T13:00:00Z", now), false);
+  assert.equal(freshReading("2026-01-01T09:00:00Z", "2026-01-01T13:00:00Z", now, true), true);
+  assert.equal(freshReading("2026-01-01T09:00:00Z", "2026-01-01T11:00:00Z", now, true), false);
+  assert.equal(freshReading("2026-01-01T09:00:00Z", undefined, now, true), false);
 });

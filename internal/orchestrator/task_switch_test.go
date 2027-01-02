@@ -261,15 +261,14 @@ func TestTaskSwitchOptionsOnRunner(t *testing.T) {
 	now := time.Now().UTC()
 	resets := now.Add(time.Hour)
 	api := &fakeRunnerAPI{}
-	claudeP := claudeUsage("default", limits.Window{Key: "session", Percent: 20, ResetsAt: &resets})
-	claudeP.Plan = "Pro"
 	codexP := limits.Provider{
 		Kind: limits.KindCodex, Label: "Codex", Plan: "Plus", Status: limits.StatusOK,
 		UpdatedAt: &now, Windows: []limits.Window{fullWindow(resets)},
 	}
-	api.setUsage(claudeP, codexP)
+	api.setUsage(codexP)
 	o.SetUsageSource(&fakeUsage{})
 	connectFakeRunnerAPI(t, o, "rnr_switch", t.TempDir(), api)
+	setRunnerClaudeUsage(t, o, "rnr_switch", claudeUsage("default", limits.Window{Key: "session", Percent: 20, ResetsAt: &resets}))
 
 	createSwitchRow(t, st, "tsk_runner_opts", func(task *model.Task) {
 		task.RunnerID = "rnr_switch"
@@ -282,7 +281,7 @@ func TestTaskSwitchOptionsOnRunner(t *testing.T) {
 		t.Fatalf("runner subscriptions = %+v, want the runner's claude and codex", opts.Subscriptions)
 	}
 	def := findSwitchSub(t, opts, "claude", DefaultClaudeAccountID)
-	if !def.Current || def.Usage != "ok" || def.Plan != "Pro" {
+	if !def.Current || def.Usage != "ok" {
 		t.Fatalf("runner claude = %+v", def)
 	}
 	codex := findSwitchSub(t, opts, "codex", "")

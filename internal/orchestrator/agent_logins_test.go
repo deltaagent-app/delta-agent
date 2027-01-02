@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"deltaagent.app/delta-agent/internal/config"
-	"deltaagent.app/delta-agent/internal/limits"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/store"
 	"deltaagent.app/delta-agent/internal/transcript"
@@ -278,35 +277,6 @@ func TestStartWithHeldClaudeToken(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(home, ".claude.json"))
 	if err != nil || !strings.Contains(string(b), `"hasCompletedOnboarding": true`) {
 		t.Fatalf("~/.claude.json = %s, %v", b, err)
-	}
-}
-
-// HeldClaudeLogins gives the usage reader each Claude account's method and
-// opened credential; the credential still never appears in API views.
-func TestHeldClaudeLoginsOpensValues(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	o, _ := newTestOrchestrator(t)
-	ctx := context.Background()
-	if _, err := o.SetAgentLogin(ctx, AgentLoginInput{
-		Kind: "claude", Method: model.LoginOAuthToken, Value: heldClaudeToken,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	work, err := o.CreateClaudeAccount(ctx, ClaudeAccountInput{Label: "Work", ConfigDir: t.TempDir()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := o.SetAgentLogin(ctx, AgentLoginInput{
-		Kind: "claude", Account: work.ID, Method: model.LoginAPIKey, Value: heldClaudeKey,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	held := o.HeldClaudeLogins()
-	if held[DefaultClaudeAccountID] != (limits.HeldLogin{Method: model.LoginOAuthToken, Value: heldClaudeToken}) {
-		t.Errorf("default held login = %+v", held[DefaultClaudeAccountID])
-	}
-	if held[work.ID] != (limits.HeldLogin{Method: model.LoginAPIKey, Value: heldClaudeKey}) {
-		t.Errorf("work held login = %+v", held[work.ID])
 	}
 }
 

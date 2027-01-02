@@ -16,8 +16,10 @@ type ModelLines interface {
 //
 //   - Antigravity CLI has separate allowances for its Gemini and its Claude
 //     and GPT models. An unset model is the provider's configured default.
-//   - Claude has weekly limits for one line of models ("weekly-opus") beside
-//     the session and weekly limits every model draws on.
+//   - Claude has the session and weekly limits every model draws on. Claude
+//     Code's /usage also names weekly limits for one line of models
+//     ("weekly-opus"), and so can its message for a reached limit; its status
+//     line does not.
 //   - The other providers share one allowance.
 //
 // When in doubt a window counts: for a model that is unset or not known, and
@@ -55,7 +57,7 @@ func (p Provider) WindowsForModel(modelID string, lines ModelLines) []Window {
 
 // otherClaudeLine reports whether key is the weekly limit of a line modelID
 // is certainly not of. The part after "weekly-" is the name Anthropic shows
-// (claudeWindows): "opus", or with a version "opus-4-8". A name with any other
+// (ParseClaudeUsageReport): "opus", or with a version "opus-4-8". A name with any other
 // word in it is not read as a line's.
 func otherClaudeLine(key, modelID string, lines ModelLines) bool {
 	name, ok := strings.CutPrefix(key, "weekly-")
