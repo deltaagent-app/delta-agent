@@ -523,3 +523,60 @@ can renew 'echo renewed > "$HOME/t" && mv -T "$HOME/t" "$HOME/.gemini/antigravit
 		t.Errorf("the Antigravity CLI sign-in changed: %q, %v", raw, err)
 	}
 }
+
+// TestLiveTaskGitSubtasks has the agent of a real sandbox diff and merge the
+// branch of a subtask by name, and move that name.
+func TestLiveTaskGitSubtasks(t *testing.T) {
+	const probe = `
+echo "diff $(git diff --name-only main sub 2>&1)"
+echo "merge $(git merge -q --no-edit sub 2>&1 && git log -1 --format=%H)"
+echo "moved $(git commit -q --allow-empty -m mine && git update-ref refs/remotes/sub HEAD && git branch -f sub HEAD && git rev-parse remotes/sub)"
+echo "deleted $(git update-ref -d refs/remotes/sub && git branch -qD sub && echo yes)"
+echo "other $(git rev-parse -q --verify secret || echo no)"
+echo "head $(git rev-parse HEAD)"
+`
+	for _, engine := range liveEngines(t) {
+		for _, worktree := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/worktree=%v", engine, worktree), func(t *testing.T) {
+				var sub string
+				live := liveSandbox(t, engine, model.PermissionSandbox, probe, worktree, nil, nil, func(o *Orchestrator, task model.Task, _ model.Run) {
+					ctx := context.Background()
+					dir := filepath.Join(t.TempDir(), "sub")
+					gitRun(t, task.RepoPath, "worktree", "add", "-q", "-b", "sub", dir, "box")
+					writeTestFile(t, filepath.Join(dir, "sub.txt"), "sub\n")
+					gitRun(t, dir, "add", ".")
+					gitRun(t, dir, "commit", "-q", "-m", "sub")
+					sub = repoGit(t, dir, "rev-parse", "HEAD")
+					child := model.Task{ID: "tsk_sub", Title: "sub", Prompt: "p", RepoPath: task.RepoPath, AgentKind: task.AgentKind,
+						Status: model.TaskReview, Worktree: true, ParentID: task.ID, SubtaskKey: "sub"}
+					task.Title, task.Prompt, task.Status = "parent", "p", model.TaskStarting
+					for _, row := range []model.Task{task, child} {
+						if err := o.st.CreateTask(ctx, row); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if err := o.st.CreateRun(ctx, model.Run{ID: "run_sub", TaskID: child.ID, Attempt: 1, HerdrSession: "test", AgentKind: task.AgentKind,
+						Status: model.RunEnded, WorktreePath: dir, Branch: "sub", BaseBranch: "box"}); err != nil {
+						t.Fatal(err)
+					}
+				})
+				out, err := live.cmd.CombinedOutput()
+				if err != nil {
+					t.Fatalf("sandbox: %v\n%s", err, out)
+				}
+				t.Logf("%s", out)
+				got := liveAnswers(out)
+				if got["diff"] != "sub.txt" || got["merge"] != sub || got["moved"] != got["head"] || got["deleted"] != "yes" || got["other"] != "no" {
+					t.Errorf("the agent got %v; the subtask is at %s", got, sub)
+				}
+				if _, err := live.o.gitTask(context.Background(), "", runnerapi.GitTaskRequest{Do: runnerapi.GitTaskTake, Task: live.task.ID}); err != nil {
+					t.Fatal(err)
+				}
+				if now := repoGit(t, live.repo, "rev-parse", "box", "sub"); now != got["head"]+"\n"+sub {
+					t.Errorf("box and sub = %q, want %s and %s", now, got["head"], sub)
+				}
+				repoGit(t, live.repo, "fsck", "--strict")
+			})
+		}
+	}
+}

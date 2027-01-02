@@ -3150,9 +3150,13 @@ interface HandbackResult {
   subtask's latest run, capped at 8 KiB with a truncation marker, or a note
   that the run has no reply or never ran), `### Artifacts` it published,
   `### Changed files` when a diff is available (omitted, never an error, when
-  it is not; at most 20 files), and `### Definition of done` with the human's
-  verdict per criterion when the subtask has a rubric. Several subtasks give
-  one message with a section each.
+  it is not; at most 20 files), `### Definition of done` with the human's
+  verdict per criterion when the subtask has a rubric, and `### Branch` when
+  the parent has a Git folder of its own (the sandbox) and the subtask a
+  worktree: how to name its branch there, or why it is missing. Several
+  subtasks give one message with a section each; the last one ends with
+  `### Branches left out` when the folder has room for fewer branches than
+  there are subtasks.
 - `add_ready=1` (preview only) adds the parent's other ready subtasks
   (`review` or `done`, never sent) to the named ones, which stay first, in
   delegation order up to 8; `ready` lists those left out. It never stands in

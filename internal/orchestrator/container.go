@@ -345,6 +345,16 @@ func containerName(runID string) string {
 // A run with a sandbox recipe starts in a container, in bubblewrap or not at
 // all.
 func (o *Orchestrator) prepareRunScope(ctx context.Context, h *host, task model.Task, run model.Run) (*taskScope, error) {
+	scope, err := o.makeRunScope(ctx, h, task, run)
+	if err == nil && run.Sandbox.OwnGit() {
+		task.RunnerID = h.runnerID()
+		o.offerSubtaskBranches(ctx, task)
+	}
+	return scope, err
+}
+
+// makeRunScope is prepareRunScope without the subtasks' branches.
+func (o *Orchestrator) makeRunScope(ctx context.Context, h *host, task model.Task, run model.Run) (*taskScope, error) {
 	if run.Sandbox != nil {
 		if h == nil {
 			return nil, errSandboxOldRunner

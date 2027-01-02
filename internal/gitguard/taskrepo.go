@@ -21,8 +21,8 @@ import (
 
 // A task in the sandbox gets a Git folder of its own instead of the
 // repository's: its own refs, index and config, with the repository's objects
-// readable next to its own. Only the task's branch and the branch it is
-// merged into are in it. What the agent does there reaches the repository in
+// readable next to its own. Only the task's branch, the branch it is merged
+// into and those of its subtasks (subtaskrefs.go) are in it. What the agent does there reaches the repository in
 // one way: Take brings the commits of the task's branch over (taketask.go).
 //
 // The host never runs Git in that folder. It writes files there through
@@ -97,6 +97,10 @@ type taskState struct {
 	Seen string `json:"seen,omitempty"`
 	// Aside are the commits that were kept apart then.
 	Aside []Aside `json:"aside,omitempty"`
+	// Subtasks are the subtasks' branches the folder was offered, each with
+	// its commit, and Held the commits kept for them (subtaskrefs.go).
+	Subtasks map[string]string `json:"subtasks,omitempty"`
+	Held     []string          `json:"held,omitempty"`
 }
 
 // Aside is a commit of the agent that is not on the task's branch in the
@@ -256,6 +260,9 @@ func (s *Store) TaskRepo(ctx context.Context, spec TaskSpec) (*Repo, error) {
 	}
 	if st.Target == st.Branch {
 		st.Target = ""
+	}
+	if old != nil && old.Common == st.Common {
+		st.Subtasks, st.Held = old.Subtasks, old.Held
 	}
 	same := old != nil && old.Workspace == st.Workspace && old.Common == st.Common && old.Branch == st.Branch
 	if same {

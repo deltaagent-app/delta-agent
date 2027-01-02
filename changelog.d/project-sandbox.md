@@ -13,6 +13,8 @@
   only when it is listed. In the other modes the agent commits on the task's own
   branch and can change nothing else in the repository; Delta Agent brings its
   commits in after each turn and keeps a rewritten commit apart until you choose.
+  An agent that started subtasks can diff and merge their branches by name; on a
+  runner that needs this version.
   Rules that are not enforced yet, such as the tools of a connection, are marked. The switch is
   off by default; on a runner it needs `[container]` and an up-to-date runner. See
   [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).
