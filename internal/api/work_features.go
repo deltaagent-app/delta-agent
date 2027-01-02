@@ -735,6 +735,16 @@ var workFeatures = []workFeature{
 		reason: "The sandbox is what holds the agents of a project; an agent neither loosens nor proposes to loosen it.",
 	},
 	{
+		feature: "Look at the commits that were kept apart from a task's branch, and use or drop one",
+		group:   groupNoTool,
+		routes: []string{
+			"GET /api/tasks/{id}/kept-commits",
+			"GET /api/tasks/{id}/kept-commits/{commit}/diff",
+			"POST /api/tasks/{id}/kept-commits/{commit}",
+		},
+		reason: "An agent rewrote history here, and putting the branch on it can take commits away; a person compares the two and chooses on the task's page.",
+	},
+	{
 		feature: "Sign in to user accounts, manage sessions, passwords, passkeys, OIDC identities, personal API tokens and unlock the secrets key",
 		group:   groupNoTool,
 		routes: []string{

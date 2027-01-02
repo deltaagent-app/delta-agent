@@ -424,6 +424,14 @@ in [review](#review) and says why. **Keep open after its merge**, under **More**
 on a task, leaves one task to you.
 [Docs: Mark tasks done after their merge](user/guides/worktrees-and-merging.md#mark-tasks-done-after-their-merge)
 
+### Kept commit
+
+A commit of an agent in the sandbox that does not follow on the [task](#task)'s
+branch, because the agent rewrote the branch or committed elsewhere. Delta Agent
+keeps it apart and does not merge or push the task until you choose **Use this
+commit** or **Drop it** on the task page.
+[Docs: Commits of a task in the sandbox](user/concepts/permissions.md#commits-of-a-task-in-the-sandbox)
+
 ### Protected branch
 
 A Git branch that no agent merges into by itself, such as `main` or `release/*`.

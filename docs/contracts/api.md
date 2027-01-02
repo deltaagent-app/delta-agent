@@ -30,7 +30,8 @@ error; `503` means herdr is unreachable or the client is shut down, and
 `503 secrets_locked` means the secrets key has not opened since the server
 started (see [Secrets key](#secrets-key)). `409` codes
 include `illegal_transition`, `queue_full`, `usage_exhausted`,
-`worktree_dirty`, `merge_conflict` and `rubric_incomplete`; deleting a task adds
+`worktree_dirty`, `merge_conflict`, `kept_commit_changed` and
+`rubric_incomplete`; deleting a task adds
 `task_in_use` and `worktree_exists` (see [Editing and deleting
 tasks](#editing-and-deleting-tasks)). Diff, cleanup and pull/merge requests also
 return `worktree_exists` when a recorded worktree path cannot be inspected.
@@ -2280,6 +2281,9 @@ fails or the redemption outcome is uncertain.
 | POST | `/api/tasks/{id}/terminal/size` | `{rows: number, cols: number}` | `{rows, cols}` (human gate; the size the pane now has; see Terminal size) |
 | GET | `/api/tasks/{id}/diff` | – | `DiffResult` |
 | GET | `/api/tasks/{id}/branch` | – | `TaskBranch` (409 `no_branch` when the task has none or ran on the base; see Branches) |
+| GET | `/api/tasks/{id}/kept-commits` | – | `KeptCommits` (see [Kept commits](#kept-commits)) |
+| GET | `/api/tasks/{id}/kept-commits/{commit}/diff?tip=` | – | `DiffResult` with `mode: "commits"` (409 `kept_commit_changed`) |
+| POST | `/api/tasks/{id}/kept-commits/{commit}` | `{action, branch, tip}`: `use` or `drop` | `TaskView` (human gate; 409 `kept_commit_changed`, `illegal_transition`) |
 | POST | `/api/tasks/{id}/merge` | `{base?: string}` | `MergeResult` (human gate; worktree or shared-checkout branch) |
 | POST | `/api/tasks/{id}/cleanup` | `{force?: boolean}` | `CleanupResult` |
 | GET | `/api/tasks/{id}/pr` | – | `PullRequestTarget` (read-only: remote, detected provider, installed CLIs) |
@@ -4309,7 +4313,46 @@ The task's timeline then has `commits.taken` (`branch`, `from`, `to`, `commits`)
 `commits.aside` (`branch`, `reason`: `rewritten | diverged | elsewhere | in_use`,
 `commit`, `ref`, `on`: the other branch) and `commits.not_taken` (`error`). While
 a commit is kept aside, merge, publish, opening a request and moving the task
-answer `409 conflict` with its ref.
+answer `409 illegal_transition` with its ref.
+
+### Kept commits
+
+Commits of a sandboxed agent that do not follow on the task's branch.
+`TaskView.kept_commits` is `true` while one of them was not settled.
+
+```ts
+type KeptCommits = {
+  branch?: string;     // the task's branch; absent = a detached HEAD
+  tip?: string;        // the commit it is on
+  refused?: "in_use" | "switched" | "no_branch" | "protected"; // why "use" is refused
+  refused_by?: string; // the folder or branch in the way
+  busy?: boolean;      // the agent is at work: nothing can be settled
+  commits: KeptCommit[]; // those that wait first, then at most 50 earlier ones
+};
+type KeptCommit = {
+  commit: string; ref: string;
+  reason?: "rewritten" | "diverged" | "elsewhere" | "in_use"; // absent for an earlier one
+  branch?: string;     // elsewhere: the branch the agent committed on
+  waiting: boolean;    // holds back merge, push, request, move and automatic done
+  subject: string; author?: string; at: string;
+  gains: CommitLine[]; gain_count: number; // what the branch gets with "use"; at most 30 listed
+  loses: CommitLine[]; lose_count: number; // what is no longer on it then
+  push_refused?: boolean; // the branch was pushed with commits this one lacks
+};
+type CommitLine = { id: string; subject: string; author?: string; at: string };
+```
+
+- `POST …/{commit}` takes the `branch` and `tip` the person saw. If the commit,
+  the branch or its tip changed, it answers `409 kept_commit_changed` and changes
+  nothing; read the list again. `use` puts the task's branch on the commit, `drop`
+  deletes it. Both leave the files of the folder alone and never push.
+- It answers `409 illegal_transition` while the agent is at work, and for `use`
+  when `refused` is set.
+- On a runner all three need `git-kept-1`, else `409` with the runner's name.
+- The timeline gets `commits.used` (`branch`, `commit`, `from`, `lost`) or
+  `commits.dropped` (`branch`, `commit`, `from`).
+- Nothing deletes a kept commit but this route: retention and deleting the task
+  leave it.
 
 ### Project cost policy
 
@@ -10475,7 +10518,8 @@ sign-in is on.
   /api/issues/tracker/test|sync`, `POST /api/issues/{id}/external|comments`,
   `DELETE /api/issue-views/{id}`, `POST/PATCH/DELETE`
   checks and dialog rules, `POST /api/secret-requests/{id}/approve|deny|revoke`,
-  `POST /api/sandbox-questions/{id}/answer`,
+  `POST /api/sandbox-questions/{id}/answer`, `POST
+  /api/tasks/{id}/kept-commits/{commit}`,
   `POST/PATCH/DELETE` secrets and connections, `POST
   /api/connections/catalog/{template}`, `PATCH
   /api/projects/{id}/connections/{connection_id}`, every `/api/admin/*` route,

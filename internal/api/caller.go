@@ -312,6 +312,8 @@ var humanGateRoutes = []struct{ method, pattern string }{
 	{http.MethodPost, "/api/tasks/*/keys"},
 	{http.MethodPost, "/api/tasks/*/merge"},
 	{http.MethodPost, "/api/tasks/*/cleanup"},
+	// An agent's rewritten history goes on its branch only by a person's hand.
+	{http.MethodPost, "/api/tasks/*/kept-commits/*"},
 	{http.MethodPost, "/api/tasks/*/pr"},
 	{http.MethodPost, "/api/tasks/*/handback"},
 	// Moving a task carries its branch to another machine and removes its

@@ -26,7 +26,7 @@ import (
 //
 // Commits that do not follow on the task's branch stay beside it under a ref
 // (gitguard.Aside). The conversation says so once, and until a person decided,
-// nothing merges, publishes or closes the task by itself.
+// nothing merges, publishes or closes the task by itself (kept_commits.go).
 
 const (
 	// takeTimeout bounds taking a task's commits in the background.
@@ -46,8 +46,8 @@ var msgCommitsAside = i18n.Define("server.status.commitsAside",
 		"diverged {The branch {branch} got other commits while the agent worked, so the agent''s commit ({commit}) does not follow on it} "+
 		"in_use {The branch {branch} is checked out in another folder, so the agent''s commit ({commit}) was not put on it} "+
 		"other {The agent committed ({commit}) outside its branch {branch}}}. "+
-		"The branch was left as it is and the commit is kept as {ref}. To use it, run `{use}` in the task''s folder; to drop it, `git update-ref -d {ref}`.",
-	"Status line in a task's conversation. {branch} is a branch, {commit} a short commit id, {ref} a git ref and {use} a git command.")
+		"The branch was left as it is and the commit is kept as {ref}. Nothing merges or pushes this task until you choose on this page to use the commit or to drop it.",
+	"Status line in a task's conversation. {branch} is a branch, {commit} a short commit id and {ref} a git ref.")
 
 var msgCommitsNotTaken = i18n.Define("server.status.commitsNotTaken",
 	"The agent''s commits could not be brought into the repository: {error}. They stay in the task''s own Git folder, and Delta Agent tries again.",
@@ -172,20 +172,11 @@ func (o *Orchestrator) tellTaken(ctx context.Context, taskID, runID string, t *g
 				"branch": t.Branch, "reason": a.Reason, "commit": a.Commit, "ref": a.Ref, "on": a.Branch,
 			})
 			o.appendRunStatus(ctx, taskID, runID, msgCommitsAside, i18n.Args{
-				"reason": a.Reason, "branch": nonEmpty(t.Branch, "HEAD"), "commit": shortCommit(a.Commit), "ref": a.Ref, "use": useAside(a),
+				"reason": a.Reason, "branch": nonEmpty(t.Branch, "HEAD"), "commit": shortCommit(a.Commit), "ref": a.Ref,
 			})
 		}
 	}
 	o.publish(events.TaskUpdated, taskID, runID, 0)
-}
-
-// useAside is the command that puts a commit that was kept apart on the
-// task's branch, without touching the files there.
-func useAside(a gitguard.Aside) string {
-	if a.Reason == gitguard.AsideRewritten {
-		return "git reset " + a.Ref
-	}
-	return "git merge " + a.Ref
 }
 
 // settledCommits is takeCommits before something that acts on the task's
@@ -201,8 +192,7 @@ func (o *Orchestrator) settledCommits(ctx context.Context, task model.Task) erro
 	}
 	a := taken.Aside[0]
 	return conflict("task %s has a commit that is not on its branch and waits for a person: %s, kept as %s. "+
-		"Use it with %q in the task's folder, or drop it with \"git update-ref -d %s\"",
-		task.ID, shortCommit(a.Commit), a.Ref, useAside(a), a.Ref)
+		"Choose on the task's page to use it or to drop it", task.ID, shortCommit(a.Commit), a.Ref)
 }
 
 // settledBranch is taskBranch with the agent's commits on it (settledCommits).

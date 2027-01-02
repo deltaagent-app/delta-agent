@@ -12,11 +12,11 @@
   only reads Delta Agent. Full auto reaches public hosts, and a private address
   only when it is listed. In the other modes the agent commits on the task's own
   branch and can change nothing else in the repository; Delta Agent brings its
-  commits in after each turn and keeps a rewritten commit apart until you choose.
-  It cannot change a submodule, and a partial clone is refused with the command that
-  makes it a full one.
-  Rules that are not enforced yet, such as the tools of a connection, are marked. The switch is
-  off by default; on a runner it needs `[container]` and an up-to-date runner. See
+  commits in after each turn and keeps a rewritten commit apart. On the task page
+  you compare it with the branch and then use it or drop it. The agent cannot
+  change a submodule, and a partial clone is refused with the command that makes it
+  a full one. Rules that are not enforced yet, such as the tools of a connection,
+  are marked. The switch is off by default; on a runner it needs `[container]` and an up-to-date runner. See
   [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).
 - **A home folder per sandboxed task.** It holds no other agent's sign-in and
   nothing another task left behind. Claude Code without a sign-in Delta Agent

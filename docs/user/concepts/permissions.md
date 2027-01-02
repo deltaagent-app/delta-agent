@@ -311,15 +311,44 @@ there, such as another branch or a tag, stays behind.
 **When commits are kept apart.** An agent can rewrite its branch (an amended or
 rebased commit), commit on another branch, or go on while you committed too.
 Delta Agent then leaves the branch as it is, keeps the agent's commit under a
-name of its own and says so in the conversation, with the command to use it:
+name of its own and says so in the conversation. Until you choose, it does not
+merge, push, open a request, move the task to another machine or mark it done by
+itself.
 
-- **Use it** with that command in the task's folder. It does not change files
-  there.
-- **Drop it** with `git update-ref -d` and the name.
+The task page shows each such commit above the message box. **Compare and
+choose** shows which commits would disappear from the branch, which ones it would
+get, and the changed files. Then you have two choices:
 
-Until you choose, Delta Agent does not merge, push, open a request, move the
-task to another machine or mark it done by itself. You can still mark it done:
-the commit stays in the repository under its name.
+| Choice | What happens |
+| --- | --- |
+| **Use this commit** | The task's branch moves to exactly this commit |
+| **Drop it** | The branch stays as it is, and the commit is deleted for good |
+
+- The files in the task's folder stay as they are with both. What differs from
+  the branch then shows as an uncommitted change.
+- To keep the work of both sides, cancel and ask the agent to merge the branch's
+  commit into its own work.
+- You choose after the agent's turn, and it goes on from the branch as you left
+  it. An agent can never choose.
+- If the commit or the branch changed while you looked, nothing happens and you
+  see the new state.
+- **Use this commit** changes only the task's own branch, and nothing on the Git
+  host. A protected branch and a branch that is checked out in another folder are
+  refused; you can still drop the commit.
+- **If the branch was pushed already**, the page warns you. Delta Agent never
+  forces a push, so the Git host refuses the next one. Force it yourself, or
+  delete the branch on the Git host first.
+- On a runner, the runner needs this version.
+
+**Kept commits are never cleaned up by themselves**, whatever your retention
+settings say: each is work that nobody has looked at. You can still mark the task
+done, and choose on its page later. When a task is deleted, its kept commits stay
+in the repository. List them there, and delete one, with:
+
+```bash
+git for-each-ref refs/delta-agent/kept/
+git update-ref -d refs/delta-agent/kept/<task>/<commit>
+```
 
 Some repositories need a word:
 

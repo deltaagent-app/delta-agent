@@ -17465,6 +17465,174 @@
     "defaultMessage": "Save changes",
     "description": "Button: save changes to the saved view."
   },
+  "keptCommits.announce": {
+    "defaultMessage": "{count, plural, one {A commit of this task waits for your choice.} other {# commits of this task wait for your choice.}}",
+    "description": "Read out by a screen reader when commits that were kept apart from the task's branch appear."
+  },
+  "keptCommits.busy": {
+    "defaultMessage": "The agent is at work. You can choose when its turn has ended.",
+    "description": "Notice in the dialog about a commit that was kept apart: its buttons are disabled meanwhile."
+  },
+  "keptCommits.changed": {
+    "defaultMessage": "The commits changed while you looked, and nothing was done. This is the new state: {branch} is on {tip}.",
+    "description": "Notice in the dialog about a commit that was kept apart. {branch} is a Git branch, {tip} a short commit id."
+  },
+  "keptCommits.choose": {
+    "defaultMessage": "Compare and choose",
+    "description": "Button: open the dialog that compares a commit that was kept apart with the branch, to use or drop it."
+  },
+  "keptCommits.choose.aria": {
+    "defaultMessage": "Compare and choose: commit {commit}",
+    "description": "Accessible name of the Compare and choose button. {commit} is a short commit id."
+  },
+  "keptCommits.dialog.title": {
+    "defaultMessage": "Use or drop commit {commit}",
+    "description": "Title of a dialog. {commit} is a short commit id."
+  },
+  "keptCommits.diff.label": {
+    "defaultMessage": "Changed files",
+    "description": "Heading of the file changes between the branch and a commit that was kept apart, while they load."
+  },
+  "keptCommits.diff.same": {
+    "defaultMessage": "The files are the same on both.",
+    "description": "The branch and the kept commit hold the same files."
+  },
+  "keptCommits.diff.title": {
+    "defaultMessage": "{count, plural, =0 {No changed files} one {# changed file} other {# changed files}}",
+    "description": "Heading above the file changes between the branch and a commit that was kept apart."
+  },
+  "keptCommits.diff.truncated": {
+    "defaultMessage": "The list of changes is cut off here.",
+    "description": "Below file changes that are too long to show."
+  },
+  "keptCommits.drop": {
+    "defaultMessage": "Drop it",
+    "description": "Button: delete a commit that was kept apart from the task's branch."
+  },
+  "keptCommits.effect.both": {
+    "defaultMessage": "To keep the work of both, cancel and ask the agent to merge {tip} into its branch.",
+    "description": "Hint in the dialog about a commit that was kept apart. {tip} is the short commit id the branch is on."
+  },
+  "keptCommits.effect.drop": {
+    "defaultMessage": "<b>Drop it</b> leaves {branch} on {tip} and deletes this commit for good.",
+    "description": "What a button does. <b> surrounds the button's label. {branch} is a Git branch, {tip} a short commit id."
+  },
+  "keptCommits.effect.files": {
+    "defaultMessage": "Either way, the files in the task's folder stay as they are.",
+    "description": "In the dialog about a commit that was kept apart."
+  },
+  "keptCommits.effect.use": {
+    "defaultMessage": "<b>Use this commit</b> puts {branch} on {commit}. It is on {tip} now.",
+    "description": "What a button does. <b> surrounds the button's label. {branch} is a Git branch, {commit} and {tip} are short commit ids."
+  },
+  "keptCommits.gains.none": {
+    "defaultMessage": "No commit is added.",
+    "description": "Under the heading of the commits a branch gets."
+  },
+  "keptCommits.gains.title": {
+    "defaultMessage": "{count, plural, =0 {New on the branch} one {New on the branch: # commit} other {New on the branch: # commits}}",
+    "description": "Heading of the commits the task's branch gets when a person uses a kept commit."
+  },
+  "keptCommits.gone": {
+    "defaultMessage": "This commit was settled already, by you or someone else. {branch} is on {tip}.",
+    "description": "The dialog about a kept commit, when the commit is no longer kept. {branch} is a Git branch, {tip} a short commit id."
+  },
+  "keptCommits.held": {
+    "defaultMessage": "The branch was left as it is. Merging, pushing and moving this task wait for your choice.",
+    "description": "On the card about commits that were kept apart from the task's branch."
+  },
+  "keptCommits.held.busy": {
+    "defaultMessage": "The branch was left as it is. Merging, pushing and moving this task wait for your choice, which you can make when the agent's turn has ended.",
+    "description": "On the card about commits that were kept apart, while the agent is at work."
+  },
+  "keptCommits.look": {
+    "defaultMessage": "Compare",
+    "description": "Button for a person who may only look: open the comparison of a kept commit with the branch."
+  },
+  "keptCommits.look.aria": {
+    "defaultMessage": "Compare commit {commit} with the branch",
+    "description": "Accessible name of the Compare button. {commit} is a short commit id."
+  },
+  "keptCommits.loses.none": {
+    "defaultMessage": "Nothing disappears from the branch.",
+    "description": "Under the heading of the commits that leave a branch."
+  },
+  "keptCommits.loses.title": {
+    "defaultMessage": "{count, plural, =0 {No longer on the branch} one {No longer on the branch: # commit} other {No longer on the branch: # commits}}",
+    "description": "Heading of the commits that disappear from the task's branch when a person uses a kept commit."
+  },
+  "keptCommits.more": {
+    "defaultMessage": "{count, plural, one {and # earlier commit} other {and # earlier commits}}",
+    "description": "Last line of a list of commits that is cut off."
+  },
+  "keptCommits.pushRefused": {
+    "defaultMessage": "{branch} was pushed with commits that this one lacks. If you use it, the next push is refused, because Delta Agent never forces one. Push it yourself with force, or delete the branch on the Git host first.",
+    "description": "Warning in the dialog about a kept commit. {branch} is a Git branch."
+  },
+  "keptCommits.reason.detached": {
+    "defaultMessage": "The agent committed this without a branch.",
+    "description": "Why a commit was kept apart from the task's branch."
+  },
+  "keptCommits.reason.diverged": {
+    "defaultMessage": "The branch got other commits while the agent worked, so this commit does not follow on it.",
+    "description": "Why a commit was kept apart from the task's branch."
+  },
+  "keptCommits.reason.earlier": {
+    "defaultMessage": "From an earlier turn. The agent went on without it, and nothing waits for it.",
+    "description": "About a kept commit that no longer holds the task back."
+  },
+  "keptCommits.reason.elsewhere": {
+    "defaultMessage": "The agent committed this on {other}, not on the task's branch.",
+    "description": "Why a commit was kept apart. {other} is a Git branch."
+  },
+  "keptCommits.reason.inUse": {
+    "defaultMessage": "The branch is checked out in another folder, so this commit was not put on it.",
+    "description": "Why a commit was kept apart from the task's branch."
+  },
+  "keptCommits.reason.rewritten": {
+    "defaultMessage": "The agent rewrote the branch, so this commit does not follow on what the branch holds.",
+    "description": "Why a commit was kept apart from the task's branch."
+  },
+  "keptCommits.refused.inUse": {
+    "defaultMessage": "{branch} is checked out in {folder}. You can use this commit once that folder is on another branch.",
+    "description": "Why Use this commit is disabled. {branch} is a Git branch, {folder} a folder path."
+  },
+  "keptCommits.refused.noBranch": {
+    "defaultMessage": "The task's branch no longer exists, so this commit can only be dropped here.",
+    "description": "Why Use this commit is disabled."
+  },
+  "keptCommits.refused.protected": {
+    "defaultMessage": "{branch} is a protected branch of this project, and Delta Agent never rewrites one. You can still drop this commit.",
+    "description": "Why Use this commit is disabled. {branch} is a Git branch."
+  },
+  "keptCommits.refused.switched": {
+    "defaultMessage": "The task started without a branch, and its folder is on one now. You can only drop this commit here.",
+    "description": "Why Use this commit is disabled."
+  },
+  "keptCommits.title.earlier": {
+    "defaultMessage": "{count, plural, one {An earlier commit is kept apart from {branch}} other {# earlier commits are kept apart from {branch}}}",
+    "description": "Title of a card on a task. Nothing waits for these commits. {branch} is the task's Git branch."
+  },
+  "keptCommits.title.waiting": {
+    "defaultMessage": "{count, plural, one {A commit is kept apart from {branch}} other {# commits are kept apart from {branch}}}",
+    "description": "Title of a card on a task: its agent made commits that do not follow on the branch. {branch} is the task's Git branch."
+  },
+  "keptCommits.toast.dropped": {
+    "defaultMessage": "Dropped {commit}.",
+    "description": "{commit} is a short commit id."
+  },
+  "keptCommits.toast.used": {
+    "defaultMessage": "{branch} is on {commit} now.",
+    "description": "Toast after a person used a kept commit. {branch} is a Git branch, {commit} a short commit id."
+  },
+  "keptCommits.unreadable": {
+    "defaultMessage": "The commits that were kept apart from the branch could not be read: {error}",
+    "description": "On a task. {error} is an error message."
+  },
+  "keptCommits.use": {
+    "defaultMessage": "Use this commit",
+    "description": "Button: put the task's branch on a commit that was kept apart."
+  },
   "keptSettings.core": {
     "defaultMessage": "Core",
     "description": "Row label: Delta Agent’s core instructions."
@@ -28729,8 +28897,8 @@
     "description": "Status line in a task's conversation. {actual} and {selected} are Claude account labels; {selectedDir} is a folder; CLAUDE_CODE_OAUTH_TOKEN is an environment variable."
   },
   "server.status.commitsAside": {
-    "defaultMessage": "{reason, select, rewritten {The agent rewrote its branch {branch}, so its last commit ({commit}) does not follow on what the branch holds here} diverged {The branch {branch} got other commits while the agent worked, so the agent''s commit ({commit}) does not follow on it} in_use {The branch {branch} is checked out in another folder, so the agent''s commit ({commit}) was not put on it} other {The agent committed ({commit}) outside its branch {branch}}}. The branch was left as it is and the commit is kept as {ref}. To use it, run `{use}` in the task''s folder; to drop it, `git update-ref -d {ref}`.",
-    "description": "Status line in a task's conversation. {branch} is a branch, {commit} a short commit id, {ref} a git ref and {use} a git command."
+    "defaultMessage": "{reason, select, rewritten {The agent rewrote its branch {branch}, so its last commit ({commit}) does not follow on what the branch holds here} diverged {The branch {branch} got other commits while the agent worked, so the agent''s commit ({commit}) does not follow on it} in_use {The branch {branch} is checked out in another folder, so the agent''s commit ({commit}) was not put on it} other {The agent committed ({commit}) outside its branch {branch}}}. The branch was left as it is and the commit is kept as {ref}. Nothing merges or pushes this task until you choose on this page to use the commit or to drop it.",
+    "description": "Status line in a task's conversation. {branch} is a branch, {commit} a short commit id and {ref} a git ref."
   },
   "server.status.commitsNotTaken": {
     "defaultMessage": "The agent''s commits could not be brought into the repository: {error}. They stay in the task''s own Git folder, and Delta Agent tries again.",
@@ -28783,6 +28951,14 @@
   "server.status.issuesNoProject": {
     "defaultMessage": "Issue blocks are ignored: this task has no project.",
     "description": "Status line in a task's conversation."
+  },
+  "server.status.keptDropped": {
+    "defaultMessage": "The agent''s commit {commit} was dropped. {branch} stays on {from}.",
+    "description": "Status line in a task's conversation, after a person chose to drop a commit that was kept apart. {branch} is a branch, {commit} and {from} are short commit ids."
+  },
+  "server.status.keptUsed": {
+    "defaultMessage": "{branch} is now on the agent''s commit {commit}. It was on {from}{count, plural, =0 {} one {, and # commit is no longer on it} other {, and # commits are no longer on it}}.",
+    "description": "Status line in a task's conversation, after a person chose to use a commit that was kept apart. {branch} is a branch, {commit} and {from} are short commit ids."
   },
   "server.status.learningsProposed": {
     "defaultMessage": "{count, plural, one {# learning proposal} other {# learning proposals}} waiting in the library for review.",
