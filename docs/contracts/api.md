@@ -2317,6 +2317,8 @@ fails or the redemption outcome is uncertain.
 | PATCH | `/api/push/devices/{id}` | `{label?, events?, projects?, digest?, ignore_quiet_hours?}` | `PushDevice` |
 | DELETE | `/api/push/devices/{id}` | – | 204 |
 | POST | `/api/push/devices/{id}/test` | `{}` | `WebhookTestResult` |
+| GET | `/api/notifications` | – | `Notifications` (every project the person reaches; human gate) |
+| POST | `/api/notifications/read` | `{items: {id, at}[]}` (1 to 800) | `Notifications` (human gate) |
 | GET | `/api/notifications/held` | – | `HeldNotifications` |
 | POST | `/api/notifications/held/release` | `{channel?}` (empty = every channel) | `{released: number}` |
 | GET | `/api/notifications/desktop?project_id=&task_id=&event=` | – | `DesktopAlert` |
@@ -8557,6 +8559,14 @@ dialog seen again, or the next tab of the same form, raises neither until it
 is answered or leaves the screen; a `needs_input` with no dialog read alerts
 once per turn. A transition waits up to 2 s for its dialog to be read, as a
 push does.
+`review` alerts when it is news, on the desktop, push devices and destinations
+alike: the task is still in review 3 s later, and its run has a new message
+since it was last in review (a run whose messages are not read, or wait for the
+secrets key, always alerts). `failed` alerts each time. With either, the server
+publishes SSE `task.alert`, on which a tab raises its alert.
+A server that a task of another Delta Agent started (an agent trying Delta
+Agent out) raises no popup; `DELTA_AGENT_TASK_ID` and `DELTA_AGENT_TASK_SCOPE`
+in its environment tell. Its tabs, push devices and destinations work as usual.
 
 Outbound webhooks are separate and disabled until a destination is set. The
 single-URL keys still work and define the destination named `default`; named
@@ -10139,6 +10149,29 @@ interface WaitingBakeOff extends OpenBakeOff {
 interface WaitingIssue {id: string; project_id: string; identifier: string; title: string;
   status: IssueStatus; priority: number; updated_at: string}
 
+// GET /api/notifications: the notification tray, what waits for the person in
+// every project now. POST /api/notifications/read marks entries read: `at` is
+// the entry's own `at`, so news that came after it stays unread; an entry no
+// longer in the tray is passed over.
+interface Notifications {
+  items: Notification[];        // needs_input, failed, bake_off_ready, review; newest first in each
+  unread: number;
+  needs_input: number;          // tasks that ask something, read or not
+  generated_at: string;
+}
+interface Notification {
+  id: string;                   // task:<id> or bake_off:<id>
+  kind: "needs_input" | "failed" | "review" | "bake_off_ready";
+  task_id?: string;
+  bake_off_id?: string;         // one entry for all its contenders
+  project_id?: string;
+  project_name?: string;
+  title: string;
+  text?: string;                // the question asked, or why it failed
+  at: string;                   // its latest news: for a review, the agent's last message
+  read: boolean;
+}
+
 // GET /api/tasks/{id}/watchers, PUT/DELETE /api/tasks/{id}/watch
 interface TaskWatchers {
   task_id: string;
@@ -10288,7 +10321,7 @@ sign-in is on.
   `POST/DELETE /api/claude/accounts`, `PATCH /api/settings`, `POST
   /api/settings/reset`, `POST /api/webhooks/test`, every `/api/push/devices`
   route, `GET/PUT /api/me/model-preferences`, `GET
-  /api/me/model-preferences/effective`, `PUT/DELETE /api/tasks/{id}/watch`, `PUT /api/tasks/{id}/keep-open`, `POST /api/notifications/held/release`, `POST/PATCH/DELETE` projects,
+  /api/me/model-preferences/effective`, `PUT/DELETE /api/tasks/{id}/watch`, `PUT /api/tasks/{id}/keep-open`, `GET /api/notifications`, `POST /api/notifications/read`, `POST /api/notifications/held/release`, `POST/PATCH/DELETE` projects,
   `PUT /api/projects/{id}/cost-policy`, `PUT /api/spend-policy`, `PUT /api/agent-accounts`,
   `PUT /api/agent-billing`, `PUT/DELETE /api/agent-logins`,
   `POST /api/projects/{id}/import`, `POST /api/projects/clone`,
@@ -11107,7 +11140,9 @@ reordered, refetch it), `run.updated`,
 `message.appended`, `task.needs_input`, `task.question` (`task_id` and
 `run_id`: a blocked task shows a question the desktop has not alerted about,
 sent once per question of a run, the rule herdr's popup follows; an open tab
-raises its browser alert on it), `herdr.status`, `learning.proposed`,
+raises its browser alert on it), `task.alert` (`task_id` and `run_id`: a task
+came into review or failed and that is news, the moment herdr's popup is
+raised; an open tab raises its browser alert on it), `herdr.status`, `learning.proposed`,
 `learning.updated`, `artifact.created`, `artifact.updated` (`artifact_id` is
 the artifact; also emitted on delete and restore; `task_id` is its task, if
 any), `agent_setup.updated` (`task_id` is the setup task), `check.updated`

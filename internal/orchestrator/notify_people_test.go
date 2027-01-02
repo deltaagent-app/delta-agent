@@ -97,7 +97,7 @@ func TestPersonalPushReachesOnlyThePeopleATaskConcerns(t *testing.T) {
 	if got := pushPaths(t, ps, 2); !slices.Equal(got, []string{"/push/ada", "/push/shared"}) {
 		t.Fatalf("ada's question reached %v", got)
 	}
-	o.notifyWebhook("tsk_bob", "run_tsk_bob", "Task tsk_bob", model.TaskReview, "")
+	announceReview(t, o, "tsk_bob", "run_tsk_bob", "Task tsk_bob")
 	if got := pushPaths(t, ps, 2); !slices.Equal(got, []string{"/push/bob", "/push/shared"}) {
 		t.Fatalf("bob's review reached %v", got)
 	}
@@ -114,7 +114,7 @@ func TestPersonalPushReachesOnlyThePeopleATaskConcerns(t *testing.T) {
 
 	// Nobody briefed the schedule's task: it reaches everyone by default,
 	// and no longer ada once she asks for her own tasks only.
-	o.notifyWebhook("tsk_cron", "run_tsk_cron", "Task tsk_cron", model.TaskReview, "")
+	announceReview(t, o, "tsk_cron", "run_tsk_cron", "Task tsk_cron")
 	if got := pushPaths(t, ps, 3); !slices.Equal(got, []string{"/push/ada", "/push/bob", "/push/shared"}) {
 		t.Fatalf("the unowned review reached %v", got)
 	}
@@ -132,7 +132,7 @@ func TestPersonalPushReachesOnlyThePeopleATaskConcerns(t *testing.T) {
 		t.Fatalf("UpdateNotifyPrefs: %v", err)
 	}
 	createOwnedTask(t, o, "tsk_bob2", bob.UserID, model.TaskRunning)
-	o.notifyWebhook("tsk_bob2", "run_tsk_bob2", "Task tsk_bob2", model.TaskReview, "")
+	announceReview(t, o, "tsk_bob2", "run_tsk_bob2", "Task tsk_bob2")
 	if got := pushPaths(t, ps, 1); !slices.Equal(got, []string{"/push/shared"}) {
 		t.Fatalf("with bob's push off the review reached %v", got)
 	}
@@ -164,7 +164,7 @@ func TestPersonalPushSubtaskBelongsToTheBriefer(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	o.notifyWebhook("tsk_child", "run_child", "Child", model.TaskReview, "")
+	announceReview(t, o, "tsk_child", "run_child", "Child")
 	if got := pushPaths(t, ps, 1); !slices.Equal(got, []string{"/push/ada"}) {
 		t.Fatalf("the subtask's review reached %v", got)
 	}
@@ -188,7 +188,7 @@ func TestPersonalQuietHoursHoldOnlyTheirOwnDevices(t *testing.T) {
 	if _, err := o.WatchTask(ctx, ada, "tsk_both", true); err != nil {
 		t.Fatal(err)
 	}
-	o.notifyWebhook("tsk_both", "run_tsk_both", "Task tsk_both", model.TaskReview, "")
+	announceReview(t, o, "tsk_both", "run_tsk_both", "Task tsk_both")
 	if got := pushPaths(t, ps, 1); !slices.Equal(got, []string{"/push/bob"}) {
 		t.Fatalf("in ada's quiet hours the review reached %v", got)
 	}

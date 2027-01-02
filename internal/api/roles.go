@@ -125,6 +125,8 @@ var selfRoutes = []struct{ method, pattern string }{
 	{http.MethodPost, "/api/push/devices/*/test"},
 	{http.MethodPut, "/api/tasks/*/watch"},
 	{http.MethodDelete, "/api/tasks/*/watch"},
+	// What they have read in their notification tray.
+	{http.MethodPost, "/api/notifications/read"},
 }
 
 // routeIn reports whether method and the canonical path p match an entry.

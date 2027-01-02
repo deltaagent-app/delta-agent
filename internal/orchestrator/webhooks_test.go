@@ -101,6 +101,9 @@ func TestWebhookSlackPayloadsForTransitions(t *testing.T) {
 		model.TaskNeedsInput, model.TaskReview, model.TaskDone, model.TaskFailed,
 	} {
 		event := webhookEvent(status)
+		if err := st.SetTaskStatus(context.Background(), "tsk_hook", status, ""); err != nil {
+			t.Fatal(err)
+		}
 		o.notifyWebhook("tsk_hook", "run_"+event, "Hook task tsk_hook", status, "boom")
 		got := waitWebhook(t, ch)
 		if !strings.Contains(got.contentType, "application/json") {
@@ -143,6 +146,9 @@ func TestWebhookGenericPayloads(t *testing.T) {
 		model.TaskNeedsInput, model.TaskReview, model.TaskDone, model.TaskFailed,
 	} {
 		event := webhookEvent(status)
+		if err := st.SetTaskStatus(context.Background(), "tsk_generic", status, ""); err != nil {
+			t.Fatal(err)
+		}
 		o.notifyWebhook("tsk_generic", "run_"+event, "Hook task tsk_generic", status, "reason-"+event)
 		got := waitWebhook(t, ch)
 		var payload genericWebhookPayload

@@ -9248,6 +9248,7 @@ function notifyPeopleMock(): NotifyPeopleMock {
       const record = records.get(taskId);
       return record ? dashboardRun(record) : undefined;
     },
+    projectName: (id) => mockProjects.find((project) => project.id === id)?.name,
     currentUser: () => usersMock().current(),
     accounts: () => usersMock().enabled(),
     person: (id) => usersMock().person(id),
@@ -10289,6 +10290,8 @@ function moveToReview(record: MockRecord): void {
   record.pendingPrompt = undefined;
   appendMessage(record, "system", "status", "Turn settled — awaiting human review.");
   emit("task.updated", record.task.id);
+  // As on the server: a turn that settled in review with something new to read.
+  if (record.task.status === "review" && !record.task.question) emit("task.alert", record.task.id);
 }
 
 function simulateTick(): void {

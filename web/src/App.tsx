@@ -53,6 +53,7 @@ import { takeSignInToken } from "./lib/signInLink";
 import { confirmWithPasskey, signInWithPasskey } from "./lib/passkeys";
 import { clearSignInResult, pendingSignInResult, signInErrorText } from "./lib/signInResult";
 import { PhoneShellContext, Rail, TabBar, type PhoneShell } from "./components/Rail";
+import { NotificationBell } from "./components/NotificationBell";
 import { EntryBar, EntryRail, TopBar, ViewerBadge } from "./components/TopBar";
 import { UsageLimits } from "./components/UsageLimits";
 import { NewTaskDialog, type NewTaskBranch } from "./components/NewTaskDialog";
@@ -847,7 +848,7 @@ const ShellBody = memo(function ShellBody({
         <div className="entry-shell">
           <EntryRail />
           <div className="main">
-            <EntryBar onShowHelp={showPageHelp} onOpenSearch={openSearch} streamStatus={streamStatus} isMock={isMock} />
+            <EntryBar onShowHelp={showPageHelp} onOpenSearch={openSearch} streamStatus={streamStatus} isMock={isMock} pollMs={pollMs} />
             {route.name === "conversation" ? <AgentModeNotice /> : null}
             {fromAgents !== null ? <NamedAgentsNotice from={fromAgents} /> : null}
             {route.name === "conversation" ? (
@@ -885,6 +886,7 @@ const ShellBody = memo(function ShellBody({
             <nav className="platform-shell__nav" aria-label={t("app.productName")}>
               <ModeSwitch />
               <Link to="/work" className="section__link">{t("acrossProjects.nav.projectDashboard")}</Link>
+              <NotificationBell pollMs={pollMs} />
               <ViewerBadge />
             </nav>
             <main id="main" className="main-content" tabIndex={-1}>
@@ -940,6 +942,7 @@ const ShellBody = memo(function ShellBody({
             filesOpen={filesOpen}
             onToggleFiles={toggleFiles}
             onShowHelp={showPageHelp}
+            pollMs={pollMs}
           />
 
           {/* Shell notices under the top bar. The task page measures its top

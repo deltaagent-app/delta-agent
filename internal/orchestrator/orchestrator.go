@@ -117,13 +117,20 @@ type Deps struct {
 	// ConfigPath is the config.toml the server was started with, which
 	// RotateOperatorToken writes. Empty refuses that.
 	ConfigPath string
+	// InvokedBy is the task whose agent started this server; zero when a
+	// person or the service manager did. A server another Delta Agent's task
+	// started keeps quiet on the desktop (desktop_owner.go).
+	InvokedBy InvokingTask
 }
 
 // Orchestrator is the single writer of task and run state.
 type Orchestrator struct {
-	turns     threadTurns
-	voice     voiceState
-	turnSlots int // under mu, shared with the local queue
+	// desktopMuted is set once in New: another Delta Agent's task started
+	// this server, so it raises no popup (desktop_owner.go).
+	desktopMuted bool
+	turns        threadTurns
+	voice        voiceState
+	turnSlots    int // under mu, shared with the local queue
 	// personTurns counts the turns in the places kept for messages people send
 	// (maxPersonTurns). Under mu; the queue does not count them.
 	personTurns int
@@ -820,6 +827,7 @@ func New(d Deps) *Orchestrator {
 	if o.bus == nil {
 		o.bus = events.New()
 	}
+	o.muteForeignDesktop(d.InvokedBy)
 	// Checks a previous process left queued or running can never finish.
 	o.interruptCheckRuns()
 	o.initThreadTurns()

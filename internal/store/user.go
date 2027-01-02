@@ -395,6 +395,7 @@ func deleteUserRows(ctx context.Context, tx *sql.Tx, id string) error {
 		`DELETE FROM push_device WHERE user_id = ?`,
 		`DELETE FROM notify_pref WHERE user_id = ?`,
 		`DELETE FROM task_watch WHERE user_id = ?`,
+		`DELETE FROM notification_read WHERE user_id = ?`,
 		// And the projects they were granted.
 		`DELETE FROM project_member WHERE user_id = ?`,
 		`DELETE FROM app_user WHERE id = ?`,

@@ -4351,6 +4351,8 @@ export const SERVER_EVENT_TYPES = [
   "task.needs_input",
   /** A blocked task's new question: the in-tab alert's cue, once per question of a run. */
   "task.question",
+  /** A task came into review or failed and that is news: the in-tab alert's cue, once per turn that said something. */
+  "task.alert",
   "herdr.status",
   "learning.proposed",
   "learning.updated",
@@ -5366,6 +5368,34 @@ export interface TaskWatchers {
 export interface WaitingTask extends DashboardRun {
   project_id?: string;
   why: WaitingWhy;
+}
+
+export type NotificationKind = "needs_input" | "failed" | "review" | "bake_off_ready";
+
+/** One entry of the notification tray: something that waits in any project. */
+export interface Notification {
+  /** task:<id> or bake_off:<id>. */
+  id: string;
+  kind: NotificationKind;
+  task_id?: string;
+  bake_off_id?: string;
+  project_id?: string;
+  project_name?: string;
+  title: string;
+  /** The question a blocked task asks, or why a task failed. */
+  text?: string;
+  /** When its latest news came. */
+  at: string;
+  read: boolean;
+}
+
+/** GET /api/notifications, by kind and then the newest first. */
+export interface Notifications {
+  items: Notification[];
+  unread: number;
+  /** Tasks that ask something, read or not. */
+  needs_input: number;
+  generated_at: string;
 }
 
 /** One bake-off that is ready to compare, plus why it waits on the person. */
@@ -8845,6 +8875,16 @@ export function updateMyNotifications(patch: NotifyPrefsPatch): Promise<NotifyPr
 export function getWaiting(projectId?: string | null, signal?: AbortSignal): Promise<WaitingOnMe> {
   const query = projectId ? `?${new URLSearchParams({ project_id: projectId })}` : "";
   return request<WaitingOnMe>("GET", `/api/waiting${query}`, undefined, signal);
+}
+
+/** The notification tray: what waits for the person asking in every project. */
+export function getNotifications(signal?: AbortSignal): Promise<Notifications> {
+  return request<Notifications>("GET", "/api/notifications", undefined, signal);
+}
+
+/** Marks entries of the tray read, each up to the news it was shown with. */
+export function markNotificationsRead(items: Pick<Notification, "id" | "at">[]): Promise<Notifications> {
+  return request<Notifications>("POST", "/api/notifications/read", { items });
 }
 
 /** Who a task's alerts reach by name, and whether the signed-in person watches it. */

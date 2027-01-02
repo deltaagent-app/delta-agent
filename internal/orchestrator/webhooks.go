@@ -330,7 +330,8 @@ func destinationView(d config.WebhookDestination) WebhookDestinationView {
 // goroutine, and failures are retried by the delivery loop. The
 // task+status+run key prevents the same transition being sent twice when
 // several lifecycle paths (transition, finish, abort) converge on it; review
-// uses a short window because every settled turn of a run is a new review.
+// uses a short window because every settled turn of a run is a new review,
+// and goes out only when it is news (reviewIsNews).
 //
 // needs_input is keyed on the dialog instead, once it has been read
 // (deliverTaskWebhook): each question a run asks is a new reason to come
@@ -347,14 +348,23 @@ func (o *Orchestrator) notifyWebhook(taskID, runID, title string, status model.T
 	if len(chans) == 0 {
 		return
 	}
-	if status != model.TaskNeedsInput {
-		ttl := webhookDedupeTTL
-		if event == config.WebhookEventReview {
-			ttl = webhookReviewDedupeTTL
-		}
-		if !o.claimNotice(taskID+"|"+event+"|"+runID, ttl) {
+	key := taskID + "|" + event + "|" + runID
+	if status == model.TaskReview {
+		// The rule the desktop follows: only a review that is news goes out.
+		at := time.Now()
+		if !o.hooks.begin() {
 			return
 		}
+		go func() {
+			defer o.hooks.done()
+			if o.reviewIsNews(o.schedCtx, taskID, runID) && o.claimNotice(key, webhookReviewDedupeTTL) {
+				o.deliverTaskWebhook(taskID, runID, title, status, reason, chans, nil, at)
+			}
+		}()
+		return
+	}
+	if status != model.TaskNeedsInput && !o.claimNotice(key, webhookDedupeTTL) {
+		return
 	}
 	o.sendTaskWebhook(taskID, runID, title, status, reason, chans, nil, time.Now())
 }

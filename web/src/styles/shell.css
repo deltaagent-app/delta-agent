@@ -1683,8 +1683,13 @@
   }
 
   .usage-float,
-  .topbar__right > :not(.topbar__new):not(.topbar__pause-wrap):not(.viewer-badge) {
+  .topbar__right > :not(.topbar__new):not(.topbar__bell):not(.topbar__pause-wrap):not(.viewer-badge) {
     display: none;
+  }
+
+  .topbar__bell .topbar__icon {
+    width: 44px;
+    height: 44px;
   }
 
   .topbar .viewer-badge {
@@ -2006,6 +2011,142 @@
   font-weight: 700;
   line-height: 18px;
   text-align: center;
+}
+
+.topbar__bell {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+/* The count rides on the bell's corner and never takes a press from it. */
+.topbar__bell > .waiting-count {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  min-width: 16px;
+  margin: 0;
+  padding: 0 4px;
+  line-height: 16px;
+  pointer-events: none;
+}
+
+/* It paints its own surface: Agent mode's bar is dark in the light theme too,
+   and the popover's surface follows the page, not the bar. */
+.notification-tray {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+  max-height: min(70vh, 620px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.notification-tray__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 10px 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.notification-tray__title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-14);
+  font-weight: 650;
+}
+
+.notification-tray__group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 16px 6px;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.notification-tray__count {
+  font-family: var(--font-mono);
+}
+
+.notification-tray__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notification-tray__empty {
+  margin: 0;
+  padding: 28px 16px;
+  color: var(--muted);
+  font-size: var(--fs-13);
+  text-align: center;
+}
+
+.notification {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 44px;
+  padding: 9px 16px 10px 33px;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  text-decoration: none;
+}
+
+.notification:hover {
+  background: var(--panel-raised);
+}
+
+.notification:focus-visible {
+  outline-offset: -2px;
+}
+
+.notification__title,
+.notification__text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.notification__title {
+  color: var(--muted);
+  font-size: var(--fs-13);
+  line-height: 1.35;
+}
+
+/* Unread is weight, not colour: colour says what the entry waits for. */
+.notification[data-unread] .notification__title {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.notification__meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.notification__project {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notification__meta > :last-child {
+  flex: none;
 }
 
 .rail .mode-switch {

@@ -82,6 +82,25 @@ each, and shows recent deliveries with Redeliver; the same is available as
 `GET /api/webhooks/deliveries` and
 `POST /api/webhooks/deliveries/{id}/redeliver`.
 
+## The notification tray
+
+The bell in the top bar, in Agent mode too, opens the notification tray: what
+waits for you now in **every project**, each with its project's name. Tasks
+whose agent asks something come first, then tasks that failed in the last seven
+days, bake-offs you can compare and turns to review. Opening an entry goes to
+its project and its page.
+
+The bell counts what you have not read. Opening an entry, or its page by any
+other way, reads it; **Mark all as read** reads the rest. News on an entry, such
+as the agent's next question, makes it unread again, and an entry leaves the
+tray by itself once its task no longer waits. With accounts, the tray holds the
+tasks that concern you, as [Waiting on me](#each-persons-notifications) does,
+and what you read stays read on your other devices.
+
+The tray needs no permission from the browser, and quiet hours and the choices
+below do not change what is in it. Agent threads that wait for you are counted
+on the **Agent** switch instead.
+
 ## Desktop alerts
 
 The herdr popup and a Delta Agent tab's browser notification share one routing
@@ -108,6 +127,11 @@ the agent's next question raises the popup and the tab's alert again, with
 the question in it, while the same question seen again, or the next tab of
 one form, raises neither. A question asked during quiet hours stays silent
 once they end.
+
+**One alert per result.** `review` alerts once the turn has settled for three
+seconds and the agent has said something since its last review. An agent that
+only wakes up for a moment, or work you finished yourself meanwhile, raises
+nothing. Push devices and destinations follow the same rule.
 
 ## Push to a phone
 

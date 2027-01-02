@@ -154,6 +154,8 @@ var projectScopes = []scopeRoute{
 	{http.MethodGet, "/api/push", scopeNone, ""},
 	{"", "/api/push/devices", scopeNone, ""},
 	{"", "/api/push/devices/**", scopeNone, ""},
+	{http.MethodGet, "/api/notifications", scopeNone, ""},
+	{http.MethodPost, "/api/notifications/read", scopeNone, ""},
 	{http.MethodGet, "/api/notifications/held", scopeNone, ""},
 	{http.MethodPost, "/api/notifications/held/release", scopeNone, ""},
 	{http.MethodGet, "/api/notifications/desktop", scopeNone, ""},

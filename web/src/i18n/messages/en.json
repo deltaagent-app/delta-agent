@@ -20680,6 +20680,46 @@
     "defaultMessage": "the worktree {path}",
     "description": "Used as {branch} in sentences when a task continues a detached worktree. Lowercase noun phrase; {path} is a folder path."
   },
+  "notificationBell.empty": {
+    "defaultMessage": "Nothing waits for you in any project.",
+    "description": "Shown in the notification tray when no task needs anything."
+  },
+  "notificationBell.group.bakeOffs": {
+    "defaultMessage": "Bake-offs to compare",
+    "description": "Heading in the notification tray: bake-offs whose contenders have all settled."
+  },
+  "notificationBell.group.failed": {
+    "defaultMessage": "Failed",
+    "description": "Heading in the notification tray: tasks that failed in the last days."
+  },
+  "notificationBell.group.needsInput": {
+    "defaultMessage": "Needs input",
+    "description": "Heading in the notification tray: tasks whose agent asks something."
+  },
+  "notificationBell.group.review": {
+    "defaultMessage": "To review",
+    "description": "Heading in the notification tray: tasks whose turn ended and waits for a review."
+  },
+  "notificationBell.label": {
+    "defaultMessage": "Notifications",
+    "description": "Name of the bell in the top bar and title of the tray it opens."
+  },
+  "notificationBell.label.unread": {
+    "defaultMessage": "{count, plural, one {Notifications, # unread} other {Notifications, # unread}}",
+    "description": "Name of the bell in the top bar while notifications are unread."
+  },
+  "notificationBell.markAll": {
+    "defaultMessage": "Mark all as read",
+    "description": "Button in the notification tray."
+  },
+  "notificationBell.noProject": {
+    "defaultMessage": "No project",
+    "description": "In the notification tray, in place of a project's name: the task belongs to none."
+  },
+  "notificationBell.unread": {
+    "defaultMessage": "Unread:",
+    "description": "Read out before the title of a notification that is not read yet."
+  },
   "notificationRouting.digest.atOnce": {
     "defaultMessage": "At once",
     "description": "Digest value when notifications are not batched."

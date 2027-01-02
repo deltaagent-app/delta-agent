@@ -481,7 +481,7 @@ func runServe(args []string) int {
 	registry := transcript.NewRegistry(transcript.Deps{HomeDir: agentReadHome(cfg), Prices: prices})
 	orch := orchestrator.New(orchestrator.Deps{
 		Config: cfg, Settings: settings, Store: st, Herdr: h, Locks: locks, Bus: bus, Transcript: registry, Prices: prices, Logger: logger,
-		Build: build, ConfigPath: shownConfig,
+		Build: build, ConfigPath: shownConfig, InvokedBy: invokingTask,
 	})
 	defer orch.Close()
 	// Start only after the stored offline and refresh overrides are live.

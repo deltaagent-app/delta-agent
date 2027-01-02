@@ -512,6 +512,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("PATCH /api/push/devices/{id}", s.handleUpdatePushDevice)
 	s.mux.HandleFunc("DELETE /api/push/devices/{id}", s.handleDeletePushDevice)
 	s.mux.HandleFunc("POST /api/push/devices/{id}/test", s.handleTestPushDevice)
+	s.mux.HandleFunc("GET /api/notifications", s.handleNotifications)
+	s.mux.HandleFunc("POST /api/notifications/read", s.handleReadNotifications)
 	s.mux.HandleFunc("GET /api/notifications/held", s.handleHeldNotifications)
 	s.mux.HandleFunc("POST /api/notifications/held/release", s.handleReleaseHeld)
 	s.mux.HandleFunc("GET /api/notifications/desktop", s.handleDesktopAlert)

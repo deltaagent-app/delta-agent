@@ -63,6 +63,17 @@ to them. Their tasks are the ones they briefed or
 [user accounts](#user-account) are on.
 [Docs: Each person's notifications](user/concepts/notifications.md#each-persons-notifications)
 
+### Notification tray
+
+What the bell in the top bar opens: everything that waits for you now, in
+every [project](#project), with the project's name. Tasks that ask something
+([needs input](#needs-input)) come first, then tasks that failed in the last
+seven days, [bake-offs](#bake-off) to compare and turns to [review](#review).
+The bell counts what you have not read: opening an entry or its page reads it,
+and **Mark all as read** reads the rest. An entry leaves the tray once its task
+no longer waits; news on it makes it unread again.
+[Docs: The notification tray](user/concepts/notifications.md#the-notification-tray)
+
 ### Tasks
 
 Every [task](#task) in the [project](#project), grouped by

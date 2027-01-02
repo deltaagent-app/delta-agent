@@ -473,6 +473,8 @@ func deleteTaskRows(ctx context.Context, tx *sql.Tx, ids []string) (int, error) 
 			{"secret requests", `DELETE FROM secret_request WHERE task_id IN ` + in, args},
 			// Who watched the task.
 			{"watches", `DELETE FROM task_watch WHERE task_id IN ` + in, args},
+			// Who read it in the notification tray.
+			{"notification reads", `DELETE FROM notification_read WHERE item IN (SELECT '` + model.NotificationTaskPrefix + `' || id FROM task WHERE id IN ` + in + `)`, args},
 		}
 		for _, step := range steps {
 			if _, err := tx.ExecContext(ctx, step.query, step.args...); err != nil {

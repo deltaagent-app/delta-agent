@@ -167,7 +167,7 @@ func TestLimitMadeBesideTheServerIsFollowed(t *testing.T) {
 	if waits() != 1 {
 		t.Fatal("bob with every project should wait on the review")
 	}
-	o.notifyWebhook("tsk_atlas", "run_atlas", "Atlas work", model.TaskReview, "")
+	announceReview(t, o, "tsk_atlas", "run_atlas", "Atlas work")
 	if got := pushPaths(t, ps, 1); !slices.Equal(got, []string{"/push/bob"}) {
 		t.Fatalf("the review reached %v", got)
 	}
