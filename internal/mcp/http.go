@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -317,9 +318,13 @@ func ConnectSSE(ctx context.Context, r Remote) (*Client, error) {
 		return nil, err
 	}
 	endpoint := make(chan string, 1)
-	var target string
+	var target atomic.Value // string
 	pr := newPeer(func(ctx context.Context, raw []byte) error {
-		req, err := r.request(ctx, http.MethodPost, target, raw)
+		address, ok := target.Load().(string)
+		if !ok {
+			return ErrClosed // it has not said where to send to
+		}
+		req, err := r.request(ctx, http.MethodPost, address, raw)
 		if err != nil {
 			return err
 		}
@@ -347,7 +352,10 @@ func ConnectSSE(ctx context.Context, r Remote) (*Client, error) {
 	}()
 	select {
 	case named := <-endpoint:
-		target, err = sameOrigin(r.URL, named)
+		var address string
+		if address, err = sameOrigin(r.URL, named); err == nil {
+			target.Store(address)
+		}
 	case <-pr.done:
 		err = pr.err
 	case <-ctx.Done():

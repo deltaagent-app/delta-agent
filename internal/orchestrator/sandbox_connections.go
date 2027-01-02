@@ -15,6 +15,7 @@ import (
 	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/egress"
 	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/modules"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/sandbox"
 	"deltaagent.app/delta-agent/internal/transcript"
@@ -228,6 +229,9 @@ func (o *Orchestrator) prepareSandboxConnections(ctx context.Context, h *host, t
 		o.log.Warn("load connections", "task", task.ID, "err", err)
 		rc.skip("*", "connections could not be read: "+err.Error())
 		return rc
+	}
+	if len(conns) > 0 && !o.moduleOn(ctx, task.ProjectID, modules.Connections) {
+		conns = nil
 	}
 	var servers []model.Connection
 	for _, c := range conns {
