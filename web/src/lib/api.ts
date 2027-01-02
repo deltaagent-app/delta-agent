@@ -6584,6 +6584,8 @@ export interface SwitchSubscription {
   billing?: "api_key" | "extra_usage";
   /** The project does not allow work billed to an API key. */
   not_allowed?: boolean;
+  /** A switch there can keep the agent's session (SwitchTaskInput.keep_session). */
+  keeps_session?: boolean;
 }
 
 /** What to go on with after a usage limit; the person decides. */
@@ -6621,6 +6623,12 @@ export interface SwitchTaskInput {
   /** Empty is the agent CLI's default. */
   agent_model?: string;
   agent_effort?: string;
+  /**
+   * The agent's session goes on under the other account, which shares all of
+   * it with that account. Without it, or when it cannot go on, a new session
+   * starts with the conversation as its brief.
+   */
+  keep_session?: boolean;
 }
 
 /** Subscriptions a task that hit a usage limit may switch to, with usage. */

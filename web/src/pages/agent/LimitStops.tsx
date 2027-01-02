@@ -12,7 +12,7 @@ import {
 } from "../../lib/api";
 import { PlainButton } from "../../lib/astryx";
 import { formatPercent, formatResetTime } from "../../lib/format";
-import { goOnBy, limitWait, switchInput, type CardedTask, type LimitGroup } from "../../lib/taskCards";
+import { goOnBy, keepsSession, limitWait, switchInput, type CardedTask, type LimitGroup } from "../../lib/taskCards";
 import { ProjectViewerProvider } from "../../lib/viewer";
 import { TaskLink } from "./TaskLink";
 import { useSettled } from "./useSettled";
@@ -134,10 +134,13 @@ function NoneNote({ options }: { options: TaskSwitchOptions }): ReactNode {
 }
 
 /** What stays and what does not, before the person decides. */
-function keptNote(tasks: readonly Limited[]): string {
-  const ran = tasks.filter(({ task }) => task.run).length;
-  if (!ran) return t("agentLimit.kept.queued", { count: tasks.length });
-  return t("agentLimit.kept");
+function keptNote(tasks: readonly Limited[], optionsOf: (id: string) => TaskSwitchOptions | null): string {
+  const ran = tasks.filter(({ task }) => task.run).map(({ id }) => optionsOf(id));
+  if (!ran.length) return t("agentLimit.kept.queued", { count: tasks.length });
+  if (ran.every((options) => options && keepsSession(options))) return t("agentLimit.kept.session");
+  return ran.some((options) => options?.subscriptions.some((sub) => sub.keeps_session))
+    ? t("agentLimit.kept.mixed")
+    : t("agentLimit.kept");
 }
 
 type Options = Record<string, TaskSwitchOptions | { error: unknown }>;
@@ -222,8 +225,13 @@ export function LimitSuggestion({ group, waits, open, pollMs, onToggle, onWait }
   };
   const switchThem = (name: string, on: readonly Limited[]) => {
     const to = new Map(on.map(({ id }) => [id, bestOf(id)]));
+    // As the note under the buttons said when one was pressed.
+    const keep = new Set(on.map(({ id }) => id).filter((id) => {
+      const options = optionsOf(id);
+      return options && keepsSession(options);
+    }));
     const labels = new Set([...to.values()].map((best) => best?.label));
-    void each(name, on, (limited) => switchTask(limited.id, switchInput(to.get(limited.id) as SwitchRecommendation)), (count) =>
+    void each(name, on, (limited) => switchTask(limited.id, switchInput(to.get(limited.id) as SwitchRecommendation, keep.has(limited.id))), (count) =>
       labels.size === 1
         ? t("agentLimit.toast.switched", { count, account: [...labels][0] ?? "" })
         : t("agentLimit.toast.switchedEach", { count }));
@@ -245,7 +253,7 @@ export function LimitSuggestion({ group, waits, open, pollMs, onToggle, onWait }
   );
   const notes = (
     <p className="agent-limit__note">
-      {stop.reset ? t("agentLimit.kept.reset") : `${keptNote(tasks)} ${
+      {stop.reset ? t("agentLimit.kept.reset") : `${keptNote(tasks, optionsOf)} ${
         queued === tasks.length ? t("agentLimit.wait.queued", { count: queued }) : queued ? t("agentLimit.wait.mixed") : t("agentLimit.wait.stopped")}`}
     </p>
   );

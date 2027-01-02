@@ -764,9 +764,27 @@ group of models and the choice is outside that group. With nothing left the
 options say why, and which subscription resets first.
 
 **Nothing switches by itself.** The person switches through `SwitchTaskAs` as in
-Work. No agent's session moves to another account, so a switch always starts a
-new one with the conversation as its brief. The folder or worktree stays, and
+Work. It starts a new session with the conversation as its brief, unless the
+person keeps the session (`keep_session`), which only works between accounts of
+Claude Code (`task_switch_session.go`). The folder or worktree stays, and
 background work of the old session ends. The suggestion says so beforehand.
+
+A kept session goes on as a copy with an id of its own. Its log is first copied
+to the other account's config folder; an agent user, a container or a runner
+with one folder has it in place. Three rules hold:
+
+- **The person consents.** Everything in the session reaches the other account,
+  so the dialog and the suggestion say so. Claude Code asks too when the log
+  names another owner: the task waits in `needs_input`, and no rule, agent or
+  Delta Agent answers. The owner record is never changed or left out.
+- **A session that cannot go on costs no switch.** No log, a failed copy or a
+  refused resume starts a new session with the conversation as its brief. So
+  does **Retry** after the person declined, and after a switch whose start was
+  refused (`ranElsewhere`): a retry never takes a session to another account.
+- **A subscription card of an Agent-mode agent** always starts a new session.
+
+What was tested, and why Codex starts a new session:
+[Can a session go on under another account](notes/session-across-accounts.md).
 
 ## Private Agent turns
 

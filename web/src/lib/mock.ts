@@ -9774,6 +9774,7 @@ function mockTaskSwitchOptions(record: MockRecord): TaskSwitchOptions {
           mockSwitchModel(task, kind, account),
         );
         sub.current = kind === current.kind && account === current.account;
+        if (mockKeepsSession(record)) sub.keeps_session = true;
         subscriptions.push(sub);
       }
       continue;
@@ -9803,6 +9804,10 @@ function mockTaskSwitchOptions(record: MockRecord): TaskSwitchOptions {
     }),
   };
 }
+
+/** A started Claude Code task can take its session to another account. */
+const mockKeepsSession = ({ task, run }: MockRecord): boolean =>
+  task.agent_kind === "claude" && task.status !== "queued" && Boolean(run);
 
 function mockSwitchEligible(task: Task): boolean {
   if (task.status === "done") return false;
@@ -9951,6 +9956,14 @@ function mockSwitchTask(record: MockRecord, body: unknown): MockResponse {
   }
   const paused = pausedFail(taskProjectId(task));
   if (paused) return paused;
+  if (input.keep_session === true && (kind !== "claude" || task.agent_kind !== "claude")) {
+    return fail(
+      400,
+      "invalid_input",
+      "invalid input: keep_session is only for a switch between two Claude Code accounts",
+    );
+  }
+  const kept = input.keep_session === true && mockKeepsSession(record);
 
   const fromKind = task.agent_kind;
   const fromAccount = fromKind === "claude" ? task.agent_account || "default" : "";
@@ -9979,9 +9992,11 @@ function mockSwitchTask(record: MockRecord, body: unknown): MockResponse {
     record,
     "system",
     "status",
-    `Switched from ${fromLabel} to ${toLabel}. A new agent session starts; its brief carries the conversation so far.`,
+    kept
+      ? `Switched from ${fromLabel} to ${toLabel}. The agent's session goes on there. What it still ran in the background has ended.`
+      : `Switched from ${fromLabel} to ${toLabel}. A new agent session starts; its brief carries the conversation so far.`,
     undefined,
-    { code: "server.status.switchedStart", params: { from: fromLabel, to: toLabel } },
+    { code: kept ? "server.status.switchedKept" : "server.status.switchedStart", params: { from: fromLabel, to: toLabel } },
   );
   emit("task.updated", task.id);
   return { status: 200, body: taskDetail(record) };
