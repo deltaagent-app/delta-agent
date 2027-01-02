@@ -98,9 +98,9 @@ Additional agent kinds declared as [[agents.custom]] tables. Each must have a ki
 | `agents.custom.label` | `""` | display name; empty uses kind | restart | The label shown for the agent. |
 | `agents.custom.binary` | `""` | executable name or path | restart | Required. The executable to start; validated on task creation. |
 | `agents.custom.args` | `[]` | list of strings | restart | Arguments passed on every fresh launch. |
-| `agents.custom.transcripts` | `"terminal"` | "terminal", "native" or "acp" | restart | How Delta Agent reads the agent's conversation; custom kinds without a native parser use terminal. |
+| `agents.custom.transcripts` | `"terminal"` | "terminal" or "native" | restart | How Delta Agent reads the agent's conversation; custom kinds without a native parser use terminal. |
 | `agents.custom.capabilities` | `[]` | list of strings | restart | Display metadata for the agent's capabilities. |
-| `agents.custom.protocol` | `"terminal"` | "terminal" or "acp" | restart | The agent's transport: terminal or Agent Client Protocol. |
+| `agents.custom.protocol` | `"terminal"` | "terminal" | restart | The agent's terminal transport. |
 | `agents.custom.preset` | `""` | a built-in adapter preset name | restart | Merge a built-in adapter preset into this entry. |
 | `agents.custom.adapter_file` | `""` | path to a JSON or TOML adapter file | restart | Merge an adapter descriptor file into this entry. |
 | `agents.custom.resume_args` | `[]` | list of strings | restart | Static arguments before the session id on resume. |
@@ -116,7 +116,7 @@ Where a custom agent's native transcript lives and how its records map to messag
 
 | Key | Default | Accepted | Applies | Description |
 | --- | --- | --- | --- | --- |
-| `agents.custom.transcript.format` | `""` | "jsonl", "acp" or empty | restart | The native transcript format. |
+| `agents.custom.transcript.format` | `""` | "jsonl" or empty | restart | The native transcript format. |
 | `agents.custom.transcript.path_template` | `""` | path template with {{home}}, {{config_dir}}, {{repo_path}}, {{repo_slug}}, {{repo_hash}}, {{session_id}} | restart | Locates a session log file; a leading ~ expands to the agent user's home. |
 | `agents.custom.transcript.session_glob` | `""` | filepath.Glob pattern with the same placeholders | restart | Pattern scanned by prompt-based session discovery. |
 | `agents.custom.transcript.role_field` | `""` | dot path | restart | Transcript field holding the message role. |

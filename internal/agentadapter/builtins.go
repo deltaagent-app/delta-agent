@@ -125,28 +125,6 @@ func Presets() []Spec {
 			},
 		},
 		{
-			Kind:     "goose",
-			Label:    "Goose",
-			Binary:   "goose",
-			Args:     []string{"acp"},
-			Protocol: ProtocolACP,
-			Launch: LaunchSpec{
-				ResumeArgs:     []string{"session", "--resume", "--session-id"},
-				SessionIDFlags: []string{"--session-id"},
-				ModelFlag:      "--model",
-			},
-		},
-		{
-			Kind:     "copilot",
-			Label:    "GitHub Copilot CLI",
-			Binary:   "copilot",
-			Args:     []string{"--acp"},
-			Protocol: ProtocolACP,
-			Launch: LaunchSpec{
-				ModelFlag: "--model",
-			},
-		},
-		{
 			Kind:     "amp",
 			Label:    "Amp",
 			Binary:   "amp",

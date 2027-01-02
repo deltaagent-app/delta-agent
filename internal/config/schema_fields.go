@@ -200,17 +200,17 @@ func configSections() []SectionDef {
 					"Required. The executable to start; validated on task creation."),
 				field("args", `[]`, "list of strings", ApplyRestart,
 					"Arguments passed on every fresh launch."),
-				field("transcripts", `"terminal"`, `"terminal", "native" or "acp"`, ApplyRestart,
+				field("transcripts", `"terminal"`, `"terminal" or "native"`, ApplyRestart,
 					"How Delta Agent reads the agent's conversation; custom kinds without a native parser use terminal.").
-					values("terminal", "native", "acp").withNotes(
+					values("terminal", "native").withNotes(
 					"# Additional agent kinds herdr understands. The configured binary is",
 					"# validated on task creation and may differ from kind; transcripts are",
 					"# always the terminal fallback.",
 				).withAfter("# [[agents.custom]]", `# kind = "aider"`, `# label = "Aider"`, `# binary = "aider"`, `# args = []`, `# transcripts = "terminal"`, `# capabilities = []`),
 				field("capabilities", `[]`, "list of strings", ApplyRestart,
 					"Display metadata for the agent's capabilities."),
-				field("protocol", `"terminal"`, `"terminal" or "acp"`, ApplyRestart,
-					"The agent's transport: terminal or Agent Client Protocol.").values("terminal", "acp"),
+				field("protocol", `"terminal"`, `"terminal"`, ApplyRestart,
+					"The agent's terminal transport.").values("terminal"),
 				field("preset", `""`, "a built-in adapter preset name", ApplyRestart,
 					"Merge a built-in adapter preset into this entry."),
 				field("adapter_file", `""`, "path to a JSON or TOML adapter file", ApplyRestart,
@@ -234,8 +234,8 @@ func configSections() []SectionDef {
 			Description:  "Where a custom agent's native transcript lives and how its records map to messages and usage.",
 			DefaultStyle: "omit",
 			Fields: []FieldDef{
-				field("format", `""`, `"jsonl", "acp" or empty`, ApplyRestart,
-					"The native transcript format.").values("", "jsonl", "acp"),
+				field("format", `""`, `"jsonl" or empty`, ApplyRestart,
+					"The native transcript format.").values("", "jsonl"),
 				field("path_template", `""`, "path template with {{home}}, {{config_dir}}, {{repo_path}}, {{repo_slug}}, {{repo_hash}}, {{session_id}}", ApplyRestart,
 					"Locates a session log file; a leading ~ expands to the agent user's home."),
 				field("session_glob", `""`, "filepath.Glob pattern with the same placeholders", ApplyRestart,

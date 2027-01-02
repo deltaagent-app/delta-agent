@@ -2,18 +2,14 @@ package orchestrator
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
-	"time"
 
-	"deltaagent.app/delta-agent/internal/acp"
 	"deltaagent.app/delta-agent/internal/agentadapter"
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/model"
-	"deltaagent.app/delta-agent/internal/prompt"
 	"deltaagent.app/delta-agent/internal/transcript"
 )
 
@@ -90,59 +86,5 @@ func TestNonBuiltinGeminiAdapterGetsConversationAndApprovals(t *testing.T) {
 	}
 	if len(msgs) != 2 || msgs[0].Content != "Hello Gemini" || msgs[1].Content != "Hello human!" {
 		t.Fatalf("unexpected conversation: %+v", msgs)
-	}
-
-	// 4. Structured ACP approval dialog works without screen scraping.
-	perm := acp.RequestPermissionParams{
-		SessionID: "acp-1",
-		ToolCall: acp.ToolCallSummary{
-			ToolCallID: "tc-1",
-			Title:      "Run tests",
-			Kind:       "execute",
-			RawInput:   json.RawMessage(`{"command":"go test ./..."}`),
-		},
-		Options: []acp.PermissionOption{
-			{OptionID: "allow", Name: "Allow once", Kind: acp.PermissionAllowOnce},
-			{OptionID: "reject", Name: "Reject", Kind: acp.PermissionRejectOnce},
-		},
-	}
-	d := prompt.FromACPPermission(perm)
-	if d == nil || d.Request == nil || d.Request.Kind != model.DialogRequestCommand || d.Request.Allow != 0 {
-		t.Fatalf("unexpected ACP approval dialog: %+v", d)
-	}
-
-	// Verify ACP transcript also opens via orchestrator registry.
-	setConfig(o, func(c *config.Config) {
-		c.Agents.Custom = append(c.Agents.Custom, config.CustomAgent{
-			Kind:     "goose",
-			Label:    "Goose",
-			Binary:   "goose",
-			Args:     []string{"acp"},
-			Protocol: agentadapter.ProtocolACP,
-		})
-	})
-	o.registerCustomAdapters()
-	gt, gcaps := o.agentCapabilities("goose")
-	if gt != "native" || !slices.Contains(gcaps, "approvals") || !slices.Contains(gcaps, "resume") {
-		t.Fatalf("unexpected goose capabilities: transcripts=%q caps=%v", gt, gcaps)
-	}
-	acpPath, err := transcript.ACPLogPath(home, "acp-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	el, err := acp.OpenEventLog(acpPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = el.Append(acp.LogEntry{Time: time.Now().UTC(), Type: "user", SessionID: "acp-1", Text: "Hi Goose"})
-	_ = el.Close()
-	asrc, err := o.tr.For(transcript.RunRef{AgentKind: "goose", AgentSessionID: "acp-1"})
-	if err != nil {
-		t.Fatalf("goose tr.For: %v", err)
-	}
-	defer asrc.Close()
-	amsgs, _, err := asrc.Read(context.Background(), transcript.Cursor{})
-	if err != nil || len(amsgs) != 1 || amsgs[0].Content != "Hi Goose" {
-		t.Fatalf("unexpected goose messages: %+v err=%v", amsgs, err)
 	}
 }

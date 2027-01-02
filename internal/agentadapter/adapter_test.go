@@ -18,19 +18,16 @@ func TestBuiltinSpecsAndPresetsValidate(t *testing.T) {
 			t.Errorf("builtin %q invalid: %v", s.Kind, err)
 		}
 	}
-	presets := Presets()
-	for _, name := range []string{"gemini", "goose", "copilot", "amp", "aider"} {
-		p, ok := Preset(name)
+	for _, name := range []string{"gemini", "amp", "aider"} {
+		_, ok := Preset(name)
 		if !ok {
 			t.Errorf("missing preset %q", name)
-			continue
-		}
-		if err := p.Validate(); err != nil {
-			t.Errorf("preset %q invalid: %v", name, err)
 		}
 	}
-	if len(presets) < 5 {
-		t.Fatalf("expected at least 5 presets, got %d", len(presets))
+	for _, p := range Presets() {
+		if err := p.Validate(); err != nil {
+			t.Errorf("preset %q invalid: %v", p.Kind, err)
+		}
 	}
 }
 

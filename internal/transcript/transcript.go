@@ -197,7 +197,7 @@ func (r *Registry) Unregister(kind string) {
 	r.mu.Unlock()
 }
 
-// RegisterSpec registers a declarative JSONL or ACP adapter from spec.
+// RegisterSpec registers a declarative JSONL adapter from spec.
 func (r *Registry) RegisterSpec(spec agentadapter.Spec) error {
 	if r == nil {
 		return errors.New("transcript: nil registry")
@@ -206,16 +206,11 @@ func (r *Registry) RegisterSpec(spec agentadapter.Spec) error {
 	if err := n.Validate(); err != nil {
 		return err
 	}
-	switch {
-	case n.IsACP() || n.Transcript.Format == agentadapter.TranscriptFormatACP:
-		r.Register(&acpAdapter{spec: n, home: r.home, prices: r.prices})
-		return nil
-	case n.Transcript.Format == agentadapter.TranscriptFormatJSONL:
-		r.Register(&declarativeAdapter{spec: n, home: r.home, prices: r.prices})
-		return nil
-	default:
+	if n.Transcript.Format != agentadapter.TranscriptFormatJSONL {
 		return fmt.Errorf("transcript: adapter %q has no native transcript format", n.Kind)
 	}
+	r.Register(&declarativeAdapter{spec: n, home: r.home, prices: r.prices})
+	return nil
 }
 
 // Prices returns the catalog the registry prices usage with; nil means the
