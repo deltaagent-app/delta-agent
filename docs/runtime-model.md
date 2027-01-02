@@ -599,9 +599,9 @@ keeps the short invariants; this is the full text they summarise.
   `<data dir>/git-tasks/<task>/git`, on the runner when it runs there
   (`internal/gitguard`: `TaskRepo`, `Take`, `Offer`, `Release`; the calls are in
   `task_commits.go`).
-  - **What is in it.** Its own refs (the task's branch and the target branch),
-    index, config (the repository's, without credentials and programs) and
-    objects. The repository's objects are mounted read-only under `borrowed/`
+  - **What is in it.** Its own refs (the task's branch, the target branch and
+    its subtasks'), index, config (the repository's, without credentials and
+    programs) and objects. The repository's objects are mounted read-only under `borrowed/`
     and named in `objects/info/alternates`. The workspace's `.git` is read-only
     and leads there; where it is a folder, the task's folder is mounted over it.
   - **The folder is the agent's.** The host never runs git in it: `gitguard`
@@ -659,8 +659,26 @@ keeps the short invariants; this is the full text they summarise.
     in its context (`sandboxSubmoduleSection`). One that it clones by hand, or
     whose `.git` is a folder in the workspace, stays writable; commits there are
     not taken.
-  - A parent does not see its subtasks' branches by name; their commits are
-    there by id.
+  - **Branches of subtasks.** The folder also gets the branch `x` of each of the
+    task's own subtasks (same project, machine and repository, with a worktree
+    of its own) as `refs/remotes/x`, so `git diff x` and `git merge x` work
+    (`OfferSubtasks` in `subtaskrefs.go`, `subtask_branches.go`).
+    - *When:* at a start and before each follow-up, after the subtasks' own
+      commits came in. A deleted branch goes away.
+    - *Never back:* a take reads only `refs/heads` and HEAD, so what the agent
+      does to these refs stays in its folder, and the next offer puts them
+      right. HEAD on a subtask's commit is not a commit kept apart. A merge is
+      on the task's own branch and comes in like any commit.
+    - *Name clashes:* the agent's own branch or tag `x` wins, and `remotes/x`
+      still names the subtask's. A ref of the agent's own in `refs/remotes`, or
+      one it moved to a commit that the repository lacks, is left alone. The
+      task's own branch and the target are not offered twice.
+    - *Limit:* `MaxSubtaskBranches` (32), those not done first, then the ones
+      that changed last. The outcome a parent gets (`branchNotes`) names the
+      branch and its commit, or says why it is not there: over the limit,
+      another machine or repository, or a runner without `git-task-subtasks-1`.
+    - *Objects:* `refs/delta-agent/tasks/<task>/subtasks/` holds the offered
+      commits until the folder goes.
 - **Context snapshot.** Skills, memories, rubric and any
   [kept instructions](#archived-named-agents) are rendered once into
   `task.context` (16 KiB cap) and stored; later library edits cannot rewrite

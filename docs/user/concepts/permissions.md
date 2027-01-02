@@ -299,7 +299,8 @@ Agent's own data.
 #### Commits of a task in the sandbox
 
 The task works in a Git folder of its own. It holds the task's branch and the
-branch it will be merged into; the agent can read the repository's commits, and
+branch it will be merged into, and the branches of its own subtasks; the agent
+can read the repository's commits, and
 cannot change its other branches, tags, settings, hooks or history. This holds
 in a worktree and in the project's own folder, here and on a runner.
 
@@ -307,6 +308,15 @@ Delta Agent brings the commits into the repository after each turn, and before
 a review, a merge, a push, a retry and when the task is stopped or done. Only
 new commits on the task's own branch come in. Everything else the agent made
 there, such as another branch or a tag, stays behind.
+
+**Branches of subtasks.** An agent that started
+[subtasks](/docs/user/concepts/agents.md) can look at their work by name, with
+`git diff <branch>`, and merge it into its own branch with `git merge <branch>`.
+The branches are brought up to date when the task starts and before each message
+it gets. Nothing the agent does to them reaches the repository; its merge does,
+as commits on its own branch. It gets at most 32, and the outcome you send says
+which branch belongs to it or why it is missing. A subtask on another machine has
+no branch there, and a runner of an older version shows none.
 
 **When commits are kept apart.** An agent can rewrite its branch (an amended or
 rebased commit), commit on another branch, or go on while you committed too.

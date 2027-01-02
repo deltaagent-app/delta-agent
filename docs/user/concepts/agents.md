@@ -128,7 +128,8 @@ model and effort.
   review or done, **Send outcome** on its row in the parent's Subtasks panel
   (or **Send outcome to parent** on the subtask page) previews a message
   headed `Subtask outcome: <key>` containing the final reply (up to 8 KiB),
-  artifacts, changed files and definition-of-done verdicts. Edit it and
+  artifacts, changed files, definition-of-done verdicts and, when the parent
+  runs in the sandbox, the branch to look at. Edit it and
   optionally mark the subtask done in the same step. Every message wakes the
   parent's agent for a turn that reads its whole context again.
 - The dialog ticks every other finished subtask not yet sent (up to eight

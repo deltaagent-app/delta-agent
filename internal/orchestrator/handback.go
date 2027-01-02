@@ -413,8 +413,13 @@ func (o *Orchestrator) composeHandback(ctx context.Context, subs []model.Task) (
 	sections := make([]string, 0, len(subs))
 	refs := make([]model.ArtifactRef, 0)
 	seen := make(map[string]bool)
-	for _, t := range subs {
+	notes, end := o.branchNotes(ctx, subs)
+	for i, t := range subs {
 		section, arts := o.subtaskOutcome(ctx, t)
+		section += notes[t.ID]
+		if i == len(subs)-1 {
+			section += end
+		}
 		sections = append(sections, section)
 		for _, a := range arts {
 			if len(refs) < maxArtifactRefs && !seen[a.ID] {

@@ -98,6 +98,8 @@ func (o *Orchestrator) gitTask(ctx context.Context, runnerID string, in runnerap
 		out.Taken, err = o.guard.Take(ctx, in.Task)
 	case runnerapi.GitTaskOffer:
 		err = o.guard.Offer(ctx, in.Task)
+	case runnerapi.GitTaskSubtasks:
+		out.Left, err = o.guard.OfferSubtasks(ctx, in.Task, in.Branches)
 	case runnerapi.GitTaskRelease:
 		out.Taken, err = o.guard.Release(ctx, in.Task, in.Force)
 	default:
@@ -261,6 +263,9 @@ func (o *Orchestrator) offerCommits(ctx context.Context, taskID string) {
 	}
 	if err != nil {
 		o.log.Warn("task commits: update the agent's Git folder", "task", task.ID, "err", err)
+	}
+	if taken != nil {
+		o.offerSubtaskBranches(ctx, *task)
 	}
 }
 

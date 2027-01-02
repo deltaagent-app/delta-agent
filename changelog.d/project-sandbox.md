@@ -15,7 +15,8 @@
   commits in after each turn and keeps a rewritten commit apart. On the task page
   you compare it with the branch and then use it or drop it. The agent cannot
   change a submodule, and a partial clone is refused with the command that makes it
-  a full one. Rules that are not enforced yet, such as the tools of a connection,
+  a full one. An agent that started subtasks can diff and merge their branches by
+  name; on a runner that needs this version. Rules that are not enforced yet, such as the tools of a connection,
   are marked. The switch is off by default; on a runner it needs `[container]` and an up-to-date runner. See
   [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).
 - **A home folder per sandboxed task.** It holds no other agent's sign-in and
