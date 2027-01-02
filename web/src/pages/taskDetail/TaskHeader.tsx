@@ -13,7 +13,7 @@ import { Icon } from "../../components/Icon";
 import { IssueLamp } from "../../components/IssueMarks";
 import { PageHelp } from "../../components/PageHelp";
 import { PanelTabs, Tab } from "../../components/PanelTabs";
-import { OutsideSandboxChip, PermissionModeChip } from "../../components/PermissionModeField";
+import { PermissionModeChip, RunsInChip } from "../../components/PermissionModeField";
 import { ProfileChip } from "../../components/ProfileChip";
 import { QueueHoldChip } from "../../components/QueueHoldChip";
 import { SaveAsMenu, type MenuAction } from "../../components/SaveAsMenu";
@@ -71,7 +71,7 @@ function TaskMetaLine({ task }: { task: Task }): ReactNode {
       <span className="detail-meta__group">
         <AgentBadge kind={task.agent_kind} />
         <PermissionModeChip mode={task.permission_mode} sandboxed={task.sandbox_state === "sandbox"} />
-        <OutsideSandboxChip state={task.sandbox_state} />
+        <RunsInChip state={task.sandbox_state} />
         {task.profile ? <ProfileChip profile={task.profile} compact /> : null}
         {task.question ? <CodeQuestionMark /> : null}
       </span>

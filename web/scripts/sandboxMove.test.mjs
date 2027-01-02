@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import "./resolve-ts.mjs";
-const { changeGroups, changeKey, openChoices, storedMode } = await import("../src/lib/sandboxPlan.ts");
+const { changeGroups, changeKey, fullOnHost, openChoices, storedMode } = await import("../src/lib/sandboxPlan.ts");
 const { createSandboxMoveMock } = await import("../src/lib/mockSandboxMove.ts");
 
 function setUp() {
@@ -54,21 +54,51 @@ test("a schedule on the agent's own settings has to be chosen, and going back re
   const input = { to: "sandbox", revision: preview.revision, choices: [{ kind: "schedule", id: "s", mode: "read_only" }], trust: ["claude"] };
   assert.equal(mock.move(project, input).sandbox, true);
   assert.deepEqual([project.permission_mode, schedule.permission_mode, project.sandbox_settings.hosts], ["ask", "read_only", ["docs.example.org"]]);
-  assert.equal(mock.history(project).back, "off");
 
-  mock.move(project, { to: "back", revision: plan("back").revision });
+  const back = plan("host");
+  assert.equal(back.undoes.id, "m1");
+  mock.move(project, { to: "host", revision: back.revision });
   assert.deepEqual([project.sandbox, project.permission_mode, schedule.permission_mode, project.sandbox_settings.hosts], [false, "edit", "cli", []]);
-  assert.equal(mock.history(project).back, undefined);
+  assert.deepEqual(mock.history(project).moves.map(({ from, to }) => [from, to]), [["sandbox", "host"], ["host", "sandbox"]]);
 });
 
-test("an exception needs a reason and comes back with going back", () => {
+test("a note on the host is optional, can change by itself and comes back with the host", () => {
   const { project, mock, plan } = setUp();
-  assert.equal(mock.move(project, { to: "outside", revision: plan("outside").revision, reason: " " }).status, 400);
-  mock.move(project, { to: "outside", revision: plan("outside").revision, reason: "needs the GPU" });
-  assert.equal(project.sandbox_exception.reason, "needs the GPU");
-  assert.equal(mock.history(project).back, "off");
+  const write = (note) => mock.move(project, { to: "host", revision: plan("host").revision, note });
+  assert.equal(write(" ").status, 409, "nothing changes");
+  write("needs the GPU");
+  assert.equal(project.host_note.note, "needs the GPU");
+  assert.deepEqual([mock.history(project).moves[0].from, mock.history(project).moves[0].changes], ["host", []]);
   const choices = [{ kind: "schedule", id: "s", mode: "ask" }];
   mock.move(project, { to: "sandbox", revision: plan("sandbox").revision, choices });
-  assert.equal(project.sandbox_exception, undefined);
-  assert.equal(plan("back").restores.reason, "needs the GPU");
+  assert.equal(project.host_note, undefined);
+  assert.equal(plan("host").restores.note, "needs the GPU");
+  mock.move(project, { to: "host", revision: plan("host").revision });
+  assert.equal(project.host_note.note, "needs the GPU");
+  write("");
+  assert.equal(project.host_note, undefined);
+});
+
+test("a project made in the sandbox keeps its modes on the host, and Full auto there is counted", () => {
+  const { project, mock, plan } = setUp();
+  project.unattended_permission_mode = "full";
+  mock.born(project);
+  assert.deepEqual([project.permission_mode, mock.history(project).moves[0].from], ["ask", ""]);
+  const preview = plan("host");
+  assert.deepEqual(preview.changes.slice(0, 2).map(({ from, to, effect }) => [from, to, effect]), [["ask", "ask", "on_host_ask"], ["full", "full", "on_host_full"]]);
+  assert.equal(fullOnHost(preview), 1);
+  assert.equal(fullOnHost(plan("host")), fullOnHost({ ...preview, from: "sandbox" }));
+  assert.equal(fullOnHost({ ...preview, to: "sandbox" }), 0);
+});
+
+test("a new project needs the choice, and not the sandbox where it cannot start", () => {
+  const { mock } = setUp();
+  assert.match(mock.chosen(undefined, {}).body.error.message, /"sandbox".*"host"/);
+  assert.equal(mock.chosen("both", {}).status, 400);
+  assert.equal(mock.chosen("sandbox", {}), "sandbox");
+  const off = createSandboxMoveMock({ works: () => false, runners: () => [{ id: "r", name: "away", labels: [], connected: false }] });
+  assert.equal(off.places({}).blocked, true);
+  assert.equal(off.chosen("sandbox", {}).status, 409);
+  assert.equal(off.chosen("host", {}), "host");
+  assert.deepEqual([off.places({ runner_id: "r" }).engine.status, off.chosen("sandbox", { runner_id: "r" })], ["warn", "sandbox"]);
 });

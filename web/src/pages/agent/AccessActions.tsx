@@ -74,8 +74,6 @@ function aloneText(key: string): string {
       return t("agentRules.alone.tracker");
     case "second_task":
       return t("agentRules.alone.second_task");
-    case "new_project":
-      return t("agentRules.alone.new_project");
     case "stop_all":
       return t("agentRules.alone.stop_all");
     case "finish":

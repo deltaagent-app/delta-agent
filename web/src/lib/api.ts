@@ -226,8 +226,8 @@ export interface Task {
   sandbox?: TaskSandbox;
   /** Where its run works, or where the next one will. */
   sandbox_state?: SandboxState;
-  /** Why it works outside the sandbox; task detail only. */
-  sandbox_exception?: SandboxException;
+  /** The note of its project on the host; task detail only. */
+  host_note?: HostNote;
 }
 
 /**
@@ -509,15 +509,16 @@ export interface SandboxSettings {
 }
 
 /**
- * Where a project's new runs work, or where a task's do: "off" follows the
- * permission flags of each agent CLI, "sandbox" is Delta Agent's, and
- * "outside" is the exception an admin set. Absent on older servers.
+ * Where a project's new runs work, or where a task's do: in Delta Agent's
+ * sandbox, or on the host, where the permission flags of each agent CLI hold.
+ * Whoever creates a project chooses, and an admin can change it. Absent on
+ * older servers.
  */
-export type SandboxState = "off" | "sandbox" | "outside";
+export type SandboxState = "sandbox" | "host";
 
-/** Why a project, or a run of it, works outside the sandbox. */
-export interface SandboxException {
-  reason: string;
+/** What an admin wrote about a project that runs on the host. */
+export interface HostNote {
+  note: string;
   by_id?: string;
   by?: string;
   at: string;
@@ -548,10 +549,13 @@ export interface SandboxChange {
 export interface SandboxMove {
   id: string;
   project_id: string;
-  from: SandboxState;
+  /** "" for a project that was created there. The same as to when only the note changed. */
+  from: SandboxState | "";
   to: SandboxState;
-  reason?: string;
-  exception?: SandboxException;
+  /** The note it brought, for the host. */
+  note?: string;
+  /** The note until then. */
+  before?: HostNote;
   changes: SandboxChange[];
   by_id?: string;
   by?: string;
@@ -560,20 +564,17 @@ export interface SandboxMove {
   undone_at?: string;
 }
 
-/** What a move may ask for; "back" undoes the last one. */
-export type SandboxMoveTarget = "sandbox" | "outside" | "back";
-
 /** Everything a move would change; the move is refused once revision is no longer this one. */
 export interface SandboxPreview {
   project_id: string;
   from: SandboxState;
   to: SandboxState;
-  back: boolean;
   revision: string;
   changes: SandboxChange[];
   hosts: string[];
-  exception?: SandboxException;
-  restores?: SandboxException;
+  /** The note it has on the host now, and the one it had there before. */
+  note?: HostNote;
+  restores?: HostNote;
   undoes?: SandboxMove;
   trust?: { agent: string; path: string; trusted: boolean }[];
   claude_warning?: AgentNotice;
@@ -586,10 +587,11 @@ export interface SandboxPreview {
 }
 
 export interface SandboxMoveInput {
-  to: SandboxMoveTarget;
+  to: SandboxState;
   revision: string;
   choices?: { kind: string; id: string; mode: string }[];
-  reason?: string;
+  /** For the host; left out, the note from before comes back. "" is none. */
+  note?: string;
   accept_claude_warning?: boolean;
   trust?: string[];
 }
@@ -1245,8 +1247,8 @@ export interface Project {
    * it (moveProjectSandbox). Older servers omit it.
    */
   sandbox?: boolean;
-  /** Why the project runs outside the sandbox, when an admin set that. */
-  sandbox_exception?: SandboxException;
+  /** A note of an admin about the project running on the host. */
+  host_note?: HostNote;
   /** The project's own hosts and limits there, changed the same way. */
   sandbox_settings?: SandboxSettings;
   /**
@@ -1400,6 +1402,8 @@ export interface ModuleInfo {
 }
 
 export interface ProjectInput {
+  /** Where its tasks run: required to create a project, and refused in a change (moveProjectSandbox). */
+  runs_in?: SandboxState;
   name?: string;
   path?: string;
   /**
@@ -2064,8 +2068,6 @@ export interface PermissionModes {
   container?: "docker" | "podman";
   /** The four modes of a project in the sandbox. Older servers omit them. */
   sandbox?: { id: PermissionMode; label: string; summary: string }[];
-  /** A new project starts in the sandbox. */
-  new_projects_in_sandbox?: boolean;
 }
 
 /** Whether an agent accepts a model / effort choice. */
@@ -6089,7 +6091,7 @@ export function setProjectSandbox(
 }
 
 /** Everything that changes when the project moves (admin); changes nothing. */
-export function previewSandboxMove(id: string, to: SandboxMoveTarget, signal?: AbortSignal): Promise<SandboxPreview> {
+export function previewSandboxMove(id: string, to: SandboxState, signal?: AbortSignal): Promise<SandboxPreview> {
   return request("GET", `/api/projects/${encodeURIComponent(id)}/sandbox/move?to=${to}`, undefined, signal);
 }
 
@@ -6098,8 +6100,8 @@ export function moveProjectSandbox(id: string, input: SandboxMoveInput): Promise
   return request("POST", `/api/projects/${encodeURIComponent(id)}/sandbox/move`, input);
 }
 
-/** The moves a project made, newest first, and where going back leads, absent when it cannot. */
-export function listSandboxMoves(id: string, signal?: AbortSignal): Promise<{ moves: SandboxMove[]; back?: SandboxState }> {
+/** The moves a project made, newest first. */
+export function listSandboxMoves(id: string, signal?: AbortSignal): Promise<{ moves: SandboxMove[] }> {
   return request("GET", `/api/projects/${encodeURIComponent(id)}/sandbox/moves`, undefined, signal);
 }
 
@@ -6172,8 +6174,38 @@ export function getProjectContainerImage(id: string, signal?: AbortSignal): Prom
   return request("GET", `/api/projects/${encodeURIComponent(id)}/container-image`, undefined, signal);
 }
 
-export function createProject(input: ProjectInput): Promise<Project> {
+export function createProject(input: ProjectInput & { runs_in: SandboxState }): Promise<Project> {
   return request<Project>("POST", "/api/projects", input);
+}
+
+/** Where a new project would run: a runner, a pool of them, or without both the server's machine. */
+export interface ProjectPlace {
+  runner_id?: string;
+  runner_pool?: boolean;
+  runner_labels?: string[];
+}
+
+/** What a person should know there before they choose sandbox or host. */
+export interface PlaceOptions {
+  /** Whether the sandbox can start. */
+  engine: HealthCheck;
+  /** It cannot, so the sandbox cannot be chosen. */
+  blocked: boolean;
+  /** The user that agents run as on the host ([agent_user]); absent is the server's own. */
+  agent_user?: string;
+  /** [container] is on: tasks on the host run in a container as well. */
+  containers: boolean;
+}
+
+/** What sandbox and host mean for a new project at place (admin). */
+export function getPlaceOptions(place: ProjectPlace, signal?: AbortSignal): Promise<PlaceOptions> {
+  const query = new URLSearchParams();
+  if (place.runner_pool) {
+    query.set("runner_pool", "true");
+    if (place.runner_labels?.length) query.set("runner_labels", place.runner_labels.join(","));
+  } else if (place.runner_id) query.set("runner_id", place.runner_id);
+  const text = query.toString();
+  return request("GET", `/api/projects/places${text ? `?${text}` : ""}`, undefined, signal);
 }
 
 export function updateProject(id: string, input: ProjectInput): Promise<Project> {
@@ -7426,6 +7458,8 @@ export function getSetup(refresh = false, signal?: AbortSignal): Promise<SetupSt
 }
 
 export interface CloneInput {
+  /** Where the project made from the clone will run; the clone does not start without it. */
+  runs_in: SandboxState;
   url: string;
   /** The branch to check out; empty is the repository's default. */
   branch?: string;
@@ -7503,6 +7537,7 @@ export function cancelCloneJob(id: string): Promise<CloneJob> {
 }
 
 export interface SampleProjectInput {
+  runs_in: SandboxState;
   /** The mode for tasks people start in it; absent keeps the default, cli. */
   permission_mode?: PermissionMode;
 }
@@ -7511,7 +7546,7 @@ export interface SampleProjectInput {
  * Write a fresh practice repository into the data directory and create its
  * project (human gate). Each call makes a new one: sample-shop, sample-shop-2…
  */
-export function createSampleProject(input: SampleProjectInput = {}): Promise<Project> {
+export function createSampleProject(input: SampleProjectInput): Promise<Project> {
   return request<Project>("POST", "/api/projects/sample", input);
 }
 
@@ -10145,7 +10180,7 @@ export interface AgentAction {
   title: string;
   /** What is asked, as the action takes it. */
   input: Record<string, unknown>;
-  /** Why it needs the person: ask_first (the agent's level), new_project (below Autopilot), one of the limits (many_tasks, tasks_today, spent_today, kept_free), open_task (the issue has an unfinished task), untrusted (web pages or files), task_output (what a task's agent wrote), own_words (an answer to a task in the agent's own words), closing (it marks a task done that the agent may not close by itself), cancelling or reopening (it gives up accepted work or opens a closed issue again, which always waits), work_text (a sensitive change in a conversation that holds text from Work, such as an issue), sensitive (no agent does it by itself, at any level, and only a signed-in person with the right role accepts it), setting (it changes a project's settings or a spend limit, which always needs the person), pushing (it pushes a branch, which the agent may not do by itself), pulling (it pulls the main checkout, which the agent may not do by itself), switching (it switches the branch of the main checkout: always), cleaning (it removes merged branches and worktrees: always), check_command (it adds or changes a check, a command that Delta Agent runs: always), bake_off_choice (it keeps one result of a bake-off or closes it: always), library (it changes a skill, memory, template or learning: no agent does that by itself), automation (it creates, changes or resumes a schedule or trigger: always; or runs one whose tasks may do more than the project allows agents), push_failed (a push without a card did not get through: accepting tries again), issue_work (it changes which tasks an issue has, which the agent could close by itself), stop_all (stopping everything in a project, below Autopilot), resuming (lifting a project's pause, at every level) or external (it reaches an issue tracker). */
+  /** Why it needs the person: ask_first (the agent's level), new_project (it creates a project: always, and the person chooses sandbox or host), one of the limits (many_tasks, tasks_today, spent_today, kept_free), open_task (the issue has an unfinished task), untrusted (web pages or files), task_output (what a task's agent wrote), own_words (an answer to a task in the agent's own words), closing (it marks a task done that the agent may not close by itself), cancelling or reopening (it gives up accepted work or opens a closed issue again, which always waits), work_text (a sensitive change in a conversation that holds text from Work, such as an issue), sensitive (no agent does it by itself, at any level, and only a signed-in person with the right role accepts it), setting (it changes a project's settings or a spend limit, which always needs the person), pushing (it pushes a branch, which the agent may not do by itself), pulling (it pulls the main checkout, which the agent may not do by itself), switching (it switches the branch of the main checkout: always), cleaning (it removes merged branches and worktrees: always), check_command (it adds or changes a check, a command that Delta Agent runs: always), bake_off_choice (it keeps one result of a bake-off or closes it: always), library (it changes a skill, memory, template or learning: no agent does that by itself), automation (it creates, changes or resumes a schedule or trigger: always; or runs one whose tasks may do more than the project allows agents), push_failed (a push without a card did not get through: accepting tries again), issue_work (it changes which tasks an issue has, which the agent could close by itself), stop_all (stopping everything in a project, below Autopilot), resuming (lifting a project's pause, at every level) or external (it reaches an issue tracker). */
   approval?: string;
   /** No level or permission skips its card, and accepting it takes a signed-in session. */
   sensitive?: true;
@@ -10586,8 +10621,8 @@ export function stopThreadTurn(id: string, turn: number) {
 }
 
 /** Accepts or rejects a change that waits for the person; accepting makes it, with everything checked again. options replaces those of the task it starts; confirm is the text a sensitive one asks to type; typed are the secret values it asks for, by name, which nothing may keep; leaveOut the items taken off its list, by id. */
-export function decideAgentAction(id: string, action: string, decision: "accept" | "reject", { options, confirm, typed, leaveOut }: { options?: StartOptions; confirm?: string; typed?: Record<string, string>; leaveOut?: string[] } = {}) {
-  return request<AgentAction>("POST", `${threadPath(id)}/actions/${encodeURIComponent(action)}`, { decision, options, confirm, typed, leave_out: leaveOut });
+export function decideAgentAction(id: string, action: string, decision: "accept" | "reject", { options, confirm, typed, leaveOut, runsIn }: { options?: StartOptions; confirm?: string; typed?: Record<string, string>; leaveOut?: string[]; runsIn?: SandboxState } = {}) {
+  return request<AgentAction>("POST", `${threadPath(id)}/actions/${encodeURIComponent(action)}`, { decision, options, confirm, typed, leave_out: leaveOut, runs_in: runsIn });
 }
 
 /** What the options of a start can name. */
@@ -10627,7 +10662,7 @@ export function editThreadPlan(id: string, plan: string, edit: PlanEdit) {
 }
 
 /** Creates everything in a plan; repeating it creates nothing twice. `start` lets its work start as blockers finish. */
-export function approveThreadPlan(id: string, plan: string, input: { revision: number; start?: boolean; tracker?: string }) {
+export function approveThreadPlan(id: string, plan: string, input: { revision: number; start?: boolean; tracker?: string; runs_in?: SandboxState }) {
   return request<AgentPlan>("POST", `${planPath(id, plan)}/approve`, input);
 }
 

@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { Icon } from "../../components/Icon";
-import { ExceptionFacts } from "../../components/SandboxMoveDialog";
+import { HostNoteFacts } from "../../components/SandboxMoveDialog";
 import { sandboxAnswerText } from "../../components/SandboxQuestions";
 import { PermissionModeName } from "../../components/PermissionModeField";
 import { t } from "../../i18n";
-import type { SandboxException, SandboxQuestion, SandboxRecipe, SandboxRule } from "../../lib/api";
+import type { HostNote, SandboxQuestion, SandboxRecipe, SandboxRule } from "../../lib/api";
 import { agentLabel, formatList, formatNumber } from "../../lib/format";
 import { askedSubject } from "../../lib/sandboxAsk";
 import { sandboxLevelText } from "../../lib/sandbox";
@@ -132,13 +132,13 @@ function RuleRow({ label, rule, text }: {
   );
 }
 
-/** That an admin lets the task work outside the sandbox, and why. */
-export function OutsideSandboxPanel({ exception }: { exception?: SandboxException }): ReactNode {
+/** That the task runs on the host, and what an admin wrote about that. */
+export function HostPanel({ note }: { note?: HostNote }): ReactNode {
   return (
     <section className="rail-panel">
-      <h2 className="rail-panel__title">{t("sandboxMove.state.outside")}</h2>
-      <p className="rail-panel__empty">{t("sandboxMove.outside.task")}</p>
-      {exception ? <p className="sandbox-outside"><ExceptionFacts exception={exception} /></p> : null}
+      <h2 className="rail-panel__title">{t("sandboxMove.state.host")}</h2>
+      <p className="rail-panel__empty">{t("sandboxMove.host.task")}</p>
+      {note ? <p className="host-note"><HostNoteFacts note={note} /></p> : null}
     </section>
   );
 }

@@ -590,17 +590,17 @@ const mockCloneJobs = new Map<string, MockCloneJob>();
 /** What agents do with projects (mockProjectActions.ts): the same as New project, for an admin only. */
 const mockAgentProjects = createProjectActionsMock({
   nowIso,
-  create({ start, name, description, folder, url, branch, connection }, ended) {
+  create({ start, name, description, folder, url, branch, connection }, runsIn, ended) {
     const me = usersMock().enabled() ? usersMock().current() : undefined;
     if (me && me.role !== "admin") return fail(403, "role_forbidden", "only an admin can create projects");
     const create = (): MockResponse => {
-      const answer = mockCreateProject({ name, description, path: folder, new_folder: start === "new_folder" });
+      const answer = mockCreateProject({ name, description, path: folder, new_folder: start === "new_folder", runs_in: runsIn });
       for (const listener of mockListeners) listener({ type: "settings.updated" });
       return answer;
     };
     if (start !== "clone") return create();
     const answer = mockStartClone({
-      url, branch, name: folder.split("/").pop(), parent: folder.replace(/\/[^/]*$/, ""),
+      runs_in: runsIn, url, branch, name: folder.split("/").pop(), parent: folder.replace(/\/[^/]*$/, ""),
       connection_id: connection ? "con_mock_github" : "",
     });
     const entry = answer.status === 202 ? mockCloneJobs.get((answer.body as { id: string }).id) : undefined;
@@ -693,6 +693,8 @@ function mockCloneRoute(
 }
 
 function mockStartClone(input: Record<string, unknown>): MockResponse {
+  const place = sandboxMoves().chosen(input.runs_in, {});
+  if (typeof place !== "string") return place;
   const url = typeof input.url === "string" ? input.url.trim() : "";
   if (!/^(https?|ssh|git):\/\/[^\s@]+\/|^[\w.-]+@[\w.-]{2,}:[\w./-]+$/.test(url)) {
     return fail(400, "invalid_input", "use an https:// or ssh:// URL, or user@host:owner/repo");
@@ -747,6 +749,8 @@ const newFolderPath = (path: string) => (path.startsWith("/") ? path : `${MOCK_P
 
 /** POST /api/projects. */
 function mockCreateProject(input: Record<string, unknown>): MockResponse {
+  const place = sandboxMoves().chosen(input.runs_in, input as import("./api").ProjectPlace);
+  if (typeof place !== "string") return place;
   const pathValue =
     typeof input.path === "string" ? input.path.trim() : "";
   if (!pathValue) {
@@ -787,6 +791,7 @@ function mockCreateProject(input: Record<string, unknown>): MockResponse {
   if (image) return fail(400, "invalid_input", image);
   const runnerProblem = mockProjectRunnerInput(input, project);
   if (runnerProblem) return fail(400, "invalid_input", runnerProblem);
+  if (place === "sandbox") sandboxMoves().born(project);
   mockProjects.push(project);
   return { status: 201, body: clone(project) };
 }
@@ -1131,6 +1136,7 @@ const mockProjects: Project[] = [
     unattended_permission_mode: "sandbox",
     container_image_source: "auto",
     container_image: "",
+    host_note: { note: "The browser tests need this machine’s screen", by: "Operator", by_id: "operator", at: daysAgo(3) },
     created_at: daysAgo(9),
     updated_at: minutesAgo(30),
   },
@@ -7498,9 +7504,8 @@ function runSummary(record: MockRecord): RunSummary | undefined {
 /** A compact task list row: no context, prompt excerpt, reduced run. */
 /** Where the task's run works: what it started with, and for a queued one what its project does now. */
 function sandboxStateOf({ task, run }: MockRecord): import("./api").SandboxState {
-  if (task.status !== "queued" && run) return run.sandbox ? "sandbox" : (task.sandbox_state ?? "off");
-  const project = mockProjectById(taskProjectId(task));
-  return project?.sandbox ? "sandbox" : project?.sandbox_exception ? "outside" : "off";
+  if (task.status !== "queued" && run) return run.sandbox ? "sandbox" : "host";
+  return mockProjectById(taskProjectId(task))?.sandbox ? "sandbox" : "host";
 }
 
 function taskSummary(record: MockRecord): TaskSummary {
@@ -7585,8 +7590,8 @@ function taskDetail(record: MockRecord): Task {
     // The server serves every filed task's project; seeds leave it implied.
     project_id: taskProjectId(record.task),
     sandbox_state: sandboxStateOf(record),
-    sandbox_exception: sandboxStateOf(record) === "outside"
-      ? (record.task.sandbox_exception ?? mockProjectById(taskProjectId(record.task))?.sandbox_exception)
+    host_note: sandboxStateOf(record) === "host"
+      ? (record.task.host_note ?? mockProjectById(taskProjectId(record.task))?.host_note)
       : undefined,
     issue: issueMock().ref(record.task.issue_id),
     profile: taskProfile(record),
@@ -7995,9 +8000,24 @@ function pullRequestsMock(): PullRequestsMock {
 
 let connectionsMockInstance: ConnectionsMock | null = null;
 
-/** Connections, secrets and consent requests, created on first use. */
+/** `?sandbox=0` in the mock is a machine where the sandbox cannot start; `=1` ends it. It lasts the tab session. */
+function mockSandboxOff(): boolean {
+  if (typeof window === "undefined") return false;
+  const key = "platform.mock.sandbox-off";
+  try {
+    const asked = new URLSearchParams(window.location.search).get("sandbox");
+    if (asked === "0") window.sessionStorage.setItem(key, "1");
+    else if (asked === "1") window.sessionStorage.removeItem(key);
+    return window.sessionStorage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
+}
+// Read when the page loads: the address is another one by the time a form asks.
+mockSandboxOff();
+
 let sandboxMovesInstance: ReturnType<typeof createSandboxMoveMock> | undefined;
-/** A project's moves into the sandbox and back, over the mock's own rows. */
+/** A project's changes between sandbox and host, over the mock's own rows. */
 function sandboxMoves() {
   const of = <T extends { project_id?: string }>(items: T[], project: Project) =>
     items.filter((item) => (item.project_id ?? MOCK_ATLAS_ID) === project.id);
@@ -8022,6 +8042,8 @@ function sandboxMoves() {
     },
     makeId: () => makeId("sbm"),
     now: nowIso,
+    runners: () => mockRunners,
+    works: () => !mockSandboxOff(),
   });
   return sandboxMovesInstance;
 }
@@ -13329,6 +13351,8 @@ export async function mockRequest(
   // A sample project lands in the data directory: sample-shop, then -2, -3…
   if (method === "POST" && pathname === "/api/projects/sample") {
     const input = bodyObject(body);
+    const place = sandboxMoves().chosen(input.runs_in, {});
+    if (typeof place !== "string") return place;
     const attended = mockPermissionInput(input.permission_mode);
     if (attended.error) return fail(400, "invalid_input", attended.error);
     const taken = new Set(mockProjects.map((project) => project.name));
@@ -13351,8 +13375,20 @@ export async function mockRequest(
       created_at: nowIso(),
       updated_at: nowIso(),
     };
+    if (place === "sandbox") sandboxMoves().born(project);
     mockProjects.push(project);
     return { status: 201, body: clone(project) };
+  }
+
+  if (method === "GET" && pathname === "/api/projects/places") {
+    return {
+      status: 200,
+      body: sandboxMoves().places({
+        runner_id: url.searchParams.get("runner_id") ?? undefined,
+        runner_pool: url.searchParams.get("runner_pool") === "true",
+        runner_labels: (url.searchParams.get("runner_labels") ?? "").split(",").filter(Boolean),
+      }),
+    };
   }
 
   const personalMatch = pathname.match(/^\/api\/projects\/([^/]+)\/sandbox\/personal$/);

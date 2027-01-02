@@ -11,7 +11,7 @@ import {
   type PermissionMode,
   type Project,
   type ProjectInput,
-  type SandboxMoveTarget,
+  type SandboxState,
 } from "../lib/api";
 import { toast } from "../hooks/useToasts";
 import { useProject, type ProjectSource } from "../lib/project";
@@ -26,6 +26,7 @@ import { ContainerImageField } from "./ContainerImageField";
 import { DialogRulesField } from "./DialogRulesField";
 import { showSetting } from "../lib/settingLinks";
 import { PermissionModeField } from "./PermissionModeField";
+import { RunsInField, focusRunsIn } from "./RunsInField";
 import { SandboxField } from "./SandboxField";
 import { SandboxMoveDialog } from "./SandboxMoveDialog";
 import { sandboxChange, sandboxDraft } from "../lib/sandbox";
@@ -78,7 +79,7 @@ export function ProjectDialog(): ReactNode {
   // A move is made while the form is open: what it changed shows here, and the
   // rest of the form keeps what was typed.
   const [moved, setMoved] = useState<Project | null>(null);
-  const [moving, setMoving] = useState<SandboxMoveTarget | null>(null);
+  const [moving, setMoving] = useState<SandboxState | null>(null);
   const editing = edited && moved?.id === edited.id ? moved : edited;
   const focus = dialog?.mode === "edit" ? dialog.focus : undefined;
   const requestedSource = dialog?.mode === "create" ? (dialog.source ?? "folder") : "folder";
@@ -87,6 +88,10 @@ export function ProjectDialog(): ReactNode {
   const [path, setPath] = useState("");
   const [description, setDescription] = useState("");
   const [cleanupScratchpads, setCleanupScratchpads] = useState(true);
+  // Sandbox or host: nothing is chosen beforehand, and nothing is made without it.
+  const [runsIn, setRunsIn] = useState<SandboxState | "">("");
+  const [runsInMissing, setRunsInMissing] = useState(false);
+  const runsInRef = useRef<HTMLDivElement>(null);
   const [permissionMode, setPermissionMode] = useState<PermissionMode>("cli");
   const [unattendedMode, setUnattendedMode] = useState<PermissionMode>("sandbox");
   const [sandbox, setSandbox] = useState(() => sandboxDraft());
@@ -122,6 +127,8 @@ export function ProjectDialog(): ReactNode {
     if (!open) return;
     setMoved(null);
     setMoving(null);
+    setRunsIn("");
+    setRunsInMissing(false);
     setName(edited?.name ?? "");
     setPath(edited?.path ?? "");
     setDescription(edited?.description ?? "");
@@ -206,17 +213,26 @@ export function ProjectDialog(): ReactNode {
     closeDialog();
   };
 
+  /** The choice, or "" after showing the person that it is missing. */
+  const chosenPlace = (): SandboxState | "" => {
+    setRunsInMissing(!runsIn);
+    if (!runsIn) focusRunsIn(runsInRef);
+    return runsIn;
+  };
+
   /** Clone the repository, then create the project from it. */
   const submitClone = async () => {
     if (!draft.url.trim()) {
       setError(t("projectDialog.clone.error.url"));
       return;
     }
+    const place = chosenPlace();
+    if (!place) return;
     setBusy(true);
     setError(null);
     let cloned;
     try {
-      cloned = await clone.run(cloneInput(draft));
+      cloned = await clone.run(cloneInput(draft, place));
     } catch (err) {
       if (!(err instanceof CloneEnded && err.canceled)) setError(errorMessage(err));
       setBusy(false);
@@ -229,15 +245,16 @@ export function ProjectDialog(): ReactNode {
     clone.reset();
     toast.success(t("projectDialog.toast.cloned", { path: cloned.path }));
     setBusy(false);
-    await create(cloned.path, {}, cloned.name);
+    await create(cloned.path, place, {}, cloned.name);
   };
 
   /** Create the project in folder and open its dashboard. */
-  const create = async (folder: string, runner: Partial<ProjectInput>, fallbackName?: string) => {
+  const create = async (folder: string, place: SandboxState, runner: Partial<ProjectInput>, fallbackName?: string) => {
     setBusy(true);
     setError(null);
     try {
       const created = await createProject({
+        runs_in: place,
         name: name.trim() || fallbackName || undefined,
         path: folder,
         description,
@@ -270,9 +287,11 @@ export function ProjectDialog(): ReactNode {
         setError(t("projectDialog.newFolder.error"));
         return;
       }
+      const place = chosenPlace();
+      if (!place) return;
       // Without a chosen parent the server puts it in the projects folder.
       const parent = draft.parent.trim().replace(/\/+$/, "");
-      await create(draft.parent.trim() ? `${parent}/${newFolder}` : newFolder, { new_folder: true }, newFolder);
+      await create(draft.parent.trim() ? `${parent}/${newFolder}` : newFolder, place, { new_folder: true }, newFolder);
       return;
     }
     const trimmedPath = path.trim();
@@ -301,6 +320,8 @@ export function ProjectDialog(): ReactNode {
           }),
       runner_path: remote ? trimmedRunnerPath : "",
     };
+    const place = editing ? "" : chosenPlace();
+    if (!editing && !place) return;
     setBusy(true);
     setError(null);
     try {
@@ -329,8 +350,8 @@ export function ProjectDialog(): ReactNode {
         }
         toast.success(t("projectDialog.toast.updated", { name: updated.name }));
         await reload();
-      } else {
-        await create(trimmedPath, runner);
+      } else if (place) {
+        await create(trimmedPath, place, runner);
         return;
       }
       closeDialog();
@@ -374,7 +395,9 @@ export function ProjectDialog(): ReactNode {
                     ? t("common.saving")
                     : editing
                       ? t("projectDialog.submit.save")
-                      : cloning
+                      : !runsIn
+                        ? t("runsIn.submit")
+                        : cloning
                         ? t("projectDialog.clone.submit")
                         : t("projectDialog.submit.create")
               }
@@ -573,6 +596,22 @@ export function ProjectDialog(): ReactNode {
             placeholder={t("projectDialog.descriptionPlaceholder")}
           />
 
+          {editing ? null : (
+            <RunsInField
+              value={runsIn}
+              onChange={(next) => {
+                setRunsIn(next);
+                setError(null);
+              }}
+              place={remote ? placement : undefined}
+              missing={runsInMissing}
+              disabled={busy}
+              fieldRef={runsInRef}
+            />
+          )}
+
+          {/* What a mode means depends on that choice, so a new project's modes follow it. */}
+          {editing || runsIn ? <>
           <div className="setting-anchor" data-setting="permission_mode">
             <PermissionModeField
               label={t("projectDialog.permissions.label")}
@@ -580,7 +619,7 @@ export function ProjectDialog(): ReactNode {
               onChange={(next) => {
                 if (next) setPermissionMode(next);
               }}
-              sandboxed={editing?.sandbox}
+              sandboxed={editing ? editing.sandbox : runsIn === "sandbox"}
               disabled={busy}
               note={t("projectDialog.permissions.note")}
             />
@@ -594,11 +633,12 @@ export function ProjectDialog(): ReactNode {
                 if (next) setUnattendedMode(next);
               }}
               unattended
-              sandboxed={editing?.sandbox}
+              sandboxed={editing ? editing.sandbox : runsIn === "sandbox"}
               disabled={busy}
               note={t("projectDialog.unattended.note")}
             />
           </div>
+          </> : null}
 
           {editing ? (
             <div className="setting-anchor" data-setting="sandbox sandbox_personal">

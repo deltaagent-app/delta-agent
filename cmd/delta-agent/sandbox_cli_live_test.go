@@ -721,9 +721,9 @@ func TestLiveRunnerWithoutSandbox(t *testing.T) {
 	}
 	// A runner names the agents it finds on its PATH.
 	liveWrite(t, filepath.Join(bare, "claude"), "#!/bin/sh\n", 0o755)
-	for _, tc := range []struct{ name, bin, want string }{
-		{"bare", bin, "not found on PATH"},
-		{"older", os.Getenv("SANDBOX_LIVE_OLD_RUNNER"), "update the runner"},
+	for _, tc := range []struct{ name, bin, want, found string }{
+		{"bare", bin, "not found on PATH", "no container engine answers there"},
+		{"older", os.Getenv("SANDBOX_LIVE_OLD_RUNNER"), "update the runner", "it runs an older Delta Agent"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.bin == "" {
@@ -747,11 +747,11 @@ func TestLiveRunnerWithoutSandbox(t *testing.T) {
 			}
 			// Nor can one be made in the sandbox: the choice says why.
 			places := s.must(t, "GET", "/api/projects/places?runner_id="+id, nil)
-			if places["blocked"] != true || !strings.Contains(fmt.Sprint(places["engine"]), tc.want) {
+			if places["blocked"] != true || !strings.Contains(fmt.Sprint(places["engine"]), tc.found) {
 				t.Errorf("the choice there: %v", places)
 			}
 			if out, code := s.call(t, "POST", "/api/projects", map[string]any{"runs_in": "sandbox", "name": tc.name + "-new", "path": filepath.Join(s.dir, tc.name+"-new"),
-				"runner_id": id, "runner_path": s.repo}); code != http.StatusConflict || !strings.Contains(fmt.Sprint(out["error"]), tc.want) {
+				"runner_id": id, "runner_path": s.repo}); code != http.StatusConflict || !strings.Contains(fmt.Sprint(out["error"]), tc.found) {
 				t.Errorf("a new project in the sandbox there = %d %v", code, out)
 			}
 			before := liveGit(t, s.repo, "worktree", "list") + liveGit(t, s.repo, "for-each-ref")

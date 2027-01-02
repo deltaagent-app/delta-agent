@@ -1,6 +1,6 @@
 import type { SandboxChange } from "./api";
 
-/* The plan of a project's move, without words (sandboxMove.ts has those). */
+/* What changes when a project goes to the sandbox or the host, without words (sandboxMove.ts has those). */
 
 /** The order groups of changes are shown in. */
 const KINDS = ["project", "template", "profile", "schedule", "trigger", "rule", "settled"] as const;
@@ -43,4 +43,9 @@ export const hasMode = (change: SandboxChange): boolean => !["rule", "folder_tru
 /** The rows that still need a mode from the admin. */
 export function openChoices(changes: SandboxChange[], chosen: Record<string, string>): SandboxChange[] {
   return changes.filter((change) => change.choose && !chosen[changeKey(change)]);
+}
+
+/** The rows that work in Full auto on the host after this change, where nothing holds them. */
+export function fullOnHost({ from, to, changes }: { from: string; to: string; changes: SandboxChange[] }): number {
+  return to === "host" && from !== to ? changes.filter((change) => hasMode(change) && !change.off && change.to === "full").length : 0;
 }

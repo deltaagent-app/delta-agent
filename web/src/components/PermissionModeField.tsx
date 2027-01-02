@@ -9,6 +9,7 @@ import {
   type PermissionModeInfo,
   type PermissionModes,
   type Project,
+  type SandboxState,
 } from "../lib/api";
 import { agentLabel } from "../lib/format";
 import { useProject } from "../lib/project";
@@ -459,13 +460,15 @@ export function PermissionModeName({
   );
 }
 
-/** Marks a task that runs outside the sandbox because an admin set that exception. */
-export function OutsideSandboxChip({ state }: { state: string | undefined }): ReactNode {
-  if (state !== "outside") return null;
+/** Where a task runs: in Delta Agent's sandbox or on the host. Neither is a caution, so it stays neutral. */
+export function RunsInChip({ state }: { state: SandboxState | undefined }): ReactNode {
+  if (state !== "sandbox" && state !== "host") return null;
+  const sandbox = state === "sandbox";
   return (
-    <span className="permission-chip" data-caution title={t("sandboxMove.outside.chipTitle")}>
-      <Icon name="warning" size={11} />
-      {t("sandboxMove.state.outside")}
+    <span className="permission-chip" title={sandbox ? t("sandboxMove.chip.sandbox.title") : t("sandboxMove.chip.host.title")}>
+      <Icon name={sandbox ? "card" : "terminal"} size={11} />
+      <span className="sr-only">{t("sandboxMove.chip.prefix")} </span>
+      {sandbox ? t("sandboxMove.chip.sandbox") : t("sandboxMove.chip.host")}
     </span>
   );
 }

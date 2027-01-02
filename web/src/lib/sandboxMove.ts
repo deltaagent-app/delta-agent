@@ -3,7 +3,7 @@ import type { SandboxChange, SandboxState } from "./api";
 import { agentLabel, formatList } from "./format";
 import type { ChangeGroupKind } from "./sandboxPlan";
 
-/* The words for a project's move into the sandbox, back, or outside it. The
+/* The words for a project that goes to the sandbox or to the host. The
  * server sends codes (internal/model/sandbox_move.go); one of a newer server
  * is shown as it is. */
 
@@ -103,17 +103,19 @@ export function effectText(change: SandboxChange, made = false): string {
       return t("sandboxMove.effect.accepted");
     case "stays":
       return t("sandboxMove.effect.stays");
+    case "on_host_read_only":
+      return t("sandboxMove.effect.onHostReadOnly");
+    case "on_host_ask":
+      return t("sandboxMove.effect.onHostAsk");
+    case "on_host_unattended":
+      return t("sandboxMove.effect.onHostUnattended");
+    case "on_host_full":
+      return t("sandboxMove.effect.onHostFull");
   }
   return change.effect;
 }
 
 /** Where new runs of a project work, as a short name. */
 export function stateText(state: SandboxState): string {
-  switch (state) {
-    case "sandbox":
-      return t("sandboxMove.state.sandbox");
-    case "outside":
-      return t("sandboxMove.state.outside");
-  }
-  return t("sandboxMove.state.off");
+  return state === "sandbox" ? t("sandboxMove.state.sandbox") : t("sandboxMove.state.host");
 }
