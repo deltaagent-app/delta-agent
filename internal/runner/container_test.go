@@ -463,6 +463,7 @@ esac
 // One this build cannot carry out is refused.
 func TestRunnerCarriesOutTheSandboxRecipe(t *testing.T) {
 	newFakeEngine(t, false)
+	t.Setenv(container.TransportEnv, container.TransportSocket) // also on a Mac
 	short, err := os.MkdirTemp("", "gw")
 	if err != nil {
 		t.Fatal(err)
@@ -596,6 +597,7 @@ func TestRunnerCarriesOutTheSandboxRecipe(t *testing.T) {
 // networks start nothing, and Read only never gets a direct one.
 func TestRunnerDirectSandboxNetwork(t *testing.T) {
 	newFakeEngine(t, false)
+	t.Setenv(container.TransportEnv, container.TransportSocket) // also on a Mac
 	short, err := os.MkdirTemp("", "gw")
 	if err != nil {
 		t.Fatal(err)

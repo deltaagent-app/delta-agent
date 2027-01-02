@@ -57,6 +57,7 @@ func gitRepo(t *testing.T, dir string) string {
 // own gateway, a home no agent has, the task's Git folder read-only. Without
 // that folder, or with a policy for another network, it does not start.
 func TestCheckRunGetsTheRecipe(t *testing.T) {
+	t.Setenv(container.TransportEnv, container.TransportSocket) // also on a Mac
 	r := testRunner(t)
 	data, err := os.MkdirTemp("", "rnr")
 	if err != nil {

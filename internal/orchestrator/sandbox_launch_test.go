@@ -47,6 +47,17 @@ func launchWithSandbox(t *testing.T, on bool, own SandboxProjectInput, kind, mod
 	return launchPrepared(t, on, own, kind, mode, mutate, nil, before...)
 }
 
+// gatewayDir is the folder of the run's gateway, which is not in the data
+// directory where that has too long a path for a socket, as on a Mac.
+func (l sandboxLaunch) gatewayDir(t *testing.T) string {
+	t.Helper()
+	root, err := l.o.containerGatewayRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(root, l.run.ID)
+}
+
 // launchPrepared is launchWithSandbox with a last look at the repository and
 // the task before the task is there.
 func launchPrepared(t *testing.T, on bool, own SandboxProjectInput, kind, mode string, mutate func(*config.Config),
@@ -226,7 +237,7 @@ func TestLaunchFromTheSandboxRecipe(t *testing.T) {
 			// recipe does not allow. Ask first looks it up too, to say where it
 			// leads, and asks nobody about one that leads nowhere.
 			resolves := column == model.PermissionFull || column == model.PermissionAsk
-			dir := filepath.Join(l.dataDir, "container", "gw", l.run.ID)
+			dir := l.gatewayDir(t)
 			if resp := gatewayRequest(t, dir, connect("not-listed.invalid")); strings.HasPrefix(resp, refused) == resolves {
 				t.Errorf("a host outside the list: %q", resp)
 			}

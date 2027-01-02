@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -53,7 +52,7 @@ func hostService(t *testing.T) (addr string, port int) {
 // get fetches addr through the gateway of the task's run.
 func (l sandboxLaunch) get(t *testing.T, addr string) <-chan string {
 	t.Helper()
-	dir, out := filepath.Join(l.dataDir, "container", "gw", l.run.ID), make(chan string, 1)
+	dir, out := l.gatewayDir(t), make(chan string, 1)
 	go func() {
 		out <- gatewayRequest(t, dir, "GET http://"+addr+"/ HTTP/1.1\r\nHost: "+addr+"\r\nConnection: close\r\n\r\n")
 	}()

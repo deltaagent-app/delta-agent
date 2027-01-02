@@ -71,7 +71,7 @@ func putOnRunner(t *testing.T, base *codexTest) *codexRunnerTest {
 		t.Fatal(err)
 	}
 	t.Cleanup(r.Close)
-	own := r.Handler()
+	own := withoutEngine(r.Handler())
 	c.handler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.URL.Path != runnerapi.PathHerdr {
 			own.ServeHTTP(w, req)

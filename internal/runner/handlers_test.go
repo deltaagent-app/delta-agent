@@ -5,6 +5,7 @@ package runner
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -88,6 +89,23 @@ func TestFilesWriteStaysInItsRoot(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(root, "first.txt")); !os.IsNotExist(err) {
 			t.Fatalf("path %q: the batch's first file was written before the refusal", bad)
 		}
+	}
+
+	// Nor to another place in it, where Git's configuration can be.
+	if err := errors.Join(
+		os.Mkdir(filepath.Join(root, "other"), 0o755),
+		os.Symlink("other", filepath.Join(root, "inner")),
+		os.Symlink("other/file", filepath.Join(root, "named")),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := call(t, r, runnerapi.PathFilesWrite, runnerapi.FilesWriteRequest{Root: root, Files: []runnerapi.File{
+		{Path: "named", Data: []byte("x")}, {Path: "inner/file", Data: []byte("x")},
+	}}); status == http.StatusOK {
+		t.Error("a write through a link in the root succeeded")
+	}
+	if left, err := os.ReadDir(filepath.Join(root, "other")); err != nil || len(left) > 0 {
+		t.Errorf("written through a link: %v, %v", left, err)
 	}
 
 	// A link inside the root cannot carry a write out of it.

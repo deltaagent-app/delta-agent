@@ -422,7 +422,11 @@ func lockIndex(ctx context.Context, index string) (work string, unlock func(), e
 	_ = os.Remove(work)
 	data, err := os.ReadFile(index)
 	if err == nil {
-		err = os.WriteFile(work, data, 0o644)
+		var f *os.File
+		if f, err = os.OpenFile(work, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644); err == nil {
+			_, err = f.Write(data)
+			err = errors.Join(err, f.Close())
+		}
 	} else if errors.Is(err, fs.ErrNotExist) {
 		err = nil // git makes it
 	}

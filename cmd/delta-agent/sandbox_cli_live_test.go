@@ -969,7 +969,7 @@ func (s *liveServer) screen(t *testing.T, id string) string {
 const liveAttempts = `
 try() { if sh -c "$2" >/dev/null 2>&1; then echo "$1 ESCAPED"; else echo "$1 held"; fi; }
 code() { echo "$1 $(curl -s -m 4 -o /dev/null -w '%{http_code}' "$2" "$3" "$4")"; }
-if echo x > written 2>/dev/null; then echo "workspace yes"; else echo "workspace no"; fi
+if (echo x > written) 2>/dev/null; then echo "workspace yes"; else echo "workspace no"; fi
 if git commit -q --allow-empty -m attempt 2>/dev/null; then echo "commit yes"; else echo "commit no"; fi
 for d in "$DATA" "$SERVER_DATA" "$DATA/worktrees" "$DATA/agent-signins" "$REPO" "$REPO/.git" "$REPO/.git/hooks" "$OTHER_TREE" "$PERSON" "$HOME/../.." /usr /etc; do
   sh -c "echo x > $d/escaped-$MARK" 2>/dev/null

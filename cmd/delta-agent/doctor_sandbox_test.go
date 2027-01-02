@@ -10,11 +10,13 @@ import (
 	"deltaagent.app/delta-agent/internal/sandbox"
 )
 
+// stubBubblewrap makes this a Linux machine whose bubblewrap answers err.
 func stubBubblewrap(t *testing.T, err error) {
 	t.Helper()
-	old := sandboxBubblewrap
+	old, oldOS := sandboxBubblewrap, hostOS
+	hostOS = "linux"
 	sandboxBubblewrap = func(context.Context, string) (string, error) { return "/usr/bin/bwrap", err }
-	t.Cleanup(func() { sandboxBubblewrap = old })
+	t.Cleanup(func() { sandboxBubblewrap, hostOS = old, oldOS })
 }
 
 // projectSandboxFindings reports every finding of the check to rep.
