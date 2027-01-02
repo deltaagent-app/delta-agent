@@ -16,7 +16,7 @@ internal/model/         domain types; no I/O dependencies
 internal/store/         SQLite (single connection), migrations, repositories
 internal/herdr/         unix-socket JSON client, reconnect, session bootstrap
 internal/termhost/      built-in terminal host: herdr protocol subset, PTYs, screen-rule status
-internal/agentbridge/   keeps `codex app-server` or `claude --print` in a run's pane and serves the server a private socket (stdlib only)
+internal/agentbridge/   keeps `codex app-server`, `claude --print` or an ACP agent in a run's pane and serves the server a private socket (stdlib and `acp` only)
 internal/runner/        `delta-agent runner`: another machine's host, worktrees and logs for this server
 internal/tunnel/        runner connection: upgrade, then HTTP/2 over it (stdlib only)
 internal/runnerapi/     the runner's JSON operations and client
@@ -27,7 +27,7 @@ internal/checkrun/      a check's command on any machine: output tail, process g
 internal/vt/            terminal emulator behind the host (herdr's text/ANSI reads)
 internal/orchestrator/  task lifecycle, queue, context, run/resume, reconcile
 internal/agentadapter/  declarative agent adapter specs, presets, status/launch/dialog registries (stdlib only)
-internal/acp/           Agent Client Protocol (ACP) JSON-RPC 2.0 codec, client and event log (stdlib only)
+internal/acp/           Agent Client Protocol (ACP) message types and session log (stdlib only)
 internal/transcript/    Claude/Codex/OpenCode/Antigravity/declarative/ACP log adapters (no terminal fallback)
 internal/prompt/        parses TUI dialogs (permissions, questions, plans)
 internal/api/           HTTP + SSE + auth + metrics + embedded SPA (dist/)
@@ -89,6 +89,7 @@ and `{api, orchestrator} → {tunnel, runnerapi}` (the server never imports `run
 `{worktree, orchestrator, skillrepo, pack, gitguard} → childproc` (stdlib only);
 `{worktree, container, orchestrator, runner} → gitguard → {childproc, confine}` (`confine`: stdlib and `x/sys` only);
 `{orchestrator, runner} → agentproc → herdr` (types only); `tunnel` is stdlib only;
+`{agentbridge, transcript, prompt} → acp` (stdlib only);
 `transcript → pricing` (stdlib only); `config → modules` (stdlib only);
 `agentcheck` imports only `i18n`; `sampleproject` is stdlib only;
 `{orchestrator, cmd} → modelcatalog` (stdlib only);
@@ -443,6 +444,7 @@ The built-in terminal host (`[runtime] backend = "direct"`), served by
 | `bridge_session.go` | `bridgeRoute` and `bridgeSession`: an agent behind a bridge (launch, send, answer, reconnect after a restart, status events), the bridge's files and their cleanup, on this machine or a runner (`bridgeFiles`, `bridgeLeftovers`), a runner's lost connection (`connect`, `rejoinBridgeSessions`); `bridgeAgent` is what differs per agent, `runTransport` picks a new run's route |
 | `codex_session.go` | `codexBridged`: Codex over `codex app-server` (launch arguments and their checks, policy per turn, interrupt) |
 | `claude_session.go` | `claudeBridged`: Claude Code over `claude --print` with stream-json, its plan usage, and `claudeAsksFirst`: what its terminal app would ask before it starts (folder trust, the repository's MCP servers), which keeps a run on that app |
+| `acp_session.go` | `acpBridged`: a custom agent over the Agent Client Protocol (new, resumed and loaded sessions, permission requests, where its log is), and `canResume` |
 | `codex_dialog.go` | `agentAsk`, a structured request as a dialog, for every agent; Codex's requests (command, edit, permissions, questions, MCP) as `model.Dialog`, and a chosen option as the reply; no I/O |
 | `claude_dialog.go` | The same for Claude Code: tool approvals, questions, plans |
 | `dialog.go` | `AnswerDialog` (claim → `answerClaimed`, the verified path a rule's answer shares; `liveAgent.rule` records it `by: rule`, with `request` and `call` for a command the agent's log named), option navigation, verification, multi-select; `setPending` hands a recognised request to `claimRule` before it caches the dialog, and `noteUnreadLocked`/`recordUnread` write `dialog.unrecognised` once per episode of a screen it cannot parse; `shownPending` serves the cached dialog and its text masked (`maskDialog`, request included), or withholds them while `maskBlocked` |

@@ -1,7 +1,10 @@
 package prompt
 
 import (
+	"bytes"
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 
 	"deltaagent.app/delta-agent/internal/acp"
@@ -9,120 +12,204 @@ import (
 	"deltaagent.app/delta-agent/internal/model"
 )
 
-// FromACPPermission converts a structured ACP session/request_permission
-// request into a model.Dialog with a typed DialogRequest, bypassing terminal
-// screen scraping entirely.
-func FromACPPermission(p acp.RequestPermissionParams) *model.Dialog {
-	if len(p.Options) == 0 {
+// maxACPContext bounds what a dialog shows of an edit or of a tool's
+// arguments. A command is never cut: the person approves all of it.
+const maxACPContext = 16 << 10
+
+// FromACPPermission is an ACP session/request_permission as a dialog, whose
+// options are those of the request in their order. call is what the agent
+// told of the tool call, here and before. nil without an option to choose.
+//
+// The dialog gets a Request, which a rule may answer for the person, only
+// when nothing the agent said about the call is left out of it.
+func FromACPPermission(call acp.PermissionCall, options []acp.PermissionOption) *model.Dialog {
+	if len(options) == 0 {
 		return nil
 	}
-	opts := make([]model.DialogOption, 0, len(p.Options))
-	allowIdx := -1
-	for i, opt := range p.Options {
-		label := strings.TrimSpace(opt.Name)
-		if label == "" {
-			label = opt.Kind
-		}
-		if label == "" {
-			label = opt.OptionID
-		}
-		opts = append(opts, model.DialogOption{
-			Index: i,
-			Label: label,
-		})
-		if allowIdx < 0 && opt.Kind == acp.PermissionAllowOnce {
-			allowIdx = i
+	d := &model.Dialog{Layout: LayoutList, Cancelable: true}
+	allow := -1
+	for i, opt := range options {
+		d.Options = append(d.Options, model.DialogOption{Index: i, Label: firstWords(opt.Name, opt.Kind, opt.OptionID)})
+		if allow < 0 && opt.Kind == acp.PermissionAllowOnce {
+			allow = i
 		}
 	}
-	title := strings.TrimSpace(p.ToolCall.Title)
-	if title == "" {
-		title = strings.TrimSpace(p.ToolCall.Kind)
+
+	var input map[string]json.RawMessage
+	_ = json.Unmarshal(call.RawInput, &input)
+	title := strings.TrimSpace(call.Title)
+	var parts []string
+	var req *model.DialogRequest
+	switch strings.ToLower(strings.TrimSpace(call.Kind)) {
+	case "execute":
+		d.Title, d.Question = "Command", "Would you like to run the following command?"
+		command, plain := acpCommand(input)
+		if command == "" {
+			parts = append(parts, title, arguments(call.RawInput))
+			break
+		}
+		parts = append(parts, "$ "+command, stringOf(input, "description"))
+		if dir := firstWords(stringOf(input, "cwd"), stringOf(input, "workdir")); dir != "" {
+			parts = append(parts, "In "+dir)
+		}
+		if plain {
+			req = &model.DialogRequest{Kind: model.DialogRequestCommand, Command: command}
+		} else {
+			parts = append(parts, arguments(call.RawInput))
+		}
+	case "edit", "delete", "move":
+		d.Title, d.Question = "Edit", "Would you like to make the following edits?"
+		paths, all := acpPaths(call, input)
+		parts = append(parts, title, strings.Join(paths, "\n"))
+		diffs := false
+		for _, c := range acp.ToolContents(call.Content) {
+			if c.Type == "diff" {
+				diffs = true
+				parts = append(parts, c.Path+"\n"+sides(c.OldText, c.NewText))
+			}
+		}
+		if !diffs {
+			parts = append(parts, arguments(call.RawInput))
+		}
+		if all && !strings.EqualFold(call.Kind, "move") {
+			req = &model.DialogRequest{Kind: model.DialogRequestEdit, Paths: paths}
+		}
+	case "fetch":
+		d.Title, d.Question = "Fetch", "Do you want to allow this fetch?"
+		url := firstWords(stringOf(input, "url"), stringOf(input, "uri"))
+		parts = append(parts, title, arguments(call.RawInput))
+		if url != "" && onlyKeys(input, "url", "format", "prompt", "timeout") {
+			req = &model.DialogRequest{Kind: model.DialogRequestFetch, URL: url}
+		}
+	default:
+		// The arguments of a tool say nothing certain about whose tool it is,
+		// so no rule for a server's tools answers it.
+		d.Title, d.Question = firstWords(call.Name, title, call.Kind, "Tool"), "Do you want to proceed?"
+		if title != d.Title {
+			parts = append(parts, title)
+		}
+		parts = append(parts, arguments(call.RawInput))
 	}
-	if title == "" {
-		title = "Permission requested"
-	}
-	d := &model.Dialog{
-		ID:         "acp-" + p.ToolCall.ToolCallID,
-		Title:      title,
-		Question:   title,
-		Context:    string(p.ToolCall.RawInput),
-		Cancelable: true,
-		Layout:     LayoutButtons,
-		Options:    opts,
-	}
-	if req := acpDialogRequest(p.ToolCall); req != nil && allowIdx >= 0 && validRequest(req) {
-		req.Allow = allowIdx
+	d.Title = strings.Join(strings.Fields(d.Title), " ")
+	parts = slices.DeleteFunc(parts, func(s string) bool { return strings.TrimSpace(s) == "" })
+	d.Context = strings.Join(slices.Compact(parts), "\n\n")
+	if req != nil && allow >= 0 && validRequest(req) {
+		req.Allow = allow
 		d.Request = req
 	}
 	return d
 }
 
-// ResolveACPPermissionOutcome translates a chosen DialogOption index back into
-// an ACP RequestPermissionOutcome. An out-of-range index yields cancelled.
-func ResolveACPPermissionOutcome(p acp.RequestPermissionParams, optionIndex int) acp.RequestPermissionOutcome {
-	if optionIndex < 0 || optionIndex >= len(p.Options) {
-		return acp.RequestPermissionOutcome{Outcome: acp.OutcomeCancelled}
+// ResolveACPPermissionOutcome is the answer that chooses the option at index;
+// any other index is that the turn was cancelled.
+func ResolveACPPermissionOutcome(options []acp.PermissionOption, index int) acp.PermissionOutcome {
+	if index < 0 || index >= len(options) {
+		return acp.PermissionOutcome{Outcome: acp.OutcomeCancelled}
 	}
-	return acp.RequestPermissionOutcome{
-		Outcome:  acp.OutcomeSelected,
-		OptionID: p.Options[optionIndex].OptionID,
-	}
+	return acp.PermissionOutcome{Outcome: acp.OutcomeSelected, OptionID: options[index].OptionID}
 }
 
-func acpDialogRequest(tc acp.ToolCallSummary) *model.DialogRequest {
-	var raw map[string]any
-	if len(tc.RawInput) > 0 {
-		_ = json.Unmarshal(tc.RawInput, &raw)
+// acpCommand is the command of an execute call. plain reports one that is
+// all the call says.
+func acpCommand(input map[string]json.RawMessage) (command string, plain bool) {
+	command = firstWords(stringOf(input, "command"), stringOf(input, "cmd"))
+	if command != "" {
+		_, both := input["cmd"]
+		if _, ok := input["command"]; !ok {
+			both = false
+		}
+		return command, !both && onlyKeys(input, "command", "cmd", "description", "timeout", "cwd", "workdir")
 	}
-	kind := strings.ToLower(strings.TrimSpace(tc.Kind))
-	switch kind {
-	case "execute":
-		cmd := firstString(raw, "command", "cmd")
-		if cmd == "" {
-			return nil
-		}
-		return &model.DialogRequest{Kind: model.DialogRequestCommand, Command: cmd}
-	case "edit", "delete", "move":
-		var paths []string
-		for _, loc := range tc.Locations {
-			if loc.Path != "" {
-				paths = append(paths, loc.Path)
-			}
-		}
-		if len(paths) == 0 {
-			if p := firstString(raw, "path", "file_path", "filePath"); p != "" {
-				paths = append(paths, p)
-			}
-		}
-		if len(paths) == 0 {
-			return nil
-		}
-		return &model.DialogRequest{Kind: model.DialogRequestEdit, Paths: paths}
-	case "fetch":
-		u := firstString(raw, "url", "uri")
-		if u == "" {
-			return nil
-		}
-		return &model.DialogRequest{Kind: model.DialogRequestFetch, URL: u}
-	default:
-		server := firstString(raw, "server")
-		tool := firstString(raw, "tool", "name")
-		if server != "" && tool != "" {
-			return &model.DialogRequest{Kind: model.DialogRequestTool, Server: server, Tool: tool}
-		}
-		return nil
+	var words []string
+	if json.Unmarshal(input["command"], &words) == nil {
+		return strings.Join(words, " "), false
 	}
+	return "", false
 }
 
-func firstString(m map[string]any, keys ...string) string {
-	for _, k := range keys {
-		if v, ok := m[k].(string); ok {
-			if s := strings.TrimSpace(v); s != "" {
-				return s
+// acpPaths are the files an edit names. all reports that it can name no other.
+func acpPaths(call acp.PermissionCall, input map[string]json.RawMessage) (paths []string, all bool) {
+	add := func(p string) {
+		if p != "" && !slices.Contains(paths, p) {
+			paths = append(paths, p)
+		}
+	}
+	for _, l := range call.Locations {
+		add(l.Path)
+	}
+	for _, c := range acp.ToolContents(call.Content) {
+		if c.Type == "diff" {
+			add(c.Path)
+		}
+	}
+	all = true
+	for _, k := range slices.Sorted(maps.Keys(input)) {
+		name := strings.ToLower(k)
+		switch {
+		case strings.Contains(name, "patch"), strings.Contains(name, "diff"), strings.Contains(name, "edits"), strings.Contains(name, "files"), strings.Contains(name, "paths"):
+			// It may name files of its own.
+			all = false
+		case strings.Contains(name, "path"), strings.Contains(name, "dest"), name == "file", name == "filename", name == "target":
+			if p := stringOf(input, k); p != "" {
+				add(p)
+			} else {
+				all = false
 			}
+		}
+	}
+	return paths, all && len(paths) > 0
+}
+
+func stringOf(m map[string]json.RawMessage, key string) string {
+	var s string
+	_ = json.Unmarshal(m[key], &s)
+	return s
+}
+
+func onlyKeys(m map[string]json.RawMessage, keys ...string) bool {
+	for k := range m {
+		if !slices.Contains(keys, k) {
+			return false
+		}
+	}
+	return true
+}
+
+func firstWords(texts ...string) string {
+	for _, t := range texts {
+		if t = strings.TrimSpace(t); t != "" {
+			return t
 		}
 	}
 	return ""
+}
+
+// arguments are raw for a person to read.
+func arguments(raw json.RawMessage) string {
+	var b bytes.Buffer
+	if !acp.Given(raw) || json.Indent(&b, raw, "", "  ") != nil {
+		return ""
+	}
+	return cut(b.String(), maxACPContext)
+}
+
+// sides shows an edit as what goes and what comes.
+func sides(old, new string) string {
+	var b strings.Builder
+	for _, side := range []struct{ sign, text string }{{"- ", old}, {"+ ", new}} {
+		if side.text != "" {
+			text := cut(strings.TrimSuffix(side.text, "\n"), maxACPContext/2)
+			b.WriteString(side.sign + strings.ReplaceAll(text, "\n", "\n"+side.sign) + "\n")
+		}
+	}
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+func cut(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return strings.ToValidUTF8(s[:n], "") + "\n…"
 }
 
 // declarativeRequest builds a DialogRequest for a custom agent whose

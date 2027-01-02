@@ -504,7 +504,7 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 	// A retry whose latest session never got a turn starts fresh; the
 	// timeline says why it did not resume.
 	resumeSkipped := opts.Resume && resumeFrom == nil && task.Status.Terminal() && len(runs) > 0 &&
-		len(o.resumeArgsFor(task.AgentKind, runs[len(runs)-1].AgentSessionID)) > 0
+		o.canResume(task.AgentKind, runs[len(runs)-1])
 	var previous *model.Run
 	if len(runs) > 0 {
 		previous = &runs[len(runs)-1]
@@ -888,8 +888,8 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 				args, settings = append(args, hook...), nil
 			}
 		}
-		if want := o.wantedTransport(run.AgentKind); run.RunnerID != "" && want != "" && !runnerBridges(o.runnerConn(run.RunnerID), want) {
-			o.appendRunStatus(ctx, taskID, run.ID, msgAppServerRunner, i18n.Args{"agent": bridgeAgentOf(want).name()})
+		if want := o.wantedTransport(run.AgentKind); run.RunnerID != "" && want != "" && want != model.TransportACP && !runnerBridges(o.runnerConn(run.RunnerID), want) {
+			o.appendRunStatus(ctx, taskID, run.ID, msgAppServerRunner, i18n.Args{"agent": o.bridgeAgentOf(want, run.AgentKind).name()})
 		}
 		if run.PermissionMode != "" && run.PermissionMode != model.PermissionCLI {
 			o.appendStatusLine(ctx, taskID, run.ID, permissionStartStatus(run.PermissionMode))
@@ -3315,6 +3315,7 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 		ConfigDir:       configDir,
 		Since:           contextSince(runSnap),
 		PricingProvider: pricingProviderForTaskRun(taskSnap, runSnap),
+		ACPLogDir:       acpLogDir(o.localHost(), runSnap),
 	}
 
 	var (

@@ -86,16 +86,20 @@ type dialect interface {
 	answered(method string, m rpcMessage)
 	// reply is the line that answers a request of the agent.
 	reply(cmd Command) any
+	// ended is called once, when the agent has.
+	ended()
 }
 
-func newDialect(b *bridge, agent string) (dialect, error) {
-	switch agent {
+func newDialect(b *bridge, spec Spec) (dialect, error) {
+	switch spec.Agent {
 	case "":
 		return &codex{bridge: b, items: map[string][]Change{}}, nil
 	case AgentClaude:
 		return &claude{bridge: b, written: map[string]bool{}}, nil
+	case AgentACP:
+		return newACP(b, spec)
 	}
-	return nil, fmt.Errorf("this version of the bridge does not know the agent %q", agent)
+	return nil, fmt.Errorf("this version of the bridge does not know the agent %q", spec.Agent)
 }
 
 // bridge is a running bridge.
@@ -131,7 +135,7 @@ func Run(ctx context.Context, spec Spec, out io.Writer) error {
 		out: out, state: State{Version: Version, Thread: spec.Thread}, clients: map[*clientConn]struct{}{},
 		calls: map[int64]func(rpcMessage){},
 	}
-	if b.agent, err = newDialect(b, spec.Agent); err != nil {
+	if b.agent, err = newDialect(b, spec); err != nil {
 		return err
 	}
 	name, program := b.agent.names()
@@ -320,6 +324,7 @@ func removeRequest(s *State, id json.RawMessage) bool {
 // exited tells the clients how the agent ended, waits for them to read it
 // and returns it.
 func (b *bridge) exited(err error) string {
+	b.agent.ended()
 	_, program := b.agent.names()
 	how := program + " ended"
 	if err != nil {

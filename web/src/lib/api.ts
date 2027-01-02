@@ -460,8 +460,8 @@ export interface Run {
   agent_model_choice?: string;
   agent_session_id?: string;
   /**
-   * How the server drives the agent: "app-server" (Codex) or "stream-json"
-   * (Claude Code) for structured messages, which have no terminal app; absent
+   * How the server drives the agent: "app-server" (Codex), "stream-json"
+   * (Claude Code) or "acp" (a custom agent) for structured messages, which have no terminal app; absent
    * for the agent's terminal app.
    */
   transport?: string;

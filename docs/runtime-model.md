@@ -102,11 +102,12 @@ keeps the short invariants; this is the full text they summarise.
   artifact workspace → task-scope wrapper + `workspace.create` → `agent.start`
   → deliver composed context + brief via `agent.prompt` → tail the native
   transcript (Claude, Codex, OpenCode and Antigravity CLI).
-- **Codex and Claude Code over structured messages** (pilots, `[agents]
-  codex_app_server` and `claude_stream_json`, off by default). A run's
+- **Agents over structured messages**: Codex and Claude Code (pilots, `[agents]
+  codex_app_server` and `claude_stream_json`, off by default), and a custom
+  agent with `protocol = "acp"`, which has no other route. A run's
   `transport` is fixed when its agent starts: empty is the terminal app,
-  `app-server` is `codex app-server` and `stream-json` is `claude --print`,
-  each behind a bridge (`internal/agentbridge`) in the run's pane. The pane
+  `app-server` is `codex app-server`, `stream-json` is `claude --print` and
+  `acp` is the Agent Client Protocol, each behind a bridge (`internal/agentbridge`) in the run's pane. The pane
   outlives the server, so a restarted server connects to the bridge's socket
   again (`<data dir>/bridge/<run id>.sock`) and finds the turn and an open
   request where they were. Resume starts a new bridge on the conversation, and
@@ -137,6 +138,14 @@ keeps the short invariants; this is the full text they summarise.
     `.claude/settings.local.json` that Git tracks approves nothing.
   - Imports in a CLAUDE.md from outside the folder that the person never
     approved are left out without a word; the terminal app would ask.
+  - ACP: the bridge keeps the log of the session
+    (`<data dir>/task-scope/<task>/acp/`), which is the run's transcript and
+    goes with the task. A resume uses `session/resume`, else `session/load`,
+    and what the latter replays is not logged again. Delta Agent offers the
+    agent no files and no terminal: either would act outside the run's
+    isolation. It answers `session/request_permission` only and refuses every
+    other request. What the agent asks about is its own configuration. A
+    runner without `acp-bridge-1` refuses the start.
   - No second client may use the session. Any client's `turn/start` can set the
     policy of the whole thread, so a terminal app attached with
     `codex resume --remote` could lift the run's limits unseen. The bridge is

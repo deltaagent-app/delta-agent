@@ -14,7 +14,8 @@ import (
 
 // A run's wrapper folder, <data dir>/task-scope/<task>/bin (prepareTaskScope,
 // and the container wrapper beside it), belongs to its task and holds no
-// state of its own: every run writes it afresh. It goes when the task goes:
+// state of its own: every run writes it afresh. Beside it, acp holds the logs
+// of a custom agent's ACP sessions (acpLogDir). All of it goes with the task:
 // DELETE /api/tasks/{id}, retention and a deleted sample project
 // remove it once the task's rows are gone, and sweepTaskScopeDirs removes
 // any a deletion left behind. It also holds a mark per run's scope
@@ -31,8 +32,7 @@ import (
 const taskScopeRootName = "task-scope"
 
 // removeTaskScopeDir removes the wrapper folder of a deleted task on this
-// machine. Best effort: a folder left behind holds no state, and the sweep
-// removes it later.
+// machine. Best effort: the sweep removes a folder left behind later.
 func (o *Orchestrator) removeTaskScopeDir(taskID string) {
 	data := strings.TrimSpace(o.conf().Storage.DataDir)
 	name := fsSafe(taskID)

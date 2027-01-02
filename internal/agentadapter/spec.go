@@ -18,13 +18,19 @@ import (
 	"sync"
 )
 
-// ProtocolTerminal is the transport supported by custom adapters.
-const ProtocolTerminal = "terminal"
+// How Delta Agent and the agent talk.
+const (
+	// ProtocolTerminal is through the agent's own screen.
+	ProtocolTerminal = "terminal"
+	// ProtocolACP is over the Agent Client Protocol, on stdin and stdout.
+	ProtocolACP = "acp"
+)
 
 // Declarative transcript formats.
 const (
 	TranscriptFormatNone  = ""
 	TranscriptFormatJSONL = "jsonl"
+	TranscriptFormatACP   = "acp"
 )
 
 // Spec is the declarative descriptor for one agent CLI adapter. It can be
@@ -169,6 +175,9 @@ func (s Spec) Normalize() Spec {
 	out.Transcript.Format = strings.ToLower(strings.TrimSpace(out.Transcript.Format))
 	out.Transcript.PathTemplate = strings.TrimSpace(out.Transcript.PathTemplate)
 	out.Transcript.SessionGlob = strings.TrimSpace(out.Transcript.SessionGlob)
+	if out.Protocol == ProtocolACP && out.Transcript.Format == TranscriptFormatNone {
+		out.Transcript.Format = TranscriptFormatACP
+	}
 	out.Dialog.Layout = strings.ToLower(strings.TrimSpace(out.Dialog.Layout))
 	out.Dialog.AllowLabels = trimSlice(out.Dialog.AllowLabels)
 	out.Launch.SessionIDFlag = strings.TrimSpace(out.Launch.SessionIDFlag)
@@ -238,11 +247,21 @@ func (s Spec) Validate() error {
 	if !kindRE.MatchString(n.Kind) {
 		return fmt.Errorf("agentadapter: kind %q must match [a-z][a-z0-9_-]{0,31}", n.Kind)
 	}
-	if n.Protocol != ProtocolTerminal {
-		return fmt.Errorf("agentadapter[%s]: protocol %q must be %q", n.Kind, n.Protocol, ProtocolTerminal)
+	switch n.Protocol {
+	case ProtocolTerminal:
+	case ProtocolACP:
+		if err := n.validateACP(); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("agentadapter[%s]: protocol %q must be %q or %q", n.Kind, n.Protocol, ProtocolTerminal, ProtocolACP)
 	}
 	switch n.Transcript.Format {
 	case TranscriptFormatNone, TranscriptFormatJSONL:
+	case TranscriptFormatACP:
+		if !n.IsACP() {
+			return fmt.Errorf("agentadapter[%s]: transcript.format %q needs protocol %q", n.Kind, TranscriptFormatACP, ProtocolACP)
+		}
 	default:
 		return fmt.Errorf("agentadapter[%s]: transcript.format %q must be %q or empty", n.Kind, n.Transcript.Format, TranscriptFormatJSONL)
 	}
@@ -260,21 +279,50 @@ func (s Spec) Validate() error {
 	return nil
 }
 
-// HasNativeTranscript reports whether the adapter supplies a declarative
-// JSONL transcript reader.
+// validateACP refuses what only an agent in a terminal has: over ACP the
+// protocol opens and resumes the session, and Delta Agent keeps its log.
+func (s Spec) validateACP() error {
+	for _, f := range []struct {
+		name string
+		set  bool
+	}{
+		{"launch.resume_args", len(s.Launch.ResumeArgs) > 0},
+		{"launch.session_id_flag", s.Launch.SessionIDFlag != ""},
+		{"transcript.path_template", s.Transcript.PathTemplate != ""},
+		{"transcript.session_glob", s.Transcript.SessionGlob != ""},
+		{"status", !s.Status.IsEmpty()},
+		{"dialog", !s.Dialog.IsEmpty()},
+	} {
+		if f.set {
+			return fmt.Errorf("agentadapter[%s]: %s has no use with protocol %q: remove it", s.Kind, f.name, ProtocolACP)
+		}
+	}
+	if s.Transcript.Format != TranscriptFormatACP {
+		return fmt.Errorf("agentadapter[%s]: transcript.format %q does not go with protocol %q", s.Kind, s.Transcript.Format, ProtocolACP)
+	}
+	return nil
+}
+
+// IsACP reports whether the agent is driven over the Agent Client Protocol.
+func (s Spec) IsACP() bool {
+	return strings.EqualFold(strings.TrimSpace(s.Protocol), ProtocolACP)
+}
+
+// HasNativeTranscript reports whether the adapter supplies a structured
+// transcript reader: a declarative JSONL one, or ACP.
 func (s Spec) HasNativeTranscript() bool {
-	return strings.EqualFold(strings.TrimSpace(s.Transcript.Format), TranscriptFormatJSONL)
+	return s.IsACP() || strings.EqualFold(strings.TrimSpace(s.Transcript.Format), TranscriptFormatJSONL)
 }
 
 // HasResume reports whether the adapter can resume a previous session.
 func (s Spec) HasResume() bool {
-	return len(s.Launch.ResumeArgs) > 0
+	return s.IsACP() || len(s.Launch.ResumeArgs) > 0
 }
 
 // HasApprovals reports whether the adapter can recognize and answer approval
-// dialogs using Dialog.AllowLabels.
+// dialogs: over ACP, or using Dialog.AllowLabels.
 func (s Spec) HasApprovals() bool {
-	return len(s.Dialog.AllowLabels) > 0
+	return s.IsACP() || len(s.Dialog.AllowLabels) > 0
 }
 
 // HasModelSelection reports whether the adapter exposes model or effort flags.

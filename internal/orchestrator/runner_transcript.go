@@ -268,6 +268,7 @@ func (o *Orchestrator) locateRunnerLogs(ctx context.Context, task model.Task, ru
 	if legacy {
 		return true
 	}
+	ref.ACPLogDir = acpLogDir(h, run)
 	ref.Home = h.rebase(o.agentReadHome())
 	dir, err := o.runnerClaudeConfigDir(ctx, h, task, run)
 	if err != nil {

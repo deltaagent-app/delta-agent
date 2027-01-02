@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"deltaagent.app/delta-agent/internal/agentbridge/fakeacp"
 	"deltaagent.app/delta-agent/internal/agentbridge/fakeclaude"
 	"deltaagent.app/delta-agent/internal/agentbridge/fakecodex"
 )
@@ -23,6 +24,9 @@ func TestMain(m *testing.M) {
 	}
 	if fakeclaude.IsCall(os.Args[1:]) {
 		os.Exit(fakeclaude.Main(os.Args[1:], os.Stdin, os.Stdout))
+	}
+	if fakeacp.IsCall(os.Args[1:]) {
+		os.Exit(fakeacp.Main(os.Args[1:], os.Stdin, os.Stdout))
 	}
 	os.Exit(m.Run())
 }
