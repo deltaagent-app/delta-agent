@@ -418,6 +418,13 @@ func (o *Orchestrator) runWithOpenCodeOn(ctx context.Context, h *host, dir strin
 		}
 		return append(append([]string{"env"}, env...), command(bin)...)
 	}
+	if o.containerEnabled() || h.box != nil {
+		release, err := o.takeOpenCodeHome(ctx, h)
+		if err != nil {
+			return nil, fmt.Errorf("opencode %s: waiting for another start in the same home: %w", what, err)
+		}
+		defer release()
+	}
 	if o.containerEnabled() {
 		// The session and model list belong to the container's OpenCode
 		// (its data lives in the container home), so ask it there. A

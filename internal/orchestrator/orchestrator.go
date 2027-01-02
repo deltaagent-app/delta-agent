@@ -283,6 +283,9 @@ type Orchestrator struct {
 	// are cached in claudeLoginOwners by the credential's hash.
 	claudeLoginProbe  func(ctx context.Context, method, value string) (claudeTokenOwner, error)
 	claudeLoginOwners sync.Map
+	// opencodeHomes holds one place per home OpenCode's own commands run in
+	// (takeOpenCodeHome).
+	opencodeHomes sync.Map
 	// prStatus caches the pull and merge request statuses read from gh,
 	// glab and az (see pullrequests.go). Its lock is a leaf.
 	prStatus     prStatusCache

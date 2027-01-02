@@ -149,7 +149,7 @@ func TestLaunchInBubblewrap(t *testing.T) {
 			if !strings.Contains(l.wrapper, sandbox.CommandExec) {
 				t.Errorf("wrapper:\n%s", l.wrapper)
 			}
-			if starts := l.fake.startArgs(); len(starts) != 1 || !hasArgs(starts[0], permissionLaunchFor("claude", mode).Args) {
+			if starts := l.fake.startArgs(); len(starts) != 1 || !hasArgs(starts[0], permissionLaunchFor("claude", model.PermissionFull).Args) {
 				t.Errorf("arguments %q", starts)
 			}
 			home := taskhome.AgentDir(l.dataDir, "claude")

@@ -155,7 +155,7 @@ func planTaskPermission(ctx context.Context, o *Orchestrator, p *actionPerson, i
 	case task.Status != model.TaskQueued:
 		return plan, conflict("the permission mode is set when a task starts, and this one is %s; only that of a queued task can change", strings.ReplaceAll(string(task.Status), "_", " "))
 	}
-	if err := o.checkPermissionForKind(task.AgentKind, mode); err != nil {
+	if err := o.checkPermissionForKind(ctx, task.ProjectID, task.AgentKind, mode); err != nil {
 		return plan, err
 	}
 	limit, err := o.taskPermissionLimit(ctx, *task)
@@ -769,7 +769,7 @@ func readTaskChoices(ctx context.Context, o *Orchestrator, p *actionPerson, inpu
 	out.Permission.Now, out.Permission.Limit = permissionModeOf(*task), limit.mode
 	if task.Status == model.TaskQueued && !task.IsQuestion() {
 		for _, m := range o.PermissionModes(ctx).Modes {
-			if limit.covers(m.ID) && o.checkPermissionForKind(task.AgentKind, m.ID) == nil {
+			if limit.covers(m.ID) && o.checkPermissionForKind(ctx, task.ProjectID, task.AgentKind, m.ID) == nil {
 				out.Permission.Modes = append(out.Permission.Modes, taskModeChoice{Mode: m.ID, Label: m.Label, Summary: m.Summary, Now: m.ID == out.Permission.Now})
 			}
 		}

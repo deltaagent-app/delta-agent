@@ -4287,6 +4287,7 @@ type SandboxRecipe = {
   api: SandboxRule;             // read | task
   ask_secrets: SandboxRule;     // secrets set to "always ask": none | ask | refuse
   tools: SandboxRule;           // connection tools: read | allowed_ask | allowed | all_but_ask | agent
+  web_search?: SandboxRule;     // the search the agent runs at its provider, past the hosts: none | provider; now agent = switched off by a setting of the agent's own program; absent = the agent has none, or an older run
   credentials: { kind: "sign_in" | "run_token" | "connection"; name?: string }[]; // names, never values
   limits: { cpus?: string; memory_max?: string; memory_high?: string; swap_max?: string };
   network?: "direct";           // no control per host; absent = through the gateway

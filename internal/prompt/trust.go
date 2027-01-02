@@ -7,13 +7,38 @@ import (
 	"deltaagent.app/delta-agent/internal/model"
 )
 
-const (
-	agyTrustTitle    = "Accessing workspace"
-	agyTrustQuestion = "Do you trust the contents of this project?"
-	agyTrustBody     = "Antigravity CLI requires permission to read, edit, and execute files here."
-	agyTrustAllow    = "Yes, I trust this folder"
-	agyTrustDeny     = "No, exit"
-)
+// trustShape is how an agent draws its folder-trust dialog. The folder opens
+// the dialog's context and body is all that follows it.
+type trustShape struct {
+	title, question, body, allow, deny string
+}
+
+var trustShapes = map[string]trustShape{
+	"agy": {
+		title:    "Accessing workspace",
+		question: "Do you trust the contents of this project?",
+		body:     "Antigravity CLI requires permission to read, edit, and execute files here.",
+		allow:    "Yes, I trust this folder",
+		deny:     "No, exit",
+	},
+	// As Claude Code 2.1.358 draws it when it starts without its own checks.
+	"claude": {
+		question: "Trust this folder?",
+		body:     "Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions",
+		allow:    "Yes, I trust this folder",
+		deny:     "No, exit",
+	},
+	// In a subfolder Codex adds that the answer goes for the whole repository,
+	// which is another question.
+	"codex": {
+		title: "Folder access",
+		question: "Trust this folder? Codex can read, edit, and run files here, subject to your permission settings. " +
+			"Folder settings can run code automatically, even without a model request. " +
+			"Continue only if you trust these files. Your trust decision will be saved.",
+		allow: "Trust and continue",
+		deny:  "Back to Agent Command Center",
+	},
+}
 
 // FolderTrust holds the details of a recognised agent folder-trust dialog.
 type FolderTrust struct {
@@ -24,16 +49,17 @@ type FolderTrust struct {
 }
 
 // ParseFolderTrust recognises an agent's folder-trust dialog when it is drawn
-// in the exact shape Delta Agent knows. Currently supported: Antigravity CLI.
+// in the exact shape Delta Agent knows.
 func ParseFolderTrust(agent string, d *model.Dialog) *FolderTrust {
-	if agent != "agy" || d == nil || d.Multi || len(d.Steps) > 0 || d.Layout != LayoutList {
+	shape, known := trustShapes[agent]
+	if !known || d == nil || d.Multi || len(d.Steps) > 0 || d.Layout != LayoutList {
 		return nil
 	}
-	if d.Title != agyTrustTitle || d.Question != agyTrustQuestion {
+	if d.Title != shape.title || d.Question != shape.question {
 		return nil
 	}
-	folder, body, ok := strings.Cut(d.Context, "\n\n")
-	if !ok || strings.Join(strings.Fields(body), " ") != agyTrustBody {
+	folder, body, _ := strings.Cut(d.Context, "\n\n")
+	if strings.Join(strings.Fields(body), " ") != shape.body {
 		return nil
 	}
 	folder = strings.TrimSpace(folder)
@@ -43,8 +69,8 @@ func ParseFolderTrust(agent string, d *model.Dialog) *FolderTrust {
 	if len(d.Options) != 2 {
 		return nil
 	}
-	allow := allowOption(d, agyTrustAllow)
-	deny := allowOption(d, agyTrustDeny)
+	allow := allowOption(d, shape.allow)
+	deny := allowOption(d, shape.deny)
 	if allow < 0 || deny < 0 || allow == deny {
 		return nil
 	}

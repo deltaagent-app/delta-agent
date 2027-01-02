@@ -24411,10 +24411,6 @@
     "defaultMessage": "Its model and the listed hosts; others are refused",
     "description": "Task page, sandbox: network rule. The list is under “Hosts and credentials”."
   },
-  "sandbox.otherHosts.webSearch": {
-    "defaultMessage": "The agent’s own web search is not limited yet: its provider does the searching.",
-    "description": "Note under the Network rule of a task's sandbox. Claude and Codex can search the web at their provider, outside the sandbox."
-  },
   "sandbox.personal.label": {
     "defaultMessage": "Your own files",
     "description": "Task page, sandbox: label of the person’s own agent instructions and skills."
@@ -24514,6 +24510,22 @@
   "sandbox.waiting": {
     "defaultMessage": "{count, plural, one {# rule below is not enforced yet: the line under it says what is planned.} other {# rules below are not enforced yet: the line under each says what is planned.}}",
     "description": "Task page, sandbox: second sentence of the first line."
+  },
+  "sandbox.webSearch.agentNote": {
+    "defaultMessage": "Switched off in the agent’s own settings. The sandbox itself cannot hold this.",
+    "description": "Note under the web search rule of a task’s sandbox. The search runs at the agent’s provider, so only a setting of the agent’s own program switches it off; an agent that starts its program again could leave that out."
+  },
+  "sandbox.webSearch.label": {
+    "defaultMessage": "Web search",
+    "description": "Label of a rule in a task’s sandbox: the web search the agent runs at its provider."
+  },
+  "sandbox.webSearch.none": {
+    "defaultMessage": "Off",
+    "description": "Value of the web search rule in a task’s sandbox: the agent cannot search the web at its provider."
+  },
+  "sandbox.webSearch.provider": {
+    "defaultMessage": "At the agent’s provider, past the hosts here",
+    "description": "Value of the web search rule in a task’s sandbox: the agent may search the web; its provider does the searching, so the list of hosts does not apply."
   },
   "sandbox.workspace.label": {
     "defaultMessage": "Workspace",
@@ -28879,6 +28891,10 @@
   "server.status.sandboxOpened": {
     "defaultMessage": "{destination} is open for this task.",
     "description": "Status line in a task's conversation, after a person allowed it. {destination} is a host and port."
+  },
+  "server.status.sandboxPermissions": {
+    "defaultMessage": "Permissions: {mode, select, read_only {Read only. Works in a sandbox where the workspace cannot be changed and only the agent’s model can be reached.} ask {Ask first. Works in its sandbox; you are asked about a new host, a push or a secret that asks.} sandbox {Sandboxed. Works in its sandbox; anything outside it is refused, never asked.} full {Full auto. Works in its sandbox and reaches the internet without asking.} other {{mode}}}",
+    "description": "Status line in a task's conversation when a run starts in Delta Agent's sandbox: the permission mode's label and what the sandbox lets the agent do. Each branch is a mode; keep the labels as the permission-mode field words them."
   },
   "server.status.sandboxPersonalSkipped": {
     "defaultMessage": "{count, plural, one {# of your own instruction or skill files stayed out of the sandbox} other {# of your own instruction and skill files stayed out of the sandbox}}: {files}. A file that can hold a sign-in, a link that leads elsewhere and a file that is too large are never copied.",

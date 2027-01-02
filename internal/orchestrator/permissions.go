@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -21,7 +22,8 @@ import (
 // A task runs its agent in one named mode. Delta Agent maps the mode onto the
 // CLI's own permission and sandbox controls at launch; the CLI enforces it.
 // The mapping below is the single source of truth: launches use it, GET
-// /api/permission-modes shows it, and the tests pin it. Verified against
+// /api/permission-modes shows it, and the tests pin it. A run in its project's
+// sandbox takes the row full in every mode (sandbox_cli.go). Verified against
 // Claude Code 2.1.339, codex-cli 0.174.0 and OpenCode 2.3.0.
 //
 //	mode       claude                               codex                                   opencode                                agy (Antigravity CLI)
@@ -785,23 +787,11 @@ func beyondProjectDefault(task model.Task, mode, own string) error {
 		truncate(task.Title, 120), permissionLabel(mode), permissionLabel(own))
 }
 
-// checkPermissionForKind rejects a mode a custom agent cannot take. Custom
-// agents have no mapping, so they always run with their own settings.
-func (o *Orchestrator) checkPermissionForKind(kind, mode string) error {
-	if mode == "" || mode == model.PermissionCLI {
-		return nil
-	}
-	if _, custom := o.conf().CustomAgent(strings.TrimSpace(kind)); custom {
-		return fmt.Errorf("%w: custom agent %q runs with its own settings; permission_mode must be %s",
-			ErrInvalid, kind, model.PermissionCLI)
-	}
-	return nil
-}
-
 // resolveTaskPermission decides a new task's mode. An explicit request wins;
 // otherwise the template's, the profile's, the parent task's and the creating
 // agent's own mode, then the project default for the kind of task. A custom
-// agent has no mapping and always runs with its own settings. An agent
+// agent has no mapping and runs with its own settings, except in a project with
+// the sandbox, which holds it to any mode. An agent
 // caller is held to its own task's mode, and one of Agent mode does not get a
 // template's.
 func (o *Orchestrator) resolveTaskPermission(ctx context.Context, in CreateTaskInput, kind string,
@@ -814,9 +804,9 @@ func (o *Orchestrator) resolveTaskPermission(ctx context.Context, in CreateTaskI
 		}
 		requested = m
 	}
-	if _, custom := o.conf().CustomAgent(kind); custom {
-		if err := o.checkPermissionForKind(kind, requested); err != nil {
-			return "", err
+	if _, custom := o.conf().CustomAgent(kind); custom && (project == nil || !project.Sandbox) {
+		if o.modeNeedsSandbox(kind, requested) {
+			return "", customModeError(kind, requested)
 		}
 		return model.PermissionCLI, nil
 	}
@@ -854,7 +844,8 @@ func permissionModeOf(task model.Task) string {
 	return task.PermissionMode
 }
 
-// runPermissionLaunch is what the run's mode adds to its launch. OpenCode's
+// runPermissionLaunch is what the run's mode adds to its launch, or the one
+// start every mode has in the sandbox (uncheckedLaunch). OpenCode's
 // --standalone and Antigravity CLI's --mode auto are added by launchArgs for
 // every run, so they are not repeated. A custom agent takes no permission
 // flags.
@@ -862,7 +853,10 @@ func (o *Orchestrator) runPermissionLaunch(run model.Run) permissionLaunch {
 	if _, custom := o.conf().CustomAgent(run.AgentKind); custom {
 		return permissionLaunch{}
 	}
-	pl := permissionLaunchFor(run.AgentKind, run.PermissionMode)
+	pl, ok := uncheckedLaunch(run)
+	if !ok {
+		pl = permissionLaunchFor(run.AgentKind, run.PermissionMode)
+	}
 	switch run.AgentKind {
 	case transcript.AgentOpenCode:
 		args := make([]string, 0, len(pl.Args))
@@ -889,9 +883,10 @@ func (o *Orchestrator) runPermissionLaunch(run model.Run) permissionLaunch {
 // libraryPermission is the permission mode a template or profile stores after
 // a write by c. stored is the row's current mode ("" inherits; "" on create).
 // An agent cannot change a row that already runs with more than its own mode,
-// nor set one above it. A custom agent kind keeps only the CLI's own
-// settings: an explicit other mode is refused, an inherited one dropped.
-func (o *Orchestrator) libraryPermission(ctx context.Context, c Caller, what, kind, stored string, in *string, creating bool) (string, error) {
+// nor set one above it. Without the project's sandbox a custom agent kind keeps
+// only the CLI's own settings: an explicit other mode is refused, an inherited
+// one dropped.
+func (o *Orchestrator) libraryPermission(ctx context.Context, c Caller, what, projectID, kind, stored string, in *string, creating bool) (string, error) {
 	if !creating {
 		if err := o.authorizePermissionEdit(ctx, c, what, stored); err != nil {
 			return "", err
@@ -910,11 +905,10 @@ func (o *Orchestrator) libraryPermission(ctx context.Context, c Caller, what, ki
 		}
 		mode = m
 	}
-	if _, custom := o.conf().CustomAgent(strings.TrimSpace(kind)); custom && mode != "" && mode != model.PermissionCLI {
-		if in != nil {
-			return "", o.checkPermissionForKind(kind, mode)
-		}
+	if err := o.checkPermissionForKind(ctx, projectID, kind, mode); errors.Is(err, ErrInvalid) && in == nil {
 		mode = ""
+	} else if err != nil {
+		return "", err
 	}
 	return mode, nil
 }
@@ -925,7 +919,7 @@ func (o *Orchestrator) libraryPermission(ctx context.Context, c Caller, what, ki
 // On create, and on an update that sends "", it comes from the template, then
 // the profile, then the project's unattended default. An absent field on
 // update keeps the stored mode. A custom agent kind only has the CLI's own
-// settings. An agent cannot change an automation that runs with more than
+// settings in a project without the sandbox. An agent cannot change an automation that runs with more than
 // its own task's mode, nor give one more.
 func (o *Orchestrator) automationPermission(ctx context.Context, c Caller, what, kind, stored string, in *string,
 	creating bool, tpl *model.Template, profile *model.AgentProfile, project *model.Project) (string, error) {
@@ -961,9 +955,9 @@ func (o *Orchestrator) automationPermission(ctx context.Context, c Caller, what,
 			mode = projectPermissionDefault(project, true)
 		}
 	}
-	if _, custom := o.conf().CustomAgent(strings.TrimSpace(kind)); custom {
-		if err := o.checkPermissionForKind(kind, requested); err != nil {
-			return "", err
+	if _, custom := o.conf().CustomAgent(strings.TrimSpace(kind)); custom && (project == nil || !project.Sandbox) {
+		if o.modeNeedsSandbox(kind, requested) {
+			return "", customModeError(kind, requested)
 		}
 		mode = model.PermissionCLI
 	}

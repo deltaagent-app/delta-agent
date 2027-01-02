@@ -114,6 +114,9 @@ func (o *Orchestrator) prepareRunnerContainerScope(ctx context.Context, h *host,
 	if !runnerMakesHome(h.rc.hello, run.Sandbox.HomeShared()) {
 		return nil, errTaskHomeOldRunner
 	}
+	if !runnerHoldsSearch(h.rc.hello.Has, run.AgentKind, run.Sandbox) {
+		return nil, errSandboxSearchOldRunner
+	}
 	binary := filepath.Base(o.agentBinary(run.AgentKind))
 	if binary == "" || binary == "." || binary == string(os.PathSeparator) {
 		return nil, fmt.Errorf("agent binary %q has no name", o.agentBinary(run.AgentKind))

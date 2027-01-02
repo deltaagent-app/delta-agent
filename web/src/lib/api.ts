@@ -477,6 +477,8 @@ export interface SandboxRecipe {
   api: SandboxRule;
   ask_secrets: SandboxRule;
   tools: SandboxRule;
+  /** The search the agent runs at its provider, past the hosts; absent without one. */
+  web_search?: SandboxRule;
   credentials: { kind: string; name?: string }[];
   limits: SandboxLimits;
   /** "direct" goes past the gateway: no host is then held back. */

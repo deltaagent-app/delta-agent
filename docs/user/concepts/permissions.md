@@ -28,7 +28,9 @@ reads them. Antigravity CLI is started with `--mode auto` on every run (before i
 flags, so Read only's `--mode plan` and Auto-edit's `--mode accept-edits`
 still follow it, while Sandboxed and Full auto do not repeat `--mode auto`)
 and gets its mode settings as a `--settings` JSON value. Custom agents always
-run with their own settings.
+run with their own settings. In a project that runs its tasks in
+[Delta Agent's sandbox](#the-sandbox-of-a-project) none of this applies: the
+sandbox holds every agent to its mode, custom agents too.
 
 Where a mode comes from, most specific first: the task (New task, Edit task,
 Start issue), its template, the task it follows up or was
@@ -100,6 +102,7 @@ whatever the agent's own settings say:
 | Network | The agent's model | The model and the listed hosts; another host asks you | The model and the listed hosts | Any public host, and the listed hosts |
 | Secrets set to "always ask" | None | Ask you | Refused | Ask you |
 | Push | None | Asks you | None; you push from the review | The task's own branch, in a worktree |
+| The agent's own web search | Off | On | Off | On |
 | Delta Agent itself | Reads only | What a task may do | What a task may do | What a task may do |
 
 Auto-edit and Agent's own settings follow Ask first. Delta Agent does not
@@ -108,9 +111,22 @@ connection. A task with a connection, or a secret it can read without asking,
 may hold a Git sign-in of its own, so its push rule is not enforced either. The
 task page shows the list under **Sandbox** and marks each rule that is not
 enforced yet.
-Two things are outside it for now: the web search of Claude and Codex, which
-their provider does, and the project's checks, which run with the server's
+The project's checks are outside it for now: they run with the server's
 `[container]` network.
+
+**One start for every mode.** Claude Code, Codex, OpenCode and Antigravity CLI
+start there with their own permission checks off, in every mode. So no agent asks
+you about a command or an edit: it can do what the table allows, and the sandbox
+refuses the rest. What an agent itself wants to know, a question or a plan, still
+comes to you. Agents you added get all modes too.
+
+**Web search.** Claude Code, Codex and Antigravity CLI search the web at their
+provider, past the list of hosts. Delta Agent switches that off in Read only and
+Sandboxed with the agent's own setting. This is the one rule the sandbox cannot
+hold by itself, and the task page says so.
+
+**Trusting the folder.** The first task of an agent in a project may ask whether
+you trust the folder. Your yes counts for the later tasks of that agent there.
 
 - Two engines carry the list out, with the same limits. With
   [container isolation](/docs/user/guides/container-isolation.md#container-isolation)
@@ -149,7 +165,7 @@ which tasks. A new home is empty, so a task downloads its packages again.
 - Claude Code warns once per home before it skips its permission checks. An
   admin can accept that once for the server under **Settings → Subscriptions →
   Advanced → Agent warnings**. Delta Agent records who did and when. Without it,
-  Claude tasks in Full auto stop at the warning.
+  Claude tasks in the sandbox stop at the warning, in every mode.
 
 **Hosts and limits.** Each project has its own, on the same page, and **New
 task → More options** changes them for one task. A change counts for the next

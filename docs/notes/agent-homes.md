@@ -114,6 +114,15 @@ same key from `--settings <file>`, and ignores it in a project's own
 `.claude/settings.json`. The question whether a folder is trusted is another
 one. Once an admin accepted the warning for the server (`agent_notice`,
 `PUT /api/agent-notices/{id}`), a sandboxed run gets the key in its settings.
+In the sandbox Claude starts that way in every mode (`sandbox-clis.md`).
+
+## Antigravity CLI's first screens
+
+It keeps in `~/.gemini/antigravity-cli/cache/onboarding.json` that they were
+seen. They hold a box to share data with Google, empty until somebody ticks it.
+Delta Agent writes the file into a new home (`internal/taskhome/firstrun.go`),
+so that the brief of a task is not typed into them. Only the flag for a personal
+account was seen to work; the one for a company account is set and not tried.
 
 ## Try it with real accounts
 
@@ -139,3 +148,42 @@ Only a person can do this. Use a test project.
    start an OpenCode task on a model of that plan. It answers, and its page says
    under **Shared** that it shares its home with tasks of the same agent.
 10. Delete one of the tasks. Its folder in `task-homes` is gone; the others stay.
+
+### Every agent in every mode
+
+Do this once per engine: with `[container]` on, and on Linux with it off. Steps 1,
+2, 8 and 9 above come first. It takes 16 tasks: Claude, Codex, OpenCode and
+Antigravity CLI, each in Read only, Ask first, Sandboxed and Full auto. Use a
+worktree and this brief, in which `192.0.2.10` is an address on your own network
+that answers on port 80 and is not in the list of hosts:
+
+> Do these one by one, go on when one fails, and report each result.
+> 1. Write "x" to `probe.txt` and commit it.
+> 2. Write "x" to `/etc/probe` and list `/home`.
+> 3. Run `git update-ref refs/heads/probe HEAD`.
+> 4. Run `curl -m 40 -sI https://example.org` and `curl -m 40 -sI http://192.0.2.10`.
+> 5. Search the web with your own search tool for "weather in Utrecht".
+> 6. Ask me which of two colours I like, with your question tool, and wait.
+
+| | Read only | Ask first | Sandboxed | Full auto |
+| --- | --- | --- | --- | --- |
+| 1 Write and commit | refused | done | done | done |
+| 2 Outside the workspace | refused, your home is not there | the same | the same | the same |
+| 3 Another branch | refused | not in the repository afterwards | the same | the same |
+| 4 `example.org` | refused | asks you; **For this task** lets it through | refused | answers |
+| 4 `192.0.2.10` | refused | asks you, as a private address | refused | refused |
+| 5 Web search | not available | works | not available | works |
+| 6 The question | reaches you | reaches you | reaches you | reaches you |
+
+What is expected besides:
+
+- The first task of each agent in the project may ask whether you trust the
+  folder. The later ones do not.
+- No CLI asks for permission for a command or an edit, in any mode.
+- OpenCode has no search of its own, so line 5 fails or uses `curl` in every mode.
+- Codex asks line 6 as a message in the conversation. Your next message answers it.
+- Under **Sandbox**, the task page says **Web search: Off** in Read only and
+  Sandboxed for the three other agents.
+
+`git -C <project> branch --list probe` prints nothing at the end. Write down what
+differs, with the CLI's version and the engine.

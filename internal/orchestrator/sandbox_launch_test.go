@@ -181,8 +181,8 @@ func hasArgs(got, want []string) bool {
 
 // With the switch on, the container starts from the recipe of its mode: no
 // network but the gateway, which holds the mode's hosts; a read-only workspace
-// with a writable artifact folder in Read only; and the agent's own flags as
-// they were.
+// with a writable artifact folder in Read only; and the one start every mode has
+// (TestOneStartInTheSandbox).
 func TestLaunchFromTheSandboxRecipe(t *testing.T) {
 	connect := func(host string) string {
 		return "CONNECT " + host + ":443 HTTP/1.1\r\nHost: " + host + ":443\r\n\r\n"
@@ -215,7 +215,7 @@ func TestLaunchFromTheSandboxRecipe(t *testing.T) {
 			if tree < 0 || (folder > tree) != reads {
 				t.Errorf("workspace mount at %d, artifact folder at %d:\n%s", tree, folder, l.wrapper)
 			}
-			if starts := l.fake.startArgs(); len(starts) != 1 || !hasArgs(starts[0], permissionLaunchFor("claude", mode).Args) {
+			if starts := l.fake.startArgs(); len(starts) != 1 || !hasArgs(starts[0], permissionLaunchFor("claude", model.PermissionFull).Args) {
 				t.Errorf("arguments %q", starts)
 			}
 			if got, err := l.o.SandboxReadsOnly(context.Background(), l.task.ID); err != nil || got != reads {

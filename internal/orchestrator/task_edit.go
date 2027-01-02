@@ -493,7 +493,8 @@ func (o *Orchestrator) planQueuedEdit(ctx context.Context, task model.Task, in E
 	}
 
 	// Permission mode: an explicit change, validated as at creation. A move
-	// to a custom agent drops to the CLI's own settings, the only mode it has.
+	// to a custom agent drops to the CLI's own settings, the only mode it has
+	// outside the sandbox.
 	if in.PermissionMode != nil || kindChanged {
 		mode, explicit := permissionModeOf(task), false
 		if in.PermissionMode != nil {
@@ -505,13 +506,10 @@ func (o *Orchestrator) planQueuedEdit(ctx context.Context, task model.Task, in E
 				mode, explicit = m, true
 			}
 		}
-		if _, custom := o.conf().CustomAgent(kind); custom {
-			if explicit {
-				if err := o.checkPermissionForKind(kind, mode); err != nil {
-					return edit, nil, "", err
-				}
-			}
+		if err := o.checkPermissionForKind(ctx, task.ProjectID, kind, mode); errors.Is(err, ErrInvalid) && !explicit {
 			mode = model.PermissionCLI
+		} else if err != nil {
+			return edit, nil, "", err
 		}
 		mode, err := o.limitAgentPermission(ctx, in.caller, mode, explicit)
 		if err != nil {

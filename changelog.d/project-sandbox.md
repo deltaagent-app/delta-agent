@@ -40,3 +40,13 @@
   forced, and the agent never gets the Git sign-in. Sandboxed and Read only refuse
   without asking. A runner needs this version to ask. See
   [Questions from the sandbox](docs/user/concepts/permissions.md#questions-from-the-sandbox).
+- **No more permission questions inside the sandbox.** Claude Code, Codex, OpenCode
+  and Antigravity CLI start there with their own checks off in every mode, and the
+  sandbox alone holds the mode. An agent's own questions and plans still come to you.
+  Agents you added can use every mode there. In Read only and Sandboxed the web search
+  that Claude, Codex and Antigravity CLI do at their provider is switched off; that
+  rests on the agent's own setting, and the task page says so. You trust a project's
+  folder once per agent, not for every task. On a runner, Antigravity CLI in those two
+  modes needs this version. Accept Claude Code's warning about skipping permission
+  checks under **Agent warnings**, or each new home asks for it. See
+  [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).

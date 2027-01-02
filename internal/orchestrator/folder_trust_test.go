@@ -60,6 +60,9 @@ type agyTrustFake struct {
 
 type agyTrustPane struct {
 	folder string
+	// deaf is how many key presses it drops, as a CLI does that has only just
+	// drawn the dialog.
+	deaf   int
 	cursor int
 	status string
 }
@@ -193,6 +196,10 @@ func (f *agyTrustFake) handle(method string, params json.RawMessage) (any, any) 
 	case "agent.send_keys":
 		f.keys[target] = append(f.keys[target], slices.Clone(p.Keys))
 		for _, k := range p.Keys {
+			if pane.deaf > 0 {
+				pane.deaf--
+				continue
+			}
 			switch k {
 			case "up":
 				if pane.cursor > 0 {
@@ -354,6 +361,34 @@ func TestAgyFolderTrustRememberedAcrossWorktrees(t *testing.T) {
 	}
 }
 
+// A CLI can drop the key that moves the highlight. Nothing is confirmed then,
+// and the answer is given once more.
+func TestFolderTrustAnsweredAgainAfterADroppedKey(t *testing.T) {
+	fake := newAgyTrustFake(t)
+	o := newAgyTrustOrchestrator(t, fake)
+	ctx := context.Background()
+	repo := t.TempDir()
+	proj, err := o.st.CreateProject(ctx, model.Project{Name: "Alpha", Path: repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.st.GrantFolderTrust(ctx, proj.ID, transcript.AgentAgy, filepath.Clean(repo), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	wt := filepath.Join(t.TempDir(), "tsk_deaf")
+	d := addAgyTrustTask(t, o, fake, "tsk_deaf", proj.ID, repo, wt, wt, 1)
+	fake.mu.Lock()
+	fake.panes["agy-tsk_deaf"].deaf = 1
+	fake.mu.Unlock()
+	o.setPending("tsk_deaf", "run_tsk_deaf", prompt.Plain(agyTrustScreen(wt, 1)), d)
+	o.ruleAnswerWG.Wait()
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if got := fake.answers["agy-tsk_deaf"]; !slices.Equal(got, []int{0}) {
+		t.Fatalf("answers = %v, want one yes (keys %v)", got, fake.keys["agy-tsk_deaf"])
+	}
+}
+
 func TestAgyFolderTrustNotRememberedOnDenyUnfiledOrMismatch(t *testing.T) {
 	fake := newAgyTrustFake(t)
 	o := newAgyTrustOrchestrator(t, fake)
@@ -461,6 +496,66 @@ func TestSameWorkspacePath(t *testing.T) {
 	} {
 		if got := sameWorkspacePath(tc.shown, tc.workdir); got != tc.want {
 			t.Errorf("%s: sameWorkspacePath(%q, %q) = %v, want %v", tc.name, tc.shown, tc.workdir, got, tc.want)
+		}
+	}
+}
+
+// Claude Code and Codex remember a trusted folder themselves, so an answer to
+// them is remembered for the project only where a sandbox keeps them from it.
+func TestFolderTrustOfOtherAgentsOnlyInTheSandbox(t *testing.T) {
+	o := newAgyTrustOrchestrator(t, newAgyTrustFake(t))
+	ctx := context.Background()
+	repo := t.TempDir()
+	for _, tc := range []struct{ kind, fixture string }{
+		{transcript.AgentClaude, "claude_358_trust.ansi"},
+		{transcript.AgentCodex, "codex_trust.ansi"},
+	} {
+		raw, err := os.ReadFile(filepath.Join("..", "prompt", "testdata", tc.fixture))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := prompt.Parse(tc.kind, string(raw))
+		shown := prompt.ParseFolderTrust(tc.kind, d)
+		if shown == nil {
+			t.Fatalf("%s: not recognised: %+v", tc.kind, d)
+		}
+		proj, err := o.st.CreateProject(ctx, model.Project{Name: tc.kind, Path: repo})
+		if err != nil {
+			t.Fatal(err)
+		}
+		live := func(id string, recipe *model.SandboxRecipe) liveAgent {
+			task := model.Task{ID: id, ProjectID: proj.ID, AgentKind: tc.kind, RepoPath: repo, Worktree: true, Status: model.TaskNeedsInput}
+			run := model.Run{ID: "run_" + id, TaskID: id, AgentKind: tc.kind, WorktreePath: shown.Path, Sandbox: recipe}
+			o.mu.Lock()
+			o.active[id] = &activeRun{task: task, run: run, lastStatus: "blocked"}
+			o.mu.Unlock()
+			return liveAgent{taskID: id, runID: run.ID, kind: tc.kind}
+		}
+		trusted := func() bool {
+			has, err := o.st.HasFolderTrust(ctx, proj.ID, tc.kind, filepath.Clean(repo))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return has
+		}
+		o.maybeRememberFolderTrust(ctx, live("tsk_out_"+tc.kind, nil), d, shown.Allow)
+		if trusted() {
+			t.Errorf("%s: remembered without a sandbox", tc.kind)
+		}
+		in := live("tsk_in_"+tc.kind, &model.SandboxRecipe{Version: 1})
+		o.maybeRememberFolderTrust(ctx, in, d, 1-shown.Allow)
+		if trusted() {
+			t.Errorf("%s: a no was remembered as a yes", tc.kind)
+		}
+		o.maybeRememberFolderTrust(ctx, in, d, shown.Allow)
+		if !trusted() {
+			t.Errorf("%s: not remembered in the sandbox", tc.kind)
+		}
+		if claim, outcome := o.claimFolderTrust("tsk_out_"+tc.kind, "run_tsk_out_"+tc.kind, proj.ID, d); outcome != ruleNone || claim != nil {
+			t.Errorf("%s: answered without a sandbox", tc.kind)
+		}
+		if claim, outcome := o.claimFolderTrust(in.taskID, in.runID, proj.ID, d); outcome != ruleClaimed || claim.folderTrust.Allow != shown.Allow {
+			t.Errorf("%s: not answered in the sandbox: %v", tc.kind, outcome)
 		}
 	}
 }

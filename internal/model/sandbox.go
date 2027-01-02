@@ -34,6 +34,10 @@ type SandboxRecipe struct {
 	// project's connections.
 	AskSecrets SandboxRule `json:"ask_secrets"`
 	Tools      SandboxRule `json:"tools"`
+	// WebSearch is the web search the agent runs at its provider, past the
+	// list of hosts. Only a setting of the agent's own program can switch it
+	// off. Absent for an agent without one, and on older runs.
+	WebSearch *SandboxRule `json:"web_search,omitempty"`
 
 	// Credentials names what the run holds.
 	Credentials []SandboxCredential `json:"credentials"`
@@ -81,6 +85,9 @@ const (
 	// the private network's.
 	SandboxPublic  = "public"
 	SandboxAnyHost = "any"
+	// SandboxProvider: it runs at the agent's provider, out of the sandbox's
+	// sight.
+	SandboxProvider = "provider"
 	// SandboxAgent: nothing outside the agent's own program holds it.
 	SandboxAgent = "agent"
 )
@@ -173,6 +180,12 @@ func (r *SandboxRecipe) Access(part string) string {
 		}
 	}
 	return ""
+}
+
+// SearchOff reports whether the run's agent starts with its provider's web
+// search switched off.
+func (r *SandboxRecipe) SearchOff() bool {
+	return r != nil && r.WebSearch != nil && r.WebSearch.Want == SandboxNone
 }
 
 // OwnGit reports whether the run has a Git folder of its own, with its own
