@@ -14,6 +14,7 @@ import (
 
 	"deltaagent.app/delta-agent/internal/confine"
 	"deltaagent.app/delta-agent/internal/container"
+	"deltaagent.app/delta-agent/internal/container/containertest"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 )
 
@@ -191,14 +192,7 @@ func TestRunnerGitWorksAfterAContainer(t *testing.T) {
 //
 //	CONTAINER_LIVE=docker CONTAINER_LIVE_IMAGE=alpine:3.20 go test -run TestLiveGitMounts ./internal/runner
 func TestLiveGitMounts(t *testing.T) {
-	engine, image := os.Getenv("CONTAINER_LIVE"), os.Getenv("CONTAINER_LIVE_IMAGE")
-	if engine == "" || image == "" {
-		t.Skip("set CONTAINER_LIVE=docker or podman and CONTAINER_LIVE_IMAGE to run real containers")
-	}
-	rt, err := container.Find(t.Context(), engine)
-	if err != nil {
-		t.Fatal(err)
-	}
+	rt, image := containertest.Engine(t)
 	for _, tc := range []struct {
 		name   string
 		linked bool
@@ -247,6 +241,45 @@ func TestLiveGitMounts(t *testing.T) {
 			}
 			if status, code := call(t, r, runnerapi.PathGitStatus, runnerapi.RepoRequest{Repo: dir}); status != http.StatusOK {
 				t.Errorf("status afterwards: %d %q", status, code)
+			}
+		})
+	}
+}
+
+// TestLiveConfigAfterHostChange changes the repository's config on the host
+// while a container has it mounted read-only. git replaces the file, the mount
+// then drops off, and the container can write it. What it writes there runs
+// nothing on the host. Run it as TestLiveGitMounts.
+func TestLiveConfigAfterHostChange(t *testing.T) {
+	containertest.Engine(t)
+	for _, linked := range []bool{true, false} {
+		t.Run(map[bool]string{true: "worktree", false: "plain folder"}[linked], func(t *testing.T) {
+			r := testRunner(t)
+			r.opts.DataDir = t.TempDir()
+			repo, dir, _ := guardedRepo(t, r, linked)
+			base := strings.TrimSpace(git(t, repo, "rev-parse", "main"))
+			tree := strings.TrimSpace(git(t, repo, "rev-parse", "main^{tree}"))
+			mounts, err := r.containerMounts(t.Context(), dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			marker := filepath.Join(dir, "ran")
+			containertest.Start(t, dir, mounts).TakeConfig(filepath.Join(repo, ".git", "config"), marker, func() {
+				git(t, repo, "config", "user.name", "Someone")
+			})
+			for _, when := range []string{"during the run", "after the next start"} {
+				for _, c := range gitCalls(repo, dir, base, tree) {
+					_, code := call(t, r, c.path, c.req)
+					if _, err := os.Lstat(marker); err == nil {
+						t.Errorf("%s: %s ran a planted command", when, c.name)
+						_ = os.Remove(marker)
+					}
+					if c.name != "push" && c.name != "merge" && code != "repository_changed" {
+						t.Errorf("%s: %s: code %q, want repository_changed", when, c.name, code)
+					}
+				}
+				// The next container's start does not accept it.
+				_, _ = r.containerMounts(t.Context(), dir)
 			}
 		})
 	}

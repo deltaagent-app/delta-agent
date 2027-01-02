@@ -268,15 +268,13 @@ reason and a file under `git-guard` in the data directory.
   outside those folders and name that one in the setting.
 
 With [container isolation](/docs/user/guides/container-isolation.md) or a
-[separate agent user](/docs/user/guides/agent-user.md), hooks that the agent can
-write do not run when Delta Agent commits, merges or pushes. That includes hooks
-kept in the repository's files, such as Husky's. Under the agent user those are
-all hooks but Git LFS's. The server's log names each one.
-They still run for you and for the agent.
+[separate agent user](/docs/user/guides/agent-user.md), no hook runs when Delta
+Agent commits, merges or pushes, except Git LFS's. The server's log names each
+one it left out. They still run for you and for the agent.
 
 Git that Delta Agent runs there can write only in the repository, the task's
-folder and a temporary folder, and so can a hook or filter that it starts. One
-that fails with *Permission denied* because it keeps a cache or a log in your
+folder and a temporary folder, and so can a Git filter that it starts. One that
+fails with *Permission denied* because it keeps a cache or a log in your
 home folder needs another place for it: `$TMPDIR` works. Your credential helper,
 ssh and GnuPG are not limited. This needs Linux 5.19 or later with Landlock.
 Elsewhere Delta Agent looks for links that lead out of the Git folder before each

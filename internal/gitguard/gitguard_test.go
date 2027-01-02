@@ -97,9 +97,9 @@ func restart(t *testing.T, s *Store) {
 	}
 }
 
-// An agent under another user can write the config and the hooks: what it
-// adds there that names a program is refused, or not run, until a person
-// accepts it.
+// An isolated agent can write the config and the hooks, in a container too once
+// the host replaced a file it has mounted read-only: what it adds there that
+// names a program is refused, or not run, until a person accepts it.
 func TestWritableConfigAndHooks(t *testing.T) {
 	repo, tree, s := testRepo(t)
 	planted, marker := script(t)
@@ -108,7 +108,7 @@ func TestWritableConfigAndHooks(t *testing.T) {
 	write(t, filepath.Join(repo, ".git", "info", "attributes"), "*.txt filter=mine\n", 0o644)
 	hooks := filepath.Join(repo, ".git", "hooks")
 	write(t, filepath.Join(hooks, "post-commit"), "#!/bin/sh\ntouch '"+marker+"'\n", 0o755)
-	r, err := s.Isolate(t.Context(), tree, Options{ConfigWritable: true})
+	r, err := s.Isolate(t.Context(), tree)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,25 +145,36 @@ func TestWritableConfigAndHooks(t *testing.T) {
 		t.Fatal("a planted command ran")
 	}
 
-	// A person who made the change deletes the record the error names.
-	run(t, repo, "config", "core.sshCommand", "ssh -v")
-	_, err = guarded(t, tree, "status")
-	record := registry.sharedAt(filepath.Join(repo, ".git")).file()
-	if !errors.Is(err, ErrChanged) || !strings.Contains(err.Error(), record) {
-		t.Fatalf("status = %v, want an error that names %s", err, record)
-	}
-	if err := os.Remove(record); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := guarded(t, tree, "status"); err != nil {
-		t.Fatalf("status after accepting: %v %s", err, out)
+	// A person who made the change deletes the record the error names. The next
+	// thing to happen is a command, or a run, whose start alone accepts nothing.
+	for _, value := range []string{"ssh -v", "ssh -vv"} {
+		run(t, repo, "config", "core.sshCommand", value)
+		if _, err := s.Isolate(t.Context(), tree); err != nil {
+			t.Fatal(err)
+		}
+		_, err = guarded(t, tree, "status")
+		record := registry.sharedAt(filepath.Join(repo, ".git")).file()
+		if !errors.Is(err, ErrChanged) || !strings.Contains(err.Error(), record) {
+			t.Fatalf("status = %v, want an error that names %s", err, record)
+		}
+		if err := os.Remove(record); err != nil {
+			t.Fatal(err)
+		}
+		if value == "ssh -vv" {
+			if _, err := s.Isolate(t.Context(), tree); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if out, err := guarded(t, tree, "status"); err != nil {
+			t.Fatalf("status after accepting: %v %s", err, out)
+		}
 	}
 }
 
 // The records outlive the process.
 func TestRecordsAreReadAgain(t *testing.T) {
 	repo, tree, s := testRepo(t)
-	if _, err := s.Isolate(t.Context(), tree, Options{}); err != nil {
+	if _, err := s.Isolate(t.Context(), tree); err != nil {
 		t.Fatal(err)
 	}
 	restart(t, s)
@@ -175,7 +186,7 @@ func TestRecordsAreReadAgain(t *testing.T) {
 	if _, err := guarded(t, tree, "status"); !errors.Is(err, ErrChanged) {
 		t.Fatalf("status = %v, want ErrChanged", err)
 	}
-	if _, err := s.Isolate(t.Context(), tree, Options{}); !errors.Is(err, ErrChanged) {
+	if _, err := s.Isolate(t.Context(), tree); !errors.Is(err, ErrChanged) {
 		t.Fatalf("Isolate = %v, want ErrChanged", err)
 	}
 	// Another folder at the path, as after the task was removed, is new.
@@ -185,7 +196,7 @@ func TestRecordsAreReadAgain(t *testing.T) {
 	if err := os.Mkdir(tree, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Isolate(t.Context(), tree, Options{}); err != nil {
+	if _, err := s.Isolate(t.Context(), tree); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -220,13 +231,13 @@ func TestAdoptWorktreesFromBefore(t *testing.T) {
 	}
 }
 
-// A config file per checkout is the one place a container's agent can still
-// write configuration; it is audited, and protected when it is in use.
+// A config file per checkout is mounted read-only when it is in use, and
+// audited as the shared one is.
 func TestConfigPerWorktree(t *testing.T) {
 	repo, tree, s := testRepo(t)
 	planted, marker := script(t)
 	run(t, repo, "config", "extensions.worktreeConfig", "true")
-	r, err := s.Isolate(t.Context(), tree, Options{})
+	r, err := s.Isolate(t.Context(), tree)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +265,7 @@ func TestConfigPerWorktree(t *testing.T) {
 // agent makes there is audited as a whole.
 func TestFoldersInsideAWorkspace(t *testing.T) {
 	repo, tree, s := testRepo(t)
-	if _, err := s.Isolate(t.Context(), tree, Options{}); err != nil {
+	if _, err := s.Isolate(t.Context(), tree); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(repo, filepath.Join(tree, "out")); err != nil {
@@ -285,7 +296,7 @@ func TestFoldersInsideAWorkspace(t *testing.T) {
 func TestRepositoryMadeDuringATask(t *testing.T) {
 	_, _, s := testRepo(t)
 	dir := realPath(t.TempDir())
-	r, err := s.Isolate(t.Context(), dir, Options{})
+	r, err := s.Isolate(t.Context(), dir)
 	if err != nil || r.CommonDir != "" || len(r.Mounts) != 0 {
 		t.Fatalf("Isolate = %+v, %v", r, err)
 	}
@@ -299,11 +310,11 @@ func TestRepositoryMadeDuringATask(t *testing.T) {
 		t.Fatalf("status = %v, want ErrChanged; ran %v", err, exists(marker))
 	}
 	// The next run starts, with a repository the host keeps refusing.
-	if r, err := s.Isolate(t.Context(), dir, Options{}); err != nil || r.CommonDir != "" {
+	if r, err := s.Isolate(t.Context(), dir); err != nil || r.CommonDir != "" {
 		t.Fatalf("Isolate = %+v, %v", r, err)
 	}
 	run(t, dir, "config", "--unset", "core.fsmonitor")
-	if r, err := s.Isolate(t.Context(), dir, Options{}); err != nil || r.CommonDir != filepath.Join(dir, ".git") {
+	if r, err := s.Isolate(t.Context(), dir); err != nil || r.CommonDir != filepath.Join(dir, ".git") {
 		t.Fatalf("Isolate = %+v, %v; want the repository taken over", r, err)
 	}
 }
@@ -316,7 +327,7 @@ func TestMountsOfAPlainFolder(t *testing.T) {
 	if err := os.Symlink(repo, link); err != nil {
 		t.Fatal(err)
 	}
-	r, err := s.Isolate(t.Context(), link, Options{})
+	r, err := s.Isolate(t.Context(), link)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,7 +344,7 @@ func TestMountsOfAPlainFolder(t *testing.T) {
 
 func TestPrepareCLIKeepsTheEnvironmentsConfig(t *testing.T) {
 	_, tree, s := testRepo(t)
-	if _, err := s.Isolate(t.Context(), tree, Options{}); err != nil {
+	if _, err := s.Isolate(t.Context(), tree); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("GIT_CONFIG_COUNT", "1")
@@ -387,7 +398,7 @@ func TestRewrite(t *testing.T) {
 func TestForgetLeavesNothing(t *testing.T) {
 	repo, tree, s := testRepo(t)
 	for _, dir := range []string{repo, tree} {
-		if _, err := s.Isolate(t.Context(), dir, Options{}); err != nil {
+		if _, err := s.Isolate(t.Context(), dir); err != nil {
 			t.Fatal(err)
 		}
 	}

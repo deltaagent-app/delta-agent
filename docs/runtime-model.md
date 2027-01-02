@@ -393,12 +393,15 @@ keeps the short invariants; this is the full text they summarise.
   (`ErrRepositoryChanged`, API code `repository_changed`), for git and for the
   next run. In a folder an isolated agent had, git is told the repository
   instead of looking for it, runs no fsmonitor and no automatic cleanup, and
-  runs hooks through wrappers in `git-guard/hooks`. Configuration the agent
-  could write counts only when it names nothing to run (`harmlessKeys`), or was
-  there before the agent and names no file the agent can change (`agentFile`);
-  a hook it could write is left out with a warning in the log, unless it is Git
-  LFS's own, which runs from the checked text. That covers every file for the
-  agent user, and what no mount protects for a container.
+  runs no hook but Git LFS's own, from a copy of the checked text in
+  `git-guard/hooks`; any other is left out with a warning in the log. The
+  repository's configuration counts only when it names nothing to run
+  (`harmlessKeys`), or was there before the first agent and names no file an
+  agent can change (`agentFile`). A container gets the same rules as the agent
+  user. Its read-only mount of `config` is no boundary: `git config` or
+  `git push -u` on the host renames a new file over it, the kernel then drops
+  the mount, and the container can write the file. So a start accepts nothing
+  that was added since the first one.
   The agent can change a file between the check and git reading it, so git
   never opens the repository's own `config`: `GIT_COMMON_DIR` names a folder in
   `git-guard/common` with the checked settings as its `config` and links to the

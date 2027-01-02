@@ -24,7 +24,9 @@ type guardedTask struct {
 }
 
 // newGuardedTask makes the folder: a linked worktree, or the plain checkout.
-func newGuardedTask(t *testing.T, linked bool) *guardedTask {
+// config are settings the repository has before the agent gets it, key and
+// value in turn.
+func newGuardedTask(t *testing.T, linked bool, config ...string) *guardedTask {
 	t.Helper()
 	repo, bare, wt, branch := prRepo(t)
 	onGitHub(t, repo, "origin", bare)
@@ -63,7 +65,10 @@ func newGuardedTask(t *testing.T, linked bool) *guardedTask {
 	if g.baseTree, err = Snapshot(t.Context(), g.dir); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Isolate(t.Context(), g.dir, gitguard.Options{}); err != nil {
+	for i := 0; i+1 < len(config); i += 2 {
+		plainGit(t, repo, "config", config[i], config[i+1])
+	}
+	if _, err := store.Isolate(t.Context(), g.dir); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(g.dir, "a.txt"), "changed\n")
@@ -301,36 +306,30 @@ func TestListedCheckoutOfAnotherRepositoryIsNotEntered(t *testing.T) {
 	}
 }
 
-// The repository's own configuration keeps working in a folder that is pinned:
-// filters, and the hooks of a push and a merge.
-func TestGuardedTaskWorksAsBefore(t *testing.T) {
+// The repository's own filters keep working in a folder that is pinned. Its
+// hooks do not run: they mostly run files of the work tree, which the agent
+// writes, as this one does.
+func TestGuardedTaskWorksWithoutHooks(t *testing.T) {
 	for _, linked := range []bool{true, false} {
 		name := map[bool]string{true: "worktree", false: "plain folder"}[linked]
 		t.Run(name, func(t *testing.T) {
-			g := newGuardedTask(t, linked)
+			g := newGuardedTask(t, linked, "filter.up.clean", "tr a-z A-Z", "filter.up.smudge", "cat")
 			hookLog := filepath.Join(filepath.Dir(g.marker), "hooks.log")
+			writeFile(t, filepath.Join(g.dir, "test.sh"), "echo ran >> '"+hookLog+"'\n")
 			for _, h := range []string{"pre-push", "post-merge"} {
-				// The environment must not pin the hook's own git commands.
-				body := "#!/bin/sh\nother=$(mktemp -d)\ngit init -q \"$other\" && git -C \"$other\" rev-parse --absolute-git-dir >/dev/null || exit 1\n" +
-					"[ \"$(git -C \"$other\" rev-parse --show-toplevel)\" = \"$(cd \"$other\" && pwd -P)\" ] || exit 1\n" +
-					"[ -z \"$(git config core.hooksPath)\" ] || exit 1\n" +
-					"[ " + h + " = post-merge ] || git config --get-regexp '^remote[.]platform-' >/dev/null || exit 1\n" +
-					"rm -rf \"$other\"\necho " + h + " $(git rev-parse --show-toplevel) >> '" + hookLog + "'\n"
-				if err := os.WriteFile(filepath.Join(g.repo, ".git", "hooks", h), []byte(body), 0o755); err != nil {
+				if err := os.WriteFile(filepath.Join(g.repo, ".git", "hooks", h), []byte("#!/bin/sh\nexec sh ./test.sh\n"), 0o755); err != nil {
 					t.Fatal(err)
 				}
 			}
-			plainGit(t, g.repo, "config", "filter.up.clean", "tr a-z A-Z")
-			plainGit(t, g.repo, "config", "filter.up.smudge", "cat")
 			writeFile(t, filepath.Join(g.dir, ".gitattributes"), "*.up filter=up\n")
 			writeFile(t, filepath.Join(g.dir, "x.up"), "shout\n")
 
 			st, err := Status(t.Context(), g.dir)
-			if err != nil || st.Branch != g.branch || len(st.Entries) != 3 {
+			if err != nil || st.Branch != g.branch || len(st.Entries) != 4 {
 				t.Fatalf("status = %+v, %v", st, err)
 			}
 			diff, err := g.m.Diff(t.Context(), g.repo, g.dir, g.base)
-			if err != nil || len(diff.Files) != 4 {
+			if err != nil || len(diff.Files) != 5 {
 				t.Fatalf("diff = %+v, %v", diff, err)
 			}
 			if diff, err = SnapshotDiff(t.Context(), g.dir, g.baseTree); err != nil || !strings.Contains(diff.Patch, "+SHOUT") {
@@ -353,8 +352,8 @@ func TestGuardedTaskWorksAsBefore(t *testing.T) {
 			if err != nil || out.Method != MergeInCheckout {
 				t.Fatalf("merge = %+v, %v", out, err)
 			}
-			if got := readLog(t, hookLog); !strings.Contains(got, "pre-push") || !strings.Contains(got, "post-merge") {
-				t.Errorf("hooks ran: %q, want pre-push and post-merge", got)
+			if got := readLog(t, hookLog); got != "" {
+				t.Errorf("a hook ran a file of the work tree: %q", got)
 			}
 			if linked {
 				if err := g.m.Remove(t.Context(), g.repo, g.dir); err != nil || Exists(g.dir) {

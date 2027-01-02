@@ -26,7 +26,7 @@ func TestLiveLFS(t *testing.T) {
 			t.Setenv("GIT_CONFIG_GLOBAL", global)
 			write(t, filepath.Join(p.tree, ".gitattributes"), "*.bin filter=lfs\n", 0o644)
 			write(t, filepath.Join(p.tree, "x.bin"), "large\n", 0o644)
-			if _, err := s.Isolate(t.Context(), p.tree, Options{ConfigWritable: true}); err != nil {
+			if _, err := s.Isolate(t.Context(), p.tree); err != nil {
 				t.Fatal(err)
 			}
 			if place != "" {

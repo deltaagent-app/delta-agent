@@ -152,7 +152,7 @@ func TestLinksLeadNoWriteOutside(t *testing.T) {
 				var shared *Repo
 				if how != "plain git" {
 					var err error
-					if shared, err = s.Isolate(t.Context(), p.tree, Options{ConfigWritable: how != "container"}); err != nil {
+					if shared, err = s.Isolate(t.Context(), p.tree); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -232,7 +232,7 @@ func newPlanting(t *testing.T) (planting, *Store) {
 func TestSearchPassesOverOtherFolders(t *testing.T) {
 	t.Cleanup(confine.WithoutForTest())
 	p, s := newPlanting(t)
-	if _, err := s.Isolate(t.Context(), p.tree, Options{ConfigWritable: true}); err != nil {
+	if _, err := s.Isolate(t.Context(), p.tree); err != nil {
 		t.Fatal(err)
 	}
 	p.link(p.common+"/of-a-tool/link", "file", false)
@@ -260,7 +260,7 @@ func TestLinksInTheCheckoutLeadNoWriteOutside(t *testing.T) {
 				run(t, p.tree, "add", ".")
 				run(t, p.tree, "commit", "-q", "-m", "folder")
 				run(t, p.tree, "switch", "-q", "task")
-				if _, err := s.Isolate(t.Context(), p.tree, Options{ConfigWritable: true}); err != nil {
+				if _, err := s.Isolate(t.Context(), p.tree); err != nil {
 					t.Fatal(err)
 				}
 				p.link(filepath.Join(p.tree, "a.txt"), "file", false)
@@ -281,7 +281,7 @@ func TestLinksPlantedWhileGitRuns(t *testing.T) {
 		t.Skip("this system cannot keep git to a folder")
 	}
 	p, s := newPlanting(t)
-	if _, err := s.Isolate(t.Context(), p.tree, Options{ConfigWritable: true}); err != nil {
+	if _, err := s.Isolate(t.Context(), p.tree); err != nil {
 		t.Fatal(err)
 	}
 	before := p.outside()
@@ -322,7 +322,7 @@ func TestLinksPlantedWhileGitRuns(t *testing.T) {
 // The configuration git reads is in the store, where a link could lead too.
 func TestLinksToTheStore(t *testing.T) {
 	p, s := newPlanting(t)
-	if _, err := s.Isolate(t.Context(), p.tree, Options{ConfigWritable: true}); err != nil {
+	if _, err := s.Isolate(t.Context(), p.tree); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := guarded(t, p.tree, "status"); err != nil {
@@ -352,7 +352,7 @@ func TestLinkAtTheWorktreeConfig(t *testing.T) {
 	run(t, p.tree, "config", "extensions.worktreeConfig", "true")
 	p.link(p.own+"/config.worktree", "made", false)
 	before := p.outside()
-	if _, err := s.Isolate(t.Context(), p.tree, Options{}); err == nil {
+	if _, err := s.Isolate(t.Context(), p.tree); err == nil {
 		t.Error("the task starts with a link in the place of its configuration")
 	}
 	if p.outside() != before {
@@ -363,7 +363,7 @@ func TestLinkAtTheWorktreeConfig(t *testing.T) {
 // The limit does not cover modes, so git must not set any by name.
 func TestSharedRepositoryIsNotPassedOn(t *testing.T) {
 	p, s := newPlanting(t)
-	if _, err := s.Isolate(t.Context(), p.tree, Options{ConfigWritable: true}); err != nil {
+	if _, err := s.Isolate(t.Context(), p.tree); err != nil {
 		t.Fatal(err)
 	}
 	run(t, p.tree, "config", "core.sharedRepository", "0666")
@@ -381,7 +381,7 @@ func TestSharedRepositoryIsNotPassedOn(t *testing.T) {
 // The git that a forge's tool starts is held too.
 func TestLinksAndTheToolsGit(t *testing.T) {
 	p, s := newPlanting(t)
-	if _, err := s.Isolate(t.Context(), p.tree, Options{ConfigWritable: true}); err != nil {
+	if _, err := s.Isolate(t.Context(), p.tree); err != nil {
 		t.Fatal(err)
 	}
 	tool := filepath.Join(t.TempDir(), "tool")
@@ -423,7 +423,7 @@ func TestSignInIsRenewed(t *testing.T) {
 	write(t, global, "[credential \""+host.URL+"\"]\n\thelper = "+helper+"\n", 0o644)
 	t.Setenv("GIT_CONFIG_GLOBAL", global)
 	t.Setenv("GIT_TERMINAL_PROMPT", "0")
-	if _, err := s.Isolate(t.Context(), tree, Options{ConfigWritable: true}); err != nil {
+	if _, err := s.Isolate(t.Context(), tree); err != nil {
 		t.Fatal(err)
 	}
 	out, err := guarded(t, tree, "ls-remote", host.URL+"/a.git")
@@ -450,7 +450,7 @@ func TestSSHWritesInItsOwnFolder(t *testing.T) {
 		"for last; do :; done\neval \"$last\"\n", 0o755)
 	origin := filepath.Join(home, "it's.git")
 	run(t, tree, "clone", "-q", "--bare", tree, origin)
-	if _, err := s.Isolate(t.Context(), tree, Options{ConfigWritable: true}); err != nil {
+	if _, err := s.Isolate(t.Context(), tree); err != nil {
 		t.Fatal(err)
 	}
 	for name, set := range map[string]func(t *testing.T){
@@ -495,7 +495,7 @@ func TestCommitsAreSigned(t *testing.T) {
 	global := filepath.Join(home, "gitconfig")
 	write(t, global, "[gpg]\n\tprogram = "+program+"\n[commit]\n\tgpgsign = true\n[user]\n\tsigningkey = mine\n", 0o644)
 	t.Setenv("GIT_CONFIG_GLOBAL", global)
-	if _, err := s.Isolate(t.Context(), tree, Options{ConfigWritable: true}); err != nil {
+	if _, err := s.Isolate(t.Context(), tree); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := guarded(t, tree, "commit", "-q", "--allow-empty", "-m", "x"); err != nil {
