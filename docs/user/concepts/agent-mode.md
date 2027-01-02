@@ -840,8 +840,12 @@ on with. Nothing switches until you choose:
   itself after the reset. For any other, the thread asks you then whether it goes
   on.
 
-**What you keep.** A switch starts a new agent session, with the conversation so
-far as its brief; a long one is shortened. Changes in the task's folder or worktree
+**What you keep.** From one Claude Code account to another, the agent [keeps its
+session](/docs/user/concepts/usage-limits.md#keep-the-session-on-another-claude-code-account):
+everything in it goes to that account, and the note under the buttons says so. To
+start a new session there, use **Choose another…**. Any other switch starts a new
+agent session, with the conversation so far as its brief; a long one is
+shortened. Changes in the task's folder or worktree
 stay, committed or not. The old session ends, with whatever it still ran in the
 background.
 

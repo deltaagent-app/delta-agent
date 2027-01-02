@@ -359,7 +359,9 @@ the marker/hold/timeline rows and `task.switched`, resets task spend, and starts
 a fresh run with `Force` and a switch handoff. The handoff carries the
 conversation so far with the switch wording, the new run gets a
 `server.status.switchedStart` status line, and `run.starting` carries
-`switched`, `from` and `to`. Switching is a human gate and is refused while
+`switched`, `from` and `to`. Between Claude Code accounts the person can keep the
+session: its log is copied to the other account's folder and the new run resumes
+a copy of it (`task_switch_session.go`). Switching is a human gate and is refused while
 starting, admitted, moving, cleaning up or already switching. A new-run start
 failure returns `SwitchStartError` after the task has switched; old-run
 markers are suppressed while the switch is in flight.
@@ -1649,9 +1651,9 @@ arrow on the two-option folder-trust dialog lands on "No, exit". The highlight
 must still be on the option one read after it arrived before Enter is pressed.
 Raw `POST .../keys` remains a fallback.
 
-None of this applies to a run with the transport `app-server` (Codex over
-structured messages): its dialog is built from the request Codex sent
-(`codex_dialog.go`), the answer is a reply to that request, and `keys` takes
+None of this applies to a run with a `transport` (Codex or Claude Code over
+structured messages): its dialog is built from the request the agent sent
+(`codex_dialog.go`, `claude_dialog.go`), the answer is a reply to that request, and `keys` takes
 only Esc, as an interrupt.
 
 Some questions are not reported: herdr reads Claude's startup question "Allow

@@ -1,4 +1,4 @@
-import type { AgentAction, AgentDialog, AgentMessage, AgentTaskRef, DiffResult, LimitStop, ServerEvent, SwitchRecommendation, SwitchTaskInput, Task, ThreadNeeds } from "./api";
+import type { AgentAction, AgentDialog, AgentMessage, AgentTaskRef, DiffResult, LimitStop, ServerEvent, SwitchRecommendation, SwitchTaskInput, Task, TaskSwitchOptions, ThreadNeeds } from "./api";
 
 /* What the live task cards of an Agent chat go by (pages/agent/TaskCard.tsx).
    No React and no i18n, so node --test can import it (scripts/taskCards.test.mjs). */
@@ -188,9 +188,14 @@ export const waitsForReset = ({ stop, tasks }: LimitGroup, waits: readonly strin
   !stop.reset && tasks.every((task) => waits.includes(limitWait(task)));
 
 /** What a switch to the recommendation asks of the server. */
-export const switchInput = ({ kind, account, model, effort }: SwitchRecommendation): SwitchTaskInput => ({
+export const switchInput = ({ kind, account, model, effort }: SwitchRecommendation, keepSession: boolean): SwitchTaskInput => ({
   agent_kind: kind, ...(kind === "claude" ? { agent_account: account } : {}), agent_model: model, agent_effort: effort ?? "",
+  ...(keepSession ? { keep_session: true } : {}),
 });
+
+/** Whether a switch to the recommendation can keep the agent's session. */
+export const keepsSession = ({ recommended, subscriptions }: TaskSwitchOptions): boolean =>
+  subscriptions.some((sub) => sub.keeps_session && sub.kind === recommended?.kind && sub.account === recommended.account);
 
 /** How a task goes on where it is once its limit has reset: null when only its own page can. */
 export function goOnBy({ status, run }: Pick<Task, "status" | "run">): "message" | "retry" | null {

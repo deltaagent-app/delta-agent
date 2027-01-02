@@ -9,8 +9,8 @@ import (
 )
 
 // agentRoute is how the orchestrator drives a run's agent. terminalRoute
-// types into the agent's terminal app and reads its screen; codexRoute talks
-// to `codex app-server` (codex_session.go). Run.Transport names a run's route
+// types into the agent's terminal app and reads its screen; bridgeRoute
+// exchanges structured messages with it (bridge_session.go). Run.Transport names a run's route
 // for as long as it lives, and a run never changes to the other.
 //
 // A target is the agent's name or its pane id, as everywhere else.
@@ -42,20 +42,22 @@ type agentLaunch struct {
 	host   *host
 	scope  *taskScope
 	params herdr.AgentStartParams
+	// planUsage has a Claude run report its account's plan usage.
+	planUsage bool
 }
 
 // routeOf is the route a run uses.
 func (o *Orchestrator) routeOf(transport string) agentRoute {
-	if transport == model.TransportAppServer {
-		return codexRoute{o}
+	if transport != "" {
+		return bridgeRoute{o}
 	}
 	return terminalRoute{o}
 }
 
 // routeTo is the route of the live agent at target.
 func (o *Orchestrator) routeTo(target string) agentRoute {
-	if o.codexSession(target) != nil {
-		return codexRoute{o}
+	if o.bridgeSession(target) != nil {
+		return bridgeRoute{o}
 	}
 	return terminalRoute{o}
 }

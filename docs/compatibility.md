@@ -15,7 +15,7 @@ endpoints it reads.
 
 | Agent | Oldest supported | Newest tested | Recorded screens |
 | --- | --- | --- | --- |
-| Claude Code | 2.1.0 | 2.1.x | 35, recorded with 2.1 to 2.1.358 |
+| Claude Code | 2.1.0 | 2.1.x | 37, recorded with 2.1 to 2.1.358 |
 | Codex | 0.170.0 | 0.180.x | 37, recorded with 0.169 to 0.180.0 |
 | OpenCode | 2.0.0 | 2.7.x | 45, recorded with 2.0.32 to 2.7.0 |
 | Antigravity CLI | 1.6.0 | 1.6.x | 35, recorded with 1.6.1 to 1.6.7 |
@@ -78,6 +78,8 @@ was not recorded. Each is read by the tests of the packages named.
 | `claude_question_multi_cursor_submit` | Multiple-choice question, cursor on Submit | 2.1.325 | dialog parsing |
 | `claude_question_review` | Question review page before submitting | 2.1.325 | dialog parsing, agent status (built-in host), answers and rules |
 | `claude_question_single` | Single-choice question | 2.1.325 | dialog parsing, agent status (built-in host), answers and rules |
+| `claude_session_account` | Resumed session belongs to another account | 2.1.358 | dialog parsing, agent status (built-in host) |
+| `claude_session_copy` | Copy of a session to the account signed in now | 2.1.358 | dialog parsing, agent status (built-in host) |
 | `claude_trust` | Folder trust question | 2.1 | dialog parsing, agent status (built-in host), answers and rules |
 | `claude_write` | New file approval | 2.1.340 | dialog parsing |
 

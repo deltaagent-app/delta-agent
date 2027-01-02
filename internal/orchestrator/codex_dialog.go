@@ -11,7 +11,7 @@ import (
 	"strings"
 	"unicode"
 
-	"deltaagent.app/delta-agent/internal/codexbridge"
+	"deltaagent.app/delta-agent/internal/agentbridge"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/prompt"
 )
@@ -30,35 +30,104 @@ const (
 	codexAskTool        = "mcpServer/elicitation/request"
 )
 
-// codexPages are the answers given so far to a request of several questions,
+// askPages are the answers given so far to a request of several questions,
 // which are asked one at a time and sent together.
-type codexPages struct {
-	Request string                     `json:"request"`
-	Answers map[string]codexUserAnswer `json:"answers"`
+type askPages struct {
+	Request string               `json:"request"`
+	Answers map[string]askAnswer `json:"answers"`
 }
 
-type codexUserAnswer struct {
+type askAnswer struct {
 	Answers []string `json:"answers"`
 }
 
-// codexReply is what choosing an option does: it answers the request with
+// askReply is what choosing an option does: it answers the request with
 // result, or ends the turn.
-type codexReply struct {
+type askReply struct {
 	result    any
 	interrupt bool
+	// note is the result for an option chosen with a text.
+	note func(text string) any
 }
 
-// codexAsk is a request as a dialog, with what each of its options does.
-type codexAsk struct {
+// with is the reply of an option chosen with text, "" for none.
+func (r askReply) with(text string) askReply {
+	if text != "" && r.note != nil {
+		r.result, r.interrupt = r.note(text), false
+	}
+	return r
+}
+
+// agentAsk is a request as a dialog, with what each of its options does.
+type agentAsk struct {
 	id      json.RawMessage
 	dialog  model.Dialog
-	choices []codexReply
+	choices []askReply
 	// cancel is what dismissing the dialog does.
-	cancel codexReply
+	cancel askReply
 	// question is set for a page of questions, whose choices are made by
 	// answerPage.
-	question *codexQuestion
+	question *askQuestion
 	last     bool
+}
+
+// askQuestion is one question of a request that asks several.
+type askQuestion struct {
+	ID     string
+	Secret bool
+	// words are the answer in the agent's terms.
+	words func(labels []string, text string) []string
+	// reply answers the request with every answer given.
+	reply func(map[string]askAnswer) any
+}
+
+// pick checks an answer against the dialog and returns the options chosen.
+func (a *agentAsk) pick(ans DialogAnswer) ([]int, error) {
+	picked := ans.Selected
+	if picked == nil {
+		picked = []int{*ans.Option}
+	} else if !a.dialog.Multi {
+		return nil, fmt.Errorf("%w: selected is only valid for a multi-select dialog", ErrInvalid)
+	}
+	takesText := false
+	for _, i := range picked {
+		if i < 0 || i >= len(a.dialog.Options) {
+			return nil, fmt.Errorf("%w: option %d does not exist", ErrInvalid, i)
+		}
+		opt := a.dialog.Options[i]
+		switch {
+		case ans.Selected == nil && opt.Checked != nil:
+			return nil, fmt.Errorf("%w: use selected to check options of a multi-select dialog", ErrInvalid)
+		case ans.Selected != nil && opt.Checked == nil:
+			return nil, fmt.Errorf("%w: option %d is not a checkbox", ErrInvalid, i)
+		case opt.Input && ans.Text == "":
+			return nil, fmt.Errorf("%w: %q needs text", ErrInvalid, opt.Label)
+		}
+		takesText = takesText || opt.Input || opt.Note
+	}
+	if ans.Text != "" && !takesText {
+		return nil, fmt.Errorf("%w: what was chosen takes no text", ErrInvalid)
+	}
+	return picked, nil
+}
+
+// summary is the answer in words, for the conversation.
+func (a *agentAsk) summary(picked []int, text string) string {
+	if a.question != nil && a.question.Secret {
+		return "(not shown)"
+	}
+	var parts []string
+	for _, i := range picked {
+		part := a.dialog.Options[i].Label
+		if text != "" && (a.dialog.Options[i].Input || a.dialog.Options[i].Note) {
+			part += ": " + text
+		}
+		parts = append(parts, part)
+	}
+	if len(parts) == 0 {
+		return "(nothing selected)"
+	}
+	return strings.Join(parts, ", ")
 }
 
 type codexQuestion struct {
@@ -79,8 +148,8 @@ const (
 )
 
 // codexAskOf is req as a dialog, and nil for a request no person can answer.
-func codexAskOf(req codexbridge.Request, pages *codexPages) *codexAsk {
-	a := &codexAsk{id: req.ID}
+func codexAskOf(req agentbridge.Request, pages *askPages) *agentAsk {
+	a := &agentAsk{id: req.ID}
 	a.dialog.Layout, a.dialog.Cancelable = prompt.LayoutList, true
 	ok := false
 	switch req.Method {
@@ -104,7 +173,7 @@ func codexAskOf(req codexbridge.Request, pages *codexPages) *codexAsk {
 
 // fingerprint names this one request: the same command asked for again is
 // another dialog, which the terminal app's screen could not tell.
-func (a *codexAsk) fingerprint(req codexbridge.Request) string {
+func (a *agentAsk) fingerprint(req agentbridge.Request) string {
 	h := sha256.New()
 	for _, part := range [][]byte{[]byte(req.Method), req.ID, req.Params} {
 		h.Write(part)
@@ -116,7 +185,7 @@ func (a *codexAsk) fingerprint(req codexbridge.Request) string {
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
-func (a *codexAsk) option(label, hotkey string, c codexReply) {
+func (a *agentAsk) option(label, hotkey string, c askReply) {
 	a.dialog.Options = append(a.dialog.Options, model.DialogOption{
 		Index: len(a.dialog.Options), Label: label, Hotkey: hotkey,
 	})
@@ -124,7 +193,7 @@ func (a *codexAsk) option(label, hotkey string, c codexReply) {
 }
 
 // text is the dialog in plain text, for where its options cannot be shown.
-func (a *codexAsk) text() string {
+func (a *agentAsk) text() string {
 	var b strings.Builder
 	for _, part := range []string{a.dialog.Title, a.dialog.Question, a.dialog.Context} {
 		if part != "" {
@@ -137,7 +206,7 @@ func (a *codexAsk) text() string {
 	return strings.TrimSpace(tail(b.String(), pendingPromptChars))
 }
 
-func (a *codexAsk) command(req codexbridge.Request) bool {
+func (a *agentAsk) command(req agentbridge.Request) bool {
 	var p struct {
 		Kind        string          `json:"kind"`
 		ApprovalID  *string         `json:"approvalId"`
@@ -190,7 +259,7 @@ func (a *codexAsk) command(req codexbridge.Request) bool {
 	d.Context = context
 
 	allow := -1
-	a.cancel = codexReply{result: codexDecision("cancel")}
+	a.cancel = askReply{result: codexDecision("cancel")}
 	for _, decision := range available {
 		label, hotkey := codexDecisionLabel(decision, p.Network != nil)
 		if label == "" {
@@ -199,7 +268,7 @@ func (a *codexAsk) command(req codexbridge.Request) bool {
 		if bytes.Equal(bytes.TrimSpace(decision), []byte(`"accept"`)) {
 			allow = len(d.Options)
 		}
-		a.option(label, hotkey, codexReply{result: map[string]any{"decision": decision}})
+		a.option(label, hotkey, askReply{result: map[string]any{"decision": decision}})
 	}
 	// A rule reads the command, so it may answer only where the command is
 	// all that is asked, and known for certain.
@@ -327,7 +396,7 @@ func splitShellWords(s string) (words []string, ok bool) {
 	return words, quote == 0 && !escaped
 }
 
-func (a *codexAsk) edit(req codexbridge.Request) bool {
+func (a *agentAsk) edit(req agentbridge.Request) bool {
 	var p struct {
 		Reason    string `json:"reason"`
 		GrantRoot string `json:"grantRoot"`
@@ -363,17 +432,17 @@ func (a *codexAsk) edit(req codexbridge.Request) bool {
 		parts = append(parts, "Codex did not say which files.")
 	}
 	d.Context = strings.Join(parts, "\n\n")
-	a.option("Yes, proceed", "y", codexReply{result: codexDecision("accept")})
-	a.option("Yes, and don't ask again for these files", "a", codexReply{result: codexDecision("acceptForSession")})
-	a.option(codexNoLabel, "esc", codexReply{result: codexDecision("cancel")})
-	a.cancel = codexReply{result: codexDecision("cancel")}
+	a.option("Yes, proceed", "y", askReply{result: codexDecision("accept")})
+	a.option("Yes, and don't ask again for these files", "a", askReply{result: codexDecision("acceptForSession")})
+	a.option(codexNoLabel, "esc", askReply{result: codexDecision("cancel")})
+	a.cancel = askReply{result: codexDecision("cancel")}
 	if len(paths) > 0 && p.GrantRoot == "" && !slices.Contains(paths, "") {
 		d.Request = &model.DialogRequest{Kind: model.DialogRequestEdit, Paths: paths, Allow: 0}
 	}
 	return true
 }
 
-func (a *codexAsk) permissions(req codexbridge.Request) bool {
+func (a *agentAsk) permissions(req agentbridge.Request) bool {
 	var p struct {
 		Reason      string          `json:"reason"`
 		Permissions json.RawMessage `json:"permissions"`
@@ -387,8 +456,8 @@ func (a *codexAsk) permissions(req codexbridge.Request) bool {
 	if p.Reason != "" {
 		d.Context = "Reason: " + p.Reason + "\n\n" + d.Context
 	}
-	grant := func(permissions any, scope string) codexReply {
-		return codexReply{result: map[string]any{"permissions": permissions, "scope": scope}}
+	grant := func(permissions any, scope string) askReply {
+		return askReply{result: map[string]any{"permissions": permissions, "scope": scope}}
 	}
 	none := grant(map[string]any{}, "turn")
 	a.option("Yes, grant these permissions for this turn", "y", grant(p.Permissions, "turn"))
@@ -398,7 +467,7 @@ func (a *codexAsk) permissions(req codexbridge.Request) bool {
 	return true
 }
 
-func (a *codexAsk) elicitation(req codexbridge.Request) bool {
+func (a *agentAsk) elicitation(req agentbridge.Request) bool {
 	var p struct {
 		Server  string `json:"serverName"`
 		Mode    string `json:"mode"`
@@ -417,12 +486,12 @@ func (a *codexAsk) elicitation(req codexbridge.Request) bool {
 	if json.Unmarshal(req.Params, &p) != nil {
 		return false
 	}
-	act := func(action string, meta any) codexReply {
+	act := func(action string, meta any) askReply {
 		r := map[string]any{"action": action, "content": nil, "_meta": meta}
 		if action == "accept" {
 			r["content"] = map[string]any{}
 		}
-		return codexReply{result: r}
+		return askReply{result: r}
 	}
 	d := &a.dialog
 	d.Question = p.Message
@@ -470,19 +539,19 @@ func (a *codexAsk) elicitation(req codexbridge.Request) bool {
 	return true
 }
 
-func (a *codexAsk) detail(text string) {
+func (a *agentAsk) detail(text string) {
 	a.dialog.Options[len(a.dialog.Options)-1].Detail = text
 }
 
 // page is the first question of the request that has no answer yet.
-func (a *codexAsk) page(req codexbridge.Request, pages *codexPages) bool {
+func (a *agentAsk) page(req agentbridge.Request, pages *askPages) bool {
 	var p struct {
 		Questions []codexQuestion `json:"questions"`
 	}
 	if json.Unmarshal(req.Params, &p) != nil || len(p.Questions) == 0 {
 		return false
 	}
-	given := map[string]codexUserAnswer{}
+	given := map[string]askAnswer{}
 	if pages != nil && pages.Request == string(req.ID) {
 		given = pages.Answers
 	}
@@ -493,7 +562,16 @@ func (a *codexAsk) page(req codexbridge.Request, pages *codexPages) bool {
 		at = len(p.Questions) - 1
 	}
 	q := p.Questions[at]
-	a.question, a.last = &q, at == len(p.Questions)-1
+	a.question, a.last = &askQuestion{
+		ID: q.ID, Secret: q.IsSecret,
+		words: func(labels []string, text string) []string {
+			if text != "" {
+				labels = append(labels, "user_note: "+text)
+			}
+			return labels
+		},
+		reply: func(answers map[string]askAnswer) any { return map[string]any{"answers": answers} },
+	}, at == len(p.Questions)-1
 	d := &a.dialog
 	d.AgentAsks = true
 	d.Title, d.Question = fmt.Sprintf("Question %d/%d", at+1, len(p.Questions)), q.Question
@@ -503,40 +581,38 @@ func (a *codexAsk) page(req codexbridge.Request, pages *codexPages) bool {
 		}
 	}
 	for _, opt := range q.Options {
-		a.option(opt.Label, "", codexReply{})
+		a.option(opt.Label, "", askReply{})
 		a.detail(opt.Description)
 	}
 	switch {
 	case len(q.Options) == 0:
-		a.option("Type an answer", "", codexReply{})
+		a.option("Type an answer", "", askReply{})
 		d.Options[0].Input = true
 	case q.IsOther:
-		a.option(codexOtherLabel, "", codexReply{})
+		a.option(codexOtherLabel, "", askReply{})
 		a.detail("Optionally, add details")
 		d.Options[len(d.Options)-1].Note = true
 	}
-	a.cancel = codexReply{interrupt: true}
+	a.cancel = askReply{interrupt: true}
 	return true
 }
 
 // answerPage takes the answer to the question shown into the pages given so
 // far.
-func (a *codexAsk) answerPage(pages *codexPages, idx int, text string) *codexPages {
-	next := &codexPages{Request: string(a.id), Answers: map[string]codexUserAnswer{}}
+func (a *agentAsk) answerPage(pages *askPages, picked []int, text string) *askPages {
+	next := &askPages{Request: string(a.id), Answers: map[string]askAnswer{}}
 	if pages != nil && pages.Request == next.Request {
 		for k, v := range pages.Answers {
 			next.Answers[k] = v
 		}
 	}
-	opt := a.dialog.Options[idx]
-	answers := []string{}
-	if !opt.Input {
-		answers = append(answers, opt.Label)
+	labels := []string{}
+	for _, i := range picked {
+		if opt := a.dialog.Options[i]; !opt.Input {
+			labels = append(labels, opt.Label)
+		}
 	}
-	if text != "" {
-		answers = append(answers, "user_note: "+text)
-	}
-	next.Answers[a.question.ID] = codexUserAnswer{Answers: answers}
+	next.Answers[a.question.ID] = askAnswer{Answers: a.question.words(labels, text)}
 	return next
 }
 

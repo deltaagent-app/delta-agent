@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { VStack } from "@astryxdesign/core/VStack";
 import {
@@ -30,8 +31,9 @@ import { Icon } from "./Icon";
 /*
  * Switch a task that hit a usage limit to another subscription, model and
  * effort. Every subscription the server offers may be picked, and its own
- * model menu follows it; the switch starts a new agent session with the
- * conversation so far as its brief.
+ * model menu follows it. Between accounts of Claude Code the person chooses
+ * whether the agent keeps its session; any other switch starts a new one with
+ * the conversation so far as its brief.
  */
 
 function subscriptionKey(sub: SwitchSubscription): string {
@@ -111,6 +113,7 @@ export function SwitchTaskDialog({
   const [selectedKey, setSelectedKey] = useState("");
   const [model, setModel] = useState("");
   const [effort, setEffort] = useState("");
+  const [keep, setKeep] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const modelTouchedRef = useRef(false);
@@ -128,6 +131,7 @@ export function SwitchTaskDialog({
     setSelectedKey("");
     setModel("");
     setEffort("");
+    setKeep(true);
     modelTouchedRef.current = false;
     setError(null);
     // Only a new opening resets the form, not a refresh of the task.
@@ -183,6 +187,7 @@ export function SwitchTaskDialog({
         ...(selected.kind === "claude" ? { agent_account: selected.account } : {}),
         agent_model: targetModel,
         agent_effort: effort,
+        ...(selected.keeps_session && keep ? { keep_session: true } : {}),
       });
       toast.success(t("switchTaskDialog.toast.switched", { name }));
       onSwitched(updated);
@@ -301,7 +306,35 @@ export function SwitchTaskDialog({
                 }}
                 disabled={busy}
               />
-              <p className="confirm-note">{t("switchTaskDialog.note")}</p>
+              {selected?.keeps_session ? (
+                <RadioList
+                  label={t("switchTaskDialog.session.label")}
+                  value={keep ? "keep" : "new"}
+                  onChange={(next) => setKeep(next === "keep")}
+                  isDisabled={busy}
+                >
+                  <RadioListItem
+                    value="keep"
+                    align="first-line"
+                    label={t("switchTaskDialog.session.keep")}
+                    description={
+                      selected.current
+                        ? t("switchTaskDialog.session.keep.current")
+                        : t("switchTaskDialog.session.keep.shared", { account: selected.label })
+                    }
+                  />
+                  <RadioListItem
+                    value="new"
+                    align="first-line"
+                    label={t("switchTaskDialog.session.new")}
+                    description={t("switchTaskDialog.session.new.description")}
+                  />
+                </RadioList>
+              ) : null}
+              <p className="confirm-note">
+                {selected && !selected.keeps_session ? `${t("switchTaskDialog.note.newSession")} ` : ""}
+                {t("switchTaskDialog.note")}
+              </p>
             </>
           )}
           {error ? (

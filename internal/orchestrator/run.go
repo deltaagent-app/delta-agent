@@ -255,7 +255,7 @@ const resumedDeliveryMarker = "resumed"
 // closes the race where a Stop lands after the autostart goroutine was
 // scheduled. Resume is used by RetryTask only; a manual start always begins a
 // fresh agent session. Force starts a queued task whose account is out of
-// plan usage.
+// plan usage. A switch that keeps the session resumes too.
 type startOptions struct {
 	RequireQueued bool
 	Resume        bool
@@ -267,6 +267,10 @@ type startOptions struct {
 	// status line.
 	SwitchFrom string
 	SwitchTo   string
+	// keepSession is a switch whose person asked to keep the agent's session.
+	// With Resume it goes on under the new account, and Handoff is for the
+	// fresh run that follows when it cannot.
+	keepSession bool
 	// switchStart is set only by SwitchTask while its o.switching guard is
 	// held.
 	switchStart bool
@@ -499,10 +503,16 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		previous = &runs[len(runs)-1]
 	}
 	run := o.newStartRun(*task, len(runs)+1, previous, resumeFrom, now)
+	switchRetried := false
 	if resumeFrom == nil {
 		// The first fresh start after a move hands its agent the
 		// conversation so far (task_move.go).
 		run.Handoff = cmp.Or(o.questionHandoff(ctx, *task, runs), moveHandoff(runs))
+		if run.Handoff == "" && opts.Resume && !opts.switchStart && previous != nil && ranElsewhere(*task, *previous) {
+			// The switch went through but its start was refused.
+			run.Handoff = o.retriedSwitchHandoff(ctx, *task, runs)
+			switchRetried = true
+		}
 	}
 	if task.IsQuestion() {
 		// What it has to leave unchanged is the checkout as it is now, not
@@ -512,6 +522,10 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 	if opts.Handoff != "" {
 		// A switch hands over the conversation with its own wording.
 		run.Handoff = opts.Handoff
+	}
+	if opts.keepSession && run.Resumed {
+		// Unlike a retry, the agent is told to go on once it is ready.
+		run.PromptDeliveryID = ""
 	}
 	if err := o.startCreateRun(ctx, *task, att, &run); err != nil {
 		if errors.Is(err, errStartCancelled) {
@@ -602,6 +616,19 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		launch := *task
 		launch.AgentModel = run.AgentModel
 
+		// Claude Code without its terminal app starts a repository's hooks
+		// and MCP servers unasked. Where it would ask the person about them
+		// first, the run uses the terminal app, which does.
+		if run.Transport == model.TransportStreamJSON {
+			if asks := o.claudeAsksFirst(actx, mh, launch, run); asks != nil {
+				run.Transport = ""
+				if err := o.st.SetRunTransport(ctx, run.ID, ""); err != nil {
+					return o.failStart(ctx, task, run, att, "choose the terminal app: "+err.Error(), err)
+				}
+				o.appendRunStatus(ctx, taskID, run.ID, *asks, nil)
+			}
+		}
+
 		// Every attempt gets its own transient scope and wrapper: a fallback
 		// creates a new run id, so its unit cannot collide with the one whose
 		// start just failed.
@@ -673,7 +700,7 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		} else if resumeSkipped {
 			event["resume_skipped"] = "no_conversation"
 		}
-		if run.Handoff != "" {
+		if run.Handoff != "" && !run.Resumed {
 			// A fresh agent after a move or switch: its brief carries the
 			// conversation so far.
 			event["handoff"] = true
@@ -712,11 +739,16 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		if run.Handoff != "" {
 			// The conversation shows the latest run only: say on this one
 			// where it starts and what its agent was given.
-			if opts.switchStart {
-				o.appendRunStatus(ctx, taskID, run.ID, msgSwitchedStart, i18n.Args{"from": opts.SwitchFrom, "to": opts.SwitchTo})
-			} else if task.IsQuestion() && task.Question.Pending != "" {
+			switch args := (i18n.Args{"from": opts.SwitchFrom, "to": opts.SwitchTo}); {
+			case keepsSession(run):
+				o.appendRunStatus(ctx, taskID, run.ID, msgSwitchedKept, args)
+			case opts.keepSession, switchRetried, previous != nil && sessionNotTaken(*previous):
+				o.appendRunStatus(ctx, taskID, run.ID, msgSessionNotKept, nil)
+			case opts.switchStart:
+				o.appendRunStatus(ctx, taskID, run.ID, msgSwitchedStart, args)
+			case task.IsQuestion() && task.Question.Pending != "":
 				o.appendRunStatus(ctx, taskID, run.ID, msgQuestionNext, nil)
-			} else {
+			default:
 				o.appendRunStatus(ctx, taskID, run.ID, msgMovedStart, i18n.Args{"machine": o.machineName(ctx, task.RunnerID)})
 			}
 		}
@@ -799,6 +831,10 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			return o.failStart(ctx, task, run, att, "select model: "+err.Error(),
 				fmt.Errorf("select model: %w", err))
 		}
+		if keepsSession(run) {
+			run.AgentSessionID = newSessionUUID()
+			args = forkArgs(args, run.AgentSessionID)
+		}
 		// The project's connections reach the agent as an MCP config: a flag
 		// or an env var naming a private file, and for Codex env-backed -c
 		// overrides. A connection that cannot be delivered is skipped and
@@ -845,8 +881,8 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 				args, settings = append(args, hook...), nil
 			}
 		}
-		if run.RunnerID != "" && run.Transport == "" && o.wantsAppServer(run.AgentKind) {
-			o.appendRunStatus(ctx, taskID, run.ID, msgAppServerRunner, nil)
+		if want := o.wantedTransport(run.AgentKind); run.RunnerID != "" && want != "" && !runnerBridges(o.runnerConn(run.RunnerID), want) {
+			o.appendRunStatus(ctx, taskID, run.ID, msgAppServerRunner, i18n.Args{"agent": bridgeAgentOf(want).name()})
 		}
 		if run.PermissionMode != "" && run.PermissionMode != model.PermissionCLI {
 			o.appendStatusLine(ctx, taskID, run.ID, permissionStartStatus(run.PermissionMode))
@@ -897,6 +933,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		}
 		for k, v := range perm.Env {
 			env[k] = v
+		}
+		if run.Transport == model.TransportStreamJSON {
+			env[envClaudeStates] = "1"
 		}
 		if w := o.compactionWindow(launch, run); w > 0 {
 			switch run.AgentKind {
@@ -1011,6 +1050,7 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		}
 		agent, err := o.routeOf(run.Transport).start(actx, agentLaunch{
 			task: launch, run: run, host: mh, scope: scope, params: startParams,
+			planUsage: login != nil && login.method == model.LoginOAuthToken,
 		})
 		if err != nil && run.Transport != "" && o.startCheck(taskID, att) == startIntentNone && actx.Err() == nil {
 			// The reason is in the error, not on a screen that closes.
@@ -1080,7 +1120,7 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 				fallback = true
 				failed := run
 				run = o.newStartRun(*task, len(runs)+2, &failed, nil, time.Now().UTC())
-				run.Handoff = o.questionHandoff(ctx, *task, runs)
+				run.Handoff = cmp.Or(opts.Handoff, o.questionHandoff(ctx, *task, runs))
 				if err := o.startCreateRun(ctx, *task, att, &run); err != nil {
 					if errors.Is(err, errStartCancelled) {
 						return o.cancelStart(ctx, taskID, "")
@@ -1163,8 +1203,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		if cur, ok := o.active[taskID]; ok && cur.run.ID == run.ID {
 			// A resumed run never delivers the task prompt: the agent already
 			// has the thread. A blocked first-run dialog on resume is still
-			// handled by the normal approval path.
-			if !run.Resumed {
+			// handled by the normal approval path. One that keeps its session
+			// in a switch is told to go on.
+			if !run.Resumed || keepsSession(run) {
 				cur.initialPrompt = runDeliveryPrompt(*task, run)
 			}
 			cur.pending = pending
@@ -1263,7 +1304,7 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 	}
 	o.mu.Unlock()
 
-	if run.Resumed {
+	if run.Resumed && !keepsSession(run) {
 		// The agent already owns the conversation. Never resend the task
 		// prompt: leave a visible status line and settle at review so the human
 		// can send the next turn.
@@ -2049,7 +2090,7 @@ func (o *Orchestrator) closeWorkspace(ctx context.Context, workspaceID string) {
 		return
 	}
 	// First, or a session would take the end of its pane for a crash.
-	o.dropCodexSessions(func(s *codexSession) bool { return s.workspaceID == workspaceID })
+	o.dropBridgeSessions(func(s *bridgeSession) bool { return s.workspaceID == workspaceID })
 	if err := o.client().WorkspaceClose(ctx, workspaceID); err != nil {
 		o.log.Warn("close workspace", "workspace", workspaceID, "err", err)
 	}

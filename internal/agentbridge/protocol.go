@@ -1,13 +1,12 @@
-// Package codexbridge keeps a `codex app-server` alive in a task's pane and
-// lets the server drive it over a private Unix socket.
+// Package agentbridge keeps an agent that speaks structured messages alive in
+// a task's pane and lets the server drive it over a private Unix socket:
+// `codex app-server`, or `claude --print` with stream-json both ways.
 //
-// The bridge runs in the pane (`delta-agent codex-bridge`), starts app-server
+// The bridge runs in the pane (`delta-agent codex-bridge`), starts the agent
 // on plain pipes and is its only client. The pane outlives the server, so the
 // agent does too: a server that restarts connects to the socket again and
-// reads where the agent is. app-server itself forgets a request it sent to a
-// client that went away only when it is killed, but what it is asking, which
-// turn runs and how the last one ended would all have to be pieced together
-// again; the bridge remembers just that.
+// reads where the agent is. What it is asking, which turn runs and how the
+// last one ended are told only once; the bridge remembers just that.
 //
 // The bridge decides nothing. A running bridge keeps its old code when the
 // server is updated, so the meaning of a request (which question it is, what
@@ -16,14 +15,18 @@
 // Both sides write one JSON object per line. The bridge sends its whole State
 // on connect and after every change, and a Reply to each Command. A change a
 // command caused is always sent before the command's reply.
-package codexbridge
+package agentbridge
 
 import "encoding/json"
 
 // Version is the protocol spoken over the socket.
 const Version = 1
 
-// Subcommand is the delta-agent command that runs a bridge: `--spec FILE`.
+// AgentClaude is the Spec.Agent of Claude Code.
+const AgentClaude = "claude"
+
+// Subcommand is the delta-agent command that runs a bridge: `--spec FILE`. It
+// has the name of the first agent, which older runners know it by.
 const Subcommand = "codex-bridge"
 
 // Spec is how the bridge is started: a private file the server writes, so
@@ -34,7 +37,12 @@ type Spec struct {
 	// Exit is a file the bridge leaves saying how the agent ended, for a
 	// server that was not connected then.
 	Exit string `json:"exit,omitempty"`
-	// Command and Args start app-server. Command is the run's wrapper when
+	// Agent is the protocol spoken with the agent: "" for Codex, or
+	// AgentClaude.
+	Agent string `json:"agent,omitempty"`
+	// Thread is the conversation where the command line names it already.
+	Thread string `json:"thread,omitempty"`
+	// Command and Args start the agent. Command is the run's wrapper when
 	// the run has one: isolation is the wrapper's, not the bridge's.
 	Command string   `json:"command"`
 	Args    []string `json:"args"`
@@ -47,22 +55,26 @@ type Spec struct {
 // State is all the server needs to know about the agent.
 type State struct {
 	Version int `json:"version"`
-	// Ready is set once app-server answered initialize.
+	// Ready is set once the agent answered its first message.
 	Ready bool `json:"ready"`
-	// Exited is set when app-server ended, with Exit saying how and the end
+	// Exited is set when the agent ended, with Exit saying how and the end
 	// of what it wrote to stderr. The bridge ends right after.
 	Exited bool   `json:"exited,omitempty"`
 	Exit   string `json:"exit,omitempty"`
 	// Thread is the conversation the server started or resumed.
 	Thread string `json:"thread,omitempty"`
-	// Active and Flags are the thread's status as Codex reports it.
+	// Mode is Claude's permission mode, as it last said.
+	Mode string `json:"mode,omitempty"`
+	// Usage is the plan usage Claude last reported, as it sent it.
+	Usage json.RawMessage `json:"usage,omitempty"`
+	// Active and Flags are the thread's status as the agent reports it.
 	Active bool     `json:"active,omitempty"`
 	Flags  []string `json:"flags,omitempty"`
 	// Turn is the turn that runs, "" for none, and Last the one that ended
 	// last.
 	Turn string `json:"turn,omitempty"`
 	Last *Turn  `json:"last,omitempty"`
-	// Requests are the requests Codex waits on, oldest first.
+	// Requests are the requests the agent waits on, oldest first.
 	Requests []Request `json:"requests,omitempty"`
 	// Kept is what the server last asked the bridge to keep for it.
 	Kept json.RawMessage `json:"kept,omitempty"`
@@ -74,11 +86,12 @@ type Turn struct {
 	// Status is completed, interrupted or failed.
 	Status string `json:"status"`
 	Error  string `json:"error,omitempty"`
-	// ErrorKind is Codex's own name for the error ("usageLimitExceeded").
+	// ErrorKind is the agent's own name for the error (Codex:
+	// "usageLimitExceeded", Claude: "rate_limit").
 	ErrorKind string `json:"error_kind,omitempty"`
 }
 
-// Request is a request of Codex that a client has to answer.
+// Request is a request of the agent that a client has to answer.
 type Request struct {
 	ID     json.RawMessage `json:"id"`
 	Method string          `json:"method"`
@@ -102,7 +115,8 @@ type Change struct {
 // set.
 type Command struct {
 	ID int64 `json:"id"`
-	// Method and Params are a call for app-server, passed on as they are.
+	// Method and Params are a call for the agent. Codex gets it as it is. For
+	// Claude it is a control request, or MethodUser with UserMessage.
 	Method string          `json:"method,omitempty"`
 	Params json.RawMessage `json:"params,omitempty"`
 	// Answer is the id of the request answered, with Result or Error.
@@ -111,6 +125,16 @@ type Command struct {
 	Error  *RPCError       `json:"error,omitempty"`
 	// Keep replaces State.Kept.
 	Keep json.RawMessage `json:"keep,omitempty"`
+}
+
+// MethodUser is the Command.Method that gives Claude a message, with a
+// UserMessage. It is answered once the message is written.
+const MethodUser = "user"
+
+// UserMessage is a message for Claude. ID is a UUID of its own.
+type UserMessage struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
 }
 
 // RPCError is a JSON-RPC error.
@@ -125,7 +149,7 @@ func (e *RPCError) Error() string { return e.Message }
 const (
 	// CodeNotPending answers an Answer to a request that is no longer open.
 	CodeNotPending = -32001
-	// CodeExited answers what came after app-server ended.
+	// CodeExited answers what came after the agent ended.
 	CodeExited = -32002
 )
 
@@ -137,7 +161,7 @@ type fromBridge struct {
 	Error  *RPCError       `json:"error,omitempty"`
 }
 
-// rpcMessage is one line of app-server.
+// rpcMessage is one line of a JSON-RPC agent.
 type rpcMessage struct {
 	ID     json.RawMessage `json:"id,omitempty"`
 	Method string          `json:"method,omitempty"`

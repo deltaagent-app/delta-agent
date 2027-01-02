@@ -115,3 +115,24 @@ func TestSetupTokenShowsRunUsage(t *testing.T) {
 		t.Errorf("%d usage requests; want the refused one only", requests)
 	}
 }
+
+func TestParseClaudeRateLimit(t *testing.T) {
+	windows, ok := ParseClaudeRateLimit([]byte(`{"status":"rejected","unifiedWindows":{
+		"five_hour":{"status":"rejected","utilization":1,"resetsAt":1767400000},
+		"seven_day":{"status":"allowed","utilization":0.423,"resetsAt":1767900000},"later":{"utilization":0.5}}}`))
+	if !ok || len(windows) != 2 {
+		t.Fatalf("windows = %+v, %v", windows, ok)
+	}
+	session, weekly := windows[0], windows[1]
+	if session.Key != "session" || session.Percent != 100 || !session.Limited || session.ResetsAt == nil || session.ResetsAt.Unix() != 1767400000 {
+		t.Errorf("session = %+v", session)
+	}
+	if weekly.Key != "weekly" || weekly.Percent != 42.3 || weekly.Limited {
+		t.Errorf("weekly = %+v", weekly)
+	}
+	for _, raw := range []string{``, `null`, `{"status":"allowed"}`, `{"unifiedWindows":{"five_hour":{"resetsAt":1}}}`} {
+		if windows, ok := ParseClaudeRateLimit([]byte(raw)); ok {
+			t.Errorf("%s gave %+v", raw, windows)
+		}
+	}
+}

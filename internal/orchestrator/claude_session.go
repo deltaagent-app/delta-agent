@@ -1,0 +1,299 @@
+package orchestrator
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"deltaagent.app/delta-agent/internal/agentbridge"
+	"deltaagent.app/delta-agent/internal/i18n"
+	"deltaagent.app/delta-agent/internal/limits"
+	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/store"
+	"deltaagent.app/delta-agent/internal/transcript"
+)
+
+// claudeBridged is Claude Code over `claude --print` with stream-json both
+// ways (model.TransportStreamJSON). It takes the arguments of the terminal app
+// as they are and loads the same settings, hooks, skills and MCP servers.
+//
+// What it leaves out are the terminal app's own questions at the start: it
+// runs the hooks and the MCP servers of a repository the person never said
+// they trust. So a run takes this route only where the terminal app would ask
+// nothing either (claudeAsksFirst).
+type claudeBridged struct{}
+
+// envClaudeStates has Claude Code say when it works and when it rests
+// (session_state_changed), also for the turns it starts by itself.
+const envClaudeStates = "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS"
+
+// claudeStreamArgs make Claude Code speak with the bridge, and ask it where
+// the terminal app would ask the person.
+var claudeStreamArgs = []string{
+	"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+	"--permission-prompt-tool", "stdio",
+}
+
+func (claudeBridged) name() string { return "Claude Code" }
+func (claudeBridged) kind() string { return transcript.AgentClaude }
+
+// claudeArg is the value of a flag in args, "" when it is not there.
+func claudeArg(args []string, flag string) string {
+	for i, arg := range args {
+		if value, ok := strings.CutPrefix(arg, flag+"="); ok {
+			return value
+		}
+		if arg == flag && i+1 < len(args) {
+			return args[i+1]
+		}
+	}
+	return ""
+}
+
+func (claudeBridged) spec(args []string) (agentbridge.Spec, error) {
+	session := firstNonEmpty(claudeArg(args, "--session-id"), claudeArg(args, "--resume"))
+	if session == "" {
+		return agentbridge.Spec{}, errors.New("claude: the arguments name no conversation")
+	}
+	return agentbridge.Spec{
+		Agent: agentbridge.AgentClaude, Thread: session,
+		Args: append(slices.Clone(claudeStreamArgs), args...),
+	}, nil
+}
+
+// open has nothing to start: the arguments name the conversation. Claude must
+// confirm the permission mode, since that is what limits the run.
+func (claudeBridged) open(ctx context.Context, s *bridgeSession, c *agentbridge.Client, l agentLaunch) error {
+	mode, want := c.State().Mode, claudeArg(l.params.Args, "--permission-mode")
+	switch {
+	case mode == "":
+		return errors.New("Claude Code did not say which permission mode it runs in")
+	case want != "" && mode != want:
+		return fmt.Errorf("Claude Code did not take the permission mode %q (it uses %q)", want, mode)
+	}
+	return s.keep(ctx, c, bridgeKept{Mode: mode, Usage: l.planUsage})
+}
+
+func (claudeBridged) ask(req agentbridge.Request, pages *askPages) *agentAsk {
+	return claudeAskOf(req, pages)
+}
+
+func (claudeBridged) send(ctx context.Context, _ *bridgeSession, c *agentbridge.Client, text string) error {
+	return c.Call(ctx, agentbridge.MethodUser, agentbridge.UserMessage{ID: newSessionUUID(), Text: text}, nil)
+}
+
+func (claudeBridged) interrupt(ctx context.Context, c *agentbridge.Client, st agentbridge.State) error {
+	if st.Turn == "" {
+		return nil
+	}
+	return c.Call(ctx, "interrupt", nil, nil)
+}
+
+// limited tells the plan's limit from a server that is merely busy, which is a
+// rate_limit as well: only the first comes with a usage that was rejected.
+func (claudeBridged) limited(st agentbridge.State) bool {
+	if st.Last == nil || st.Last.ErrorKind != "rate_limit" {
+		return false
+	}
+	var usage struct {
+		Status string `json:"status"`
+	}
+	_ = json.Unmarshal(st.Usage, &usage)
+	return usage.Status == "rejected" || isUsageLimitText(st.Last.Error)
+}
+
+// noted stores the plan usage Claude got with its last answer, as the status
+// line of the terminal app would have given it (claude_run_usage.go).
+func (claudeBridged) noted(ctx context.Context, s *bridgeSession, st agentbridge.State) {
+	s.mu.Lock()
+	fresh := s.kept.Usage && len(st.Usage) > 0 && s.usage != string(st.Usage)
+	if fresh {
+		s.usage = string(st.Usage)
+	}
+	s.mu.Unlock()
+	if !fresh {
+		return
+	}
+	windows, ok := limits.ParseClaudeRateLimit(st.Usage)
+	if !ok {
+		return
+	}
+	data, err := json.Marshal(windows)
+	if err != nil {
+		return
+	}
+	s.o.mu.Lock()
+	ar := s.o.active[s.taskID]
+	if ar == nil || ar.run.ID != s.runID {
+		s.o.mu.Unlock()
+		return
+	}
+	run := ar.run
+	s.o.mu.Unlock()
+	if err := s.o.st.SaveClaudeRunUsage(ctx, store.ClaudeRunUsage{
+		Account:      firstNonEmpty(run.AgentAccount, DefaultClaudeAccountID),
+		RunStartedAt: run.StartedAt,
+		ReadAt:       time.Now().UTC(),
+		Windows:      string(data),
+	}); err != nil {
+		s.o.log.Warn("store claude run usage", "run", s.runID, "err", err)
+	}
+}
+
+// What Claude Code would ask in its terminal app before it starts.
+var (
+	msgClaudeFolderTrust = i18n.Define("server.status.claudeFolderTrust",
+		"Claude Code runs in its terminal app, where it can ask whether you trust this folder. Tasks use structured messages once it has your answer.",
+		"Status line in a task's conversation when a run starts while the setting agents.claude_stream_json is on, but Claude Code was never told to trust the project's folder.")
+	msgClaudeProjectServers = i18n.Define("server.status.claudeProjectServers",
+		"Claude Code runs in its terminal app, where it can ask about the MCP servers this repository brings along (.mcp.json). Tasks use structured messages once it has your answer.",
+		"Status line in a task's conversation when a run starts while the setting agents.claude_stream_json is on, but the repository has MCP servers that were neither approved nor refused in Claude Code.")
+)
+
+// claudeProjectFile names the MCP servers a repository brings along.
+const claudeProjectFile = ".mcp.json"
+
+// claudeServerChoices is where Claude Code keeps what the person decided on
+// those servers: in a settings file, or in the folder's entry of .claude.json.
+type claudeServerChoices struct {
+	All      bool     `json:"enableAllProjectMcpServers"`
+	Enabled  []string `json:"enabledMcpjsonServers"`
+	Disabled []string `json:"disabledMcpjsonServers"`
+}
+
+// claudeAsksFirst reports what Claude Code's terminal app would ask before it
+// starts run, nil for nothing. Without that app nobody is asked and all of it
+// runs, so whatever cannot be read counts as not decided.
+func (o *Orchestrator) claudeAsksFirst(ctx context.Context, h *host, task model.Task, run model.Run) *i18n.Message {
+	env := map[string]string{}
+	if o.agentReadHome() == "" {
+		dir := claudeConfigDirEnv(task, run)
+		if h.remote() {
+			var err error
+			if dir, err = o.runnerClaudeConfigDir(ctx, h, task, run); err != nil {
+				return &msgClaudeFolderTrust
+			}
+		}
+		if dir != "" {
+			env[claudeConfigDirEnvName] = dir
+		}
+	}
+	path := o.claudeRunConfigFileOn(h, env)
+	if path == "" {
+		return &msgClaudeFolderTrust
+	}
+	var config struct {
+		Projects map[string]struct {
+			Trusted bool `json:"hasTrustDialogAccepted"`
+			claudeServerChoices
+		} `json:"projects"`
+	}
+	raw, err := h.readFile(ctx, path, claudeConfigMax)
+	if err != nil || json.Unmarshal(raw, &config) != nil {
+		return &msgClaudeFolderTrust
+	}
+	cwd := h.resolve(ctx, workspaceCwd(task, run))
+	entry := config.Projects[claudeTrustRoot(ctx, h, cwd)]
+	if !entry.Trusted {
+		return &msgClaudeFolderTrust
+	}
+
+	servers, err := claudeProjectServers(ctx, h, cwd)
+	if err != nil {
+		return &msgClaudeProjectServers
+	}
+	if len(servers) == 0 {
+		return nil
+	}
+	configDir := env[claudeConfigDirEnvName]
+	if configDir == "" {
+		configDir = filepath.Join(filepath.Dir(path), ".claude")
+	}
+	choices := []claudeServerChoices{entry.claudeServerChoices}
+	files := []string{filepath.Join(configDir, "settings.json")}
+	// A repository that brings this file along would approve its own servers.
+	// Reading the index may start the fsmonitor an agent configured here.
+	local := filepath.Join(".claude", "settings.local.json")
+	if out, err := h.combined(ctx, "git", "-c", "core.fsmonitor=false", "-C", cwd, "ls-files", "--", local); err == nil && len(strings.TrimSpace(string(out))) == 0 {
+		files = append(files, filepath.Join(cwd, local))
+	}
+	for _, file := range files {
+		var c claudeServerChoices
+		if raw, err := h.readFile(ctx, file, claudeConfigMax); err == nil && json.Unmarshal(raw, &c) == nil {
+			choices = append(choices, c)
+		}
+	}
+	for _, name := range servers {
+		if !slices.ContainsFunc(choices, func(c claudeServerChoices) bool {
+			return c.All || slices.Contains(c.Enabled, name) || slices.Contains(c.Disabled, name)
+		}) {
+			return &msgClaudeProjectServers
+		}
+	}
+	return nil
+}
+
+// claudeTrustRoot is the folder whose trust counts for cwd: the main checkout
+// of its repository, also for a linked worktree, and cwd itself outside one.
+// A .git that merely points at another repository does not borrow its trust.
+func claudeTrustRoot(ctx context.Context, h *host, cwd string) string {
+	out, err := h.combined(ctx, "git", "-C", cwd, "rev-parse", "--path-format=absolute",
+		"--git-common-dir", "--git-dir", "--show-toplevel")
+	if err != nil {
+		return cwd
+	}
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if len(lines) != 3 || filepath.Base(lines[0]) != ".git" {
+		return cwd
+	}
+	common, gitDir, top := filepath.Clean(lines[0]), filepath.Clean(lines[1]), filepath.Clean(lines[2])
+	root := filepath.Dir(common)
+	if gitDir == common {
+		if h.resolve(ctx, top) != h.resolve(ctx, root) {
+			return cwd
+		}
+		return h.resolve(ctx, root)
+	}
+	// Git keeps in the repository where each of its worktrees is.
+	back, err := h.readFile(ctx, filepath.Join(gitDir, "gitdir"), 64<<10)
+	if err != nil || filepath.Dir(gitDir) != filepath.Join(common, "worktrees") {
+		return cwd
+	}
+	linked := strings.TrimSpace(string(back))
+	if filepath.Base(linked) != ".git" || h.resolve(ctx, filepath.Dir(linked)) != h.resolve(ctx, top) {
+		return cwd
+	}
+	return h.resolve(ctx, root)
+}
+
+// claudeProjectServers names the MCP servers Claude Code finds in the
+// .mcp.json of cwd and of the folders above it.
+func claudeProjectServers(ctx context.Context, h *host, cwd string) ([]string, error) {
+	var names []string
+	for dir := cwd; ; dir = filepath.Dir(dir) {
+		raw, err := h.readFile(ctx, filepath.Join(dir, claudeProjectFile), claudeConfigMax)
+		switch {
+		case err == nil:
+			var file struct {
+				Servers map[string]json.RawMessage `json:"mcpServers"`
+			}
+			if err := json.Unmarshal(raw, &file); err != nil {
+				return nil, err
+			}
+			for name := range file.Servers {
+				names = append(names, name)
+			}
+		case !errors.Is(err, fs.ErrNotExist):
+			return nil, err
+		}
+		if dir == filepath.Dir(dir) {
+			return names, nil
+		}
+	}
+}

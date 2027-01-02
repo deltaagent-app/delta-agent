@@ -225,7 +225,7 @@ func (r *Runner) makeHello() tunnel.Hello {
 		runnerapi.FeatureAgentVersions, runnerapi.FeatureAgentContainerVersion, runnerapi.FeatureOpenCodeCredential,
 		runnerapi.FeatureRequestStatuses, runnerapi.FeatureExactMerge, runnerapi.FeatureBranchPush, runnerapi.FeatureProjectGitRead,
 		runnerapi.FeatureCheckoutMove, runnerapi.FeatureGitGuard, runnerapi.FeatureGitLook,
-		runnerapi.FeatureCodexBridge)
+		runnerapi.FeatureCodexBridge, runnerapi.FeatureClaudeBridge)
 	return h
 }
 

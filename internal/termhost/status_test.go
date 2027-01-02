@@ -32,6 +32,8 @@ func TestClassifyFixtures(t *testing.T) {
 		{"claude_idle_prompt.ansi", "claude", statusIdle},
 		{"claude_bash.ansi", "claude", statusBlocked},
 		{"claude_external_imports.ansi", "claude", statusBlocked},
+		{"claude_session_account.ansi", "claude", statusBlocked},
+		{"claude_session_copy.ansi", "claude", statusBlocked},
 		{"claude_trust.ansi", "claude", statusBlocked},
 		{"claude_plan.ansi", "claude", statusBlocked},
 		{"claude_plan_again.ansi", "claude", statusBlocked},

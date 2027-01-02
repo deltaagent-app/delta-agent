@@ -1,9 +1,10 @@
 # Structured messages instead of the terminal screen
 
-Status: **pilot for Codex, off by default** (`[agents] codex_app_server`).
-Measured on 1 January 2027, on Linux, with the versions in the tables.
-The rules the pilot keeps are in
-[runtime-model.md](../runtime-model.md) (Codex over structured messages).
+Status: **pilots for Codex and Claude Code, off by default** (`[agents]
+codex_app_server` and `claude_stream_json`).
+Measured on 1 and 2 January 2027, on Linux, with the versions in the tables.
+The rules the pilots keep are in [runtime-model.md](../runtime-model.md)
+(Codex and Claude Code over structured messages).
 
 ## Recommendation
 
@@ -13,8 +14,8 @@ terminal route kept for all of them.
 | Agent | Advice | Through | Why |
 | --- | --- | --- | --- |
 | Codex | Keep the pilot; make it the default after a period of real use | `codex app-server` | Everything a task needs works without reading the screen |
-| Claude Code | **Next** | `claude --print`, `stream-json` both ways, permission prompts over stdio | Approval, question, interrupt and resume after a kill all worked |
-| OpenCode | After Claude Code | Its own HTTP server, not ACP | ACP cannot show its questions; the server offers them |
+| Claude Code | Keep the pilot; make it the default after a period of real use | `claude --print`, `stream-json` both ways, permission prompts over stdio | Everything a task needs works without reading the screen, once the person trusts the folder |
+| OpenCode | **Next** | Its own HTTP server, not ACP | ACP cannot show its questions; the server offers them |
 | Antigravity CLI | Wait | Undecided: ACP or `stream-json` | Only the handshake is tested; the rest needs a signed-in account |
 
 Three reasons to go on, and two to go slowly:
@@ -41,7 +42,7 @@ Three reasons to go on, and two to go slowly:
 | Does starting a thread change anything for the user? | With write access it records the folder as trusted in the user's configuration. The pilot starts every thread read-only and sends the policy with each turn |
 | Can the agent's own commands reach the socket? | Only with network access in Codex's sandbox. On Linux the bridge therefore also refuses callers that descend from it |
 
-Not tried live: a run under `[agent_user]`, and macOS, where the bridge checks
+Not tried live for either agent: a run under `[agent_user]`, and macOS, where the bridge checks
 no caller beyond the permissions of the socket's folder.
 
 Known limits of the pilot: a form an MCP server asks to fill in can only be
@@ -62,13 +63,25 @@ message sent during a turn is refused, as on the terminal route.
 
 ### Claude Code
 
-It speaks over stdin and stdout, as app-server does, so the same bridge idea
-fits: a process in the pane that holds the pipes and a private socket. What to
-settle first:
+Built as a pilot: `internal/agentbridge/claude.go`,
+`internal/orchestrator/claude_session.go` and `claude_dialog.go`.
 
-- Whether hooks, skills, MCP servers and settings load as in the terminal app.
-- That an unanswered permission prompt fails closed when the bridge dies.
-- That usage still counts against the plan as the terminal app's does.
+| Question | Answer (Claude Code 2.1.358) |
+| --- | --- |
+| Do hooks, skills, MCP servers, plugins and settings load? | Yes, as in the terminal app |
+| Does anything load that the terminal app would ask about first? | **Yes.** In a folder nobody trusted, the repository's hooks and MCP servers ran without a question, and in a trusted folder its unapproved MCP servers did. Such a run therefore keeps the terminal app |
+| And imports of a CLAUDE.md from outside the folder? | Left out without a word when the person never approved them |
+| Does an unanswered request fail closed? | Yes. When stdin closes, the tool is denied and Claude ends |
+| Does usage count against the plan? | Yes, as the terminal app's does. With `ANTHROPIC_API_KEY` set, that key is billed |
+| Can a person go on in the terminal app? | Yes, after the run has stopped: `claude --resume` opens the same conversation, and a retry with the setting off does the same |
+| Does work in the background still count? | Yes. The task waits, and Claude starts a turn by itself when the work is done |
+| Does it run in a container? | Yes, in rootless Podman against `scripts/stub-model-api.py`: resume, a follow-up and a server restart. Approvals and a real model were not tried there |
+| What does Claude confirm at the start? | The permission mode, before any message |
+| Which requests can come? | `can_use_tool` only was seen. The shape of an MCP server's form is not documented, so any other request is refused |
+
+Known limits: commands that open a screen of their own (`/model`, `/config`)
+need the terminal app, and a message during a turn is refused. On a remote
+runner only the tests with a scripted Claude ran.
 
 ### OpenCode
 
@@ -87,8 +100,10 @@ handles separately.
 
 ## Before the other agents start
 
-1. Use the Codex route for real work for a while, with the option on.
-2. Generalise `internal/codexbridge` only when Claude Code's bridge is written.
-   `agentRoute` in the orchestrator is the part that is shared already.
+1. Use the Codex and Claude Code routes for real work for a while, with the
+   options on.
+2. An agent over stdin and stdout is a `dialect` in `internal/agentbridge` and a
+   `bridgeAgent` in the orchestrator. OpenCode's HTTP server needs a bridge that
+   holds its port and password instead.
 
-Tests of how each CLI starts should cover both routes of Codex.
+Tests of how a CLI starts should cover both of its routes.

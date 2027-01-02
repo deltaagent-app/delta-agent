@@ -173,6 +173,15 @@ func configSections() []SectionDef {
 						"# shows no Codex screen. Runs on a remote runner of an older version",
 						"# keep the terminal app.",
 					),
+				field("claude_stream_json", `false`, "true or false", ApplyRestart,
+					"Pilot: drive Claude Code tasks over structured messages (`claude --print` with stream-json) instead of its terminal app. The task's pane then shows no Claude screen. A folder Claude Code would first ask about (trust, or MCP servers of the repository) and a remote runner of an older version keep the terminal app.").
+					withNotes(
+						"# Pilot: drive Claude Code tasks over structured messages",
+						"# (`claude --print` with stream-json) instead of its terminal app. The",
+						"# task's pane then shows no Claude screen. A folder Claude Code would",
+						"# first ask about (trust, or MCP servers of the repository) and a remote",
+						"# runner of an older version keep the terminal app.",
+					),
 			},
 		},
 		{

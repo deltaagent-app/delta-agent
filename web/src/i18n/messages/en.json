@@ -5246,6 +5246,10 @@
     "defaultMessage": "A switch starts a new agent session, with the conversation so far as its brief; a long one is shortened. Changes in the task's folder stay. The old session ends, with whatever it still ran in the background.",
     "description": "What stays and what does not when a task moves to another subscription."
   },
+  "agentLimit.kept.mixed": {
+    "defaultMessage": "Between accounts of Claude Code the agent keeps its session: everything in it, also what it read from files, goes to the other account. Any other switch starts a new session, with the conversation so far as its brief. Changes in the task's folder stay. What still ran in the background ends.",
+    "description": "What stays and what does not when tasks move to other subscriptions, some of them to another Claude Code account."
+  },
   "agentLimit.kept.queued": {
     "defaultMessage": "{count, plural, one {The task has} other {The tasks have}} not started yet, so a switch loses nothing.",
     "description": "What a switch keeps for tasks that wait in the queue."
@@ -5253,6 +5257,10 @@
   "agentLimit.kept.reset": {
     "defaultMessage": "It goes on with its own conversation and folder.",
     "description": "What a task keeps when it goes on after its usage limit has reset."
+  },
+  "agentLimit.kept.session": {
+    "defaultMessage": "The agent keeps its session. Everything in it, also what it read from files, goes to the other account, and who manages that account may be able to read it. Claude Code can ask you to confirm that. If the session cannot go on, a new one starts with the conversation as its brief. Changes in the task's folder stay. What still ran in the background ends.",
+    "description": "What stays and what does not when a Claude Code task moves to another Claude Code account."
   },
   "agentLimit.loading": {
     "defaultMessage": "Looking for a subscription with room…",
@@ -28049,8 +28057,8 @@
     "description": "Status line in a task's conversation. {question} is the agent's question, as the agent wrote it; {answer} the option chosen or the text typed."
   },
   "server.status.appServerRunner": {
-    "defaultMessage": "Codex runs in its terminal app: this runner's version of Delta Agent is too old to drive it over structured messages. Update the runner to change that.",
-    "description": "Status line in a task's conversation when a run starts on a remote runner of an older version while the setting agents.codex_app_server is on."
+    "defaultMessage": "{agent} runs in its terminal app: this runner's version of Delta Agent is too old to drive it over structured messages. Update the runner to change that.",
+    "description": "Status line in a task's conversation when a run starts on a remote runner of an older version while the setting agents.codex_app_server or agents.claude_stream_json is on. {agent} is Codex or Claude Code."
   },
   "server.status.artifactBlockIgnored": {
     "defaultMessage": "Artifact block ignored: {problems}.",
@@ -28107,6 +28115,14 @@
   "server.status.claudeAccountOwner": {
     "defaultMessage": "Warning: this run ran on Claude account \"{actual}\", not the selected \"{selected}\". Claude recorded this session as a different account than the one signed in under {selectedDir}, so its usage went to that account's plan. A credential in the pane's shell environment, such as CLAUDE_CODE_OAUTH_TOKEN, can cause this.",
     "description": "Status line in a task's conversation. {actual} and {selected} are Claude account labels; {selectedDir} is a folder; CLAUDE_CODE_OAUTH_TOKEN is an environment variable."
+  },
+  "server.status.claudeFolderTrust": {
+    "defaultMessage": "Claude Code runs in its terminal app, where it can ask whether you trust this folder. Tasks use structured messages once it has your answer.",
+    "description": "Status line in a task's conversation when a run starts while the setting agents.claude_stream_json is on, but Claude Code was never told to trust the project's folder."
+  },
+  "server.status.claudeProjectServers": {
+    "defaultMessage": "Claude Code runs in its terminal app, where it can ask about the MCP servers this repository brings along (.mcp.json). Tasks use structured messages once it has your answer.",
+    "description": "Status line in a task's conversation when a run starts while the setting agents.claude_stream_json is on, but the repository has MCP servers that were neither approved nor refused in Claude Code."
   },
   "server.status.containerNoAPI": {
     "defaultMessage": "This container cannot reach Delta Agent's API, so the agent works without it: {error}",
@@ -28256,6 +28272,10 @@
     "defaultMessage": "Resumed the previous agent session.",
     "description": "Status line in a task's conversation."
   },
+  "server.status.sessionNotKept": {
+    "defaultMessage": "The agent's session could not go on after the switch. A new agent session starts; its brief carries the conversation so far.",
+    "description": "Status line at the start of a run, when the person asked to keep the agent's session in a switch to another account and that did not work."
+  },
   "server.status.skillFilesNotWritten": {
     "defaultMessage": "Could not write skill files: {problems}.",
     "description": "Status line in a task's conversation. {problems} lists each skill id with the error, in English, separated by semicolons."
@@ -28323,6 +28343,10 @@
   "server.status.subtasksTooDeep": {
     "defaultMessage": "Subtask blocks are ignored: this task is a subtask {depth, plural, one {# level} other {# levels}} deep, the delegation limit.",
     "description": "Status line in a task's conversation."
+  },
+  "server.status.switchedKept": {
+    "defaultMessage": "Switched from {from} to {to}. The agent's session goes on there. What it still ran in the background has ended.",
+    "description": "Status line at the start of a run switched to another account after a usage limit, when the agent keeps its session. {from} and {to} name the old and new subscription and model."
   },
   "server.status.switchedStart": {
     "defaultMessage": "Switched from {from} to {to}. A new agent session starts; its brief carries the conversation so far.",
@@ -30921,13 +30945,39 @@
     "defaultMessage": "current"
   },
   "switchTaskDialog.description": {
-    "defaultMessage": "Choose a subscription and model for this task. A new agent session starts and brings the conversation so far."
+    "defaultMessage": "Choose a subscription and model for this task to go on with."
   },
   "switchTaskDialog.empty": {
     "defaultMessage": "No other subscription is available for this task."
   },
   "switchTaskDialog.note": {
-    "defaultMessage": "The task's agent stops first, so the conversation up to this point carries over. Work stays in the same workspace."
+    "defaultMessage": "The task's agent stops first, with whatever it still runs in the background. Work stays in the same workspace."
+  },
+  "switchTaskDialog.note.newSession": {
+    "defaultMessage": "A new agent session starts, with the conversation so far as its brief.",
+    "description": "Before the note that the task's agent stops first, when the session cannot be kept."
+  },
+  "switchTaskDialog.session.keep": {
+    "defaultMessage": "Keep the session"
+  },
+  "switchTaskDialog.session.keep.current": {
+    "defaultMessage": "The agent goes on with everything it has read and said.",
+    "description": "Under \"Keep the session\" when the task stays on the same account."
+  },
+  "switchTaskDialog.session.keep.shared": {
+    "defaultMessage": "The agent goes on with everything it has read and said. All of that, also what it read from files, goes to {account}, and who manages that account may be able to read it. Claude Code can ask you to confirm. If the session cannot go on, a new one starts.",
+    "description": "Under \"Keep the session\" when the task moves to another Claude Code account. {account} is the name of that account, such as \"Work\"."
+  },
+  "switchTaskDialog.session.label": {
+    "defaultMessage": "Session",
+    "description": "Label of the choice between keeping the agent's session and starting a new one."
+  },
+  "switchTaskDialog.session.new": {
+    "defaultMessage": "Start a new session"
+  },
+  "switchTaskDialog.session.new.description": {
+    "defaultMessage": "Its brief carries the conversation so far; a long one is shortened.",
+    "description": "Under \"Start a new session\"."
   },
   "switchTaskDialog.subscription.description": {
     "defaultMessage": "Subscriptions available on this task's machine. Current marks the task's own; usage is from the latest plan reading."
@@ -30951,7 +31001,7 @@
     "description": "Toast. {name} is the new subscription and model."
   },
   "switchTaskDialog.usage.current": {
-    "defaultMessage": "This is the task's current subscription. Switching still starts a fresh agent session on it."
+    "defaultMessage": "This is the task's current subscription."
   },
   "switchTaskDialog.usage.limited": {
     "defaultMessage": "out of usage"

@@ -1,4 +1,4 @@
-package codexbridge
+package agentbridge
 
 import (
 	"bufio"
@@ -13,22 +13,17 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
 const (
-	// maxDiff is how much of one file's diff a request carries.
-	maxDiff = 4 << 10
-	// maxStderr is how much of app-server's stderr is kept for State.Exit.
+	// maxStderr is how much of the agent's stderr is kept for State.Exit.
 	maxStderr = 4 << 10
-	// maxItems bounds the edits remembered while they are in progress.
-	maxItems = 64
 	// writeTimeout drops a client that stopped reading.
 	writeTimeout = 10 * time.Second
-	// stopGrace is how long app-server gets to end after its stdin closed.
+	// stopGrace is how long the agent gets to end after its stdin closed.
 	stopGrace = 3 * time.Second
 	// maxSocketPath is the longest path a Unix socket can have on every
 	// system Delta Agent runs on (104 bytes on macOS, its NUL included).
@@ -72,24 +67,54 @@ func RunFile(ctx context.Context, path string, out io.Writer) error {
 	return err
 }
 
+// dialect is the protocol of one agent: what it says, turned into State, and
+// what a client wants of it, turned into its messages.
+type dialect interface {
+	// names are the agent for a person and its program for an error.
+	names() (agent, program string)
+	// begin opens the conversation on a program that just started, and sets
+	// State.Ready once it answered.
+	begin(spec Spec)
+	// receive takes in one line the agent wrote.
+	receive(line []byte)
+	// request is the line of a call the agent answers under id.
+	request(id int64, method string, params json.RawMessage) any
+	// direct handles a command that is no such call; false for any other.
+	direct(cmd Command, reply func(json.RawMessage, *RPCError)) bool
+	// answered takes in the answer to a call a client made, before the
+	// client gets it.
+	answered(method string, m rpcMessage)
+	// reply is the line that answers a request of the agent.
+	reply(cmd Command) any
+}
+
+func newDialect(b *bridge, agent string) (dialect, error) {
+	switch agent {
+	case "":
+		return &codex{bridge: b, items: map[string][]Change{}}, nil
+	case AgentClaude:
+		return &claude{bridge: b, written: map[string]bool{}}, nil
+	}
+	return nil, fmt.Errorf("this version of the bridge does not know the agent %q", agent)
+}
+
 // bridge is a running bridge.
 type bridge struct {
-	out io.Writer // the pane, for a person who looks
+	out   io.Writer // the pane, for a person who looks
+	agent dialect
 
 	mu       sync.Mutex
 	state    State
 	clients  map[*clientConn]struct{}
 	calls    map[int64]func(rpcMessage)
 	nextCall int64
-	items    map[string][]Change
-	order    []string // items, oldest first
 	stderr   []byte
 
 	writeMu sync.Mutex
 	stdin   io.WriteCloser
 }
 
-// Run starts app-server and serves the socket until app-server ends or ctx
+// Run starts the agent and serves the socket until the agent ends or ctx
 // does. out is the pane.
 func Run(ctx context.Context, spec Spec, out io.Writer) error {
 	if err := CheckSocketPath(spec.Socket); err != nil {
@@ -103,9 +128,13 @@ func Run(ctx context.Context, spec Spec, out io.Writer) error {
 	defer ln.Close()
 
 	b := &bridge{
-		out: out, state: State{Version: Version}, clients: map[*clientConn]struct{}{},
-		calls: map[int64]func(rpcMessage){}, items: map[string][]Change{},
+		out: out, state: State{Version: Version, Thread: spec.Thread}, clients: map[*clientConn]struct{}{},
+		calls: map[int64]func(rpcMessage){},
 	}
+	if b.agent, err = newDialect(b, spec.Agent); err != nil {
+		return err
+	}
+	name, program := b.agent.names()
 	cmd := exec.Command(spec.Command, spec.Args...)
 	// A session of its own: Ctrl-C typed in the pane ends neither the agent
 	// nor its turn, and a wrapper (sudo) finds no terminal to take over.
@@ -121,9 +150,9 @@ func Run(ctx context.Context, spec Spec, out io.Writer) error {
 	// A process it left behind may hold stderr open.
 	cmd.WaitDelay = stopGrace
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("start codex app-server: %w", err)
+		return fmt.Errorf("start %s: %w", program, err)
 	}
-	b.say("Codex runs here without its own screen: Delta Agent drives it over structured messages.")
+	b.say("%s runs here without its own screen: Delta Agent drives it over structured messages.", name)
 	b.say("Follow and answer it in the task. Typing here does nothing.")
 
 	go b.accept(ln)
@@ -132,7 +161,7 @@ func Run(ctx context.Context, spec Spec, out io.Writer) error {
 		defer close(read)
 		b.readAgent(stdout)
 	}()
-	b.initialize(spec)
+	b.agent.begin(spec)
 
 	stopped := false
 	select {
@@ -140,7 +169,7 @@ func Run(ctx context.Context, spec Spec, out io.Writer) error {
 	case <-ctx.Done():
 		stopped = true
 	}
-	// app-server ends when its stdin does, in a container too.
+	// the agent ends when its stdin does, in a container too.
 	_ = b.stdin.Close()
 	kill := time.AfterFunc(stopGrace, func() { killTree(cmd) })
 	<-read
@@ -183,7 +212,7 @@ func (b *bridge) say(format string, args ...any) {
 	fmt.Fprintf(b.out, format+"\n", args...)
 }
 
-// stderrTail keeps the end of app-server's stderr. It is not copied to the
+// stderrTail keeps the end of the agent's stderr. It is not copied to the
 // pane: a warning there would read as the agent's state.
 type stderrTail struct{ b *bridge }
 
@@ -197,26 +226,8 @@ func (t stderrTail) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (b *bridge) initialize(spec Spec) {
-	params, _ := json.Marshal(map[string]any{
-		"clientInfo": map[string]string{
-			"name": spec.ClientName, "title": spec.ClientTitle, "version": spec.ClientVersion,
-		},
-		"capabilities": map[string]any{"experimentalApi": true},
-	})
-	b.call("initialize", params, func(m rpcMessage) {
-		if m.Error != nil {
-			b.say("Codex refused the connection: %s", m.Error.Message)
-			_ = b.stdin.Close()
-			return
-		}
-		b.send(rpcMessage{Method: "initialized"})
-		b.change(func(s *State) { s.Ready = true })
-	})
-}
-
-// send writes one message to app-server.
-func (b *bridge) send(m rpcMessage) error {
+// send writes one message to the agent.
+func (b *bridge) send(m any) error {
 	line, err := json.Marshal(m)
 	if err != nil {
 		return err
@@ -229,24 +240,36 @@ func (b *bridge) send(m rpcMessage) error {
 
 // call sends a request; done gets its answer on the reader's goroutine.
 func (b *bridge) call(method string, params json.RawMessage, done func(rpcMessage)) {
+	_, program := b.agent.names()
 	b.mu.Lock()
 	if b.state.Exited {
 		b.mu.Unlock()
-		done(rpcMessage{Error: &RPCError{Code: CodeExited, Message: "codex app-server has ended"}})
+		done(rpcMessage{Error: &RPCError{Code: CodeExited, Message: program + " has ended"}})
 		return
 	}
 	b.nextCall++
 	id := b.nextCall
 	b.calls[id] = done
 	b.mu.Unlock()
-	if err := b.send(rpcMessage{ID: json.RawMessage(strconv.FormatInt(id, 10)), Method: method, Params: params}); err != nil {
+	if err := b.send(b.agent.request(id, method, params)); err != nil {
 		b.mu.Lock()
 		_, mine := b.calls[id]
 		delete(b.calls, id)
 		b.mu.Unlock()
 		if mine {
-			done(rpcMessage{Error: &RPCError{Code: CodeExited, Message: "write to codex app-server: " + err.Error()}})
+			done(rpcMessage{Error: &RPCError{Code: CodeExited, Message: "write to " + program + ": " + err.Error()}})
 		}
+	}
+}
+
+// answer hands the agent's answer to the call id to whoever made it.
+func (b *bridge) answer(id int64, m rpcMessage) {
+	b.mu.Lock()
+	done := b.calls[id]
+	delete(b.calls, id)
+	b.mu.Unlock()
+	if done != nil {
+		done(m)
 	}
 }
 
@@ -268,7 +291,7 @@ func (b *bridge) broadcastLocked() {
 func encodeLine(v any) []byte {
 	line, err := json.Marshal(v)
 	if err != nil {
-		// Only raw JSON that app-server or the server sent is embedded, and
+		// Only raw JSON that the agent or the server sent is embedded, and
 		// that was decoded before.
 		line = []byte(`{}`)
 	}
@@ -280,190 +303,12 @@ func (b *bridge) readAgent(r io.Reader) {
 	for {
 		line, err := br.ReadBytes('\n')
 		if line = bytes.TrimSpace(line); len(line) > 0 {
-			var m rpcMessage
-			if json.Unmarshal(line, &m) == nil {
-				b.receive(m)
-			}
+			b.agent.receive(line)
 		}
 		if err != nil {
 			return
 		}
 	}
-}
-
-// receive takes in one message of app-server.
-func (b *bridge) receive(m rpcMessage) {
-	switch {
-	case m.Method != "" && len(m.ID) > 0:
-		b.change(func(s *State) {
-			s.Requests = append(s.Requests, Request{
-				ID: m.ID, Method: m.Method, Params: m.Params, Changes: b.itemOf(m.Params),
-			})
-		})
-		b.say("Codex asks something (%s).", m.Method)
-	case m.Method != "":
-		b.notified(m.Method, m.Params)
-	default:
-		id, err := strconv.ParseInt(string(m.ID), 10, 64)
-		if err != nil {
-			return
-		}
-		b.mu.Lock()
-		done := b.calls[id]
-		delete(b.calls, id)
-		b.mu.Unlock()
-		if done != nil {
-			done(m)
-		}
-	}
-}
-
-// itemOf is the edit a request's params name. b.mu is held.
-func (b *bridge) itemOf(params json.RawMessage) []Change {
-	var p struct {
-		ItemID string `json:"itemId"`
-	}
-	_ = json.Unmarshal(params, &p)
-	return b.items[p.ItemID]
-}
-
-// notified takes in what the state depends on and drops the rest: the
-// conversation is read from Codex's own log.
-func (b *bridge) notified(method string, params json.RawMessage) {
-	switch method {
-	case "thread/status/changed":
-		var p struct {
-			ThreadID string       `json:"threadId"`
-			Status   threadStatus `json:"status"`
-		}
-		if json.Unmarshal(params, &p) != nil {
-			return
-		}
-		b.change(func(s *State) {
-			if p.ThreadID == s.Thread {
-				p.Status.apply(s)
-			}
-		})
-	case "turn/started", "turn/completed":
-		var p struct {
-			ThreadID string     `json:"threadId"`
-			Turn     threadTurn `json:"turn"`
-		}
-		if json.Unmarshal(params, &p) != nil {
-			return
-		}
-		ours := false
-		b.change(func(s *State) {
-			ours = p.ThreadID == s.Thread
-			if method == "turn/started" {
-				if ours {
-					s.Turn = p.Turn.ID
-				}
-				return
-			}
-			// What a turn asked ends with it, a subagent's too.
-			s.Requests = slices.DeleteFunc(s.Requests, func(r Request) bool {
-				var q struct {
-					TurnID string `json:"turnId"`
-				}
-				return json.Unmarshal(r.Params, &q) == nil && q.TurnID != "" && q.TurnID == p.Turn.ID
-			})
-			if !ours {
-				return
-			}
-			s.Last = p.Turn.ended()
-			if s.Turn == p.Turn.ID {
-				s.Turn = ""
-			}
-		})
-		if ours && method == "turn/started" {
-			b.say("Turn started.")
-		} else if ours {
-			b.say("Turn %s.", p.Turn.Status)
-		}
-	case "serverRequest/resolved":
-		var p struct {
-			RequestID json.RawMessage `json:"requestId"`
-		}
-		if json.Unmarshal(params, &p) != nil {
-			return
-		}
-		b.change(func(s *State) { removeRequest(s, p.RequestID) })
-	case "item/started", "item/completed":
-		var p struct {
-			Item struct {
-				Type    string `json:"type"`
-				ID      string `json:"id"`
-				Changes []struct {
-					Path string `json:"path"`
-					Kind struct {
-						Type     string `json:"type"`
-						MovePath string `json:"move_path"`
-					} `json:"kind"`
-					Diff string `json:"diff"`
-				} `json:"changes"`
-			} `json:"item"`
-		}
-		if json.Unmarshal(params, &p) != nil || p.Item.Type != "fileChange" {
-			return
-		}
-		b.mu.Lock()
-		defer b.mu.Unlock()
-		b.order = slices.DeleteFunc(b.order, func(id string) bool { return id == p.Item.ID })
-		delete(b.items, p.Item.ID)
-		if method == "item/completed" {
-			return
-		}
-		changes := make([]Change, 0, len(p.Item.Changes))
-		for _, c := range p.Item.Changes {
-			diff, cut := c.Diff, false
-			if len(diff) > maxDiff {
-				diff, cut = strings.ToValidUTF8(diff[:maxDiff], ""), true
-			}
-			changes = append(changes, Change{Path: c.Path, Kind: c.Kind.Type, Moved: c.Kind.MovePath, Diff: diff, Cut: cut})
-		}
-		b.items[p.Item.ID] = changes
-		if b.order = append(b.order, p.Item.ID); len(b.order) > maxItems {
-			delete(b.items, b.order[0])
-			b.order = b.order[1:]
-		}
-	}
-}
-
-type threadStatus struct {
-	Type  string   `json:"type"`
-	Flags []string `json:"activeFlags"`
-}
-
-func (t threadStatus) apply(s *State) {
-	s.Active, s.Flags = t.Type == "active", t.Flags
-}
-
-type threadTurn struct {
-	ID     string `json:"id"`
-	Status string `json:"status"`
-	Error  *struct {
-		Message string          `json:"message"`
-		Info    json.RawMessage `json:"codexErrorInfo"`
-	} `json:"error"`
-}
-
-func (t threadTurn) ended() *Turn {
-	out := &Turn{ID: t.ID, Status: t.Status}
-	if t.Error != nil {
-		out.Error = t.Error.Message
-		// A name, or an object keyed by the name.
-		var name string
-		var keyed map[string]json.RawMessage
-		if json.Unmarshal(t.Error.Info, &name) == nil {
-			out.ErrorKind = name
-		} else if json.Unmarshal(t.Error.Info, &keyed) == nil {
-			for k := range keyed {
-				out.ErrorKind = k
-			}
-		}
-	}
-	return out
 }
 
 func removeRequest(s *State, id json.RawMessage) bool {
@@ -472,44 +317,11 @@ func removeRequest(s *State, id json.RawMessage) bool {
 	return len(s.Requests) != n
 }
 
-// answered takes in the answer to a call a client made, before the client
-// gets it: the state then already names the thread or the turn.
-func (b *bridge) answered(method string, m rpcMessage) {
-	if m.Error != nil {
-		return
-	}
-	switch method {
-	case "thread/start", "thread/resume":
-		var r struct {
-			Thread struct {
-				ID     string       `json:"id"`
-				Status threadStatus `json:"status"`
-			} `json:"thread"`
-		}
-		if json.Unmarshal(m.Result, &r) == nil && r.Thread.ID != "" {
-			b.change(func(s *State) {
-				s.Thread = r.Thread.ID
-				r.Thread.Status.apply(s)
-			})
-		}
-	case "turn/start":
-		var r struct {
-			Turn threadTurn `json:"turn"`
-		}
-		if json.Unmarshal(m.Result, &r) == nil && r.Turn.Status == "inProgress" {
-			b.change(func(s *State) {
-				if s.Last == nil || s.Last.ID != r.Turn.ID {
-					s.Turn = r.Turn.ID
-				}
-			})
-		}
-	}
-}
-
-// exited tells the clients how app-server ended, waits for them to read it
+// exited tells the clients how the agent ended, waits for them to read it
 // and returns it.
 func (b *bridge) exited(err error) string {
-	how := "codex app-server ended"
+	_, program := b.agent.names()
+	how := program + " ended"
 	if err != nil {
 		how += ": " + err.Error()
 	}
@@ -524,7 +336,7 @@ func (b *bridge) exited(err error) string {
 	b.broadcastLocked()
 	b.mu.Unlock()
 	for _, done := range calls {
-		done(rpcMessage{Error: &RPCError{Code: CodeExited, Message: "codex app-server has ended"}})
+		done(rpcMessage{Error: &RPCError{Code: CodeExited, Message: program + " has ended"}})
 	}
 	b.mu.Lock()
 	clients := make([]*clientConn, 0, len(b.clients))
@@ -589,6 +401,7 @@ func (b *bridge) command(c *clientConn, cmd Command) {
 		}
 		c.push(encodeLine(fromBridge{ID: cmd.ID, Result: result, Error: err}), false)
 	}
+	name, program := b.agent.names()
 	switch {
 	case len(cmd.Keep) > 0:
 		b.change(func(s *State) { s.Kept = cmd.Keep })
@@ -598,17 +411,18 @@ func (b *bridge) command(c *clientConn, cmd Command) {
 		open := false
 		b.change(func(s *State) { open = removeRequest(s, cmd.Answer) })
 		if !open {
-			reply(nil, &RPCError{Code: CodeNotPending, Message: "Codex no longer waits for this answer"})
+			reply(nil, &RPCError{Code: CodeNotPending, Message: name + " no longer waits for this answer"})
 			return
 		}
-		if err := b.send(rpcMessage{ID: cmd.Answer, Result: cmd.Result, Error: cmd.Error}); err != nil {
-			reply(nil, &RPCError{Code: CodeExited, Message: "write to codex app-server: " + err.Error()})
+		if err := b.send(b.agent.reply(cmd)); err != nil {
+			reply(nil, &RPCError{Code: CodeExited, Message: "write to " + program + ": " + err.Error()})
 			return
 		}
 		reply(nil, nil)
+	case cmd.Method != "" && b.agent.direct(cmd, reply):
 	case cmd.Method != "":
 		b.call(cmd.Method, cmd.Params, func(m rpcMessage) {
-			b.answered(cmd.Method, m)
+			b.agent.answered(cmd.Method, m)
 			reply(m.Result, m.Error)
 		})
 	default:
