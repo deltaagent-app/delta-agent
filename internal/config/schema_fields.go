@@ -436,12 +436,12 @@ func configSections() []SectionDef {
 		},
 		{
 			Path:        "sandbox",
-			Description: "The sandbox of a project (its page switches it on), where this server has no containers and bubblewrap carries it out.",
+			Description: "The sandbox of a project (chosen when it is created, or later in its settings), where this server has no containers and bubblewrap carries it out.",
 			Fields: []FieldDef{
 				field("tool_folders", `[]`, "list of absolute folders; not the home folder itself", ApplyRestart,
 					"Folders with tools that every sandbox started with bubblewrap also sees, read-only. Their bin folder goes on PATH.").
 					withNotes(
-						"# A project with the sandbox on runs its tasks with bubblewrap when",
+						"# A project in the sandbox runs its tasks with bubblewrap when",
 						"# [container] is off (Linux). They see the system's programs and the agent's",
 						"# CLI. List further folders with tools here, read-only, e.g. \"~/.cargo\" or",
 						"# \"/opt/node\"; everything in them is readable for the agents.",

@@ -136,7 +136,8 @@ delta-agent            # serves http://127.0.0.1:8789
 1. Open <http://127.0.0.1:8789> and follow the one-time sign-in link the first
    start printed; keep the operator token in a password manager.
 2. With no project, you start in **Agent** and can ask or brainstorm. Choose
-   **Work** for the setup wizard. It checks the CLIs and runtime, then creates a project
+   **Work** for the setup wizard. It checks the CLIs and runtime, asks
+   whether tasks run in a sandbox or on the host, then creates a project
    — a folder, a repository URL it clones, or a throwaway sample project.
 3. Brief a task, watch it run, answer any approval or question from the task
    bar, review the changes and checks, then merge and **Mark done**.
