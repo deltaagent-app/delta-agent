@@ -78,3 +78,27 @@ func TestParseFolderTrustRejects(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code asks these before it goes on with a session of another account.
+// They are the person's to answer, so neither may read as an ordinary
+// question, which an agent of Agent mode answers.
+func TestParseClaudeSessionOfAnotherAccount(t *testing.T) {
+	account := Parse("claude", fixture(t, "claude_session_account"))
+	check(t, account, want{
+		title:      "This session belongs to another account",
+		context:    "Started as    another account\nLogged in as  sam@example.com (Example)",
+		layout:     LayoutList,
+		cursor:     0,
+		cancelable: true,
+		labels:     []string{"Exit Claude Code", "Change login", "Copy to sam@example.com (Example) and continue"},
+	})
+	copied := Parse("claude", fixture(t, "claude_session_copy"))
+	if copied == nil || copied.Question != "Copy this session to sam@example.com (Example)?" || copied.Cursor != 1 {
+		t.Fatalf("copy question = %+v", copied)
+	}
+	for _, d := range []*model.Dialog{account, copied} {
+		if q := Question("claude", d); q != nil || d.Request != nil {
+			t.Errorf("%q counts as a question an agent may answer: %+v", d.Title+d.Question, q)
+		}
+	}
+}

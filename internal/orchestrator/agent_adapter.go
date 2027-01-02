@@ -105,6 +105,14 @@ func (o *Orchestrator) resumeCandidateFor(task model.Task, runs []model.Run, opt
 	if latest.RunnerID != task.RunnerID {
 		return nil
 	}
+	if sessionNotTaken(latest) {
+		// The person did not let it go on under this account, or it could
+		// not: its Handoff is for a fresh agent.
+		return nil
+	}
+	if !opts.keepSession && ranElsewhere(task, latest) {
+		return nil
+	}
 	if !sessionHasConversation(runs) {
 		return nil
 	}

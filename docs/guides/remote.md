@@ -67,7 +67,11 @@ Tailscale is installed and its operator is Delta Agent's user or the
 ## Option 1: the container on a server
 
 The image holds Delta Agent with its UI, the built-in terminal host (no herdr
-needed), git, and the Claude Code, Codex, OpenCode and Antigravity CLI CLIs. Agents run inside
+needed), git, and four agent CLIs: Claude Code, Codex, OpenCode and
+Antigravity CLI. The CLIs are as their makers publish them. Each has its own
+terms, which you accept with its maker, and you sign in with your own account
+or API key. For an image without them, see
+[Building the image yourself](#building-the-image-yourself). Agents run inside
 the container as its user (uid 1000), never root. One volume holds
 `config.toml`, the database, certificates and the agents' sign-ins, and
 another holds your repositories.
@@ -174,12 +178,12 @@ side.
 The agents sign in inside the container, and their sign-ins stay in the home
 volume across restarts and image updates:
 
-- **Claude Code.** The simplest way needs no login in the container: run
-  `claude setup-token` on any machine where you are signed in, and paste the
-  token into **Settings › Subscriptions › Advanced › Sign-ins**. Delta Agent holds it sealed and
-  gives it to every run ([Sign-ins Delta Agent holds](../user/concepts/sign-ins.md#sign-ins-delta-agent-holds)).
-  Or sign in inside: `docker compose exec -it platform claude`, then `/login`;
-  it prints a URL to open on any device and asks for the code it shows.
+- **Claude Code.** With your own subscription, on a server only you use: sign
+  in inside with `docker compose exec -it platform claude`, then `/login`; it
+  prints a URL to open on any device and asks for the code it shows. On a
+  server with several people, store an Anthropic API key under **Settings ›
+  Subscriptions › Advanced › Sign-ins** instead
+  ([Which Claude sign-in to use](../user/concepts/sign-ins.md#which-claude-sign-in-to-use)).
 - **Codex.** `docker compose exec -it platform codex login --device-auth`
   prints a code to enter at the URL it shows. With an API key instead:
   `printenv OPENAI_API_KEY | docker compose exec -T platform codex login --with-api-key`.

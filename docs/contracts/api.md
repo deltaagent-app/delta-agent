@@ -238,6 +238,7 @@ interface SwitchSubscription {
   windows?: LimitWindow[];     // all of the plan's, from the latest reading, even when usage is unknown
   billing?: "api_key"|"extra_usage"; // work there costs money by use: on an API key, or past its reached limit where the project allows that
   not_allowed?: boolean;       // the project does not allow work billed to an API key
+  keeps_session?: boolean;     // a switch there can keep the agent's session (SwitchTaskInput.keep_session)
 }
 interface SwitchOptions {
   subscriptions: SwitchSubscription[];
@@ -276,6 +277,7 @@ interface SwitchTaskInput {
   agent_account?: string;      // claude only; ""/"default" = Default, named id = that account
   agent_model?: string;
   agent_effort?: string;
+  keep_session?: boolean;      // claude to claude only: the session goes on there, and all of it is shared with that account
 }
 
 interface TaskStats {
@@ -932,7 +934,7 @@ interface Run {
   agent_model?: string;
   agent_model_choice?: string;  // the family agent_model was resolved from ("claude-opus,newest"); absent for a task that names the model
   agent_session_id?: string; transcript_path?: string;
-  transport?: "app-server";     // Codex driven over structured messages: no terminal app, so POST /keys takes only esc; absent for the agent's terminal app
+  transport?: "app-server" | "stream-json"; // Codex or Claude Code driven over structured messages: no terminal app, so POST /keys takes only esc; absent for the agent's terminal app
   status: "starting"|"running"|"needs_input"|"ended";
   started_at: string; ended_at?: string; exit_reason?: string;
   last_activity_at: string;
@@ -1229,11 +1231,11 @@ interface ProviderLimits {
   account?: string;             // claude: "default" or an account id; opencode: "mistral" or "google" for a provider plan ("" is OpenCode Go)
   plan?: string;                // "Team", "Plus", ...
   status: "ok" | "unavailable";
-  reason?: string;              // why unavailable; on an "ok" row, why the
-                                // figures are an older reading (Claude 429)
+  reason?: string;              // why unavailable
   default_model?: string;       // agy: the configured default model (settings.json)
   windows: LimitWindow[];       // never null; may be empty
-  updated_at?: string;          // fetch time, or Codex's last token_count
+  updated_at?: string;          // fetch time, Codex's last token_count, or
+                                // the last Claude run that reported usage
 }
 
 interface LimitsSnapshot {
@@ -2098,29 +2100,16 @@ while `claude` is configured, Codex while `codex` is, OpenCode Go while
 platform is refused with `409 reset_unavailable`. A change to the list applies
 at the next snapshot. The default Claude account and each
 account added through `GET/POST /api/claude/accounts` get separate provider
-rows from the OAuth usage endpoint. A sign-in Delta Agent holds for an
-account is authoritative: its stored OAuth token is sent directly to the
-usage and reset endpoints (even when the config directory has no sign-in of
-its own or is shared with other accounts), a stored API key reports no plan
-usage, and a stored token that cannot be opened is unavailable with a reason
-instead of reading local files. A stored token Anthropic refuses plan usage
-to (403, as for every `claude setup-token` token) is read through the config
-directory's own sign-in instead when Anthropic names the token's
-organization and that directory's `.claude.json` records the same one; the
-token is not asked again for 6 hours, and without a matching sign-in the row
-is `unavailable` saying how to sign that directory in, until a Claude Code run
-on the token has reported usage: the row is then `ok` with that reading's
-`session` and `weekly` windows, its `updated_at`, and a `reason` saying it came
-from the account's own runs, without `resets`. A window that reset since then
-reads 0 percent without `resets_at`. Such a reading also replaces an older last
-reading, never a current one nor the reason of a token Anthropic rejects
-(401). An added Claude account with an empty
-`config_dir` never reads `~/.claude` for usage: with no held sign-in its row
-is `unavailable` with a reason naming the missing config directory and stored
-sign-in, and it runs no local Claude Code refresh. Without a held sign-in,
-each account with a config directory uses its own sign-in from the login
-Keychain on macOS or, when the item is missing or on Linux, from
-`.credentials.json` in the account directory. Codex uses the local app server's
+rows. Claude's figures are what Claude Code reported in a run on the account,
+on this machine and, for an account Delta Agent holds a sign-in for, on any
+machine; the server sends Anthropic no usage request. A row is `ok` with that
+reading's windows (`session` and `weekly`, and a `weekly-<model>` one only when
+Claude Code's own `/usage` named it) and its `updated_at`, which can be days
+old. A window that reset since reads 0 percent without `resets_at`. Without a
+reading of the sign-in the account uses now the row is `unavailable` with a
+`reason`; so is an account on an API key, which has no plan usage. `plan` is
+the subscription the config directory's `.claude.json` names, if any.
+Codex uses the local app server's
 `account/rateLimits/read` and falls back to a rollout's last `token_count`
 event. On fallback, `updated_at` is that event's time. OpenCode Go reads
 the local background service's `/api/experimental/usage/limits`.
@@ -2136,39 +2125,22 @@ its configured model group. A signed-out CLI reports unavailable with the
 sign-in reason.
 
 The server caches each provider separately. Codex, OpenCode and Antigravity
-CLI are re-read after a minute, or after 20 seconds when unavailable. Anthropic rate limits
-the Claude usage endpoint per account, and Claude Code draws on the same
-allowance. Each Claude account, the default and every additional one, is
-therefore asked at most every 5 minutes, or 2 minutes after a failed request.
-A missing or expired credential costs no request and is re-checked after
-20 seconds. When the access token expired but `refreshTokenExpiresAt` is still
-ahead, the server first runs `claude auth status` for that account (its
-`CLAUDE_CONFIG_DIR`, 15-second bound, at most once per 15 minutes per account)
-and re-reads the credential; Claude Code does the refresh. This local refresh
-does not apply to an account with a held sign-in: its token is used as it is,
-and a held token Anthropic rejects (401) reports a held-token-specific
-reason without echoing the token; one it refuses for plan usage (403) falls
-back as described above, and then the config directory's sign-in is
-refreshed like any other. A local
-credential that stays expired keeps the last good reading, like a 429, with a
-`reason` naming the config directory to run Claude Code with. After an HTTP 429 the account waits 10 minutes, doubling per
-consecutive 429 up to an hour. A longer `Retry-After` wins, capped at 6 hours.
-During that wait the row keeps the last good reading, with its own
-`updated_at` and a `reason` saying it is an older reading. With no earlier
-reading the row is `unavailable`. `?refresh=1` bypasses the cache windows, but
-it never asks a Claude account twice within 30 seconds or during a 429
-back-off. `generated_at` is the oldest check behind the rows. A missing sign-in,
-an expired token or a stopped service is reported per provider as
+CLI are re-read after a minute, or after 20 seconds when unavailable;
+`?refresh=1` bypasses those windows. Claude's rows come from the server's own
+records and are never cached.
+`generated_at` is the oldest check behind the rows. A missing sign-in
+or a stopped service is reported per provider as
 `status: "unavailable"` with a `reason`; the endpoint itself still returns 200.
 
-Claude and Codex rows include `resets: {available, credits}` when reset
-availability is reported. A credit has `id`, `label`, `remaining` and
+Codex rows include `resets: {available, credits}` when reset
+availability is reported; a Claude reset is used in Claude. A credit has `id`, `label`, `remaining` and
 `redeemable`, with optional `description` and `expires_at`. These are one-time
 resets. Each window's `resets_at` is its scheduled refill time.
 
-`POST /api/limits/reset` redeems one reset on the specified provider. Use the
-credit's current `id` and `remaining`, the Claude row's `account` (defaults to
-`default`), and a UUID `request_id` to identify the attempt. Reuse the UUID if
+`POST /api/limits/reset` redeems one Codex reset (`kind: "codex"`); for
+`claude` it answers 409 `reset_unavailable` with where to use the reset in
+Claude. Use the credit's current `id` and `remaining`, and a UUID `request_id`
+to identify the attempt. Reuse the UUID if
 retrying that attempt. After a successful redemption the response is a fresh
 `ProviderLimits` row. If the subsequent read fails, it reports
 `status: "unavailable"` with a reason that confirms the reset was used. The
@@ -4996,14 +4968,9 @@ the Claude account (`kind: "claude"`), it bills under that account's billing
 mode, its spend is priced at the list price of the model OpenCode's catalog
 resolves the alias to, and it never fails over between accounts.
 
-A stored Claude token is authoritative for plan usage: `GET /api/limits`
-reads that account's usage and redeems its resets with the stored OAuth
-token directly (no local file read or Claude Code refresh), even when its
-config directory has no sign-in or is shared; a stored token that cannot be
-opened reports that reason, an account with a held API key reports no plan
-usage, and a config-less account with no stored sign-in is unavailable without
-reading `~/.claude`. A stored setup token cannot read plan usage (403); the
-same account's own config-directory sign-in reads it instead (see Limits). Changes write a task-less `agent_login.changed` (`action` stored
+A stored sign-in is never used to read plan usage: `GET /api/limits` shows what
+Claude Code reported in the runs on it, and an API key has none (see Limits).
+Changes write a task-less `agent_login.changed` (`action` stored
 or removed, `kind`, `account`, `method`; never the value) and publish
 `agent_login.updated`. `GET /api/setup` reports the default Claude account
 as signed in while Delta Agent holds its sign-in.
@@ -7731,7 +7698,9 @@ usage:
 - A plan in the project's `extra_usage` (see Project cost policy) never holds
   the project's tasks.
 - Fail open: an unavailable provider, a missing provider or account, or a
-  reading older than 15 minutes never holds a task.
+  reading older than 15 minutes never holds a task. An older Claude reading
+  counts only for windows that were used up and whose known reset is still
+  ahead.
 - A held task keeps its `queue_position` and carries `queue_hold`; `resets_at`
   is the latest reset among the exhausted windows (absent when one has no
   reset time, which holds until a reading shows headroom), and `window` is
@@ -7894,7 +7863,8 @@ gate (`403 human_gate` for an agent caller) and answers the new full
   for any other kind; `agent_model` and `agent_effort` are validated for the
   selected kind as at creation, and empty values leave them to the CLI's
   default. Violations are `400 invalid_input`. A kind not enabled in settings
-  is `400 invalid_input` too.
+  is `400 invalid_input` too, and so is `keep_session` unless the task runs on
+  Claude Code and stays on it.
 - A project policy that forbids the chosen kind or Claude account answers
   `409 project_agent_restricted`; a pause covering the project answers
   `409 paused`.
@@ -7937,6 +7907,17 @@ On success the switch:
   subscription and model), and the fresh run adds its full work on top. The
   task spend meter resets as before, while list rows, dashboard cards and
   profile stats keep the combined cost.
+
+With `keep_session: true` (`task.switched` then has it too) the new run is
+`resumed` instead: it goes on with a copy of the session under a new
+`agent_session_id`, its status line is `server.status.switchedKept`, and
+`run.starting` has no `handoff`. The agent is sent a short message to go on, not
+the brief. Claude Code can first ask the person whether the other account may
+have the session (`needs_input`); the message follows the answer. When the
+session cannot go on, a fresh run starts as above with the status line
+`server.status.sessionNotKept`. A log that could not be copied is on the
+timeline as `session.not_kept` `{error}`; a refused resume ends its run with
+`resume_failed`.
 
 Choosing the task's current subscription is allowed and starts a fresh session
 on it. If the new run fails to start after the switch is persisted, the
@@ -11294,8 +11275,8 @@ interface RunnerToken {          // returned once, by create and by token rotati
   and a failed live request `503 unavailable`. Ordinary runner lists do
   not probe CLIs.
 - `GET /api/runners/{id}/limits` is the plan usage of the agents signed in
-  on that runner (its default Claude account, Codex and OpenCode, among the
-  agents this server runs), the reading the queue holds its tasks by;
+  on that runner (its Claude accounts, Codex and OpenCode, among the
+  agents this server runs; Claude's from the runs there, kept by this server), the reading the queue holds its tasks by;
   `refresh=1` asks the runner to read its providers again, within their
   own spacing. A runner that is not connected is `409 runner_offline`, one
   that cannot report (an older build) `503 unavailable`, an unknown id
@@ -11346,11 +11327,9 @@ interface RunnerToken {          // returned once, by create and by token rotati
   (`queue_hold` `usage_exhausted` with `runner`) by the runner's own
   sign-in, read through its connection (`GET /api/runners/{id}/limits`
   shows it), and a manual start of such a task is `409 usage_exhausted`
-  unless forced. A sign-in Delta Agent holds for the account counts as on
-  this server: the server sends its method in `held_logins` (older runners)
-  and its opened credential in `held_credentials` (current runners) with
-  the limits request, so the runner reads plan usage with the stored token
-  (an API key has no plan). A runner that is away, or an older build
+  unless forced. Claude's usage there is what its runs reported, which this
+  server keeps: the limits request names no Claude and carries no sign-in, to
+  older runners either. A runner that is away, or an older build
   that cannot report, never holds a task. Switching a runner task after a usage
   limit uses the runner's agent list and usage state, as on this server.
 - Memory pressure is per machine too: with `[queue] hold_above_memory_pressure`

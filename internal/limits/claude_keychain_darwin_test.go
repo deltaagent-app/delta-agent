@@ -2,7 +2,6 @@ package limits
 
 import (
 	"context"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -47,16 +46,5 @@ func TestClaudeTemporaryKeychain(t *testing.T) {
 	defer cancel()
 	if !probe(dir, false) || probe(dir, true) {
 		t.Fatal("metadata did not distinguish named and default accounts")
-	}
-	c := New(Options{Home: home})
-	c.claudeKeychain = func(ctx context.Context, service string) ([]byte, error) {
-		return readClaudeKeychain(ctx, username, service, keychain)
-	}
-	creds, err := c.readClaudeCredentials(t.Context(), dir)
-	if err != nil || creds.OAuth.AccessToken != "fixture-token" {
-		t.Fatalf("named account read failed: %v", err)
-	}
-	if _, err := c.readClaudeCredentials(t.Context(), filepath.Join(dir, "other")); !errors.Is(err, errClaudeNotSignedIn) {
-		t.Fatalf("missing item: %v", err)
 	}
 }

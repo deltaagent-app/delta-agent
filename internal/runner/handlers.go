@@ -45,7 +45,7 @@ func (r *Runner) Handler() http.Handler {
 	mux.HandleFunc("GET "+runnerapi.PathInfo, r.info)
 	mux.HandleFunc("POST "+runnerapi.PathAgentVersions, r.readAgentVersions)
 	mux.HandleFunc("POST "+runnerapi.PathHerdr, r.herdrStream)
-	mux.HandleFunc("POST "+runnerapi.PathCodexBridge, r.codexBridge)
+	mux.HandleFunc("POST "+runnerapi.PathCodexBridge, r.agentBridge)
 	mux.HandleFunc("POST "+runnerapi.PathTranscriptOpen, r.transcriptOpen)
 	mux.HandleFunc("POST "+runnerapi.PathTranscriptRead, r.transcriptRead)
 	mux.HandleFunc("POST "+runnerapi.PathTranscriptUsage, r.transcriptUsage)
@@ -71,6 +71,7 @@ func (r *Runner) Handler() http.Handler {
 	mux.HandleFunc("POST "+runnerapi.PathGitGuard, r.gitGuard)
 	mux.HandleFunc("POST "+runnerapi.PathGitTask, r.gitTask)
 	mux.HandleFunc("POST "+runnerapi.PathGitKept, r.gitKept)
+	mux.HandleFunc("POST "+runnerapi.PathGitLook, r.gitLook)
 	mux.HandleFunc("POST "+runnerapi.PathFilesWrite, r.filesWrite)
 	mux.HandleFunc("POST "+runnerapi.PathFileRead, r.fileRead)
 	// The review operations (review.go).

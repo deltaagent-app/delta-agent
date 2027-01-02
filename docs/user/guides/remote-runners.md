@@ -40,8 +40,9 @@ runner's own home) when the home folders differ. A manual start places
 the task the same way at once.
 
 **Plan usage on a runner.** Each runner reads the plan usage of the agents
-signed in on it, and any Claude sign-in Delta Agent holds for an account (sent
-with the limits request), and its tasks are held by that, not by the server's:
+signed in on it; Claude's is what Claude Code reported in the runs there
+([Claude usage](../concepts/usage-limits.md#claude-usage)). No sign-in is sent
+to a runner for this. Its tasks are held by that usage, not by the server's:
 a runner whose account is at its limit holds its own tasks until the
 window resets (the queue chip names the runner), and a pool passes over
 it. The runner's row in Settings shows its reading. A runner that is away
@@ -91,7 +92,10 @@ effort choice. A path under the server's data directory or home in the
 configuration is the same path under the runner's (the container home, the
 agent user's home view). An added Claude account is its folder of the same
 name under the runner's home (`~/.claude-work` on both): sign it in there,
-or let Delta Agent hold its sign-in; the start fails otherwise. An account
+or let Delta Agent hold its sign-in; the start fails otherwise. Use a Claude
+subscription only on a runner that is your own machine, and an API key on one
+that others use or manage
+([Which Claude sign-in to use](../concepts/sign-ins.md#which-claude-sign-in-to-use)). An account
 added with only a stored sign-in has no folder on either machine and runs
 only on its held sign-in, in every runtime. In a project with
 [the sandbox](/docs/user/concepts/permissions.md#the-sandbox-of-a-project) on,

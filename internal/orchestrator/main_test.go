@@ -5,8 +5,9 @@ import (
 	"os"
 	"testing"
 
-	"deltaagent.app/delta-agent/internal/codexbridge"
-	"deltaagent.app/delta-agent/internal/codexbridge/fakecodex"
+	"deltaagent.app/delta-agent/internal/agentbridge"
+	"deltaagent.app/delta-agent/internal/agentbridge/fakeclaude"
+	"deltaagent.app/delta-agent/internal/agentbridge/fakecodex"
 	"deltaagent.app/delta-agent/internal/secretbox"
 	"deltaagent.app/delta-agent/internal/userauth"
 )
@@ -14,18 +15,21 @@ import (
 // TestMain takes out of every test what only costs time: production's holds
 // and poll intervals, and its password and key hashing.
 func TestMain(m *testing.M) {
-	// The structured Codex tests start this binary again as the bridge and
-	// as Codex.
+	// The tests of structured runs start this binary again as the bridge
+	// and as the agent.
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
-		case codexbridge.Subcommand:
-			if err := codexbridge.RunFile(context.Background(), os.Args[3], os.Stdout); err != nil {
+		case agentbridge.Subcommand:
+			if err := agentbridge.RunFile(context.Background(), os.Args[3], os.Stdout); err != nil {
 				os.Exit(1)
 			}
 			os.Exit(0)
 		case "app-server":
 			fakecodex.Main(os.Stdin, os.Stdout)
 			os.Exit(0)
+		}
+		if fakeclaude.IsCall(os.Args[1:]) {
+			os.Exit(fakeclaude.Main(os.Args[1:], os.Stdin, os.Stdout))
 		}
 	}
 	newTimings = shortTimings

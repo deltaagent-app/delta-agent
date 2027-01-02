@@ -1756,7 +1756,7 @@ const permissionModes: PermissionModes = {
       agents: {
         claude: { args: ["--permission-mode", "default"] },
         codex: {
-          args: ["-s", "read-only", "-a", "on-request"],
+          args: ["-s", "read-only", "-a", "on-request", "-c", 'approvals_reviewer="user"'],
           note: "Commands that only read run in Codex's read-only sandbox without asking.",
           note_msg: { code: "server.permissions.codex.ask" },
         },
@@ -1783,7 +1783,7 @@ const permissionModes: PermissionModes = {
           note_msg: { code: "server.permissions.claude.edit" },
         },
         codex: {
-          args: ["-s", "workspace-write", "-a", "on-request"],
+          args: ["-s", "workspace-write", "-a", "on-request", "-c", 'approvals_reviewer="user"'],
           note: "Codex has no ask-before-every-command level: commands that stay inside its workspace sandbox (no network) run without asking; it asks before anything else.",
           note_msg: { code: "server.permissions.codex.edit" },
         },
@@ -9941,6 +9941,7 @@ function mockTaskSwitchOptions(record: MockRecord): TaskSwitchOptions {
           mockSwitchModel(task, kind, account),
         );
         sub.current = kind === current.kind && account === current.account;
+        if (mockKeepsSession(record)) sub.keeps_session = true;
         subscriptions.push(sub);
       }
       continue;
@@ -9970,6 +9971,10 @@ function mockTaskSwitchOptions(record: MockRecord): TaskSwitchOptions {
     }),
   };
 }
+
+/** A started Claude Code task can take its session to another account. */
+const mockKeepsSession = ({ task, run }: MockRecord): boolean =>
+  task.agent_kind === "claude" && task.status !== "queued" && Boolean(run);
 
 function mockSwitchEligible(task: Task): boolean {
   if (task.status === "done") return false;
@@ -10118,6 +10123,14 @@ function mockSwitchTask(record: MockRecord, body: unknown): MockResponse {
   }
   const paused = pausedFail(taskProjectId(task));
   if (paused) return paused;
+  if (input.keep_session === true && (kind !== "claude" || task.agent_kind !== "claude")) {
+    return fail(
+      400,
+      "invalid_input",
+      "invalid input: keep_session is only for a switch between two Claude Code accounts",
+    );
+  }
+  const kept = input.keep_session === true && mockKeepsSession(record);
 
   const fromKind = task.agent_kind;
   const fromAccount = fromKind === "claude" ? task.agent_account || "default" : "";
@@ -10146,9 +10159,11 @@ function mockSwitchTask(record: MockRecord, body: unknown): MockResponse {
     record,
     "system",
     "status",
-    `Switched from ${fromLabel} to ${toLabel}. A new agent session starts; its brief carries the conversation so far.`,
+    kept
+      ? `Switched from ${fromLabel} to ${toLabel}. The agent's session goes on there. What it still ran in the background has ended.`
+      : `Switched from ${fromLabel} to ${toLabel}. A new agent session starts; its brief carries the conversation so far.`,
     undefined,
-    { code: "server.status.switchedStart", params: { from: fromLabel, to: toLabel } },
+    { code: kept ? "server.status.switchedKept" : "server.status.switchedStart", params: { from: fromLabel, to: toLabel } },
   );
   emit("task.updated", task.id);
   return { status: 200, body: taskDetail(record) };
@@ -12106,7 +12121,6 @@ const mockResetRequests = new Map<string, string>();
 const mockUsedResets = new Set<string>();
 
 function buildLimits(): LimitsSnapshot {
-  const claudeResetUsed = mockUsedResets.has("mock-claude-weekly-reset");
   const codexResetUsed = mockUsedResets.has("mock-codex-reset");
   return {
     providers: [
@@ -12117,22 +12131,12 @@ function buildLimits(): LimitsSnapshot {
         plan: "Team",
         status: "ok",
         updated_at: nowIso(),
-        resets: {
-          available: claudeResetUsed ? 0 : 1,
-          credits: claudeResetUsed ? [] : [{
-            id: "mock-claude-weekly-reset",
-            label: "Weekly reset",
-            remaining: 1,
-            expires_at: minutesFromNow(2 * 24 * 60),
-            redeemable: true,
-          }],
-        },
         windows: [
           { key: "session", label: "5-hour", percent: 34, resets_at: minutesFromNow(82) },
           {
             key: "weekly",
             label: "Weekly",
-            percent: claudeResetUsed ? 0 : 91,
+            percent: 91,
             resets_at: minutesFromNow(18 * 60),
           },
         ],
@@ -12143,10 +12147,7 @@ function buildLimits(): LimitsSnapshot {
         label: "Claude · Work",
         plan: "Max",
         status: "ok",
-        reason:
-          "Anthropic is rate limiting Claude usage reads, so this is the last reading. Delta Agent waits before asking again.",
-        updated_at: minutesAgo(14),
-        resets: { available: 0, credits: [] },
+        updated_at: minutesAgo(3 * 60),
         windows: [
           { key: "session", label: "5-hour", percent: 12, resets_at: minutesFromNow(231) },
           {
@@ -12174,8 +12175,7 @@ function buildLimits(): LimitsSnapshot {
                 ...base,
                 status: "unavailable",
                 reason:
-                  "No config directory is set for this account; store a token or API key to read its plan usage.",
-                resets: { available: 0, credits: [] },
+                  "No plan usage yet. It shows after this account's next Claude run.",
                 windows: [],
               };
             }
@@ -12183,8 +12183,7 @@ function buildLimits(): LimitsSnapshot {
               return {
                 ...base,
                 status: "unavailable",
-                reason: "This account uses an Anthropic API key, which has no Claude plan usage.",
-                resets: { available: 0, credits: [] },
+                reason: "This account uses an Anthropic API key, which has no plan usage.",
                 windows: [],
               };
             }
@@ -12192,7 +12191,6 @@ function buildLimits(): LimitsSnapshot {
               ...base,
               plan: "Max",
               status: "ok",
-              resets: { available: 0, credits: [] },
               windows: [
                 { key: "session", label: "5-hour", percent: 18, resets_at: minutesFromNow(95) },
                 {
@@ -12208,7 +12206,6 @@ function buildLimits(): LimitsSnapshot {
             ...base,
             plan: "Max",
             status: "ok",
-            resets: { available: 0, credits: [] },
             windows: [
               { key: "session", label: "5-hour", percent: 25, resets_at: minutesFromNow(140) },
               {
@@ -13805,12 +13802,15 @@ export async function mockRequest(
 
   if (method === "POST" && pathname === "/api/limits/reset") {
     const input = bodyObject(body);
-    const account = input.kind === "claude" ? input.account || "default" : input.account;
+    const account = input.account;
     const resetId = input.reset_id;
     const requestId = input.request_id;
     if ((input.kind !== "claude" && input.kind !== "codex") ||
         typeof requestId !== "string" || typeof resetId !== "string" || input.remaining !== 1) {
       return fail(400, "invalid_input", "Invalid usage reset request");
+    }
+    if (input.kind === "claude") {
+      return fail(409, "reset_unavailable", "Use a Claude usage reset in Claude: type /usage in Claude Code, or open Settings > Usage on claude.ai.");
     }
     const matches = (provider: LimitsSnapshot["providers"][number]) =>
       provider.kind === input.kind && provider.account === account;

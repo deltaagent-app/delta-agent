@@ -645,8 +645,9 @@ export interface Run {
   agent_model_choice?: string;
   agent_session_id?: string;
   /**
-   * How the server drives the agent: "app-server" for Codex over structured
-   * messages, which has no terminal app; absent for the agent's terminal app.
+   * How the server drives the agent: "app-server" (Codex) or "stream-json"
+   * (Claude Code) for structured messages, which have no terminal app; absent
+   * for the agent's terminal app.
    */
   transport?: string;
   transcript_path?: string;
@@ -1178,16 +1179,17 @@ export interface ProviderLimits {
   /** Subscription name when the provider reports one. */
   plan?: string;
   status: "ok" | "unavailable";
-  /**
-   * Human explanation for an unavailable provider. On an "ok" row it notes
-   * that the figures are an older reading kept during a Claude rate limit.
-   */
+  /** Human explanation for an unavailable provider. */
   reason?: string;
   /** Antigravity CLI's configured default model (settings.json), if any. */
   default_model?: string;
   windows: LimitWindow[];
+  /** Codex only: a Claude reset is used in Claude. */
   resets?: { available: number; credits: UsageReset[] };
-  /** When the figures were produced (a live fetch or a Codex rollout event). */
+  /**
+   * When the figures were produced: a live fetch, a Codex rollout event, or
+   * for Claude the account's last run that reported them.
+   */
   updated_at?: string;
 }
 
@@ -6759,8 +6761,9 @@ export async function downloadSupportBundle(options: SupportBundleOptions): Prom
 }
 
 /**
- * Plan usage limits for Claude, Codex and OpenCode Go. The server reads local
- * agent credentials and state; an unavailable provider is a normal answer.
+ * Plan usage limits for Claude, Codex and OpenCode Go. Claude's are what
+ * Claude Code reported in a run; for the others the server reads local agent
+ * credentials and state. An unavailable provider is a normal answer.
  * `refresh` bypasses the server's cache for an explicit user refresh.
  */
 export function getLimits(
@@ -6945,6 +6948,8 @@ export interface SwitchSubscription {
   billing?: "api_key" | "extra_usage";
   /** The project does not allow work billed to an API key. */
   not_allowed?: boolean;
+  /** A switch there can keep the agent's session (SwitchTaskInput.keep_session). */
+  keeps_session?: boolean;
 }
 
 /** What to go on with after a usage limit; the person decides. */
@@ -6982,6 +6987,12 @@ export interface SwitchTaskInput {
   /** Empty is the agent CLI's default. */
   agent_model?: string;
   agent_effort?: string;
+  /**
+   * The agent's session goes on under the other account, which shares all of
+   * it with that account. Without it, or when it cannot go on, a new session
+   * starts with the conversation as its brief.
+   */
+  keep_session?: boolean;
 }
 
 /** Subscriptions a task that hit a usage limit may switch to, with usage. */

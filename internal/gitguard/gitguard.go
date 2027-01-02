@@ -10,11 +10,11 @@
 //     ErrChanged, never followed.
 //   - Where a container or a separate user holds the agent (an isolated
 //     workspace), Git is told which repository to use instead of looking for
-//     it, and configuration the agent could have written counts only when it
-//     names nothing to run or was there before it. Of the hooks it could have
-//     written only Git LFS's run (audit.go). Git reads the configuration that
-//     was audited from a folder of the server's own, never from the one the
-//     agent can write (common.go).
+//     it, and the repository's configuration counts only when it names nothing
+//     to run or was there before the agent. Of the hooks only Git LFS's run
+//     (audit.go). Git reads the configuration that was audited from a folder of
+//     the server's own, never from the one the agent can write (common.go). A
+//     container's read-only mounts change none of this: see Repo.Mounts.
 //   - No command enters a nested repository (rewrite.go). This one holds for
 //     every folder.
 //
@@ -216,7 +216,7 @@ func resolve(ctx context.Context, dir string, init bool) (plan, error) {
 		}
 	}
 	if ws.Kind != kindNone {
-		return pin(ctx, ws.repository(), false)
+		return pin(ctx, ws.repository())
 	}
 	r, err := discover(ws.Path)
 	if err != nil {
@@ -247,25 +247,24 @@ func resolveElsewhere(ctx context.Context, real string) (plan, error) {
 
 // pinFound pins a repository that was found by looking rather than recorded:
 // one that shares a guarded Git folder, or a self-contained one in a folder
-// the agent writes, whose whole configuration is then audited.
+// the agent writes.
 func pinFound(ctx context.Context, r *repository) (plan, error) {
 	if common, guarded := guardedCommon(r); guarded {
 		if r.common != common {
 			return plan{}, changed(r.top, "its Git folder names another repository", "")
 		}
-		return pin(ctx, r, false)
+		return pin(ctx, r)
 	}
 	if r.common != r.gitDir || (r.kind != kindDir && !r.bare) {
 		return plan{}, changed(r.top, "its .git names a Git folder that an agent can write", "")
 	}
-	return pin(ctx, r, true)
+	return pin(ctx, r)
 }
 
-// pin is the plan for r, with its configuration audited: all of it when full,
-// else what the agent could have written.
-func pin(ctx context.Context, r *repository, full bool) (plan, error) {
+// pin is the plan for r, with its configuration audited.
+func pin(ctx context.Context, r *repository) (plan, error) {
 	p := plan{pinned: true, worktree: !r.bare, store: registry.storeFor(r), repo: r}
-	a, err := audit(ctx, r, full)
+	a, err := audit(ctx, r)
 	if err != nil {
 		return plan{}, err
 	}

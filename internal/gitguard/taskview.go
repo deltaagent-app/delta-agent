@@ -23,7 +23,7 @@ func (s *Store) TaskView(ctx context.Context, spec TaskSpec) (*Repo, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, isolateTimeout)
 	defer cancel()
-	ws, err := s.isolate(ctx, spec.Dir, Options{})
+	ws, err := s.isolate(ctx, spec.Dir)
 	if err != nil {
 		return nil, err
 	}

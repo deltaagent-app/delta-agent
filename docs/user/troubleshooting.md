@@ -269,11 +269,9 @@ reason and a file under `git-guard` in the data directory.
   outside those folders and name that one in the setting.
 
 With [container isolation](/docs/user/guides/container-isolation.md) or a
-[separate agent user](/docs/user/guides/agent-user.md), hooks that the agent can
-write do not run when Delta Agent commits, merges or pushes. That includes hooks
-kept in the repository's files, such as Husky's. Under the agent user those are
-all hooks but Git LFS's. The server's log names each one.
-They still run for you and for the agent.
+[separate agent user](/docs/user/guides/agent-user.md), no hook runs when Delta
+Agent commits, merges or pushes, except Git LFS's. The server's log names each
+one it left out. They still run for you and for the agent.
 
 ## A task's commits are not on its branch
 

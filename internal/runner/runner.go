@@ -229,9 +229,9 @@ func (r *Runner) makeHello() tunnel.Hello {
 		runnerapi.FeatureScopeMemory, runnerapi.FeatureScopeEnd, runnerapi.FeaturePressure,
 		runnerapi.FeatureAgentVersions, runnerapi.FeatureAgentContainerVersion, runnerapi.FeatureOpenCodeCredential,
 		runnerapi.FeatureRequestStatuses, runnerapi.FeatureExactMerge, runnerapi.FeatureBranchPush, runnerapi.FeatureProjectGitRead,
-		runnerapi.FeatureCheckoutMove, runnerapi.FeatureGitGuard, runnerapi.FeatureGitTask, runnerapi.FeatureGitSubtasks, runnerapi.FeatureSandboxAsk,
+		runnerapi.FeatureCheckoutMove, runnerapi.FeatureGitGuard, runnerapi.FeatureGitLook, runnerapi.FeatureGitTask, runnerapi.FeatureGitSubtasks, runnerapi.FeatureSandboxAsk,
 		runnerapi.FeatureSandboxCheck, runnerapi.FeatureSandboxSearch, runnerapi.FeatureGitKept, runnerapi.FeatureSandboxTools, runnerapi.FeatureSandboxReport,
-		runnerapi.FeatureCodexBridge)
+		runnerapi.FeatureCodexBridge, runnerapi.FeatureClaudeBridge)
 	return h
 }
 

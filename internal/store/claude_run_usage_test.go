@@ -12,7 +12,7 @@ func TestClaudeRunUsageKeepsTheNewest(t *testing.T) {
 	at := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	save := func(read time.Time, windows string) {
 		t.Helper()
-		if err := s.SaveClaudeRunUsage(ctx, ClaudeRunUsage{Account: "default", RunStartedAt: at, ReadAt: read, Windows: windows}); err != nil {
+		if err := s.SaveClaudeRunUsage(ctx, ClaudeRunUsage{Account: "default", SignIn: "token", RunStartedAt: at, ReadAt: read, Windows: windows}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -25,6 +25,22 @@ func TestClaudeRunUsageKeepsTheNewest(t *testing.T) {
 	}
 	if u := list[0]; u.Account != "default" || u.Windows != "[2]" || !u.ReadAt.Equal(at.Add(time.Minute)) || !u.RunStartedAt.Equal(at) {
 		t.Fatalf("reading = %+v; want the newest", u)
+	}
+	// Another machine and another sign-in keep readings of their own.
+	for _, u := range []ClaudeRunUsage{{RunnerID: "rnr_1", Account: "default", SignIn: "own"}, {Account: "default", SignIn: "own"}} {
+		u.RunStartedAt, u.ReadAt, u.Windows = at, at, "[3]"
+		if err := s.SaveClaudeRunUsage(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if list, err := s.ListClaudeRunUsage(ctx); err != nil || len(list) != 3 {
+		t.Fatalf("list = %+v, %v; want three readings", list, err)
+	}
+	if err := s.DeleteRunnerClaudeRunUsage(ctx, "rnr_1"); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := s.ListClaudeRunUsage(ctx); err != nil || len(list) != 2 {
+		t.Fatalf("after removing the runner = %+v, %v", list, err)
 	}
 	if err := s.SaveClaudeRunUsage(ctx, ClaudeRunUsage{Account: "default"}); err == nil {
 		t.Fatal("a reading without windows was stored")

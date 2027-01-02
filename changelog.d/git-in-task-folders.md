@@ -5,8 +5,13 @@
   the folder's `.git` leads somewhere else, Delta Agent says so and runs nothing.
 - **Containers and the agent user.** In a container, `.git` itself can no longer
   be moved or replaced. With a container or a separate agent user, Delta Agent's
-  Git uses only the settings and hooks that the agent could not have changed.
-  With the agent user that also holds for changes made while Git is running.
+  Git uses only settings that run nothing or were there before the agent, also
+  when the repository's configuration changes while the agent or Git is running.
+- **Your own Git beside a container.** A task now warns when its container can
+  write `.git/config` because Git on your machine replaced the file, and when the
+  repository's configuration got a setting that may run a program. Delta Agent
+  itself no longer replaces the file when it deletes a branch. See
+  [Git on your machine](docs/user/guides/container-isolation.md#git-on-your-machine).
 
 ### Changed
 
@@ -16,13 +21,14 @@
 
 ### Upgrade notes
 
-- **Hooks in the repository's files**, such as Husky's, no longer run when Delta
-  Agent commits, merges or pushes for a task in a container or under the agent
-  user. They still run for you and for the agent.
-- **With the agent user** no hook runs when Delta Agent commits, merges or pushes,
-  except Git LFS's. Move what a hook guards to a project check. A Git filter or
-  other program that `.git/config` names must lie outside the repository and the
-  tasks' folders, or Delta Agent's Git stops with a message.
+- **With a container or the agent user** no hook runs when Delta Agent commits,
+  merges or pushes, except Git LFS's. They still run for you and for the agent.
+  Move what a hook guards to a project check.
+- **Git filters with a container or the agent user.** A filter or other program
+  that `.git/config` names must lie outside the repository and the tasks'
+  folders, or Delta Agent's Git stops with a message. It also stops when you add
+  one after a task has started there, until you confirm it: see
+  [Troubleshooting](docs/user/troubleshooting.md#a-folders-git-repository-was-changed).
 - **Changing a repository yourself.** After `git init`, `git worktree move` or a
   similar change in a task's folder, Delta Agent may ask you to confirm it: see
   [Troubleshooting](docs/user/troubleshooting.md#a-folders-git-repository-was-changed).

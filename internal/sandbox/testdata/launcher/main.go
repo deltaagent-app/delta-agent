@@ -1,11 +1,13 @@
 // Command launcher stands in for Delta Agent's own program in tests that
-// start a real bubblewrap sandbox, and for `codex app-server` in one.
+// start a real bubblewrap sandbox, and for `codex app-server` and `claude
+// --print` in one.
 package main
 
 import (
 	"os"
 
-	"deltaagent.app/delta-agent/internal/codexbridge/fakecodex"
+	"deltaagent.app/delta-agent/internal/agentbridge/fakeclaude"
+	"deltaagent.app/delta-agent/internal/agentbridge/fakecodex"
 	"deltaagent.app/delta-agent/internal/sandbox"
 )
 
@@ -14,7 +16,12 @@ func main() {
 		fakecodex.Main(os.Stdin, os.Stdout)
 		return
 	}
-	if !sandbox.RunCommand(os.Args[1:]) {
-		os.Exit(2)
+	// First: it gets the agent's arguments after its own.
+	if sandbox.RunCommand(os.Args[1:]) {
+		return
 	}
+	if fakeclaude.IsCall(os.Args[1:]) {
+		os.Exit(fakeclaude.Main(os.Args[1:], os.Stdin, os.Stdout))
+	}
+	os.Exit(2)
 }

@@ -167,4 +167,6 @@ sandbox. Both are refused before a worktree or branch is made.
 - Any of this with a real account. `agent-homes.md` has the steps for a person.
 - Docker Desktop and macOS.
 - An image on a host with SELinux.
-- Codex with its structured messages, and resuming a session, in the sandbox.
+- Codex or Claude Code over structured messages, and resuming a session or keeping
+  it on another account, in the sandbox with the real program. Tests with
+  stand-ins cover them.

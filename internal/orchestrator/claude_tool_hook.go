@@ -260,6 +260,7 @@ func (o *Orchestrator) sweepToolCalls(ctx context.Context) {
 	}
 	o.mu.Unlock()
 	defer o.forgetClaudeRunUsage(live)
+	defer o.askClaudeUsage(ctx)
 	o.sweepToolCallsOn(ctx, o.localHost(), live)
 	for _, rc := range o.connectedRunners() {
 		if ctx.Err() != nil {

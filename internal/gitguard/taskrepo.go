@@ -232,7 +232,7 @@ func (s *Store) TaskRepo(ctx context.Context, spec TaskSpec) (*Repo, error) {
 	if !taskKeyRE.MatchString(spec.Key) {
 		return nil, fmt.Errorf("git guard: %q cannot name a Git folder", spec.Key)
 	}
-	ws, err := s.isolate(ctx, spec.Dir, Options{})
+	ws, err := s.isolate(ctx, spec.Dir)
 	if err != nil {
 		return nil, err
 	}
@@ -301,7 +301,7 @@ func (s *Store) Mounts(ctx context.Context, dir string, task TaskSpec) (*Repo, e
 	}
 	ctx, cancel := context.WithTimeout(ctx, isolateTimeout)
 	defer cancel()
-	return s.Isolate(ctx, dir, Options{})
+	return s.Isolate(ctx, dir)
 }
 
 // Offer brings a task's Git folder up to what the repository has: commits a

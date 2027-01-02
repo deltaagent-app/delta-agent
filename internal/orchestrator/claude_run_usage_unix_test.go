@@ -9,12 +9,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"deltaagent.app/delta-agent/internal/config"
+	"deltaagent.app/delta-agent/internal/limits"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/store"
 )
@@ -113,10 +115,15 @@ func TestClaudeStatusLineKeepsTheUsersOwn(t *testing.T) {
 		t.Fatalf("without a record = %q", got)
 	}
 
-	for name, login := range map[string]*runLogin{"no held sign-in": nil, "an API key": {method: model.LoginAPIKey}} {
-		if got := o.claudeStatusLineSetting(ctx, o.localHost(), task, run, login); got != nil {
-			t.Errorf("%s = %v; want none", name, got)
-		}
+	// A run on the machine's own sign-in saves to a file of its own.
+	if got := show(o.claudeStatusLineSetting(ctx, o.localHost(), task, run, nil)); got != "project\n" {
+		t.Fatalf("on the machine's own sign-in = %q", got)
+	}
+	if raw, err := os.ReadFile(filepath.Join(dir, statusLineOwnRecord)); err != nil || string(raw) != input {
+		t.Fatalf("own record = %q, %v", raw, err)
+	}
+	if got := o.claudeStatusLineSetting(ctx, o.localHost(), task, run, &runLogin{method: model.LoginAPIKey}); got != nil {
+		t.Errorf("an API key = %v; want none", got)
 	}
 	if got := o.claudeStatusLineSetting(ctx, o.localHost(), task, model.Run{ID: "run_x", AgentKind: "opencode"}, held); got != nil {
 		t.Errorf("another agent = %v; want none", got)
@@ -213,9 +220,9 @@ func TestSweepCollectsClaudeRunUsage(t *testing.T) {
 	}
 	want := func(five float64, at time.Time) {
 		t.Helper()
-		got, ok := o.ClaudeRunReports(ctx)[DefaultClaudeAccountID]
-		if !ok || len(got.Windows) != 2 || got.Windows[0].Percent != five || !got.At.Equal(at) {
-			t.Fatalf("report = %+v, %v; want %v%% at %v", got, ok, five, at)
+		got := o.ClaudeUsageRows(ctx)[0]
+		if got.Status != limits.StatusOK || len(got.Windows) != 2 || got.Windows[0].Percent != five || !got.UpdatedAt.Equal(at) {
+			t.Fatalf("row = %+v; want %v%% at %v", got, five, at)
 		}
 	}
 	report(15, 100, at)
@@ -251,7 +258,7 @@ func TestSweepCollectsClaudeRunUsage(t *testing.T) {
 
 	// Another token was stored since: the reading may be another account's.
 	holdClaudeToken(t, st, time.Now().Add(time.Minute))
-	if got := o.ClaudeRunReports(ctx); len(got) != 0 {
+	if got := o.ClaudeUsageRows(ctx)[0]; got.Status == limits.StatusOK {
 		t.Fatalf("after the token was replaced = %+v", got)
 	}
 }
@@ -281,5 +288,172 @@ func TestClaudeRunUsageIgnoresOddFiles(t *testing.T) {
 		if err := os.Remove(record); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// A reading of the machine's own sign-in shows while the config directory is
+// signed in to the account it was made on, and no longer.
+func TestOwnSignInShowsRunUsage(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	o, st := newWebhookOrchestrator(t, func(c *config.Config) { c.Storage.DataDir = t.TempDir() })
+	ctx := context.Background()
+	signIn := func(account string) {
+		t.Helper()
+		writeSettings(t, filepath.Join(home, ".claude.json"), fmt.Sprintf(
+			`{"oauthAccount":{"accountUuid":%q,"organizationUuid":"org","organizationType":"claude_max"}}`, account))
+	}
+	signIn("a")
+	const id = "tsk_own_usage"
+	newRuleProject(t, o, id)
+	dir, err := o.toolCallsDir(liveWebhookRun(t, o, id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeSettings(t, filepath.Join(dir, statusLineOwnRecord), statusLineInput(15, 40, 100))
+	o.sweepToolCalls(ctx)
+	row := func() limits.Provider { t.Helper(); return o.ClaudeUsageRows(ctx)[0] }
+	if got := row(); got.Status != limits.StatusOK || got.Plan != "Max" || got.Windows[0].Percent != 15 {
+		t.Fatalf("row = %+v; want the run's reading", got)
+	}
+	signIn("b")
+	if got := row(); got.Status == limits.StatusOK {
+		t.Fatalf("signed in to another account = %+v; want no reading", got)
+	}
+	signIn("a")
+	if got := row(); got.Status != limits.StatusOK {
+		t.Fatalf("signed in again = %+v", got)
+	}
+	holdClaudeToken(t, st, time.Now())
+	if got := row(); got.Status == limits.StatusOK {
+		t.Fatalf("with a held token = %+v; want no reading of the own sign-in", got)
+	}
+}
+
+// A home of the sandbox can be signed in to another account than this machine.
+// What its runs report belongs to that one, and this machine's Claude Code is
+// not asked about them.
+func TestSandboxHomeReportsItsOwnAccount(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	o, _ := newWebhookOrchestrator(t, func(c *config.Config) { c.Storage.DataDir = t.TempDir() })
+	ctx := context.Background()
+	writeSettings(t, filepath.Join(home, ".claude.json"), `{"oauthAccount":{"accountUuid":"a","organizationUuid":"org"}}`)
+	const id = "tsk_box_usage"
+	newRuleProject(t, o, id)
+	runID := liveWebhookRun(t, o, id)
+	o.mu.Lock()
+	ar := o.active[id]
+	ar.run.Sandbox = &model.SandboxRecipe{Mounts: sandboxHome{}.mounts()}
+	ar.task.Status, ar.run.LastActivityAt = model.TaskReview, time.Now()
+	run := ar.run
+	o.mu.Unlock()
+	h := o.localHost().forRun(run)
+	signIn := func(account string) {
+		t.Helper()
+		writeSettings(t, filepath.Join(h.home, ".claude.json"), fmt.Sprintf(`{"oauthAccount":{"accountUuid":%q,"organizationUuid":"org"}}`, account))
+	}
+	report := func(percent int) {
+		t.Helper()
+		dir, err := o.toolCallsDirOn(h, runID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeSettings(t, filepath.Join(dir, statusLineOwnRecord), statusLineInput(percent, 40, percent))
+		o.collectClaudeRunUsage(ctx, h, dir, run)
+	}
+	signIn("b")
+	if asks := o.claudeUsageAsks(ctx, time.Now().Add(time.Hour)); len(asks) != 0 {
+		t.Errorf("this machine is asked for a run in the sandbox: %v", asks)
+	}
+	report(15)
+	if got := o.ClaudeUsageRows(ctx)[0]; got.Status == limits.StatusOK {
+		t.Errorf("another account's usage shows for this machine: %+v", got)
+	}
+	signIn("a")
+	report(16)
+	if got := o.ClaudeUsageRows(ctx)[0]; got.Status != limits.StatusOK || got.Windows[0].Percent != 16 {
+		t.Errorf("row = %+v; want the reading of the same account", got)
+	}
+}
+
+// Claude Code is asked itself for a resting run that reported nothing, once.
+func TestClaudeIsAskedWhenARunReportsNothing(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	o, st := newWebhookOrchestrator(t, func(c *config.Config) { c.Storage.DataDir = t.TempDir() })
+	ctx := context.Background()
+	o.claudeUsageCommand = func(_ context.Context, runner, account string) ([]byte, error) {
+		return []byte(`{"type":"assistant","usage_report":{"rate_limits":{"limits":[{"kind":"session","percent":7}]}}}`), nil
+	}
+	const id = "tsk_silent"
+	newRuleProject(t, o, id)
+	runID := liveWebhookRun(t, o, id)
+	key := claudeUsageKey{"", DefaultClaudeAccountID}
+	now := time.Now()
+	set := func(status model.TaskStatus, active time.Time) {
+		o.mu.Lock()
+		o.active[id].task.Status, o.active[id].run.LastActivityAt = status, active
+		o.mu.Unlock()
+	}
+	asks := func(what string, at time.Time, want int) {
+		t.Helper()
+		if got := o.claudeUsageAsks(ctx, at); len(got) != want || (want == 1 && got[0] != key) {
+			t.Fatalf("%s: asks = %v, want %d", what, got, want)
+		}
+	}
+	set(model.TaskRunning, now)
+	asks("while it works", now.Add(time.Minute), 0)
+	set(model.TaskReview, now)
+	asks("just settled", now.Add(time.Second), 0)
+	asks("at rest", now.Add(time.Minute), 1)
+	if err := o.readClaudeUsage(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	if got := o.ClaudeUsageRows(ctx)[0]; got.Status != limits.StatusOK || got.Windows[0].Percent != 7 {
+		t.Fatalf("row = %+v; want what Claude Code answered", got)
+	}
+	asks("answered", now.Add(time.Hour), 0)
+	set(model.TaskReview, now.Add(2*time.Minute))
+	asks("a new turn soon after", now.Add(3*time.Minute), 0)
+	asks("and later", now.Add(20*time.Minute), 1)
+
+	// A run that ended meanwhile counts as well; one that reported does not.
+	set(model.TaskRunning, now.Add(30*time.Minute))
+	asks("working again", now.Add(31*time.Minute), 0)
+	o.mu.Lock()
+	ended := o.active[id]
+	delete(o.active, id)
+	o.mu.Unlock()
+	asks("ended", now.Add(40*time.Minute), 1)
+	o.mu.Lock()
+	o.active[id] = ended
+	o.mu.Unlock()
+	o.runUsage.mu.Lock()
+	o.runUsage.runs = map[string]claudeRunUsageSeen{runID: {reported: true}}
+	o.runUsage.mu.Unlock()
+	set(model.TaskReview, now.Add(time.Hour))
+	asks("reported", now.Add(2*time.Hour), 0)
+
+	// A setup token has no right to usage, so there is nothing to ask.
+	o.runUsage.mu.Lock()
+	o.runUsage.runs = nil
+	o.runUsage.mu.Unlock()
+	holdClaudeToken(t, st, now)
+	asks("on a held token", now.Add(3*time.Hour), 0)
+}
+
+func TestChatUsageTap(t *testing.T) {
+	tap := &chatUsageTap{}
+	stream := `{"type":"system"}` + "\n" + strings.Repeat("x", 2*chatUsageLineMax) + "\n" +
+		`{"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{"five_hour":{"utilization":0.25}}}}` + "\n{"
+	for part := range slices.Chunk([]byte(stream), 1000) {
+		if n, err := tap.Write(part); n != len(part) || err != nil {
+			t.Fatal(n, err)
+		}
+	}
+	if len(tap.windows) != 1 || tap.windows[0].Percent != 25 {
+		t.Fatalf("windows = %+v", tap.windows)
 	}
 }

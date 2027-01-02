@@ -212,8 +212,8 @@ function ProviderRow({
   const updatedAge = provider.updated_at
     ? now - Date.parse(provider.updated_at)
     : 0;
-  // Claude accounts are read every five minutes (Anthropic rate limits the
-  // usage endpoint), so only flag a reading older than that cadence allows.
+  // A Claude reading is as old as the account's last run, so an older one
+  // says when it was made.
   const freshness =
     provider.updated_at && updatedAge >= STALE_READING_MS
       ? formatRelative(provider.updated_at, now)
@@ -293,6 +293,9 @@ function ProviderRow({
       )}
       {provider.status !== "unavailable" && provider.reason ? (
         <p className="limit__reason">{provider.reason}</p>
+      ) : null}
+      {provider.kind === "claude" && severity === "critical" ? (
+        <p className="limit__reason">{t("usageLimits.claudeResets")}</p>
       ) : null}
       {provider.resets ? (
         <div className="limit-resets">

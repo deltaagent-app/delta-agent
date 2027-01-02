@@ -44,7 +44,7 @@ func main() {
 	case len(args) == 0:
 		clearTaskEnv()
 	case args[0] == "token" || args[0] == "pause" || args[0] == "resume" || args[0] == "stop-all" || args[0] == "runner" ||
-		args[0] == codexBridgeCommand:
+		args[0] == agentBridgeCommand:
 	default:
 		clearTaskEnv()
 	}
@@ -131,8 +131,8 @@ func main() {
 		case "uninstall":
 			runUninstall(args[1:])
 			return
-		case codexBridgeCommand:
-			runCodexBridge(args[1:])
+		case agentBridgeCommand:
+			runAgentBridge(args[1:])
 			return
 		case scratchpadCleanCommand:
 			runScratchpadClean(args[1:])

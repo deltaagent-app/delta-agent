@@ -11,9 +11,9 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Folder is the name of a store's folder in a data directory.
@@ -53,9 +53,6 @@ type workspace struct {
 type shared struct {
 	Path  string `json:"path"`
 	Inode uint64 `json:"inode,omitempty"`
-	// ConfigWritable means the agent can write the config file and the hooks
-	// folder too, which a container mounts read-only.
-	ConfigWritable bool `json:"config_writable,omitempty"`
 	// Accepted are digests of the configuration that names programs, from
 	// before the agent could write it.
 	Accepted []string `json:"accepted,omitempty"`
@@ -67,6 +64,7 @@ type shared struct {
 type record struct {
 	Workspace *workspace `json:"workspace,omitempty"`
 	Shared    *shared    `json:"shared,omitempty"`
+	Mounted   *mounted   `json:"mounted,omitempty"`
 }
 
 // records holds every open store's records. The values are never changed in
@@ -118,6 +116,8 @@ func Open(dir string) (*Store, error) {
 		case rec.Shared != nil:
 			rec.Shared.store = dir
 			replaced = append(replaced, rec.Shared)
+		case rec.Mounted != nil && time.Since(rec.Mounted.At) < mountedFor:
+			// Read when the run is looked at (watch.go).
 		default:
 			_ = os.Remove(path)
 		}
@@ -244,14 +244,6 @@ func (s *Store) Forget(path string) {
 	_ = os.Remove(s.dir)
 }
 
-// Options say how an agent is held.
-type Options struct {
-	// ConfigWritable means nothing keeps the agent from writing the
-	// repository's config and hooks: it runs as another user with access to
-	// the whole Git folder, not in a container.
-	ConfigWritable bool
-}
-
 // Repo is the repository of an isolated workspace.
 type Repo struct {
 	// CommonDir is the Git folder to share with the agent, "" when the
@@ -260,7 +252,11 @@ type Repo struct {
 	CommonDir string
 	Outside   bool
 	// Mounts put the parts of the repository that only the host may change in
-	// a container, in order, on top of the workspace and CommonDir.
+	// a container, in order, on top of the workspace and CommonDir. They are
+	// for the Git a person runs there. Nothing here relies on them: the mount
+	// of a file drops off when the host replaces the file, as git config does,
+	// and the container can then write it. Look notices that; only the engine
+	// could mount the file again, in a new container.
 	Mounts []Mount
 }
 
@@ -273,8 +269,8 @@ type Mount struct {
 // Isolate is called before an isolated agent gets dir. The first time it
 // records dir's repository; afterwards it refuses a dir whose .git leads to
 // another one.
-func (s *Store) Isolate(ctx context.Context, dir string, opts Options) (*Repo, error) {
-	ws, err := s.isolate(ctx, dir, opts)
+func (s *Store) Isolate(ctx context.Context, dir string) (*Repo, error) {
+	ws, err := s.isolate(ctx, dir)
 	if err != nil {
 		return nil, err
 	}
@@ -286,7 +282,7 @@ func (s *Store) Isolate(ctx context.Context, dir string, opts Options) (*Repo, e
 
 // isolate records dir's workspace for Isolate. It is nil when the repository
 // there is one the host's Git refuses.
-func (s *Store) isolate(ctx context.Context, dir string, opts Options) (*workspace, error) {
+func (s *Store) isolate(ctx context.Context, dir string) (*workspace, error) {
 	if s == nil {
 		return nil, errors.New("git guard: no store")
 	}
@@ -330,7 +326,7 @@ func (s *Store) isolate(ctx context.Context, dir string, opts Options) (*workspa
 	next := *ws
 	next.Isolated = true
 	if next.Common != "" {
-		if err := s.share(ctx, next.repository(), opts, false); err != nil {
+		if err := s.share(ctx, next.repository(), false); err != nil {
 			return nil, err
 		}
 	}
@@ -358,34 +354,29 @@ func (r *repository) firstSight(dir string) error {
 }
 
 // share records r's shared Git folder before an isolated agent gets it. What
-// counts as accepted is what was there before an agent could write it.
-// replaced says that a person put another folder there.
-func (s *Store) share(ctx context.Context, r *repository, opts Options, replaced bool) error {
+// counts as accepted is what was there before the first one could write it, or
+// when a person deleted the record. replaced says that a person put another
+// folder there.
+func (s *Store) share(ctx context.Context, r *repository, replaced bool) error {
 	old, err := registry.sharedNow(r.common)
 	if err != nil && !replaced {
 		return err
 	}
-	next := &shared{Path: r.common, Inode: inode(r.common), ConfigWritable: opts.ConfigWritable}
-	if err != nil {
-		next.ConfigWritable = next.ConfigWritable || registry.configWritable(r.common)
-	}
+	next := &shared{Path: r.common, Inode: inode(r.common), store: s.dir}
 	if old != nil {
-		next.ConfigWritable = next.ConfigWritable || old.ConfigWritable
-		next.Accepted = old.Accepted
-	}
-	if old == nil || !old.ConfigWritable {
-		now, err := baseline(ctx, r, old)
-		if err != nil {
-			return err
-		}
-		next.Accepted = now
-	}
-	if old != nil && old.ConfigWritable == next.ConfigWritable && slices.Equal(old.Accepted, next.Accepted) && old.store == s.dir {
-		if _, err := os.Stat(old.file()); err == nil {
+		_, err := os.Stat(old.file())
+		if err == nil && old.store == s.dir {
 			return nil
 		}
+		if errors.Is(err, fs.ErrNotExist) {
+			old = nil
+		}
 	}
-	next.store = s.dir
+	if old != nil {
+		next.Accepted = old.Accepted
+	} else if next.Accepted, err = baseline(ctx, r); err != nil {
+		return err
+	}
 	if err := writeRecord(next.file(), record{Shared: next}); err != nil {
 		return err
 	}
@@ -498,7 +489,7 @@ func (ws *workspace) accepted() *workspace {
 	}
 	s := &Store{dir: ws.store}
 	if next.Isolated && next.Common != "" {
-		if err := s.share(context.Background(), r, Options{}, true); err != nil {
+		if err := s.share(context.Background(), r, true); err != nil {
 			return nil
 		}
 	}
@@ -715,15 +706,6 @@ func (r *records) sharedAt(path string) *shared {
 	return c
 }
 
-// configWritable is what the record of the Git folder path says, also when
-// another folder is there now.
-func (r *records) configWritable(path string) bool {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	c := r.shared[path]
-	return c != nil && c.ConfigWritable
-}
-
 // sharedNow is sharedAt for a decision about trust: a folder that an agent can
 // have put in the place of the recorded one is an error, not one without a
 // record. The agent may put the recorded one back at any moment.
@@ -745,19 +727,6 @@ func (r *records) sharedNow(path string) (*shared, error) {
 func (r *records) agentWrites(path string) bool {
 	for d := path; ; d = filepath.Dir(d) {
 		if ws := r.workspaceAt(d); ws != nil && ws.Isolated || r.sharedAt(d) != nil {
-			return true
-		}
-		if filepath.Dir(d) == d {
-			return false
-		}
-	}
-}
-
-// inOtherWorkspace reports whether the Git folder common lies in an isolated
-// workspace that is not its own checkout, so that no mount protects it.
-func (r *records) inOtherWorkspace(common string) bool {
-	for d := filepath.Dir(common); ; d = filepath.Dir(d) {
-		if ws := r.workspaceAt(d); ws != nil && ws.Isolated && ws.Common != common {
 			return true
 		}
 		if filepath.Dir(d) == d {

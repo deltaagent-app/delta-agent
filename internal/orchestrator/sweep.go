@@ -35,6 +35,10 @@ type sweepRun struct {
 	startedAt time.Time
 	// runnerID is the remote runner the run is on, "" for this machine.
 	runnerID string
+	// dir is the folder the run works in, and sandboxed whether it does so in
+	// its project's sandbox (git_look.go).
+	dir       string
+	sandboxed bool
 }
 
 // needsStatusPath reports whether the observed agent state should be fed
@@ -126,7 +130,7 @@ func (o *Orchestrator) sweep(ctx context.Context) {
 	if len(listed) == 0 {
 		return
 	}
-	away := o.listCodexAgents(live)
+	away := o.listBridgeAgents(live)
 
 	runs, missing := o.sweepSnapshotOn(ctx, live, listed)
 	missing = slices.DeleteFunc(missing, func(r sweepRun) bool { return away[r.paneID] })
@@ -149,6 +153,9 @@ func (o *Orchestrator) sweep(ctx context.Context) {
 	// All of them together can be held at the task slice's memory.high
 	// (taskslice.go).
 	o.watchSlices(ctx, runs, time.Now())
+	// An isolated agent can leave something in the repository that the Git
+	// a person runs there would start (git_look.go).
+	o.watchGit(ctx, runs)
 }
 
 // sweepSnapshot compares the in-memory active runs with herdr's live agents.
@@ -211,6 +218,8 @@ func (o *Orchestrator) sweepSnapshotOn(ctx context.Context, live map[string]herd
 			agentKind:      ar.run.AgentKind,
 			startedAt:      ar.run.StartedAt,
 			runnerID:       ar.run.RunnerID,
+			dir:            workspaceCwd(ar.task, ar.run),
+			sandboxed:      ar.run.Sandbox != nil,
 		})
 	}
 	for _, run := range updates {
@@ -265,7 +274,7 @@ func (o *Orchestrator) correctLiveRun(ctx context.Context, r sweepRun, agent her
 func (o *Orchestrator) failMissingPane(ctx context.Context, r sweepRun) {
 	o.log.Warn("sweep: agent disappeared", "task", r.taskID, "pane", r.paneID)
 	gone := map[string]any{"pane": r.paneID}
-	if s := o.codexSession(r.paneID); s != nil {
+	if s := o.bridgeSession(r.paneID); s != nil {
 		// It has no screen that would show how it ended.
 		if _, err := s.state(); err != nil {
 			gone["exit"] = err.Error()

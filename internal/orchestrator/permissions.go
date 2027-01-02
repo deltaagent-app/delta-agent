@@ -30,8 +30,10 @@ import (
 //	cli        (nothing)                            (nothing)                               (nothing)                              (nothing)
 //	read_only  --permission-mode dontAsk,           -s read-only -a never                   edit, shell, network deny              --mode plan, deny writes/shell/web/MCP
 //	           deny Edit
-//	ask        --permission-mode default            -s read-only -a on-request              edit, shell, network ask               agentMode "", request-review, writes ask
-//	edit       --permission-mode acceptEdits        -s workspace-write -a on-request        edit allow; shell, network ask         accept-edits, request-review
+//	ask        --permission-mode default            -s read-only -a on-request,             edit, shell, network ask               agentMode "", request-review, writes ask
+//	                                                approvals_reviewer="user"
+//	edit       --permission-mode acceptEdits        -s workspace-write -a on-request,       edit allow; shell, network ask         accept-edits, request-review
+//	                                                approvals_reviewer="user"
 //	sandbox    --permission-mode dontAsk, sandbox   -s workspace-write -a never, no network edit allow; shell, network deny        --sandbox --mode auto, proceed-in-sandbox
 //	           on (no network), edits in ./ allowed
 //	full       --permission-mode bypassPermissions  -s danger-full-access -a never          --auto, everything allow               --dangerously-skip-permissions --mode auto
@@ -395,17 +397,23 @@ func claudePermissionLaunch(mode string) permissionLaunch {
 	return permissionLaunch{}
 }
 
+// codexAskPerson has the person answer what Codex asks. With approvals_reviewer
+// set to auto_review, in the user's configuration or the repository's own
+// .codex/config.toml, an automatic reviewer decides and nobody is asked. The
+// modes that promise to ask override it; those with -a never have no requests.
+const codexAskPerson = `approvals_reviewer="` + codexReviewer + `"`
+
 func codexPermissionLaunch(mode string) permissionLaunch {
 	switch mode {
 	case model.PermissionReadOnly:
 		return permissionLaunch{Args: []string{"-s", "read-only", "-a", "never"}}
 	case model.PermissionAsk:
 		return permissionLaunch{
-			Args: []string{"-s", "read-only", "-a", "on-request"},
+			Args: []string{"-s", "read-only", "-a", "on-request", "-c", codexAskPerson},
 		}.noted(msgNoteCodexAsk)
 	case model.PermissionEdit:
 		return permissionLaunch{
-			Args: []string{"-s", "workspace-write", "-a", "on-request"},
+			Args: []string{"-s", "workspace-write", "-a", "on-request", "-c", codexAskPerson},
 		}.noted(msgNoteCodexEdit)
 	case model.PermissionSandbox:
 		return permissionLaunch{

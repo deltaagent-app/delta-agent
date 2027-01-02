@@ -5,7 +5,6 @@ package runner
 import (
 	"bytes"
 	"encoding/json"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -94,33 +93,18 @@ func TestLimitsReportsOnlyAskedAgentsItHas(t *testing.T) {
 	}
 }
 
-// The runner merges the legacy held methods with the new credentials, the
-// latter winning so an old server's method-only entries still explain why a
-// held sign-in cannot be read.
-func TestLimitsMergesHeldCredentials(t *testing.T) {
+// An older server asks for Claude and sends its sign-ins: neither is used.
+func TestLimitsIgnoresClaudeAndSignIns(t *testing.T) {
 	r := testRunner(t)
 	r.home = t.TempDir()
 	r.hello = tunnel.Hello{Agents: []string{"claude"}}
 	var snap limits.Snapshot
-	// No agent of the asked kind here: no provider is read, only the transfer.
-	code := post(t, r, runnerapi.PathLimits, runnerapi.LimitsRequest{
-		Kinds:      []string{"codex"},
-		HeldLogins: map[string]string{"default": "api_key", "work": "oauth_token"},
-		HeldCredentials: map[string]limits.HeldLogin{
-			"default": {Method: "oauth_token", Value: "stored-token"},
-		},
+	code := post(t, r, runnerapi.PathLimits, map[string]any{
+		"kinds": []string{"claude"}, "held_logins": map[string]string{"default": "oauth_token"},
+		"held_credentials": map[string]any{"default": map[string]string{"method": "oauth_token", "value": "stored-token"}},
 	}, &snap)
-	if code != http.StatusOK {
-		t.Fatalf("status %d", code)
-	}
-	r.usage.mu.Lock()
-	got := maps.Clone(r.usage.held)
-	r.usage.mu.Unlock()
-	if got["default"] != (limits.HeldLogin{Method: "oauth_token", Value: "stored-token"}) {
-		t.Errorf("default held login = %+v, want the new credential", got["default"])
-	}
-	if got["work"] != (limits.HeldLogin{Method: "oauth_token"}) {
-		t.Errorf("work held login = %+v, want the legacy method", got["work"])
+	if code != http.StatusOK || snap.Providers == nil || len(snap.Providers) != 0 {
+		t.Fatalf("status %d, providers %+v; want none", code, snap.Providers)
 	}
 }
 

@@ -1,14 +1,12 @@
 // Package limits reports the plan usage limits of the coding agents the
 // platform runs.
 //
-// There is no common quota API: Claude Code exposes subscription usage through
-// its OAuth usage endpoint, Codex exposes limits through its app server,
+// There is no common quota API: Codex exposes limits through its app server,
 // OpenCode's background service reports Go plan limits, and Antigravity CLI
-// prints its limits through `agy usage --json`. The
-// collector caches each provider and can redeem earned Claude and Codex resets
-// on explicit request. Claude's endpoint is remote and rate limited, so every
-// Claude account is read far less often than the local providers and backs off
-// when Anthropic answers 429.
+// prints its limits through `agy usage --json`. The collector reads and caches
+// each of these and can redeem earned Codex resets on explicit request.
+// Claude's plan usage is not read here at all: Claude Code reports it during
+// its runs, and the caller supplies the rows (claude.go).
 package limits
 
 import (
@@ -43,34 +41,10 @@ const (
 	defaultCacheTTL = time.Minute
 	// failureCacheTTL retries an unavailable provider sooner than a healthy
 	// one, so signing in or starting a service shows up without a full minute
-	// of staleness. For Claude it only applies when no request was sent (a
-	// missing or expired credential).
+	// of staleness.
 	failureCacheTTL = 20 * time.Second
 	// requestTimeout bounds each provider's own collection.
 	requestTimeout = 5 * time.Second
-
-	// defaultClaudeCacheTTL is how long a Claude account's healthy reading is
-	// reused. Anthropic rate limits the usage endpoint per account and Claude
-	// Code shares that allowance, so each account is asked at most this often.
-	defaultClaudeCacheTTL = 5 * time.Minute
-	// claudeFailureTTL spaces retries after Anthropic answered with an error
-	// other than 429, or the request did not complete.
-	claudeFailureTTL = 2 * time.Minute
-	// claudeMinInterval is the closest two reads of one Claude account may be,
-	// even through the Refresh button.
-	claudeMinInterval = 30 * time.Second
-	// After a 429 a Claude account waits claudeBackoffBase, doubling for every
-	// consecutive 429 up to claudeBackoffMax. A longer Retry-After wins, up to
-	// claudeRetryAfterMax.
-	claudeBackoffBase   = 10 * time.Minute
-	claudeBackoffMax    = time.Hour
-	claudeRetryAfterMax = 6 * time.Hour
-
-	// claudeRefreshInterval is the closest two attempts to have Claude Code
-	// refresh one account's expired access token may be.
-	claudeRefreshInterval = 15 * time.Minute
-	// claudeRefreshTimeout bounds one `claude auth status` run.
-	claudeRefreshTimeout = 15 * time.Second
 )
 
 // Window is one usage allowance, expressed as a percentage consumed.
@@ -86,24 +60,6 @@ type Window struct {
 	Limited bool `json:"limited,omitempty"`
 	// ResetsAt is nil when no window is active or the provider omits it.
 	ResetsAt *time.Time `json:"resets_at,omitempty"`
-}
-
-// HeldLogin is a sign-in Delta Agent holds for a Claude account. Method is
-// "oauth_token" or "api_key"; Value is the opened credential, kept in memory
-// only. It travels to a connected runner over the tunnel so the runner can
-// read the account's plan usage, and is never logged or returned to clients.
-type HeldLogin struct {
-	Method string `json:"method"`
-	Value  string `json:"value,omitempty"`
-}
-
-// Account is one Claude Code account reported separately from the default.
-// Accounts are read-only to the collector: the caller owns their list and
-// supplies a fresh one on every snapshot.
-type Account struct {
-	ID        string
-	Label     string
-	ConfigDir string
 }
 
 // Provider is one agent's usage-limit report.
@@ -148,77 +104,27 @@ type Options struct {
 	Offline func() bool
 	// Home is the user home used to resolve the default agent directories.
 	Home string
-	// ClaudeDir, CodexHome and OpenCodeStateDir override the conventional
-	// locations. Environment overrides (CODEX_HOME, XDG_STATE_HOME) apply when
-	// these are empty. ClaudeDir defaults to ~/.claude: the default Claude
-	// account is always there, and other accounts are supplied through
-	// Accounts.
-	ClaudeDir        string
+	// CodexHome and OpenCodeStateDir override the conventional locations.
+	// Environment overrides (CODEX_HOME, XDG_STATE_HOME) apply when these are
+	// empty.
 	CodexHome        string
 	OpenCodeStateDir string
 	Client           *http.Client
 	Now              func() time.Time
 	// CacheTTL is the healthy cache window of the local providers.
 	CacheTTL time.Duration
-	// ClaudeCacheTTL is the healthy cache window of every Claude account.
-	ClaudeCacheTTL time.Duration
-	// Accounts returns the additional Claude accounts to report. It is called
-	// once per snapshot so adding or removing an account takes effect without a
-	// restart. The default account is always reported from ClaudeDir.
-	Accounts func() []Account
-	// HeldLogins maps a Claude account ("default" or its id) to the sign-in
-	// Delta Agent holds for it. A held OAuth token is authoritative for plan
-	// usage: the collector asks Anthropic with it instead of reading the
-	// config directory, which need not be signed in. A held API key has no
-	// plan usage. An empty Value means the held credential could not be
-	// opened. It is called on every read; nil holds none.
-	HeldLogins func() map[string]HeldLogin
-	// SameAccountSignIn answers whether configDir is signed in to the Claude
-	// account that owns the OAuth token held for account: nil when it is,
-	// otherwise an error saying why not, which the row's reason shows. A
-	// token from `claude setup-token` carries only the user:inference scope,
-	// and Anthropic refuses plan usage to it (HTTP 403); the collector then
-	// reads usage with configDir's own sign-in, but only on nil, so a row
-	// never shows another account's plan. nil never falls back.
-	SameAccountSignIn func(ctx context.Context, account, configDir string) error
-	// RunReports returns the newest plan usage each Claude account's own runs
-	// reported, by account ("default" or its id). It is called once per
-	// snapshot and fills the rows the usage endpoint gives no current reading
-	// for (WithRunReports). nil has none.
-	RunReports func(context.Context) map[string]RunReport
-	// Kinds returns the agent kinds whose limits are reported: claude (the
-	// default account and every additional one), codex, opencode and agy. Other
+	// Claude returns the Claude rows (ClaudeRows), the default account's first.
+	// It is called on every snapshot while Claude is reported and its answer
+	// is not cached; nil reports no Claude account.
+	Claude func(context.Context) []Provider
+	// Kinds returns the agent kinds whose limits are reported: claude (every
+	// account), codex, opencode and agy. Other
 	// kinds have no provider and are ignored. It is called once per snapshot,
 	// so adding or removing an agent platform takes effect without a restart.
 	// nil reports every provider.
 	Kinds func() []string
-	// ClaudeURL overrides the Anthropic usage endpoint (tests only).
-	ClaudeURL string
-	// Version is included in the Claude user agent.
+	// Version is included in the user agent of requests to OpenCode.
 	Version string
-}
-
-// reading is one provider read and what it says about the next one.
-type reading struct {
-	provider Provider
-	// requested is true when the read reached Anthropic, so it counts against
-	// the account's rate limit. Local providers never set it.
-	requested bool
-	// rateLimited marks an HTTP 429; retryAfter is its Retry-After hint, zero
-	// when absent.
-	rateLimited bool
-	retryAfter  time.Duration
-	// expired marks a Claude credential whose access token lapsed and could
-	// not be refreshed, so the last good reading stays on screen.
-	expired bool
-	// refused marks a held OAuth token Anthropic refused plan usage to (HTTP
-	// 403): it may run Claude but cannot read usage.
-	refused bool
-}
-
-// local wraps a provider that is read on this machine.
-func local(read func(context.Context) Provider) func(context.Context) reading {
-	return func(ctx context.Context) reading { return reading{provider: read(ctx)} }
 }
 
 // providerEntry is one provider's cached report and its read schedule.
@@ -227,54 +133,29 @@ type providerEntry struct {
 	// at is when the provider was last read, successfully or not.
 	at time.Time
 	// next is when a regular snapshot reads the provider again.
-	next time.Time
-	// notBefore is the earliest read even for an explicit refresh: a Claude
-	// account's minimum spacing, or its back-off after a 429.
-	notBefore time.Time
-	// strikes counts consecutive 429 answers for a Claude account.
-	strikes int
-	valid   bool
+	next  time.Time
+	valid bool
 }
 
 // Collector gathers and caches the per-agent limit snapshot.
 type Collector struct {
 	offline          func() bool
 	home             string
-	claudeDir        string
 	codexHome        string
 	openCodeStateDir string
 	client           *http.Client
 	now              func() time.Time
 	cacheTTL         time.Duration
-	claudeCacheTTL   time.Duration
-	claudeURL        string
 	userAgent        string
-	accounts         func() []Account
-	heldLogins       func() map[string]HeldLogin
-	sameAccount      func(context.Context, string, string) error
-	runReports       func(context.Context) map[string]RunReport
+	claude           func(context.Context) []Provider
 	kinds            func() []string
-	claudeAgent      func() string
-	claudeKeychain   func(context.Context, string) ([]byte, error)
 	codexCommand     func(context.Context) *exec.Cmd
 	agyCommand       func(context.Context) *exec.Cmd
-	// homeClaudeDir is ~/.claude, the directory plain `claude` uses.
-	homeClaudeDir string
-	// claudeRefresh asks Claude Code to refresh an account's expired access
-	// token (tests replace it). refreshMu serialises the attempts and guards
-	// refreshedAt, the last attempt per config directory.
-	claudeRefresh func(context.Context, Account) error
-	refreshMu     sync.Mutex
-	refreshedAt   map[string]time.Time
-	// refusedMu guards refusedAt: when Anthropic last refused plan usage to
-	// a held token, keyed by the token's hash (never the token).
-	refusedMu sync.Mutex
-	refusedAt map[[32]byte]time.Time
 
 	// mu serialises refreshes as well as guarding the cache. Collection is
 	// cheap and the dashboard polls once a minute; a single flight is simpler
 	// and stricter than letting two refreshes race, and it keeps several open
-	// browsers from asking Anthropic twice.
+	// browsers from asking a provider twice.
 	mu          sync.Mutex
 	entries     map[string]providerEntry
 	generatedAt time.Time
@@ -299,14 +180,6 @@ func New(opts Options) *Collector {
 	if ttl <= 0 {
 		ttl = defaultCacheTTL
 	}
-	claudeTTL := opts.ClaudeCacheTTL
-	if claudeTTL <= 0 {
-		claudeTTL = defaultClaudeCacheTTL
-	}
-	claudeURL := strings.TrimSpace(opts.ClaudeURL)
-	if claudeURL == "" {
-		claudeURL = "https://api.anthropic.com/api/oauth/usage"
-	}
 	userAgent := "platform"
 	if v := strings.TrimSpace(opts.Version); v != "" {
 		userAgent += "/" + v
@@ -319,33 +192,16 @@ func New(opts Options) *Collector {
 	c := &Collector{
 		offline:          opts.Offline,
 		home:             home,
-		claudeDir:        firstNonEmpty(opts.ClaudeDir, filepath.Join(home, ".claude")),
 		codexHome:        firstNonEmpty(opts.CodexHome, os.Getenv("CODEX_HOME"), filepath.Join(home, ".codex")),
 		openCodeStateDir: firstNonEmpty(opts.OpenCodeStateDir, openCodeState),
 		client:           client,
 		now:              now,
 		cacheTTL:         ttl,
-		claudeCacheTTL:   claudeTTL,
-		claudeURL:        claudeURL,
 		userAgent:        userAgent,
-		accounts:         opts.Accounts,
-		heldLogins:       opts.HeldLogins,
-		sameAccount:      opts.SameAccountSignIn,
-		runReports:       opts.RunReports,
+		claude:           opts.Claude,
 		kinds:            opts.Kinds,
-		claudeAgent:      claudeCodeUserAgent,
-		homeClaudeDir:    filepath.Join(home, ".claude"),
-		refreshedAt:      make(map[string]time.Time),
-		refusedAt:        make(map[[32]byte]time.Time),
 		entries:          make(map[string]providerEntry),
 	}
-	// An alternate endpoint must never receive a login Keychain secret.
-	if username := claudeKeychainUser(home); opts.ClaudeURL == "" && username != "" {
-		c.claudeKeychain = func(ctx context.Context, service string) ([]byte, error) {
-			return readClaudeKeychain(ctx, username, service)
-		}
-	}
-	c.claudeRefresh = c.runClaudeAuthStatus
 	c.codexCommand = func(ctx context.Context) *exec.Cmd {
 		cmd := exec.CommandContext(ctx, "codex", "app-server", "--listen", "stdio://")
 		cmd.Dir = c.codexHome
@@ -378,7 +234,6 @@ func (c *Collector) Snapshot(ctx context.Context) Snapshot {
 // Refresh bypasses the cache window and reads every provider. The dashboard
 // uses it for the explicit Refresh button, so a just-completed sign-in or a
 // restarted OpenCode service is visible without waiting out the cache window.
-// A Claude account still keeps its minimum spacing and any 429 back-off.
 func (c *Collector) Refresh(ctx context.Context) Snapshot {
 	return c.snapshot(ctx, true)
 }
@@ -399,13 +254,13 @@ func (c *Collector) snapshot(ctx context.Context, force bool) Snapshot {
 	}
 	now := c.now()
 	plans := c.plans()
-	results := make(map[string]reading, len(plans))
+	results := make(map[string]Provider, len(plans))
 	var (
 		wg    sync.WaitGroup
 		resMu sync.Mutex
 	)
 	for _, plan := range plans {
-		if !c.entryDue(plan.key, now, force) {
+		if entry := c.entries[plan.key]; entry.valid && !force && now.Before(entry.next) {
 			continue
 		}
 		wg.Add(1)
@@ -423,8 +278,7 @@ func (c *Collector) snapshot(ctx context.Context, force bool) Snapshot {
 	for _, plan := range plans {
 		active[plan.key] = true
 	}
-	// Drop cached rows for accounts that were removed even when every remaining
-	// provider is fresh.
+	// Drop the cached rows of platforms that were removed.
 	for key := range c.entries {
 		if !active[key] {
 			delete(c.entries, key)
@@ -435,12 +289,15 @@ func (c *Collector) snapshot(ctx context.Context, force bool) Snapshot {
 	if ctx.Err() == nil {
 		for _, plan := range plans {
 			if result, ok := results[plan.key]; ok {
-				c.entries[plan.key] = c.settle(plan.kind, c.entries[plan.key], result, now)
+				c.entries[plan.key] = c.settle(result, now)
 			}
 		}
 	}
 
-	providers := make([]Provider, 0, len(plans))
+	providers := make([]Provider, 0, len(plans)+1)
+	if c.claude != nil && c.reported()[KindClaude] {
+		providers = append(providers, c.claude(ctx)...)
+	}
 	// generated_at is the oldest check behind the rows, so a provider read on
 	// a longer window does not look fresher than it is.
 	var generated time.Time
@@ -454,18 +311,12 @@ func (c *Collector) snapshot(ctx context.Context, force bool) Snapshot {
 		}
 		// Only reachable when the first read was cancelled before it could
 		// answer. Name the row so the client still sees every provider.
-		provider := unavailable(plan.kind, plan.label, "Limits have not been read yet.")
-		provider.Account = plan.account
-		providers = append(providers, provider)
+		providers = append(providers, unavailable(plan.kind, plan.label, "Limits have not been read yet."))
 	}
 	if generated.IsZero() {
 		generated = now
 	}
-	snap := Snapshot{Providers: providers, GeneratedAt: generated.UTC()}
-	if c.runReports != nil {
-		snap = WithRunReports(snap, c.runReports(ctx), now)
-	}
-	return snap
+	return Snapshot{Providers: providers, GeneratedAt: generated.UTC()}
 }
 
 // providerPlan is one row in a snapshot and the collector that fills it.
@@ -473,9 +324,7 @@ type providerPlan struct {
 	key     string
 	kind    string
 	label   string
-	account string
-	claude  Account
-	collect func(context.Context) reading
+	collect func(context.Context) Provider
 }
 
 // reported returns which provider kinds the current configuration reports.
@@ -491,126 +340,29 @@ func (c *Collector) reported() map[string]bool {
 	return out
 }
 
-// plans builds the provider rows for the current configuration: the default
-// Claude account, every additional Claude account, then Codex, OpenCode and
-// Antigravity CLI, each only while its agent platform is configured.
+// plans builds the provider rows the collector reads itself for the current
+// configuration: Codex, OpenCode and Antigravity CLI, each only while its
+// agent platform is configured.
 func (c *Collector) plans() []providerPlan {
 	reported := c.reported()
-	plans := make([]providerPlan, 0, 4)
-	if reported[KindClaude] {
-		plans = append(plans, c.claudePlans()...)
-	}
+	plans := make([]providerPlan, 0, 3)
 	if reported[KindCodex] {
-		plans = append(plans, providerPlan{key: "codex", kind: KindCodex, label: "Codex", collect: local(c.codex)})
+		plans = append(plans, providerPlan{key: "codex", kind: KindCodex, label: "Codex", collect: c.codex})
 	}
 	if reported[KindOpenCode] {
-		plans = append(plans, providerPlan{key: "opencode", kind: KindOpenCode, label: "OpenCode Go", collect: local(c.openCode)})
+		plans = append(plans, providerPlan{key: "opencode", kind: KindOpenCode, label: "OpenCode Go", collect: c.openCode})
 	}
 	if reported[KindAgy] {
-		plans = append(plans, providerPlan{key: "agy", kind: KindAgy, label: "Antigravity CLI", collect: local(c.agy)})
+		plans = append(plans, providerPlan{key: "agy", kind: KindAgy, label: "Antigravity CLI", collect: c.agy})
 	}
 	return plans
-}
-
-// claudePlans are the default Claude account's row and one row per
-// additional account.
-func (c *Collector) claudePlans() []providerPlan {
-	plans := []providerPlan{{
-		key:     "claude:default",
-		kind:    KindClaude,
-		label:   "Claude",
-		account: "default",
-		claude:  c.defaultClaudeAccount(),
-		collect: func(ctx context.Context) reading {
-			return c.readClaudeAccount(ctx, c.defaultClaudeAccount())
-		},
-	}}
-	if c.accounts != nil {
-		for _, account := range c.accounts() {
-			dir := strings.TrimSpace(account.ConfigDir)
-			account.ConfigDir = dir
-			account.ID = firstNonEmpty(account.ID, dir)
-			if account.ID == "" {
-				continue
-			}
-			account.Label = firstNonEmpty(account.Label, account.ID)
-			key := "claude:" + account.ID
-			label := "Claude · " + account.Label
-			plans = append(plans, providerPlan{
-				key:     key,
-				kind:    KindClaude,
-				label:   label,
-				account: account.ID,
-				claude:  account,
-				collect: func(ctx context.Context) reading {
-					return c.readClaudeAccount(ctx, account)
-				},
-			})
-		}
-	}
-	return plans
-}
-
-// entryDue reports whether a provider should be read now. A regular snapshot
-// waits for the entry's schedule; an explicit refresh only for its floor.
-func (c *Collector) entryDue(key string, now time.Time, force bool) bool {
-	entry := c.entries[key]
-	if !entry.valid {
-		return true
-	}
-	if force {
-		return !now.Before(entry.notBefore)
-	}
-	return !now.Before(entry.next)
 }
 
 // settle turns a reading into the provider's next cache entry and schedule.
-func (c *Collector) settle(kind string, prev providerEntry, result reading, now time.Time) providerEntry {
-	entry := providerEntry{provider: result.provider, at: now, valid: true}
-	switch {
-	case kind != KindClaude:
-		entry.next = now.Add(c.cacheTTL)
-		if result.provider.Status != StatusOK {
-			entry.next = now.Add(failureCacheTTL)
-		}
-	case !result.requested:
-		// Answered from the credential file. Retry soon so a new sign-in
-		// shows up, but keep any back-off Anthropic asked for.
+func (c *Collector) settle(provider Provider, now time.Time) providerEntry {
+	entry := providerEntry{provider: provider, at: now, next: now.Add(c.cacheTTL), valid: true}
+	if provider.Status != StatusOK {
 		entry.next = now.Add(failureCacheTTL)
-		entry.notBefore = prev.notBefore
-		entry.strikes = prev.strikes
-		// An expired sign-in keeps the last good reading, as a 429 does; its
-		// updated_at tells how old it is and the queue stops trusting it.
-		if result.expired && prev.valid && prev.provider.Status == StatusOK {
-			entry.provider = prev.provider
-			entry.provider.Reason = result.provider.Reason + " This is the last reading."
-		}
-	case result.rateLimited:
-		entry.strikes = prev.strikes + 1
-		wait := claudeBackoffMax
-		if entry.strikes <= 3 {
-			wait = min(claudeBackoffBase<<(entry.strikes-1), claudeBackoffMax)
-		}
-		if result.retryAfter > wait {
-			wait = min(result.retryAfter, claudeRetryAfterMax)
-		}
-		entry.next = now.Add(wait)
-		entry.notBefore = entry.next
-		// Keep showing the last good reading rather than blanking the meters;
-		// its updated_at tells how old it is.
-		if prev.valid && prev.provider.Status == StatusOK {
-			entry.provider = prev.provider
-			entry.provider.Reason = claudeStaleReason
-		}
-	case result.provider.Status == StatusOK:
-		entry.next = now.Add(c.claudeCacheTTL)
-		entry.notBefore = now.Add(claudeMinInterval)
-	default:
-		entry.next = now.Add(claudeFailureTTL)
-		entry.notBefore = now.Add(claudeMinInterval)
-	}
-	if entry.next.Before(entry.notBefore) {
-		entry.next = entry.notBefore
 	}
 	return entry
 }

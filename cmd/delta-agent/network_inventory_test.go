@@ -36,13 +36,12 @@ var networkSites = map[string]string{
 	"internal/container/feature_fetch.go":            "Features DialContext Do Do http.Client http.Client http.Client http.DefaultTransport http.NewRequestWithContext http.NewRequestWithContext http.Transport",
 	"internal/container/image_pull.go":               "Images DialContext Do cmd.pull cmd.pull http.Client http.NewRequestWithContext http.Transport",
 	"internal/egress/gateway.go":                     "Gateway LookupNetIP http.Transport http.Transport httputil.ReverseProxy net.DefaultResolver",
-	"internal/codexbridge/bridge.go":                 "Runtime Dial",
-	"internal/codexbridge/client.go":                 "Runtime DialContext",
+	"internal/agentbridge/bridge.go":                 "Runtime Dial",
+	"internal/agentbridge/client.go":                 "Runtime DialContext",
 	"internal/herdr/conn.go":                         "Runtime Dial DialContext",
-	"internal/orchestrator/codex_session.go":         "Runtime Dial",
+	"internal/orchestrator/bridge_session.go":        "Runtime Dial",
 	"internal/herdr/session.go":                      "Runtime DialContext DialContext cmd.--remote",
 	"internal/issuetracker/issuetracker.go":          "Trackers Do http.Client http.Client http.Client http.NewRequestWithContext",
-	"internal/limits/claude.go":                      "Limits Do http.NewRequestWithContext",
 	"internal/limits/limits.go":                      "Limits cmd.app-server http.Client http.Client http.Client",
 	"internal/limits/opencode.go":                    "Limits Do http.NewRequestWithContext",
 	"internal/mcp/http.go":                           "Connections Do http.Client http.Client http.Client http.Client http.NewRequestWithContext",
@@ -65,7 +64,7 @@ var networkSites = map[string]string{
 	"internal/orchestrator/webhooks.go":              "Webhooks Do http.Client http.NewRequestWithContext",
 	"internal/pricing/catalog.go":                    "Pricing Do http.Client http.Client http.Client http.NewRequestWithContext",
 	"internal/runner/container.go":                   "Runners http.DefaultTransport http.Transport httputil.ReverseProxy",
-	"internal/runner/codexbridge.go":                 "Runtime DialContext",
+	"internal/runner/agentbridge.go":                 "Runtime DialContext",
 	"internal/runner/runner.go":                      "Runners Dial DialContext DialContext",
 	"internal/runnerapi/events.go":                   "Runners Do http.NewRequestWithContext",
 	"internal/runnerapi/move.go":                     "Runners Do Do http.NewRequestWithContext http.NewRequestWithContext",
@@ -233,6 +232,47 @@ func TestOutboundInventory(t *testing.T) {
 		if !seen[path] {
 			t.Errorf("stale registration for %s", path)
 		}
+	}
+}
+
+// Delta Agent reads Claude's plan usage only through Claude Code
+// (docs/notes/claude-sign-in-policy.md): nothing it ships names Anthropic's
+// usage, profile or reset addresses, or presents itself as Claude Code.
+func TestNoDirectClaudeUsageRequests(t *testing.T) {
+	banned := []string{"oauth/usage", "oauth/profile", "reset_rate_limits", "rate_limits/reset", "cedar_ember", "claude-cli/", "(external, cli)"}
+	scanned := 0
+	for _, dir := range []string{"cmd", "internal", "scripts", "web/src", "web/public"} {
+		err := fs.WalkDir(os.DirFS("../.."), dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				if path == "internal/api/dist" || d.Name() == "testdata" {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if strings.HasSuffix(path, "_test.go") || strings.Contains(path, ".test.") || !d.Type().IsRegular() {
+				return nil
+			}
+			data, err := os.ReadFile(filepath.Join("../..", path))
+			if err != nil {
+				return err
+			}
+			scanned++
+			for _, b := range banned {
+				if strings.Contains(string(data), b) {
+					t.Errorf("%s names %q: plan usage comes from Claude Code only", path, b)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if scanned < 500 {
+		t.Fatalf("looked at %d files only", scanned)
 	}
 }
 

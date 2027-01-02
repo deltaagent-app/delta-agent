@@ -40,7 +40,7 @@ func (r *Runner) gitGuard(w http.ResponseWriter, req *http.Request) {
 	}
 	ctx, cancel := gitContext(req)
 	defer cancel()
-	repo, err := r.guard.Isolate(ctx, in.Dir, gitguard.Options{ConfigWritable: true})
+	repo, err := r.guard.Isolate(ctx, in.Dir)
 	if err != nil {
 		writeGitError(w, err)
 		return
@@ -78,4 +78,32 @@ func (r *Runner) gitTask(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	runnerapi.WriteJSON(w, http.StatusOK, out)
+}
+
+// gitLook looks at the repository of a run's folder for what a person's own
+// Git would meet there (runnerapi.PathGitLook).
+func (r *Runner) gitLook(w http.ResponseWriter, req *http.Request) {
+	var in runnerapi.GitLookRequest
+	if !runnerapi.Decode(w, req, &in) || !absolute(w, "dir", in.Dir) {
+		return
+	}
+	ctx, cancel := gitContext(req)
+	defer cancel()
+	if in.Start {
+		if err := r.guard.Started(ctx, in.RunID, in.Dir); err != nil {
+			writeGitError(w, err)
+			return
+		}
+		runnerapi.WriteJSON(w, http.StatusOK, runnerapi.GitLookResponse{})
+		return
+	}
+	look, err := r.guard.Look(ctx, in.RunID, in.Dir)
+	if err != nil {
+		writeGitError(w, err)
+		return
+	}
+	if in.End {
+		r.guard.Ended(in.RunID)
+	}
+	runnerapi.WriteJSON(w, http.StatusOK, runnerapi.GitLookResponse{Replaced: look.Replaced, Programs: look.Programs, Moved: look.Moved})
 }

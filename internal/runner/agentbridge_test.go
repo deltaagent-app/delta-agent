@@ -15,7 +15,7 @@ import (
 	"slices"
 	"testing"
 
-	"deltaagent.app/delta-agent/internal/codexbridge"
+	"deltaagent.app/delta-agent/internal/agentbridge"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/tunnel"
 )
@@ -26,12 +26,12 @@ func TestCodexBridgeStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	if err := os.MkdirAll(filepath.Join(dir, codexbridge.Dir), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, agentbridge.Dir), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	r := &Runner{opts: Options{DataDir: dir}, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST "+runnerapi.PathCodexBridge, r.codexBridge)
+	mux.HandleFunc("POST "+runnerapi.PathCodexBridge, r.agentBridge)
 	a, b := tcpPair(t)
 	ctx, stop := context.WithCancel(context.Background())
 	t.Cleanup(stop)
@@ -39,7 +39,7 @@ func TestCodexBridgeStream(t *testing.T) {
 	peer := tunnel.NewPeer(b)
 	t.Cleanup(func() { _ = peer.Close() })
 
-	live := codexbridge.FilesOf(dir, "run_live").Socket
+	live := agentbridge.FilesOf(dir, "run_live").Socket
 	ln, err := net.Listen("unix", live)
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +67,7 @@ func TestCodexBridgeStream(t *testing.T) {
 	}
 
 	// A socket nobody listens on any more is as gone as none at all.
-	dead, err := net.ListenUnix("unix", &net.UnixAddr{Name: codexbridge.FilesOf(dir, "run_dead").Socket, Net: "unix"})
+	dead, err := net.ListenUnix("unix", &net.UnixAddr{Name: agentbridge.FilesOf(dir, "run_dead").Socket, Net: "unix"})
 	if err != nil {
 		t.Fatal(err)
 	}

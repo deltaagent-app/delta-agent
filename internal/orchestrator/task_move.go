@@ -670,8 +670,12 @@ func moveHandoff(runs []model.Run) string {
 }
 
 // runDeliveryPrompt is the brief a run's agent is sent: the task's, and
-// after a move the conversation so far.
+// after a move the conversation so far. An agent that kept its session in a
+// switch has both already.
 func runDeliveryPrompt(task model.Task, run model.Run) string {
+	if keepsSession(run) {
+		return keptSessionPrompt
+	}
 	prompt := withCore(task, run, taskDeliveryPrompt(task))
 	if handoff := strings.TrimSpace(run.Handoff); handoff != "" {
 		prompt += "\n\n" + handoff
@@ -707,6 +711,9 @@ func (o *Orchestrator) handoffTurns(ctx context.Context, task model.Task, runs [
 			}
 			switch m.Role {
 			case model.RoleUser:
+				if text == keptSessionPrompt {
+					continue
+				}
 				if !briefSkipped && strings.Contains(text, strings.TrimSpace(task.Prompt)) {
 					// The brief, which the new agent is sent anyway.
 					briefSkipped = true
