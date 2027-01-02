@@ -9793,7 +9793,7 @@ interface ConnectionToolList {
   tools: ConnectionTool[];
   connection?: ConnectionTool;  // the one setting of an API connection
   unavailable?: string;         // why a sandboxed task does not get the connection
-  unavailable_code?: "git_sign_in" | "browser_sign_in";
+  unavailable_code?: "git_sign_in" | "browser_sign_in" | "no_memory_limit";
   dropped?: number;             // tools left out of a fresh list: no usable name or input, or a name twice
 }
 interface ToolSettingInput {

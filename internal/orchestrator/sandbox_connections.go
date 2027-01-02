@@ -81,6 +81,8 @@ func unavailableCode(why string) string {
 		return "git_sign_in"
 	case whyBrowserSignIn:
 		return "browser_sign_in"
+	case whyNoToolLimit:
+		return "no_memory_limit"
 	}
 	return ""
 }
@@ -94,7 +96,16 @@ func (o *Orchestrator) sandboxUnavailable(ctx context.Context, projectID string,
 		}
 		return ""
 	}
-	if c.Transport == model.TransportStdio || len(c.HeaderKeys) > 0 || c.Template == "" {
+	if c.Transport == model.TransportStdio {
+		if o.containerEnabled() {
+			return ""
+		}
+		if _, _, err := o.toolBound(ctx); err != nil {
+			return err.Error()
+		}
+		return ""
+	}
+	if len(c.HeaderKeys) > 0 || c.Template == "" {
 		return ""
 	}
 	tpl, ok := o.findConnectionTemplate(c.Template)

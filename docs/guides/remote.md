@@ -325,6 +325,9 @@ a minute, says so on the task and lifts `memory_high` for the rest of that
 run, so it goes on or is killed at `memory_max`. For a kill at the limit
 without that minute, set the two equal
 (`delta-agent config set task_scope.memory_high=6G`).
+Connections to an MCP server that runs as a program need this cgroup too when
+projects run in the bubblewrap sandbox: without it nothing can limit such a
+program, so it does not start, and the Connections page says so.
 The cgroup also lets Delta Agent end what a run leaves behind: a process that
 detached from the agent's terminal is ended about a minute after its run.
 With the container's shared limit alone Delta Agent cannot tell whose such a

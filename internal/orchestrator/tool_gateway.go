@@ -58,6 +58,9 @@ var (
 	msgToolsFailed = i18n.Define("server.status.toolsFailed",
 		"{connection} is not available: {reason}.",
 		"Status line in a task's conversation. {connection} is the name of a connection to an MCP server; {reason} is in English.")
+	msgToolsStopped = i18n.Define("server.status.toolsStopped",
+		"{connection} stopped working: {reason}. Delta Agent starts it again when the agent calls it.",
+		"Status line in a task's conversation. {connection} is the name of a connection to an MCP server that is a program; {reason} is in English.")
 )
 
 // toolGateways is what the calls of sandboxed runs need in memory.
@@ -70,6 +73,10 @@ type toolGateways struct {
 	busy map[string]int
 	// programs counts the programs that run (tool_program.go).
 	programs int
+	// scopes are the scopes of those in bubblewrap (tool_limit.go), and holds
+	// keep one that fails again and again from starting each time.
+	scopes map[string]bool
+	holds  map[linkKey]*toolHold
 	// noted are what the timeline and the conversation of a run say already.
 	noted map[string]map[string]bool
 	// waits are the calls that a person is asked about (tool_questions.go).
@@ -92,6 +99,8 @@ type toolLink struct {
 	ready  chan struct{}
 	client *mcp.Client
 	err    error
+	// program is the server when it is one and started.
+	program *toolProgram
 
 	// turn is held while the list is read anew; it lets a caller give up.
 	turn chan struct{}
@@ -123,33 +132,50 @@ func (l *toolLink) close() {
 // apart.
 func (o *Orchestrator) openLink(ctx context.Context, projectID string, c model.Connection, owner string) (*toolLink, error) {
 	l := newToolLink(projectID, c)
-	l.client, l.err = o.connectTools(ctx, projectID, c, owner)
+	l.client, l.program, l.err = o.connectTools(ctx, projectID, c, owner)
 	close(l.ready)
 	return l, l.err
 }
 
-func (o *Orchestrator) connectTools(ctx context.Context, projectID string, c model.Connection, owner string) (*mcp.Client, error) {
+// ended closes the link after err, and is why its program ended when that is
+// known, err otherwise.
+func (l *toolLink) ended(err error) error {
+	l.close()
+	if l.program != nil && l.program.oom != nil {
+		return l.program.oom
+	}
+	return err
+}
+
+// connectTools also returns the program of a server that is one, once it
+// started, whether or not it answered.
+func (o *Orchestrator) connectTools(ctx context.Context, projectID string, c model.Connection, owner string) (*mcp.Client, *toolProgram, error) {
 	remote := mcp.Remote{URL: c.URL, Headers: c.Headers, Transport: OutboundTransport{Offline: o.Offline, Base: o.toolTransport}}
 	switch c.Transport {
 	case model.TransportHTTP:
-		return mcp.Connect(ctx, remote)
+		client, err := mcp.Connect(ctx, remote)
+		return client, nil, err
 	case model.TransportSSE:
-		return mcp.ConnectSSE(ctx, remote)
+		client, err := mcp.ConnectSSE(ctx, remote)
+		return client, nil, err
 	case model.TransportStdio:
-		pipes, said, err := o.startToolProgram(ctx, projectID, c, owner)
+		program, err := o.startToolProgram(ctx, projectID, c, owner)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		client, err := mcp.Program(ctx, *pipes)
+		client, err := mcp.Program(ctx, program.pipes)
 		if err != nil {
-			if why := strings.TrimSpace(said()); why != "" {
+			_ = program.pipes.Stop()
+			if why := strings.TrimSpace(program.said()); program.oom != nil {
+				err = program.oom
+			} else if why != "" {
 				err = fmt.Errorf("%w: %s", err, why)
 			}
-			return nil, err
+			return nil, program, err
 		}
-		return client, nil
+		return client, program, nil
 	}
-	return nil, fmt.Errorf("the transport %q is not known", c.Transport)
+	return nil, nil, fmt.Errorf("the transport %q is not known", c.Transport)
 }
 
 // listTools reads the server's tools into the link, and into what the project
@@ -245,6 +271,10 @@ func (o *Orchestrator) link(ctx context.Context, runID, projectID string, c mode
 			g.mu.Unlock()
 			return nil, errors.New("too many connections are in use on this server; try again later")
 		}
+		if err := g.heldLocked(key, c, time.Now()); err != nil {
+			g.mu.Unlock()
+			return nil, err
+		}
 		l = newToolLink(projectID, c)
 		if g.links == nil {
 			g.links = map[linkKey]*toolLink{}
@@ -255,13 +285,16 @@ func (o *Orchestrator) link(ctx context.Context, runID, projectID string, c mode
 			defer g.wg.Done()
 			cctx, cancel := context.WithTimeout(o.schedCtx, toolConnectTimeout)
 			defer cancel()
-			l.client, l.err = o.connectTools(cctx, projectID, c, runID)
-			close(l.ready)
+			l.client, l.program, l.err = o.connectTools(cctx, projectID, c, runID)
 			g.mu.Lock()
 			gone := g.links[key] != l
 			if l.err != nil && !gone {
 				delete(g.links, key)
+				if l.program != nil && l.program.boxed {
+					l.err = stoppedFor(l.err, o.failedProgramLocked(key, l, time.Now()))
+				}
 			}
+			close(l.ready)
 			g.mu.Unlock()
 			if gone {
 				l.close()
@@ -281,15 +314,39 @@ func (o *Orchestrator) link(ctx context.Context, runID, projectID string, c mode
 	}
 }
 
-// dropLink forgets a link that broke: the next request opens another.
-func (o *Orchestrator) dropLink(runID string, l *toolLink) {
-	key := linkKey{runID, l.conn.ID}
-	o.tools.mu.Lock()
-	if o.tools.links[key] == l {
-		delete(o.tools.links, key)
+// dropLink forgets a link that broke with err: the next request opens another.
+// It returns why it broke.
+func (o *Orchestrator) dropLink(runID string, l *toolLink, err error) error {
+	key, boxed := linkKey{runID, l.conn.ID}, l.program != nil && l.program.boxed
+	if boxed {
+		// How it ended is known before another one may start.
+		err = l.ended(err)
 	}
-	o.tools.mu.Unlock()
+	g := &o.tools
+	g.mu.Lock()
+	wait := time.Duration(0)
+	if g.links[key] == l {
+		delete(g.links, key)
+		var oom *toolOOM
+		if boxed && (errors.As(err, &oom) || errors.Is(err, mcp.ErrClosed)) {
+			wait = o.failedProgramLocked(key, l, time.Now())
+		}
+	} else if h := g.holds[key]; h != nil {
+		wait = max(0, time.Until(h.until)).Round(time.Second)
+	}
+	g.mu.Unlock()
 	l.close()
+	return stoppedFor(err, wait)
+}
+
+// stoppedFor adds to the error of a program that the kernel ended when it can
+// start again.
+func stoppedFor(err error, wait time.Duration) error {
+	var oom *toolOOM
+	if !errors.As(err, &oom) {
+		return err
+	}
+	return &toolStopped{toolOOM: oom, wait: wait}
 }
 
 func sameConnection(a, b model.Connection) bool {
@@ -326,15 +383,16 @@ func (o *Orchestrator) sweepToolsLocked() {
 	}()
 }
 
-// sweepTools closes the links of ended runs and idle ones, and reports whether
-// any is left.
+// sweepTools closes the links of ended runs and idle ones, forgets their holds,
+// and reports whether any is left.
 func (o *Orchestrator) sweepTools(ctx context.Context) bool {
 	g := &o.tools
 	g.mu.Lock()
 	links := maps.Clone(g.links)
+	keys := slices.AppendSeq(slices.Collect(maps.Keys(links)), maps.Keys(g.holds))
 	g.mu.Unlock()
 	over := map[string]bool{}
-	for key := range links {
+	for _, key := range keys {
 		if _, known := over[key.run]; known {
 			continue
 		}
@@ -357,7 +415,12 @@ func (o *Orchestrator) sweepTools(ctx context.Context) bool {
 			delete(g.noted, run)
 		}
 	}
-	left := len(g.links) > 0
+	for key, h := range g.holds {
+		if over[key.run] || time.Since(h.until) > toolHoldForget && g.links[key] == nil {
+			delete(g.holds, key)
+		}
+	}
+	left := len(g.links)+len(g.holds) > 0
 	if !left {
 		g.sweeping = false
 	}
@@ -472,7 +535,14 @@ func (b *toolBackend) link(ctx context.Context) (*toolLink, error) {
 
 // failed says once, in the task's conversation, that a connection does not work.
 func (b *toolBackend) failed(ctx context.Context, err error) {
-	if ctx.Err() != nil || errors.Is(err, context.Canceled) || !b.o.noteOnce(b.run.ID, "failed\x00"+b.conn.ID) {
+	// That the kernel stopped its program is said apart from what failed
+	// before.
+	what, msg := "failed", msgToolsFailed
+	var oom *toolOOM
+	if errors.As(err, &oom) {
+		what, msg, err = "stopped", msgToolsStopped, oom
+	}
+	if ctx.Err() != nil || errors.Is(err, context.Canceled) || !b.o.noteOnce(b.run.ID, what+"\x00"+b.conn.ID) {
 		return
 	}
 	ctx = context.WithoutCancel(ctx)
@@ -484,7 +554,7 @@ func (b *toolBackend) failed(ctx context.Context, err error) {
 		b.o.appendRunStatus(ctx, b.task.ID, b.run.ID, msgToolsSignIn, i18n.Args{"connection": b.conn.Name})
 		return
 	}
-	b.o.appendRunStatus(ctx, b.task.ID, b.run.ID, msgToolsFailed, i18n.Args{"connection": b.conn.Name, "reason": why})
+	b.o.appendRunStatus(ctx, b.task.ID, b.run.ID, msg, i18n.Args{"connection": b.conn.Name, "reason": why})
 }
 
 // toolProblem is an error of an MCP server's as people and agents read it:
@@ -552,7 +622,7 @@ func (b *toolBackend) Tools(ctx context.Context) ([]mcp.Tool, error) {
 	}
 	tools, forms, err := b.o.currentTools(ctx, l, toolListAge)
 	if err != nil {
-		b.broke(ctx, l, err)
+		err = b.broke(ctx, l, err)
 		return nil, errors.New(b.o.toolProblem(b.conn, err))
 	}
 	settings, err := b.settings(ctx)
@@ -569,14 +639,15 @@ func (b *toolBackend) Tools(ctx context.Context) ([]mcp.Tool, error) {
 	return out, nil
 }
 
-// broke forgets a link that no longer works.
-func (b *toolBackend) broke(ctx context.Context, l *toolLink, err error) {
+// broke forgets a link that no longer works, and returns why it does not.
+func (b *toolBackend) broke(ctx context.Context, l *toolLink, err error) error {
 	var rpc *mcp.RPCError
 	if ctx.Err() != nil || errors.As(err, &rpc) {
-		return
+		return err
 	}
-	b.o.dropLink(b.run.ID, l)
+	err = b.o.dropLink(b.run.ID, l, err)
 	b.failed(ctx, err)
+	return err
 }
 
 // Call checks one call, asks a person about it where the settings say so, and
@@ -610,7 +681,7 @@ func (b *toolBackend) Call(ctx context.Context, tool string, args json.RawMessag
 	for {
 		tools, forms, err := b.o.currentTools(ctx, l, age)
 		if err != nil {
-			b.broke(ctx, l, err)
+			err = b.broke(ctx, l, err)
 			return mcp.ErrorResult(b.o.toolProblem(b.conn, err)), nil
 		}
 		i := slices.IndexFunc(tools, func(t mcp.Tool) bool { return t.Name == tool })
@@ -645,7 +716,7 @@ func (b *toolBackend) Call(ctx context.Context, tool string, args json.RawMessag
 		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 			return mcp.ErrorResult(fmt.Sprintf("%s did not answer within %s.", b.conn.Name, toolCallTimeout)), nil
 		}
-		b.broke(ctx, l, err)
+		err = b.broke(ctx, l, err)
 		return mcp.ErrorResult(b.o.toolProblem(b.conn, err)), nil
 	}
 	out, ok := l.masked(raw)

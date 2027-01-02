@@ -60,6 +60,21 @@ type Box struct {
 	// NestedSandbox allows user namespaces inside, which an agent CLI's own
 	// command sandbox needs.
 	NestedSandbox bool
+	// Limit is the cgroup the box has to be in before it starts, or nil.
+	Limit *Limit
+}
+
+// Limit is a cgroup with a memory limit that the launcher checks before it
+// starts a box (holdTo). It also reports that cgroup on file descriptor 3, as a
+// line of /proc/self/cgroup.
+type Limit struct {
+	// Unit is the cgroup's name.
+	Unit string `json:"unit"`
+	// Join is the cgroup's folder when the launcher has to move there itself,
+	// "" when it was started in it.
+	Join string `json:"join,omitempty"`
+	// OOMScoreAdjust ranks everything in the box for the kernel's OOM killer.
+	OOMScoreAdjust int `json:"oom_score_adjust"`
 }
 
 // boxIsolation is what every box and the probe of this machine share: new
@@ -235,6 +250,8 @@ type Spec struct {
 	Relay bool `json:"relay"`
 	// Command runs in the box, followed by the launcher's own arguments.
 	Command []string `json:"command"`
+	// Limit is Box.Limit.
+	Limit *Limit `json:"limit,omitempty"`
 }
 
 // Spec is the box as the launcher takes it, run through bwrap.
@@ -248,7 +265,7 @@ func (b Box) Spec(bwrap string, keep, set, command []string) (Spec, error) {
 		set = append(set, container.ProxyEnv()...)
 	}
 	return Spec{Version: specVersion, Bwrap: bwrap, Args: args, Keep: keep, Set: set,
-		Relay: b.Gateway != "", Command: command}, nil
+		Relay: b.Gateway != "", Command: command, Limit: b.Limit}, nil
 }
 
 // Write stores the spec at path, for its owner only.

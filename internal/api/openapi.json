@@ -17050,7 +17050,7 @@
             "type": "string"
           },
           "unavailable_code": {
-            "description": "Names that reason: git_sign_in or browser_sign_in.",
+            "description": "Names that reason: git_sign_in, browser_sign_in or no_memory_limit.",
             "type": "string"
           }
         },

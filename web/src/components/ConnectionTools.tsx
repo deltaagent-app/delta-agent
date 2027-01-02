@@ -52,6 +52,7 @@ function unavailableText({ unavailable = "", unavailable_code }: ConnectionToolL
   switch (unavailable_code) {
     case "browser_sign_in": return t("connectionTools.unavailable.browser");
     case "git_sign_in": return t("connectionTools.unavailable.git");
+    case "no_memory_limit": return t("connectionTools.unavailable.memory");
   }
   return t("connectionTools.unavailable.other", { reason: unavailable });
 }
