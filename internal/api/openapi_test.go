@@ -362,7 +362,8 @@ func TestOpenAPISpecIsStructurallyValid(t *testing.T) {
 		}
 		// The turn tools offer no server stream: GET is documented as refused.
 		// So is every deprecated operation, kept to say what to use instead.
-		if !success && !op.Deprecated && where != "GET "+orchestrator.TurnToolsPath {
+		// So do the connections of a sandboxed task.
+		if !success && !op.Deprecated && where != "GET "+orchestrator.TurnToolsPath && where != "GET /api/tasks/{id}/mcp/{connection}" {
 			t.Errorf("%s has no success response", where)
 		}
 

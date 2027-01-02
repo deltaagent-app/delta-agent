@@ -398,6 +398,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/tasks/{id}/secrets/{name}", s.handleReadTaskSecret)
 	s.mux.HandleFunc("POST /api/tasks/{id}/secrets/{name}/request", s.handleRequestTaskSecret)
 	s.mux.HandleFunc("POST /api/tasks/{id}/push-request", s.handleRequestTaskPush)
+	s.mux.HandleFunc("GET /api/tasks/{id}/mcp/{connection}", s.handleTaskTools)
+	s.mux.HandleFunc("POST /api/tasks/{id}/mcp/{connection}", s.handleTaskTools)
+	s.mux.HandleFunc("POST /api/tasks/{id}/connections/{connection}/request", s.handleRequestTaskConnection)
+	s.mux.HandleFunc("GET /api/tasks/{id}/connections/{connection}/values/{variable}", s.handleReadTaskConnection)
 
 	s.mux.HandleFunc("GET /api/templates", s.handleListTemplates)
 	s.mux.HandleFunc("POST /api/templates", s.handleCreateTemplate)
@@ -554,6 +558,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("PATCH /api/connections/{id}", s.handleUpdateConnection)
 	s.mux.HandleFunc("DELETE /api/connections/{id}", s.handleDeleteConnection)
 	s.mux.HandleFunc("PATCH /api/projects/{id}/connections/{connection_id}", s.handleProjectConnection)
+	s.mux.HandleFunc("GET /api/projects/{id}/connections/{connection_id}/tools", s.handleConnectionTools)
+	s.mux.HandleFunc("PUT /api/projects/{id}/connections/{connection_id}/tools", s.handleSetConnectionTools)
+	s.mux.HandleFunc("POST /api/projects/{id}/connections/{connection_id}/tools/refresh", s.handleRefreshConnectionTools)
 
 	s.mux.HandleFunc("GET /api/secrets", s.handleListSecrets)
 	s.mux.HandleFunc("GET /api/secrets-key", s.handleSecretsKey)

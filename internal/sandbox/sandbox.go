@@ -50,7 +50,7 @@ var carriedOut = []struct {
 	{"ask_secrets", func(r *model.SandboxRecipe) model.SandboxRule { return r.AskSecrets },
 		[]string{model.SandboxNone, model.SandboxAsk, model.SandboxRefuse}},
 	{"tools", func(r *model.SandboxRecipe) model.SandboxRule { return r.Tools },
-		[]string{model.SandboxAgent}},
+		[]string{model.SandboxAgent, model.SandboxReading, model.SandboxAllowedAsk, model.SandboxAllowed, model.SandboxAllButAsk}},
 	{"hosts", func(r *model.SandboxRecipe) model.SandboxRule { return r.Hosts.Other },
 		// Any host is a direct network, or a run from before the gateway told
 		// public addresses apart.

@@ -147,10 +147,12 @@ type SandboxCredential struct {
 const (
 	// SandboxSignIn is the agent's own sign-in (Name is the kind of agent),
 	// SandboxRunToken the run's token for Delta Agent's API and
-	// SandboxConnection a connection of the project.
+	// SandboxConnection an API connection of the project. SandboxService is an
+	// MCP connection: the run reaches it through Delta Agent and holds nothing.
 	SandboxSignIn     = "sign_in"
 	SandboxRunToken   = "run_token"
 	SandboxConnection = "connection"
+	SandboxService    = "service"
 )
 
 // SandboxLimits is how much of the machine the run gets, written as the

@@ -44,6 +44,8 @@ type Box struct {
 	Mounts []container.Mount
 	// Home is the agent's home, writable, at its own path.
 	Home string
+	// OverHome goes right over the home (HideConnections).
+	OverHome []container.Mount
 	// Etc is a folder WriteEtc filled.
 	Etc string
 	// Gateway is the run's gateway folder, or "" for no way out at all.
@@ -111,7 +113,7 @@ func (b Box) Args() ([]string, error) {
 			after = i + 1
 		}
 	}
-	for _, m := range slices.Insert(slices.Clone(b.Mounts), after, container.Mount{Source: b.Home}) {
+	for _, m := range slices.Insert(slices.Clone(b.Mounts), after, append([]container.Mount{{Source: b.Home}}, b.OverHome...)...) {
 		args = append(args, bindArgs(m)...)
 	}
 	args = append(args, "--ro-bind", b.Self, boxSelf)

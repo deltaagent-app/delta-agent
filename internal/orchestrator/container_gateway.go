@@ -413,6 +413,9 @@ func (o *Orchestrator) gatewayRelayLive(ctx context.Context, key string) bool {
 	if key == sharedGatewayKey {
 		return o.containerGatewayMode() == gatewayAllowlist
 	}
+	if strings.HasPrefix(key, toolGatewayPrefix) {
+		return o.toolGatewayLive(key)
+	}
 	run, err := o.st.GetRun(ctx, key)
 	if err != nil {
 		return !errors.Is(err, store.ErrNotFound)
@@ -618,6 +621,12 @@ func (o *Orchestrator) sweepContainerGateways(ctx context.Context) {
 	for _, e := range entries {
 		key := e.Name()
 		if !e.IsDir() {
+			continue
+		}
+		if strings.HasPrefix(key, toolGatewayPrefix) {
+			if !o.toolGatewayLive(key) {
+				o.closeGateway(key, true)
+			}
 			continue
 		}
 		if key == sharedGatewayKey {

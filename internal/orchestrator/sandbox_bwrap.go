@@ -164,7 +164,11 @@ func (o *Orchestrator) newBox(ctx context.Context, home, cwd string, recipe *mod
 	if err := container.EnsureHome(home); err != nil {
 		return sandbox.Box{}, err
 	}
-	b := sandbox.Box{Home: home, Etc: taskhome.PasswdDir(home, filepath.Join(o.sandboxDir(), "etc")), Workdir: home, Self: self}
+	over, err := o.overSharedHome(home)
+	if err != nil {
+		return sandbox.Box{}, err
+	}
+	b := sandbox.Box{Home: home, OverHome: over, Etc: taskhome.PasswdDir(home, filepath.Join(o.sandboxDir(), "etc")), Workdir: home, Self: self}
 	for _, dir := range []string{o.sandboxDir(), b.Etc} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return sandbox.Box{}, err

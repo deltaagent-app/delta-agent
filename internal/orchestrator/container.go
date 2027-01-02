@@ -433,6 +433,13 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, h *host, task 
 		}
 	}
 	mounts = append(mounts, homeMounts...)
+	if recipe != nil {
+		over, err := o.overSharedHome(home)
+		if err != nil {
+			return nil, err
+		}
+		mounts = append(mounts, over...)
+	}
 	plan, err := o.containerPlan(ctx, task.ProjectID, rt)
 	if err != nil {
 		return nil, fmt.Errorf("image: %w", err)
@@ -1111,10 +1118,14 @@ func (o *Orchestrator) baseOneShotSpec(ctx context.Context, rt container.Runtime
 	if err := container.EnsureHome(home); err != nil {
 		return container.Spec{}, err
 	}
+	over, err := o.overSharedHome(home)
+	if err != nil {
+		return container.Spec{}, err
+	}
 	spec := container.Spec{
 		Workdir: home,
 		Home:    home,
-		Mounts:  []container.Mount{{Source: home}},
+		Mounts:  append([]container.Mount{{Source: home}}, over...),
 		Network: o.containerSpecNetwork(),
 		UID:     os.Getuid(),
 		GID:     os.Getgid(),

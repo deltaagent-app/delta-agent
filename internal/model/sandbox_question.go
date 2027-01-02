@@ -10,6 +10,10 @@ const (
 	SandboxQuestionHost SandboxQuestionKind = "host"
 	// SandboxQuestionPush: the task's branch to the Git host.
 	SandboxQuestionPush SandboxQuestionKind = "push"
+	// SandboxQuestionTool: a call of a connection's tool.
+	SandboxQuestionTool SandboxQuestionKind = "tool"
+	// SandboxQuestionConnection: an API connection, with its credentials.
+	SandboxQuestionConnection SandboxQuestionKind = "connection"
 )
 
 // SandboxQuestionStatus is where a question stands.
@@ -21,14 +25,14 @@ const (
 	SandboxQuestionDenied  SandboxQuestionStatus = "denied"
 )
 
-// What a yes about a host holds for (SandboxQuestion.Scope).
+// What a yes holds for (SandboxQuestion.Scope).
 const (
 	SandboxScopeTask    = "task"
 	SandboxScopeProject = "project"
 )
 
 // SandboxQuestion is a run in the sandbox asking a person for something that
-// would leave it. Host, Address, Reason and Doing come from the agent or from
+// would leave it. Host, Address, Tool, Input, Reason and Doing come from the agent or from
 // what it ran: text nobody checked, to be shown as it is and never as markup.
 type SandboxQuestion struct {
 	ID        string              `json:"id"`
@@ -52,7 +56,18 @@ type SandboxQuestion struct {
 	Commit  string `json:"commit,omitempty"`
 	Commits int    `json:"commits,omitempty"`
 
-	// Reason is the agent's own, for a push. Doing is what it was busy with.
+	// ConnectionID and Connection are the connection a tool or connection
+	// question is about. Tool is the tool, and Input what the agent wants to
+	// call it with, masked; InputCut says that there was more of it.
+	// Fingerprint is the form of the tool that the answer holds for.
+	ConnectionID string `json:"connection_id,omitempty"`
+	Connection   string `json:"connection,omitempty"`
+	Tool         string `json:"tool,omitempty"`
+	Input        string `json:"input,omitempty"`
+	InputCut     bool   `json:"input_cut,omitempty"`
+	Fingerprint  string `json:"-"`
+
+	// Reason is the agent's own, for a push or a connection. Doing is what it was busy with.
 	Reason string `json:"reason,omitempty"`
 	Doing  string `json:"doing,omitempty"`
 

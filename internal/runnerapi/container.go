@@ -57,6 +57,12 @@ const FeatureTaskHome = "task-home-1"
 // refused and a push is not offered.
 const FeatureSandboxAsk = "sandbox-ask-1"
 
+// FeatureSandboxTools is announced by a runner that carries out a recipe whose
+// tools are held to the project's settings, and that covers the connections of
+// other projects in the home that tasks share (sandbox.HideConnections). On one
+// without it a sandboxed task gets no connections.
+const FeatureSandboxTools = "sandbox-tools-1"
+
 // Container operations.
 const (
 	PathContainerPrepare = "/v1/container/prepare"

@@ -95,7 +95,7 @@ func TestMakeDeletionIsWhole(t *testing.T) {
 func TestProjectContentsCoverTables(t *testing.T) {
 	notShown := []string{
 		// Settings and links of the project, or marks of what was asked before.
-		"folder_trust", "issue_project", "issue_tracker", "connection_opt_out", "connection_project",
+		"folder_trust", "issue_project", "issue_tracker", "connection_opt_out", "connection_project", "connection_tool",
 		"registry_login_project", "skill_source", "pause", "secret_project",
 		// Drafts, and what belongs to a task: there is none left by then.
 		"agent_setup", "thread_agent_setup", "agent_plan", "agent_proposal", "image", "secret_request", "sandbox_question",
