@@ -401,7 +401,15 @@ keeps the short invariants; this is the full text they summarise.
   user. Its read-only mount of `config` is no boundary: `git config` or
   `git push -u` on the host renames a new file over it, the kernel then drops
   the mount, and the container can write the file. So a start accepts nothing
-  that was added since the first one.
+  that was added since the first one. `DropBranchConfig` writes the file in
+  place for that reason. A mount cannot be restored in a running container, and
+  the Git a person runs trusts the file, so the sweep tells them
+  (`git_look.go`): `Store.Started` records the inode and birth time of what the
+  container mounts read-only, `Store.Look` compares them and runs the same check
+  of the configuration. What it finds is a warning on the task, and once per run
+  an event (`git.config_writable`, `git.config_program`,
+  `git.repository_moved`) with a status line. An ended run is looked at until
+  nothing is left to warn about; a server that restarts looks at live runs only.
   The agent can change a file between the check and git reading it, so git
   never opens the repository's own `config`: `GIT_COMMON_DIR` names a folder in
   `git-guard/common` with the checked settings as its `config` and links to the

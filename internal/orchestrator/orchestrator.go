@@ -235,6 +235,11 @@ type Orchestrator struct {
 	// (taskID -> watch, memory_held.go), touched only by a
 	// sweep pass.
 	memoryWatches map[string]*memoryWatch
+	// gitWatches is the sweep's view of the repository of each isolated run
+	// (taskID -> watch, git_look.go), touched only by a sweep pass.
+	// gitLooks is what it last found, for the task's warnings; guarded by mu.
+	gitWatches map[string]*gitWatch
+	gitLooks   map[string]gitguard.Look
 	// sweepMu is held for a whole sweep pass.
 	sweepMu sync.Mutex
 	// sliceWatches is the sweep's view of the task slice on each machine
@@ -1900,6 +1905,7 @@ func (o *Orchestrator) liveWarnings(taskID string) (string, []*i18n.Msg) {
 	if m, ok := o.taskWarningMsg(taskID); ok {
 		w.add(m, nil)
 	}
+	o.addGitWarnings(&w, taskID)
 	return w.result()
 }
 
