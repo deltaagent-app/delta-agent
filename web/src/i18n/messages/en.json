@@ -33299,6 +33299,42 @@
     "defaultMessage": "The project chose a direct network: every host is reachable, without control per host.",
     "description": "New task form, sandbox: what the task reaches."
   },
+  "taskSandbox.held": {
+    "defaultMessage": "This task is held down to less than its project gives.",
+    "description": "Edit form of a queued task, sandbox: above a list of what it gets at most."
+  },
+  "taskSandbox.held.hint": {
+    "defaultMessage": "Whoever started the task set this, usually an agent. Hosts you add below come on top.",
+    "description": "Edit form of a queued task, sandbox: hint beside the button Remove restriction."
+  },
+  "taskSandbox.held.hosts": {
+    "defaultMessage": "Hosts",
+    "description": "Edit form of a queued task, sandbox: label in the list of what the task gets at most."
+  },
+  "taskSandbox.held.hosts.none": {
+    "defaultMessage": "None besides its model’s",
+    "description": "Edit form of a queued task, sandbox: the task reaches no hosts but those of its agent’s model."
+  },
+  "taskSandbox.held.hosts.only": {
+    "defaultMessage": "No more than {hosts}",
+    "description": "Edit form of a queued task, sandbox: {hosts} is a list such as “github.com and db.internal:5432”."
+  },
+  "taskSandbox.held.most": {
+    "defaultMessage": "At most {value}",
+    "description": "Edit form of a queued task, sandbox: {value} is a number of processors, or an amount of memory such as 4G."
+  },
+  "taskSandbox.held.remove": {
+    "defaultMessage": "Remove restriction",
+    "description": "Edit form of a queued task, sandbox: button; the task then gets what its project gives again, once the form is saved."
+  },
+  "taskSandbox.held.removed": {
+    "defaultMessage": "Removed when you save. The task then gets what its project gives.",
+    "description": "Edit form of a queued task, sandbox: shown after Remove restriction was pressed."
+  },
+  "taskSandbox.held.undo": {
+    "defaultMessage": "Keep restriction",
+    "description": "Edit form of a queued task, sandbox: button that undoes Remove restriction before saving."
+  },
   "taskSandbox.hint": {
     "defaultMessage": "For this task only, on top of the project’s. Read only reaches its model alone.",
     "description": "New task form, sandbox: hint under the heading."

@@ -29,10 +29,13 @@
   [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).
 - **Hosts and limits per project and per task.** In the sandbox, a project has its
   own hosts, memory and processor limits on top of the server's, and **More
-  options** in the new-task form changes them for one task. A change counts for
-  the next run, without a restart. An agent can only give its tasks less than it
-  has. For tools that cannot work through a proxy, a project can choose a direct
-  network, which has no control per host and needs containers. New options under `[container]`:
+  options** in the new-task form changes them for one task, as do **Edit task**
+  while it is queued, `delta-agent task new` (`--hosts`, `--only-hosts`,
+  `--cpus`, `--memory`) and the MCP tool `task_new`. A change counts for the
+  next run, without a restart. An agent can only give its tasks less than it
+  has; **Edit task** shows that, and a person can take it off there. For tools
+  that cannot work through a proxy, a project can choose a direct network, which
+  has no control per host and needs containers. New options under `[container]`:
   `max_cpus` and `max_memory`, the most a project or task can ask for, and
   `model_addresses`, for an agent that uses a model on another address.
 - **The sandbox asks you.** In Ask first, a host that nobody listed, a secret set to

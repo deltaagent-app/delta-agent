@@ -4236,10 +4236,11 @@ type SandboxView = {            // GET; every member of the project and its agen
 };
 type SandboxInput = {           // `sandbox` of a request that starts or edits a task
   hosts?: string[];             // added to the project's
-  only_hosts?: string[];        // no more than these of all the hosts
+  only_hosts?: string[];        // no more than these of all the hosts; [] = none
+  all_hosts?: true;             // takes only_hosts off again; 400 together with it, 403 human_gate for any agent
   cpus?: string; memory?: string; // in place of the project's; "" = back to them
 };
-type TaskSandbox = SandboxInput & { max_cpus?: string; max_memory?: string }; // max_*: what the agent that started it held it down to
+type TaskSandbox = Omit<SandboxInput, "all_hosts"> & { max_cpus?: string; max_memory?: string }; // max_*: what the agent that started it held it down to
 ```
 
 `POST /api/tasks`, `PATCH /api/tasks/{id}` (queued), `POST
@@ -4249,7 +4250,9 @@ it is `400 invalid_input`, as is a value above the maximum. An agent only
 tightens: a host its own task does not reach or a higher limit is `403
 human_gate`, and so is a message to, an edit of or a retry of a task that
 reaches more than it, and a schedule or trigger set up from a task held below
-its project. See [the rules](../runtime-model.md).
+its project. When a person edits a queued task, an absent `only_hosts` stays, and
+the `hosts` they name come on top of it. `cpus` and `memory` take the place of
+`max_cpus` and `max_memory`. See [the rules](../runtime-model.md).
 
 `PUT /api/projects/{id}/sandbox/personal` with `{"enabled": true|false}` switches whether
 those tasks get a read-only copy of the agent instructions and skills of the

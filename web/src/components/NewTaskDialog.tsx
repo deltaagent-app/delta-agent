@@ -79,7 +79,7 @@ import { Icon } from "./Icon";
 import { KeyHint } from "./KeyHint";
 import { PermissionModeField, inheritedPermission } from "./PermissionModeField";
 import { TaskSandboxFields } from "./TaskSandboxFields";
-import { emptyTaskSandbox, taskSandboxInput } from "../lib/sandbox";
+import { emptyTaskSandbox, taskSandboxInput } from "../lib/taskSandbox";
 import { RunnerField, type RunnerPlacement } from "./RunnerField";
 import { Skeleton } from "./Skeleton";
 import { StatusPill } from "./StatusPill";

@@ -103,6 +103,7 @@ import type {
   Run,
   RunContext,
   RuntimeHealth,
+  SandboxInput,
   Schedule,
   ScheduleKind,
   ScheduleMissedRun,
@@ -137,7 +138,7 @@ import type {
   WebhookDeliveryState,
   WebhookDestination,
 } from "./api";
-import { mockDirectRecipe, mockSandboxRecipe, mockSandboxView } from "./sandboxMock";
+import { mockDirectRecipe, mockSandboxRecipe, mockSandboxView, mockTaskSandbox } from "./sandboxMock";
 import { textHash } from "./agentProposals";
 import { memoryCategoryLabel } from "./knowledge";
 import { TERMINAL_SIZE_BOUNDS } from "./terminalSize";
@@ -4489,6 +4490,8 @@ makeRecord({
     ],
     parent_id: TASK_IDS.oauth,
     subtask_key: "login-error-copy",
+    // Its agent gave it less than the project has.
+    sandbox: { only_hosts: ["github.com"], max_cpus: "1", max_memory: "4G" },
     profile_id: PROFILE_IDS.jules,
     context: CONTEXT_JULES_SUBTASK,
     created_at: minutesAgo(4),
@@ -7164,7 +7167,16 @@ function mockEditTask(record: MockRecord, input: Record<string, unknown>): MockR
   const permission = mockPermissionInput(input.permission_mode);
   if (permission.error) return fail(400, "invalid_input", permission.error);
 
+  const sandbox = input.sandbox as SandboxInput | undefined;
+  if (sandbox && !mockProjectById(taskProjectId(task))?.sandbox) {
+    return fail(400, "invalid_input", "the project does not run its tasks in the sandbox, so a task has no hosts or limits of its own there");
+  }
+  if (sandbox?.all_hosts && sandbox.only_hosts) {
+    return fail(400, "invalid_input", "only_hosts and all_hosts exclude each other");
+  }
+
   const previousAccount = task.agent_account ?? "";
+  if (sandbox) task.sandbox = mockTaskSandbox(task.sandbox, sandbox);
   if (typeof input.title === "string") task.title = input.title.trim();
   if (permission.mode) task.permission_mode = permission.mode;
   if (typeof input.prompt === "string") task.prompt = input.prompt.trim();
@@ -14731,6 +14743,7 @@ export async function mockRequest(
       agent_config_dir: account?.config_dir,
       choice,
       permission_mode: permissionMode,
+      sandbox: input.sandbox ? mockTaskSandbox(undefined, input.sandbox as SandboxInput) : undefined,
       platform_core: platformCore ? MOCK_DELTA_AGENT_CORE : undefined,
       autocompact_tokens: taskAutocompact.value || undefined,
       status: "queued",

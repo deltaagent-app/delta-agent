@@ -236,7 +236,10 @@ keeps the short invariants; this is the full text they summarise.
     the task (`only_hosts`, `max_cpus`, `max_memory`), also when the project
     grows later. It does not message, edit or retry a task that reaches more,
     and one held below its project sets up, changes, runs or resumes no
-    schedule or trigger there. An Agent-mode agent has the project's values. A
+    schedule or trigger there. An Agent-mode agent has the project's values.
+    Only a person takes that off a queued task: `all_hosts` for the hosts, a
+    limit of their own for a limit. A host a person adds, by an edit or a yes to
+    a question, comes on top of `only_hosts` (`openToTask`). A
     new path that starts work calls `taskSandbox` or
     `authorizeSandboxStart`; `TestAgentCannotWidenItsSandbox` lists them all.
   - **What a listed host opens** (`egress.NewSandboxPolicy`, `address.go`). The

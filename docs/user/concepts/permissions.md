@@ -180,7 +180,8 @@ which tasks. A new home is empty, so a task downloads its packages again.
   Claude tasks in the sandbox stop at the warning, in every mode.
 
 **Hosts and limits.** Each project has its own, on the same page, and **New
-task → More options** changes them for one task. A change counts for the next
+task → More options** changes them for one task, as does **Edit task** while it
+is queued. A change counts for the next
 run, without a restart; a running task keeps what it started with. The task page
 shows each value and where it comes from.
 
@@ -191,7 +192,12 @@ shows each value and where it comes from.
 
 Nobody can go above `[container] max_cpus` and `max_memory`. Without them the
 server's own limits are the most. An agent can only give the tasks it starts
-fewer hosts and lower limits than it has itself.
+fewer hosts and lower limits than it has itself. **Edit task** shows what such a
+task is held down to. **Remove restriction** gives it all that its project gives
+again; only a person can do that. Hosts you add without removing it come on top.
+
+The command line and the MCP server set the same for a new task:
+[`delta-agent task new`](/docs/user/reference/cli.md#sandbox-of-a-new-task).
 
 What a listed host opens:
 

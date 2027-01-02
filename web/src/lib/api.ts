@@ -513,13 +513,16 @@ export interface SandboxView {
 /** What a request changes about one task's sandbox; absent keeps it. */
 export interface SandboxInput {
   hosts?: string[];
+  /** No more than these of all the hosts; empty is none. */
   only_hosts?: string[];
+  /** Takes only_hosts off again; only a person can. */
+  all_hosts?: boolean;
   cpus?: string;
   memory?: string;
 }
 
-/** What a task changes; only_hosts and the maxima are an agent's. */
-export interface TaskSandbox extends SandboxInput {
+/** What a task changes; only_hosts and the maxima hold it down. */
+export interface TaskSandbox extends Omit<SandboxInput, "all_hosts"> {
   max_cpus?: string;
   max_memory?: string;
 }
