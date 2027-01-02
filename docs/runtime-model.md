@@ -258,7 +258,9 @@ keeps the short invariants; this is the full text they summarise.
   `delta-agent container login` signs an agent in, and `delta-agent doctor`
   probes isolation, the gateway and the allowlist from inside a container.
   A Claude account whose sign-in Delta Agent holds needs no container login.
-- **Held sign-ins.** Delta Agent can hold a Claude account's sign-in (the
+- **Held sign-ins.** Storing a `claude setup-token` token and reading usage
+  directly are decided to go ([why](notes/claude-sign-in-policy.md)); build
+  nothing new on them. Today Delta Agent can hold a Claude account's sign-in (the
   `claude setup-token` token or an API key, sealed, write-only;
   `agent_logins.go`) and give it to every run of that account in every
   runtime, by name only: `CLAUDE_CODE_OAUTH_TOKEN`, or

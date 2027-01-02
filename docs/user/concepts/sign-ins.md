@@ -1,5 +1,27 @@
 # Sign-ins
 
+## Which Claude sign-in to use
+
+| Where | Use |
+| --- | --- |
+| Your own machine or server | Claude Code's own sign-in, with a config directory per account, or an Anthropic API key |
+| A server with several people | An Anthropic API key. Never let others run tasks on your Claude subscription |
+| A remote runner that is your own machine | Claude Code's own sign-in on that machine, or an API key |
+| A remote runner that others use or manage | An API key |
+
+To add a second subscription, sign it in to a folder of its own with
+`CLAUDE_CONFIG_DIR=~/.claude-work claude`, then add the account with that
+folder.
+
+Do not store a token from `claude setup-token` any more. Anthropic says that
+developers may not store Claude sign-ins, and does not say whether software you
+host yourself is an exception. Settings still accepts such a token, and stored
+ones keep working, until a later version removes the option.
+
+Delta Agent does not yet tie a Claude account to one person. On a shared
+server, limit which Claude accounts a project may use in the project's
+settings.
+
 ## Sign-ins Delta Agent holds
 
 Where an agent signs in depends on where it runs: on this machine with your
@@ -16,7 +38,8 @@ config directory of its own. Set or replace a sign-in for any account under
 **Settings → Subscriptions → Advanced → Sign-ins**; several accounts can share one
 config directory when each has its own stored sign-in:
 
-- **Token from `claude setup-token`**: run `claude setup-token` in your own
+- **Token from `claude setup-token`** (being removed, see
+  [Which Claude sign-in to use](#which-claude-sign-in-to-use)): run `claude setup-token` in your own
   terminal, sign in to the account in the browser and paste the long-lived
   token it prints. Runs use the account's Claude plan.
 - **Anthropic API key**: billed per use. Mark the account as billed by API key

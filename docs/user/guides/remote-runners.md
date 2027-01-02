@@ -91,7 +91,10 @@ effort choice. A path under the server's data directory or home in the
 configuration is the same path under the runner's (the container home, the
 agent user's home view). An added Claude account is its folder of the same
 name under the runner's home (`~/.claude-work` on both): sign it in there,
-or let Delta Agent hold its sign-in; the start fails otherwise. An account
+or let Delta Agent hold its sign-in; the start fails otherwise. Use a Claude
+subscription only on a runner that is your own machine, and an API key on one
+that others use or manage
+([Which Claude sign-in to use](../concepts/sign-ins.md#which-claude-sign-in-to-use)). An account
 added with only a stored sign-in has no folder on either machine and runs
 only on its held sign-in, in every runtime. Auto-answer
 rules that need the agent's log to name the tool read it on the runner. In a
