@@ -79,6 +79,11 @@ func (o *Orchestrator) sandboxShotSpec(ctx context.Context, rt container.Runtime
 		Workdir: home, Home: home, Mounts: []container.Mount{{Source: home}},
 		Network: network, UID: os.Getuid(), GID: os.Getgid(),
 	}
+	over, err := o.overSharedHome(home)
+	if err != nil {
+		return container.Spec{}, err
+	}
+	spec.Mounts = append(spec.Mounts, over...)
 	if dir != "" {
 		dir = filepath.Clean(dir)
 		mounts, err := o.containerMounts(ctx, dir, own)

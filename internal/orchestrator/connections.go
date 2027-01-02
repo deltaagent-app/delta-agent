@@ -834,6 +834,10 @@ type runConnections struct {
 	// autoApproved names the loaded MCP connections whose tools the agent
 	// may call without asking.
 	autoApproved []string
+	// opencodeServers and opencodeTools go into a sandboxed OpenCode run's
+	// inline config (opencodeGatewayConfig).
+	opencodeServers string
+	opencodeTools   []string
 }
 
 // approve records that a loaded connection's tools are pre-approved.
@@ -960,6 +964,9 @@ func (o *Orchestrator) prepareConnections(ctx context.Context, task model.Task, 
 // prepareConnectionsOn is prepareConnections for a run on the machine h:
 // its MCP configuration files are written there.
 func (o *Orchestrator) prepareConnectionsOn(ctx context.Context, h *host, task model.Task, run model.Run) runConnections {
+	if run.Sandbox != nil {
+		return o.prepareSandboxConnections(ctx, h, task, run)
+	}
 	rc := runConnections{env: map[string]string{}}
 	conns, err := o.projectConnections(ctx, task.ProjectID)
 	if err != nil {

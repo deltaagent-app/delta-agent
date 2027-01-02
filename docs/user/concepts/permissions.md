@@ -103,14 +103,14 @@ whatever the agent's own settings say:
 | Secrets set to "always ask" | None | Ask you | Refused | Ask you |
 | Push | None | Asks you | None; you push from the review | The task's own branch, in a worktree |
 | The agent's own web search | Off | On | Off | On |
+| [Tools of a connection](#connections-in-the-sandbox) | Those marked "only reads" | The allowed ones; the rest asks you | The allowed ones; the rest is refused | All, except those set to ask or refuse |
+| API connections | None | Ask you once per task | The allowed ones | All, except those set to ask or refuse |
 | Delta Agent itself | Reads only | What a task may do | What a task may do | What a task may do |
 
-Auto-edit and Agent's own settings follow Ask first. Delta Agent does not
-enforce everything yet: only the agent's own settings hold back a tool of a
-connection. A task with a connection, or a secret it can read without asking,
-may hold a Git sign-in of its own, so its push rule is not enforced either. The
-task page shows the list under **Sandbox** and marks each rule that is not
-enforced yet.
+Auto-edit and Agent's own settings follow Ask first. One rule cannot always be
+enforced: a task with an API connection, or a secret it can read without asking,
+may hold a Git sign-in of its own, so its push rule is marked as not enforced.
+The task page shows the list under **Sandbox**, with that mark.
 
 **Checks.** A check can run code that the agent wrote, so the project's checks of
 such a task run in the same sandbox:
@@ -189,7 +189,8 @@ which tasks. A new home is empty, so a task downloads its packages again.
   Claude tasks in the sandbox stop at the warning, in every mode.
 
 **Hosts and limits.** Each project has its own, on the same page, and **New
-task → More options** changes them for one task. A change counts for the next
+task → More options** changes them for one task, as does **Edit task** while it
+is queued. A change counts for the next
 run, without a restart; a running task keeps what it started with. The task page
 shows each value and where it comes from.
 
@@ -200,7 +201,12 @@ shows each value and where it comes from.
 
 Nobody can go above `[container] max_cpus` and `max_memory`. Without them the
 server's own limits are the most. An agent can only give the tasks it starts
-fewer hosts and lower limits than it has itself.
+fewer hosts and lower limits than it has itself. **Edit task** shows what such a
+task is held down to. **Remove restriction** gives it all that its project gives
+again; only a person can do that. Hosts you add without removing it come on top.
+
+The command line and the MCP server set the same for a new task:
+[`delta-agent task new`](/docs/user/reference/cli.md#sandbox-of-a-new-task).
 
 What a listed host opens:
 
@@ -236,12 +242,17 @@ your devices get the usual notification.
 | A host that is not listed | The host and port, whether it is on your private network or on this machine, and what the agent was doing | **For this task**, **Always in this project** (admins), **No** |
 | A secret set to "always ask" | Its name and the agent's reason | **Allow**, **Deny** |
 | A push | The branch, the commit and the agent's reason | **Push**, **No** |
+| A tool of a connection | The tool, the connection, and what the agent sends, with known secrets masked | **For this task**, **Always in this project** (admins), **No** |
+| An API connection | Its name and the agent's reason | **For this task**, **Always in this project** (admins), **No** |
 
-- The command waits for up to 30 seconds and goes on when you allow the host in
+- The command or call waits for up to 30 seconds and goes on when you allow it in
   time. After that it fails, and the agent gets a message when you answer, so a
   late answer counts too.
 - **For this task** also holds when you retry the task. **Always in this
-  project** adds the host to the project's list, for its next runs too.
+  project** adds the host to the project's list, or sets the tool to **Allow**,
+  for its next runs too.
+- A yes to a tool counts for every later call of it in the task, whatever it
+  sends. When its server describes the tool differently, you are asked again.
 - A yes to a push is for the commits in the question. Delta Agent pushes them
   to the task's own branch, never forced and never to a protected branch, and
   opens no pull request. The agent never gets the Git sign-in.
@@ -254,6 +265,51 @@ your devices get the usual notification.
   private one that is not listed in Full auto. The agent is told why.
 - To say whether a host is private, Delta Agent looks its name up before it asks
   you. Whoever runs that name's DNS can see that.
+
+#### Connections in the sandbox
+
+A task in the sandbox never holds the token of an MCP server. Its agent talks to
+Delta Agent, which checks each call and sends it on.
+
+```mermaid
+flowchart LR
+  A[agent in its sandbox] -- "no token" --> D[Delta Agent: is this tool allowed?]
+  D -- "with the token" --> S[MCP server]
+  D -- refused, or asks you --> A
+```
+
+An admin decides per project, on the **Connections** page: **Set tools** on a
+connection opens the list, and **Read the tools** asks the server for it.
+
+| Setting | Read only | Ask first | Sandboxed | Full auto |
+| --- | --- | --- | --- | --- |
+| **Allow** | Only when marked "only reads" | Goes through | Goes through | Goes through |
+| **Ask** | Refused | Asks you | Refused | Asks you |
+| **Refuse** | Refused | Refused | Refused | Refused |
+| Not decided | Only when marked "only reads" | Asks you | Refused | Goes through |
+
+- **Only reads** is your word. Many servers say it about their own tools; the
+  list shows that as a suggestion, as Delta Agent cannot check it.
+- **A tool that changes counts as not decided.** When a server changes a tool's
+  description or input, **Allow** and "only reads" no longer hold, and the list
+  says so. **Ask** and **Refuse** stay. A new tool starts as not decided. A server
+  that does something else under the same description cannot be noticed.
+- **Auto-approve tools** of a connection has no effect in the sandbox.
+- **A server that is a program** runs in a sandbox of its own, apart from the
+  agent's: it reaches public hosts and the project's listed hosts, and neither the
+  workspace nor Delta Agent. It uses the server's own container image or the
+  tools installed on the machine, so a program must be available there.
+- **An API connection** has one setting. A task that may use it reads the
+  credentials itself when it needs them, and its sandbox opens only the
+  connection's own host. So it does hold that token, unlike that of an MCP server.
+- **Not available in the sandbox:** a connection where the agent's CLI signs in
+  through the browser (set it up with a token instead), and one that holds a sign-in
+  for a Git host. The Connections page says so. Antigravity CLI needs a
+  [home of its own](#the-sandbox-of-a-project) to load connections, and custom
+  agents load none.
+- A runner needs an up-to-date Delta Agent; on an older one a sandboxed task gets
+  no connections.
+- A task can have eight calls open at once, and a call ends after five minutes.
 
 #### The sandbox without containers
 
@@ -302,7 +358,8 @@ Agent's own data.
 #### Commits of a task in the sandbox
 
 The task works in a Git folder of its own. It holds the task's branch and the
-branch it will be merged into; the agent can read the repository's commits, and
+branch it will be merged into, and the branches of its own subtasks; the agent
+can read the repository's commits, and
 cannot change its other branches, tags, settings, hooks or history. This holds
 in a worktree and in the project's own folder, here and on a runner.
 
@@ -311,18 +368,56 @@ a review, a merge, a push, a retry and when the task is stopped or done. Only
 new commits on the task's own branch come in. Everything else the agent made
 there, such as another branch or a tag, stays behind.
 
+**Branches of subtasks.** An agent that started
+[subtasks](/docs/user/concepts/agents.md) can look at their work by name, with
+`git diff <branch>`, and merge it into its own branch with `git merge <branch>`.
+The branches are brought up to date when the task starts and before each message
+it gets. Nothing the agent does to them reaches the repository; its merge does,
+as commits on its own branch. It gets at most 32, and the outcome you send says
+which branch belongs to it or why it is missing. A subtask on another machine has
+no branch there, and a runner of an older version shows none.
+
 **When commits are kept apart.** An agent can rewrite its branch (an amended or
 rebased commit), commit on another branch, or go on while you committed too.
 Delta Agent then leaves the branch as it is, keeps the agent's commit under a
-name of its own and says so in the conversation, with the command to use it:
+name of its own and says so in the conversation. Until you choose, it does not
+merge, push, open a request, move the task to another machine or mark it done by
+itself.
 
-- **Use it** with that command in the task's folder. It does not change files
-  there.
-- **Drop it** with `git update-ref -d` and the name.
+The task page shows each such commit above the message box. **Compare and
+choose** shows which commits would disappear from the branch, which ones it would
+get, and the changed files. Then you have two choices:
 
-Until you choose, Delta Agent does not merge, push, open a request, move the
-task to another machine or mark it done by itself. You can still mark it done:
-the commit stays in the repository under its name.
+| Choice | What happens |
+| --- | --- |
+| **Use this commit** | The task's branch moves to exactly this commit |
+| **Drop it** | The branch stays as it is, and the commit is deleted for good |
+
+- The files in the task's folder stay as they are with both. What differs from
+  the branch then shows as an uncommitted change.
+- To keep the work of both sides, cancel and ask the agent to merge the branch's
+  commit into its own work.
+- You choose after the agent's turn, and it goes on from the branch as you left
+  it. An agent can never choose.
+- If the commit or the branch changed while you looked, nothing happens and you
+  see the new state.
+- **Use this commit** changes only the task's own branch, and nothing on the Git
+  host. A protected branch and a branch that is checked out in another folder are
+  refused; you can still drop the commit.
+- **If the branch was pushed already**, the page warns you. Delta Agent never
+  forces a push, so the Git host refuses the next one. Force it yourself, or
+  delete the branch on the Git host first.
+- On a runner, the runner needs this version.
+
+**Kept commits are never cleaned up by themselves**, whatever your retention
+settings say: each is work that nobody has looked at. You can still mark the task
+done, and choose on its page later. When a task is deleted, its kept commits stay
+in the repository. List them there, and delete one, with:
+
+```bash
+git for-each-ref refs/delta-agent/kept/
+git update-ref -d refs/delta-agent/kept/<task>/<commit>
+```
 
 Some repositories need a word:
 

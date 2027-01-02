@@ -4,6 +4,16 @@ import type { Dashboard, SandboxQuestion } from "./api";
 export const askedHost = ({ host = "", port }: Pick<SandboxQuestion, "host" | "port">): string =>
   `${host.includes(":") ? `[${host}]` : host}:${port ?? ""}`;
 
+/** What a question is about, in a few characters. */
+export function askedSubject(question: SandboxQuestion): string {
+  switch (question.kind) {
+    case "push": return `${question.branch ?? ""} @ ${(question.commit ?? "").slice(0, 8)}`;
+    case "tool": return `${question.connection ?? ""}: ${question.tool ?? ""}`;
+    case "connection": return question.connection ?? "";
+  }
+  return askedHost(question);
+}
+
 /** The questions that still wait, oldest first: that one holds its command the longest. */
 export const waitingQuestions = (questions: readonly SandboxQuestion[] | undefined): SandboxQuestion[] =>
   (questions ?? [])

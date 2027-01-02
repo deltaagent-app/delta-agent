@@ -336,6 +336,14 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	mounts = append(mounts, homeMounts...)
+	if in.Recipe != nil && !in.Recipe.OwnHome() {
+		over, err := sandbox.HideConnections(home, filepath.Join(r.containerDir(), "empty"))
+		if err != nil {
+			writeContainerError(w, err)
+			return
+		}
+		mounts = append(mounts, over...)
+	}
 	plan, err := imagePlan(ctx, rt, in.Policy, in.Image)
 	if err != nil {
 		writeContainerError(w, fmt.Errorf("image: %w", err))

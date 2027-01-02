@@ -42,6 +42,7 @@ var networkSites = map[string]string{
 	"internal/limits/claude.go":                      "Limits Do http.NewRequestWithContext",
 	"internal/limits/limits.go":                      "Limits cmd.app-server http.Client http.Client http.Client",
 	"internal/limits/opencode.go":                    "Limits Do http.NewRequestWithContext",
+	"internal/mcp/http.go":                           "Connections Do http.Client http.Client http.Client http.Client http.NewRequestWithContext",
 	"internal/oidc/oidc.go":                          "OIDC Do http.Client http.Client http.Client http.NewRequestWithContext http.NewRequestWithContext",
 	"internal/orchestrator/agent_providers.go":       "Models Do http.Client http.NewRequestWithContext",
 	"internal/orchestrator/claude_login_identity.go": "Sign-ins Do http.Client http.NewRequestWithContext",

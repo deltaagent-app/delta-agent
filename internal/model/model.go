@@ -704,6 +704,10 @@ type TaskView struct {
 	// that were allowed are what it reaches besides its recipe. Detail
 	// response only.
 	SandboxQuestions []SandboxQuestion `json:"sandbox_questions,omitempty"`
+	// KeptCommits says that commits of the agent may be kept apart from the
+	// task's branch: GET /api/tasks/{id}/kept-commits has those that still
+	// are. Detail response only.
+	KeptCommits bool `json:"kept_commits,omitempty"`
 	// Spend is the task's spend since a person last replied, against the
 	// task limit that applies (spend_limits.go). Nil when no limit applies.
 	Spend *TaskSpend `json:"spend,omitempty"`
@@ -1653,15 +1657,17 @@ type DiffFile struct {
 }
 
 // Diff modes: a task's isolated worktree against its base commit, or a shared
-// checkout against the snapshot taken when the task first started.
+// checkout against the snapshot taken when the task first started. Commits is
+// one commit against another, without uncommitted work.
 const (
 	DiffModeWorktree = "worktree"
 	DiffModeSnapshot = "snapshot"
+	DiffModeCommits  = "commits"
 )
 
 // DiffResult is the reviewed change set of one task.
 type DiffResult struct {
-	// Mode is worktree or snapshot.
+	// Mode is worktree, snapshot or commits.
 	Mode string `json:"mode"`
 	// BaseCommit is the worktree's base commit. Empty in snapshot mode.
 	BaseCommit string `json:"base_commit"`

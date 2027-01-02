@@ -40,6 +40,7 @@ func main() {
 	}
 	// Consumers need the caller's credentials only until they have read them.
 	switch {
+	case len(args) > 0 && callsAsTask(args[0]):
 	case len(args) == 0:
 		clearTaskEnv()
 	case args[0] == "token" || args[0] == "pause" || args[0] == "resume" || args[0] == "stop-all" || args[0] == "runner":

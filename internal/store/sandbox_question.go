@@ -12,7 +12,7 @@ import (
 
 const sandboxQuestionColumns = `id, project_id, task_id, run_id, kind, host, port, private, own_machine,
 	address, branch, commit_id, commits, reason, doing, status, scope, decided_by, outcome,
-	created_at, decided_at, told_at`
+	created_at, decided_at, told_at, connection_id, connection, tool, input, input_cut, fingerprint`
 
 func scanSandboxQuestion(row rowScanner) (*model.SandboxQuestion, error) {
 	var (
@@ -23,7 +23,7 @@ func scanSandboxQuestion(row rowScanner) (*model.SandboxQuestion, error) {
 	)
 	if err := row.Scan(&q.ID, &q.ProjectID, &q.TaskID, &q.RunID, &kind, &q.Host, &q.Port, &q.Private, &q.Own,
 		&q.Address, &q.Branch, &q.Commit, &q.Commits, &q.Reason, &q.Doing, &status, &q.Scope, &q.DecidedBy, &q.Outcome,
-		&created, &decided, &told); err != nil {
+		&created, &decided, &told, &q.ConnectionID, &q.Connection, &q.Tool, &q.Input, &q.InputCut, &q.Fingerprint); err != nil {
 		return nil, err
 	}
 	q.Kind, q.Status = model.SandboxQuestionKind(kind), model.SandboxQuestionStatus(status)
@@ -62,9 +62,10 @@ func (s *Store) CreateSandboxQuestion(ctx context.Context, q model.SandboxQuesti
 		q.CreatedAt = time.Now().UTC()
 	}
 	if _, err := s.db.ExecContext(ctx, `INSERT INTO sandbox_question (`+sandboxQuestionColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', ?, NULL, NULL)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', ?, NULL, NULL, ?, ?, ?, ?, ?, ?)`,
 		q.ID, q.ProjectID, q.TaskID, q.RunID, string(q.Kind), q.Host, q.Port, q.Private, q.Own,
-		q.Address, q.Branch, q.Commit, q.Commits, q.Reason, q.Doing, string(q.Status), toMillis(q.CreatedAt)); err != nil {
+		q.Address, q.Branch, q.Commit, q.Commits, q.Reason, q.Doing, string(q.Status), toMillis(q.CreatedAt),
+		q.ConnectionID, q.Connection, q.Tool, q.Input, q.InputCut, q.Fingerprint); err != nil {
 		return nil, wrapID("create sandbox question", q.ID, err)
 	}
 	return s.GetSandboxQuestion(ctx, q.ID)

@@ -1056,6 +1056,11 @@
   overflow-wrap: anywhere;
 }
 
+.task-sandbox__held {
+  padding-block: 10px;
+  border-block: 1px solid var(--border-soft);
+}
+
 .sandbox-field__limits {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

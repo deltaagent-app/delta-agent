@@ -194,11 +194,14 @@ keeps the short invariants; this is the full text they summarise.
     | Push | none | asks | none, a person pushes from review | own branch of a worktree, at once |
     | Delta Agent's API | reading (`403 sandbox_reads_only`) | as a task | as a task | as a task |
     | Web search at the agent's provider | off | on | off | on |
-    | Not enforced yet | tools | tools | tools | tools |
+    | Connection tools | marked as reading | allowed, the rest asks | allowed | all but ask and refuse |
+    | API connections | none | once per task | allowed | all but ask and refuse |
 
-    `push.now` is `agent` (shown as not enforced) for a run that got a
+    `push.now` is `agent` (shown as not enforced) for a run that got an API
     connection or a secret it reads without asking: that may be a Git sign-in of
-    its own (`pushByAgent`). Read only gets neither.
+    its own (`pushByAgent`). An MCP connection does not count, as its token stays
+    here. Read only gets neither. `tools.now` is `agent` only for a run on a
+    runner without `sandbox-tools-1`, which then gets no connections.
 
   - **Each rule is a pair**, `want` and `now`. They differ while nothing
     enforces the rule, and the task page then says so. Never set `now` to what
@@ -242,7 +245,10 @@ keeps the short invariants; this is the full text they summarise.
     the task (`only_hosts`, `max_cpus`, `max_memory`), also when the project
     grows later. It does not message, edit or retry a task that reaches more,
     and one held below its project sets up, changes, runs or resumes no
-    schedule or trigger there. An Agent-mode agent has the project's values. A
+    schedule or trigger there. An Agent-mode agent has the project's values.
+    Only a person takes that off a queued task: `all_hosts` for the hosts, a
+    limit of their own for a limit. A host a person adds, by an edit or a yes to
+    a question, comes on top of `only_hosts` (`openToTask`). A
     new path that starts work calls `taskSandbox` or
     `authorizeSandboxStart`; `TestAgentCannotWidenItsSandbox` lists them all.
   - **What a listed host opens** (`egress.NewSandboxPolicy`, `address.go`). The
@@ -263,8 +269,9 @@ keeps the short invariants; this is the full text they summarise.
     addresses count as their IPv4. The built-in model hosts never lead to a
     private address.
   - **Questions at the edge** (`sandbox_questions.go`, `sandbox_push.go`,
-    `internal/egress/ask.go`). In Ask first three things wait for a person: a
-    host nobody listed, a secret set to "always ask" and a push. Only a person
+    `internal/egress/ask.go`). In Ask first these wait for a person: a
+    host nobody listed, a secret set to "always ask", a push, a tool nobody
+    allowed and an API connection (Connections through the gateway, below). Only a person
     answers, who may work on the project; an agent never does, an Agent-mode
     one neither, not for a task it started either. A question that cannot be
     stored is a refusal.
@@ -315,6 +322,66 @@ keeps the short invariants; this is the full text they summarise.
     - Only the gateway of a run with a recipe asks. That of its checks, the shared
       one of one-shot containers, the start's own probes and a direct network do
       not.
+  - **Connections through the gateway** (`tool_gateway.go`, `tool_rules.go`,
+    `tool_questions.go`, `tool_program.go`, `sandbox_connections.go`,
+    `internal/mcp`). A sandboxed run's CLI gets one address per MCP connection,
+    `/api/tasks/{id}/mcp/{connection}` on its own gateway, and its run token. The
+    server is the MCP client of the real server and adds the values.
+
+    ```mermaid
+    flowchart LR
+      C[CLI in the sandbox] -- run token --> G[gateway of the run] --> S[server: TaskTools]
+      S --> V{setting, mode, form}
+      V -- allow --> M[MCP server, with the token]
+      V -- ask --> Q[question; held for 30 s]
+      V -- refuse --> E[the tool's error result]
+      S -. stdio .-> P[program in a sandbox of its own]
+    ```
+
+    - **Where it runs.** Always on the server, so on a runner too: the gateway
+      there passes `/api/` on as it does for every call, and no value travels to
+      the runner. `sandbox-tools-1` says that the runner hides the old files with
+      tokens (below). Without it the run gets no connection at all.
+    - **Every call is checked**, not only the list: `verdictFor` takes the recipe's
+      word, the project's setting and the tool's form now. A setting that cannot be
+      read is a refusal. The list shows what the run may call or ask for.
+    - **The form** (`Tool.Fingerprint`) is a hash of name, title, description,
+      input and hints, which is also all the agent sees of it. "Allow" and "only reads" hold for the form that was
+      decided about; "ask" and "refuse" hold for the name. The list is read anew
+      when it is a minute old, when the server says that it changed, and after a
+      person's yes. A name that comes twice or has other
+      characters than the plain ones, and an input that is no object, are left out. What a server does
+      behind an unchanged form cannot be seen.
+    - **Opening a link.** A redirect is never followed, so a token goes only to the
+      address an admin typed. Answers are masked before the agent reads them.
+      Batches are refused. A connection that changes, is switched off or no longer
+      reaches the project closes its links.
+    - **Bounds.** 8 calls at once per run, 64 links, 16 programs, 256 tools of a
+      server, requests of 1 MiB, answers of 8 MiB, 5 minutes per call; an idle link
+      closes after 30 minutes. A held call holds neither `o.mu` nor the database.
+    - **A program** (`stdio`) gets a sandbox per connection and run, with its own
+      home below `<data dir>/mcp/<project>/<connection>/`, which stays; public hosts and
+      the project's listed ones; no workspace and no API of Delta Agent. Its values
+      are in its environment, not in argv. In a container it uses the server's
+      image, not the project's. A variable that would steer the engine (`PATH`,
+      `HOME`, `DOCKER_*`, …) is refused.
+    - **API connections** allowed at the start are in the run's environment. For
+      the others the context names the request to read a value, which checks the
+      setting each time; in Ask first a person answers once per task. A yes opens the connection's host and port in the
+      gateway, and sets `push.now` to `agent`.
+    - **Never in a sandbox:** an API connection that looks like a sign-in for a Git
+      host (`gitSignIn`: its host, or the repository's) and a remote server without
+      headers that the CLI signs in to through the browser. `connections.loaded` and
+      the Connections page say why.
+    - **Per CLI.** Claude Code, Codex and OpenCode take the address and a header
+      from their usual configuration, with their own approval switched off for these
+      servers. Antigravity CLI sends headers as written, without variables, so it
+      gets a small bridge (`sh` and `curl`) that reads the token from its
+      environment; that needs a home of the task's own. Custom agents get none.
+    - **Old files.** `<state dir>/connections/` holds the tokens of runs without a
+      sandbox. Wherever a run with a recipe has the home that tasks
+      share, its policy covers that folder (`sandbox.HideConnections`): in the
+      agent's sandbox and for a command beside it (`sandboxShotSpec`).
   - **A model of your own** is reached through `[container] model_addresses`
     (`"<agent>=<address>"`), in Read only too. Only the configuration is read:
     the container home, where the agent's own setting is, can be written by the
@@ -602,9 +669,9 @@ keeps the short invariants; this is the full text they summarise.
   `<data dir>/git-tasks/<task>/git`, on the runner when it runs there
   (`internal/gitguard`: `TaskRepo`, `Take`, `Offer`, `Release`; the calls are in
   `task_commits.go`).
-  - **What is in it.** Its own refs (the task's branch and the target branch),
-    index, config (the repository's, without credentials and programs) and
-    objects. The repository's objects are mounted read-only under `borrowed/`
+  - **What is in it.** Its own refs (the task's branch, the target branch and
+    its subtasks'), index, config (the repository's, without credentials and
+    programs) and objects. The repository's objects are mounted read-only under `borrowed/`
     and named in `objects/info/alternates`. The workspace's `.git` is read-only
     and leads there; where it is a folder, the task's folder is mounted over it.
   - **The folder is the agent's.** The host never runs git in it: `gitguard`
@@ -623,8 +690,20 @@ keeps the short invariants; this is the full text they summarise.
     branch is checked out in another place) is kept at
     `refs/delta-agent/kept/<task>/<commit>` and told once (`commits.aside` and a
     line in the conversation). `settledCommits` then refuses merge, push,
-    request, move and every automatic done until a person used it or deleted
-    the ref; a person's own done goes through. Kept refs outlive the task.
+    request, move and every automatic done until a person settled it; a
+    person's own done goes through.
+  - **Settling a kept commit** (`kept_commits.go`, `gitguard/kept.go`; on a
+    runner with `git-kept-1`) is a human gate, and refused while the agent is at
+    work. The person names the commit, the branch and its tip as they saw them;
+    if one moved, `ErrKeptMoved` and nothing changes. Using it moves the task's
+    branch, and no other, by the same compare-and-swap, and leaves the files;
+    never a protected branch or one checked out elsewhere. Dropping it deletes
+    the ref. The agent's folder follows at the next `Offer` (`taskState.Given`,
+    or `Rejoin` after a commit beside the branch), so the next turn does not keep
+    the same commit again. Nothing is pushed or forced.
+  - **Kept refs are never cleaned up**, by retention neither: no person has
+    looked at them. They outlive the folder, the done and the task; a person
+    settles them on the task page, or with git once the task is deleted.
   - **Borrowed objects stay.** `refs/delta-agent/tasks/<task>/` names what the
     folder builds on, so `git gc` keeps it. Done, cleanup, deletion and
     retention take once more and remove the folder and these refs; a folder
@@ -650,8 +729,26 @@ keeps the short invariants; this is the full text they summarise.
     in its context (`sandboxSubmoduleSection`). One that it clones by hand, or
     whose `.git` is a folder in the workspace, stays writable; commits there are
     not taken.
-  - A parent does not see its subtasks' branches by name; their commits are
-    there by id.
+  - **Branches of subtasks.** The folder also gets the branch `x` of each of the
+    task's own subtasks (same project, machine and repository, with a worktree
+    of its own) as `refs/remotes/x`, so `git diff x` and `git merge x` work
+    (`OfferSubtasks` in `subtaskrefs.go`, `subtask_branches.go`).
+    - *When:* at a start and before each follow-up, after the subtasks' own
+      commits came in. A deleted branch goes away.
+    - *Never back:* a take reads only `refs/heads` and HEAD, so what the agent
+      does to these refs stays in its folder, and the next offer puts them
+      right. HEAD on a subtask's commit is not a commit kept apart. A merge is
+      on the task's own branch and comes in like any commit.
+    - *Name clashes:* the agent's own branch or tag `x` wins, and `remotes/x`
+      still names the subtask's. A ref of the agent's own in `refs/remotes`, or
+      one it moved to a commit that the repository lacks, is left alone. The
+      task's own branch and the target are not offered twice.
+    - *Limit:* `MaxSubtaskBranches` (32), those not done first, then the ones
+      that changed last. The outcome a parent gets (`branchNotes`) names the
+      branch and its commit, or says why it is not there: over the limit,
+      another machine or repository, or a runner without `git-task-subtasks-1`.
+    - *Objects:* `refs/delta-agent/tasks/<task>/subtasks/` holds the offered
+      commits until the folder goes.
 - **Context snapshot.** Skills, memories, rubric and any
   [kept instructions](#archived-named-agents) are rendered once into
   `task.context` (16 KiB cap) and stored; later library edits cannot rewrite

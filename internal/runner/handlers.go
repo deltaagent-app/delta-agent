@@ -69,6 +69,7 @@ func (r *Runner) Handler() http.Handler {
 	mux.HandleFunc("POST "+runnerapi.PathCurrentBranch, r.currentBranch)
 	mux.HandleFunc("POST "+runnerapi.PathGitGuard, r.gitGuard)
 	mux.HandleFunc("POST "+runnerapi.PathGitTask, r.gitTask)
+	mux.HandleFunc("POST "+runnerapi.PathGitKept, r.gitKept)
 	mux.HandleFunc("POST "+runnerapi.PathFilesWrite, r.filesWrite)
 	mux.HandleFunc("POST "+runnerapi.PathFileRead, r.fileRead)
 	// The review operations (review.go).

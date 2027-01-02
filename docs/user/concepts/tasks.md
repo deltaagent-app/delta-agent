@@ -198,8 +198,11 @@ You can still pick it.
 - **Edit task** (task page → More, or `E`) changes a queued task before the
   queue starts it: brief, title, account, agent platform, model
   and effort, skills, memories, rubric, the task it waits for, autostart and
-  worktree. Its context is rendered again when the skills, memories or rubric
-  change, because the agent has not received it yet. A task that used a named
+  worktree, and in a project with the
+  [sandbox](/docs/user/concepts/permissions.md#the-sandbox-of-a-project) its
+  hosts and limits. Its context is rendered again when the skills, memories,
+  rubric or sandbox change, because the agent has not received it yet. A task
+  that used a named
   agent shows the [settings kept from
   it](/docs/user/concepts/agents.md#settings-kept-from-an-agent), which you can
   remove here. Choosing

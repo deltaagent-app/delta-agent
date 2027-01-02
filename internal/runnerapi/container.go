@@ -62,6 +62,12 @@ const FeatureAgentHome = "agent-home-1"
 // refused and a push is not offered.
 const FeatureSandboxAsk = "sandbox-ask-1"
 
+// FeatureSandboxTools is announced by a runner that carries out a recipe whose
+// tools are held to the project's settings, and that covers the connections of
+// other projects in the home that tasks share (sandbox.HideConnections). On one
+// without it a sandboxed task gets no connections.
+const FeatureSandboxTools = "sandbox-tools-1"
+
 // FeatureSandboxCheck is announced by a runner that gives a check of a
 // sandboxed run, and a command beside its agent, that run's recipe
 // (SandboxShot). Without it they would reach more than the run could, so the

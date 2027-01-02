@@ -15,7 +15,7 @@ import { isWaitingEvent } from "../lib/eventRouting";
 import { t, type MessageKey } from "../i18n";
 import { formatDateTime, formatNumber, formatRelative, shortPath, truncate } from "../lib/format";
 import { issueHref, priorityLabel } from "../lib/issues";
-import { askedHost } from "../lib/sandboxAsk";
+import { sandboxAskLine } from "../lib/sandboxAskText";
 import { useProject } from "../lib/project";
 import { Link } from "../lib/router";
 import { AgentBadge } from "../components/AgentBadge";
@@ -57,11 +57,7 @@ const taskHref = (id: string) => `/tasks/${encodeURIComponent(id)}`;
 /** What a held task asks, or what a settled turn said last, on one line. */
 function taskLine(task: WaitingTask): string {
   const question = task.sandbox_questions?.[0];
-  if (question) {
-    return question.kind === "push"
-      ? t("waitingOnMe.sandbox.push", { branch: question.branch ?? "" })
-      : t("waitingOnMe.sandbox.host", { host: askedHost(question) });
-  }
+  if (question) return sandboxAskLine(question);
   const raw =
     task.status === "needs_input"
       ? (task.dialog?.question ?? task.dialog?.title ?? task.pending_prompt ?? task.last_message)

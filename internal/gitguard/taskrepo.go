@@ -21,8 +21,8 @@ import (
 
 // A task in the sandbox gets a Git folder of its own instead of the
 // repository's: its own refs, index and config, with the repository's objects
-// readable next to its own. Only the task's branch and the branch it is
-// merged into are in it. What the agent does there reaches the repository in
+// readable next to its own. Only the task's branch, the branch it is merged
+// into and those of its subtasks (subtaskrefs.go) are in it. What the agent does there reaches the repository in
 // one way: Take brings the commits of the task's branch over (taketask.go).
 //
 // The host never runs Git in that folder. It writes files there through
@@ -98,6 +98,13 @@ type taskState struct {
 	Seen string `json:"seen,omitempty"`
 	// Aside are the commits that were kept apart then.
 	Aside []Aside `json:"aside,omitempty"`
+	// Rejoin is a commit the agent had checked out beside the task's branch
+	// when a person settled it (kept.go).
+	Rejoin string `json:"rejoin,omitempty"`
+	// Subtasks are the subtasks' branches the folder was offered, each with
+	// its commit, and Held the commits kept for them (subtaskrefs.go).
+	Subtasks map[string]string `json:"subtasks,omitempty"`
+	Held     []string          `json:"held,omitempty"`
 }
 
 // Aside is a commit of the agent that is not on the task's branch in the
@@ -258,9 +265,12 @@ func (s *Store) TaskRepo(ctx context.Context, spec TaskSpec) (*Repo, error) {
 	if st.Target == st.Branch {
 		st.Target = ""
 	}
+	if old != nil && old.Common == st.Common {
+		st.Subtasks, st.Held = old.Subtasks, old.Held
+	}
 	same := old != nil && old.Workspace == st.Workspace && old.Common == st.Common && old.Branch == st.Branch
 	if same {
-		st.Given, st.Seen, st.Aside = old.Given, old.Seen, old.Aside
+		st.Given, st.Seen, st.Aside, st.Rejoin = old.Given, old.Seen, old.Aside, old.Rejoin
 		if same, err = s.forward(ctx, st); err != nil {
 			return nil, err
 		}
@@ -468,10 +478,11 @@ func (s *Store) forward(ctx context.Context, st *taskState) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if tip == refs.own || tip == "" || refs.head != refs.own || !refs.onBranch {
+	back := st.rejoins(refs)
+	if tip == "" || !back && (tip == refs.own || refs.head != refs.own || !refs.onBranch) {
 		return refs.own != "" || tip == "", nil
 	}
-	if refs.own != st.Given {
+	if refs.own != st.Given || back {
 		left, err := waiting(ctx, st.dir(), st.Aside)
 		if err != nil || len(left) > 0 {
 			return true, err // a person has still to decide
@@ -494,6 +505,9 @@ func (s *Store) forward(ctx context.Context, st *taskState) (bool, error) {
 		}
 		err = putFile(root, name, []byte(tip+"\n"))
 	}
+	if err == nil && back && st.Branch != "" {
+		err = putFile(root, "HEAD", []byte("ref: "+st.Branch+"\n"))
+	}
 	if err == nil {
 		err = root.Rename("index.lock", "index")
 	}
@@ -504,7 +518,7 @@ func (s *Store) forward(ctx context.Context, st *taskState) (bool, error) {
 	if refs, err = readTaskRefs(root, st); err != nil {
 		return false, err
 	}
-	st.Given, st.Seen, st.Aside = tip, refs.sum()+" "+tip, nil
+	st.Given, st.Seen, st.Aside, st.Rejoin = tip, refs.sum()+" "+tip, nil, ""
 	return true, nil
 }
 
