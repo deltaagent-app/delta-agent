@@ -805,6 +805,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 				return o.failStart(ctx, task, run, att, "container gateway: "+err.Error(),
 					fmt.Errorf("container gateway: %w", err))
 			}
+			// Late, as an image build takes minutes in which the person may
+			// use Git: the container mounts what is there when it starts.
+			o.noteGitMounts(actx, mh, run, workspaceCwd(launch, run))
 		}
 
 		// Claude's and OpenCode's Delta Agent core is a file their launch names:

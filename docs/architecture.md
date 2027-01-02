@@ -2106,6 +2106,10 @@ workspaces/panes/agents and reconciles against active runs:
   runner the runner reads and lifts (`scope/memory`, `scope/memory-lift`,
   feature `scope-memory-1`); the decision and its timer stay here. A check's
   scope is not watched: its timeout ends it.
+- With a container or the agent user, the sweep also looks at the repository of
+  every live run for what a person's own Git would trust there (`git_look.go`;
+  on a runner `git/look`, feature `git-look-1`). See "The host's git in a task's
+  folder" in [runtime-model.md](runtime-model.md).
 - After each sweep a pass on its own goroutine ends what ended runs left in
   their scopes (`scope_leftovers.go`). Closing a workspace signals
   the process groups of its pane; a process in a group or session of its own

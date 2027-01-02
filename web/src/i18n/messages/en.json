@@ -28140,6 +28140,18 @@
     "defaultMessage": "Container egress refused: {destination} ({reason}).",
     "description": "Status line in a task's conversation: the container's network refused a connection. {destination} is a host and port; {reason} says why, in English."
   },
+  "server.status.gitMoved": {
+    "defaultMessage": "The .git of this task's folder no longer leads to the repository it had when the task started. Delta Agent runs no Git there. Do not use Git there yourself before you know what changed it.",
+    "description": "Status line in a task's conversation."
+  },
+  "server.status.gitProgram": {
+    "defaultMessage": "The Git configuration of this task's repository has settings that may run a program and were not there before its first task: {settings}. Delta Agent runs no Git there until they are gone, but the Git you run yourself would use them. If you did not add them, remove them from .git/config with a text editor before you use Git there.",
+    "description": "Status line in a task's conversation. {settings} is a list of Git setting names such as core.fsmonitor."
+  },
+  "server.status.gitWritable": {
+    "defaultMessage": "Git on this task's machine replaced {files} while the task's container was running. The container can now write there, and the Git you run yourself trusts it. Stop the task and retry it to protect it again. Before you use Git in this repository, check its settings: git --no-pager config --local --list",
+    "description": "Status line in a task's conversation. {files} is one or more paths. Keep the command as it is."
+  },
   "server.status.imagesNotWritten": {
     "defaultMessage": "Could not write attached images: {problems}.",
     "description": "Status line in a task's conversation. {problems} lists each image's quoted name with the error, in English, separated by semicolons."
@@ -28371,6 +28383,18 @@
   "server.task.warning.dependencyWaiting": {
     "defaultMessage": "waiting for dependency {task}",
     "description": "Advisory on a queued task. {task} is the id of the task it waits for. Lowercase: several advisories are joined with a semicolon."
+  },
+  "server.task.warning.gitMoved": {
+    "defaultMessage": "the folder's .git no longer leads to its own repository; do not use Git there before you know why",
+    "description": "Advisory on a task. Lowercase: several advisories are joined with a semicolon."
+  },
+  "server.task.warning.gitProgram": {
+    "defaultMessage": "the repository's Git configuration may run a program: check {settings} in .git/config before you use Git there",
+    "description": "Advisory on a task. {settings} is a list of Git setting names such as core.fsmonitor. Lowercase: several advisories are joined with a semicolon."
+  },
+  "server.task.warning.gitWritable": {
+    "defaultMessage": "the container can write {files}, which the Git you run yourself trusts; stop and retry the task to protect it again",
+    "description": "Advisory on a task in a container. {files} is one or more paths. Lowercase: several advisories are joined with a semicolon."
   },
   "server.task.warning.poolNoFit": {
     "defaultMessage": "no connected runner has {agent} and the folder {path}",

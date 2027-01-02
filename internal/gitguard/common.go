@@ -1,6 +1,7 @@
 package gitguard
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -174,8 +175,13 @@ func writesConfig(args []string, sub int) bool {
 
 // DropBranchConfig takes the configuration of a branch that was deleted out of
 // the repository that holds dir, which git branch -D does itself where the
-// repository is not pinned. An agent may be writing in the Git folder: it is
-// held open, so that no link there leads the change somewhere else.
+// repository is not pinned.
+//
+// git renames a new file over the old one. A container that has the file
+// mounted read-only would lose the mount and could write it (Repo.Mounts), so
+// the file is changed in place (overwrite). An agent may be writing in the Git
+// folder: what is written comes from the file that is open, so that nothing
+// put there meanwhile leads the change somewhere else.
 func DropBranchConfig(ctx context.Context, dir, branch string) error {
 	p, err := resolve(ctx, dir, false)
 	if err != nil || !p.pinned || p.repo == nil {
@@ -186,27 +192,72 @@ func DropBranchConfig(ctx context.Context, dir, branch string) error {
 		return err
 	}
 	defer root.Close()
-	info, err := root.Lstat("config")
-	if err != nil || !info.Mode().IsRegular() {
-		return err
-	}
 	// The lock that git takes.
 	lock, err := root.OpenFile("config.lock", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o666)
 	if err != nil {
 		return err
 	}
-	err = dropSection(ctx, root, lock, p.store, "branch."+branch)
-	err = errors.Join(err, lock.Close())
-	if err == nil {
-		err = root.Chmod("config.lock", info.Mode().Perm())
+	renamed := false
+	defer func() {
+		_ = lock.Close()
+		if !renamed {
+			_ = root.Remove("config.lock")
+		}
+	}()
+	info, err := root.Lstat("config")
+	if err != nil || !info.Mode().IsRegular() {
+		return err
 	}
-	if err == nil {
-		err = root.Rename("config.lock", "config")
+	f, err := root.OpenFile("config", os.O_RDWR, 0)
+	inPlace := err == nil
+	if errors.Is(err, fs.ErrPermission) {
+		// The agent user's git made the file. No container has it mounted.
+		f, err = root.Open("config")
 	}
 	if err != nil {
-		_ = root.Remove("config.lock")
+		return err
 	}
+	defer f.Close()
+	if opened, err := f.Stat(); err != nil || !os.SameFile(info, opened) {
+		return errors.Join(err, errors.New("git config: the file was replaced meanwhile"))
+	}
+	text, err := io.ReadAll(f)
+	if err != nil {
+		return err
+	}
+	next, err := withoutSection(ctx, p.store, text, "branch."+branch)
+	if err != nil || bytes.Equal(next, text) {
+		return err
+	}
+	if inPlace {
+		return overwrite(f, next, len(text))
+	}
+	if _, err := lock.Write(next); err != nil {
+		return err
+	}
+	if err := errors.Join(lock.Close(), root.Chmod("config.lock", info.Mode().Perm())); err != nil {
+		return err
+	}
+	err = root.Rename("config.lock", "config")
+	renamed = err == nil
 	return err
+}
+
+// overwrite puts text in f, whose own text is size bytes long. Git reads
+// without the lock, so f is a whole config file after each of the two steps:
+// one write with empty lines up to the old length, then the cut. A reader in
+// the middle of that one write can still see both texts, which a rename rules
+// out. It then fails or misses a setting once, where a lost mount would stay
+// lost for the rest of the run.
+func overwrite(f *os.File, text []byte, size int) error {
+	padded := text
+	if n := size - len(text); n > 0 {
+		padded = append(slices.Clone(text), bytes.Repeat([]byte("\n"), n)...)
+	}
+	if _, err := f.WriteAt(padded, 0); err != nil {
+		return err
+	}
+	return f.Truncate(int64(len(text)))
 }
 
 // InheritConfig gives tree, a worktree just made from the checkout in dir, the
@@ -276,32 +327,24 @@ func openCommon(common string) (*os.Root, error) {
 	return root, nil
 }
 
-// dropSection copies root's config to out without section. git edits a copy
-// in store, which the agent cannot reach.
-func dropSection(ctx context.Context, root *os.Root, out io.Writer, store, section string) error {
-	text, err := root.ReadFile("config")
-	if err != nil {
-		return err
-	}
+// withoutSection is the config file text without section. git edits a copy in
+// store, which the agent cannot reach.
+func withoutSection(ctx context.Context, store string, text []byte, section string) ([]byte, error) {
 	tmp, err := os.MkdirTemp(store, ".tmp-")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer os.RemoveAll(tmp)
 	path := filepath.Join(tmp, "config")
 	if err := os.WriteFile(path, text, 0o600); err != nil {
-		return err
+		return nil, err
 	}
 	if msg, err := exec.CommandContext(ctx, "git", "config", "--file", path, "--remove-section", section).CombinedOutput(); err != nil {
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) || exit.ExitCode() != 128 {
-			return fmt.Errorf("git config: %w: %s", err, strings.TrimSpace(string(msg)))
+			return nil, fmt.Errorf("git config: %w: %s", err, strings.TrimSpace(string(msg)))
 		}
 		// The branch had none.
 	}
-	if text, err = os.ReadFile(path); err != nil {
-		return err
-	}
-	_, err = out.Write(text)
-	return err
+	return os.ReadFile(path)
 }

@@ -1195,6 +1195,7 @@ func (o *Orchestrator) taskWarnings(ctx context.Context, t model.Task) (string, 
 	if m, ok := o.taskWarningMsg(t.ID); ok {
 		w.add(m, nil)
 	}
+	o.addGitWarnings(&w, t.ID)
 	if t.RunnerID != "" && !t.Status.Terminal() && t.Status != model.TaskReview && o.runnerConn(t.RunnerID) == nil {
 		args := i18n.Args{"runner": o.runnerName(ctx, t.RunnerID)}
 		if t.Status == model.TaskQueued {

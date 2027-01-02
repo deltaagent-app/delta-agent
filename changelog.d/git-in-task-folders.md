@@ -7,6 +7,11 @@
   be moved or replaced. With a container or a separate agent user, Delta Agent's
   Git uses only settings that run nothing or were there before the agent, also
   when the repository's configuration changes while the agent or Git is running.
+- **Your own Git beside a container.** A task now warns when its container can
+  write `.git/config` because Git on your machine replaced the file, and when the
+  repository's configuration got a setting that may run a program. Delta Agent
+  itself no longer replaces the file when it deletes a branch. See
+  [Git on your machine](docs/user/guides/container-isolation.md#git-on-your-machine).
 
 ### Changed
 
