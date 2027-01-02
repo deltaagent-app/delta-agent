@@ -15,6 +15,14 @@ with no route to root and no access to your credentials or Delta Agent's state. 
 its own CLI logins, and it has none of your git/SSH/cloud credentials, docker or
 Windows tools unless you hand them over on purpose.
 
+**It is for projects on the host.** Bubblewrap does not work with the agent user, so
+with it on no project can use
+[the sandbox](/docs/user/concepts/permissions.md#sandbox-or-host) on this machine.
+For that, use [`[container]`](/docs/user/guides/container-isolation.md) instead of
+`[agent_user]`. A project that is in the sandbox already fails to start its tasks; it
+never runs them on the host instead. Delta Agent says this where you choose, and
+`delta-agent doctor` says it too.
+
 To enable it (once; Linux only):
 
 ```bash

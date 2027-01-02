@@ -221,7 +221,7 @@ efforts `low` to `max`), and runs on a Claude account like a Claude Code task:
    `opencode auth login` (or `/connect` in OpenCode), then **Claude Agent**.
    The connection holds no secret; OpenCode lists the models only while it
    has one. In a container that is `delta-agent container login opencode`,
-   and for a project with the sandbox on the same with `--sandbox`.
+   and for a project that runs in the sandbox the same with `--sandbox`.
 2. Pick a Claude account (the default or an added one), then **OpenCode** as
    its agent platform, and a `claude-agent/<model>` model. Templates and named
    agents pin the Claude account on their OpenCode platform, as they do for
@@ -258,7 +258,7 @@ efforts `low` to `max`), and runs on a Claude account like a Claude Code task:
   model.
 - **Containers keep the one-time login step.** Each container home still
   needs `delta-agent container login opencode` › **Claude Agent** once (with
-  `--sandbox` for projects with the sandbox on) before a
+  `--sandbox` for projects that run in the sandbox) before a
   Claude Agent task can start there. OpenCode stores that connection as a
   secret-free row in its own SQLite database (`opencode.db`), and Delta Agent
   treats `opencode.db` as read-only rather than writing undocumented schema

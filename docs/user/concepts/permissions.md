@@ -10,16 +10,15 @@ so when it is anything other than the agent's own settings. On the dashboard
 **Full auto** chip marks the tasks that run unconfined; the other modes stay
 on the task page, so those rows stay quiet.
 
-Who holds the agent to its mode depends on the project:
+Who holds the agent to its mode depends on
+[where the project runs its tasks](#sandbox-or-host):
 
-| The project | Modes | Who enforces them |
+| The project runs its tasks | Modes | Who enforces them |
 | --- | --- | --- |
-| Runs in [Delta Agent's sandbox](#the-sandbox-of-a-project) | Four: **Read only**, **Ask first**, **Unattended**, **Full auto** | The sandbox around the agent |
-| Has not moved there, or is an [exception](#the-exception-outside-the-sandbox) | The six below | Each agent CLI, by its own flags |
+| In [Delta Agent's sandbox](#the-sandbox-of-a-project) | Four: **Read only**, **Ask first**, **Unattended**, **Full auto** | The sandbox around the agent |
+| On the host | The six below | Each agent CLI, by its own flags |
 
-Nothing moves by itself: a project keeps the six modes until an admin
-[moves it](#moving-a-project-into-the-sandbox). In such a project Delta Agent maps
-the mode onto each CLI's own flags at launch:
+On the host Delta Agent maps the mode onto each CLI's own flags at launch:
 
 | Mode | Claude Code | Codex | OpenCode | Antigravity CLI |
 | --- | --- | --- | --- | --- |
@@ -42,12 +41,21 @@ run with their own settings. In a project that runs its tasks in
 [Delta Agent's sandbox](#the-sandbox-of-a-project) none of this applies: the
 sandbox holds every agent to its mode, custom agents too.
 
+Two of the six have no place of their own in the sandbox. A request can still name
+them for a project there:
+
+| Mode | On the host | In the sandbox |
+| --- | --- | --- |
+| **Agent's own settings** (`cli`) | The CLI's own configuration decides | Means Ask first |
+| **Auto-edit** (`edit`) | Edits go ahead, commands ask | Means Ask first |
+| **Sandboxed**, in the sandbox **Unattended** (`sandbox`) | The CLI's own limits: no network, and OpenCode runs no commands | Works without asking, on the listed hosts only |
+
 Where a mode comes from, most specific first: the task (New task, Edit task,
 Start issue), its template, the task it follows up or was
 delegated from, and finally the project. A project has two defaults (project
 settings): one for tasks people start (new projects: **Agent's own settings**,
-the behaviour before modes existed) and one for new schedules and triggers
-(new projects: **Sandboxed**, which never stops on a dialog nobody is there
+the behaviour before modes existed; in the sandbox **Ask first**) and one for new schedules and triggers
+(new projects: **Sandboxed**, in the sandbox **Unattended**, which never stops on a dialog nobody is there
 to answer). A schedule or trigger stores its mode, shown on its card, and
 every task it starts runs in it. Schedules and triggers that existed before
 this feature keep running with the agent's own settings until you change them.
@@ -98,11 +106,47 @@ Limits worth knowing:
   poor fit for an automation nobody watches; the dialogs land in **Needs
   you**, unless an approval rule answers them.
 
+### Sandbox or host
+
+Every project runs its tasks in one of two places. Whoever creates the project
+chooses, nothing is chosen beforehand, and an admin can
+[change it](#change-a-project-between-sandbox-and-host) at any time.
+
+| | In the sandbox | On the host |
+| --- | --- | --- |
+| A task reaches | The project's files and the hosts you allow | What the account it runs as reaches: files, tools, services, the graphics card |
+| Who holds the agent to its mode | Delta Agent, the same for every agent | Each agent CLI, by its own flags |
+| Modes | Four | Six |
+| Needs | Docker or Podman, or bubblewrap on Linux. On a runner Docker or Podman | Nothing extra |
+| Fits | Work that may go on without you, code you do not know | Work that needs the machine itself, such as a graphics card, Docker or a local service |
+
+- **Where the sandbox cannot start**, you cannot choose it. The reason and the fix
+  stand at the choice. A runner that is offline cannot be checked; you can choose the
+  sandbox there, and the form says that it is not certain.
+- **A sandbox that cannot start fails the task.** It never runs on the host instead.
+- **Each task shows where it runs**: **Sandbox** or **Host**, in the lists and on its
+  page. It keeps what it started with.
+- **No agent can choose or change this**, not through the API, the command line, MCP
+  or Agent mode, and not for a task it starts. An agent in Agent mode can propose a
+  project; the person who accepts it chooses.
+- **Tasks without a project** run on the host.
+- **Projects from an earlier version** stay where they are: on the host, until an
+  admin changes it.
+
+On the host you can limit what an agent reaches for the whole server. These go
+with the two places as follows:
+
+| Setting of the server | On the host | In the sandbox |
+| --- | --- | --- |
+| Neither | Tasks run as the account of Delta Agent | bubblewrap, on Linux |
+| [`[agent_user]`](/docs/user/guides/agent-user.md) | Tasks run as that account | Cannot start on this machine: bubblewrap does not work with it. Use `[container]` instead |
+| [`[container]`](/docs/user/guides/container-isolation.md) | Tasks run in a container, with each agent's own flags | The container carries the sandbox out |
+
 ### The sandbox of a project
 
 In a project that runs in the sandbox, each new task gets its own list of what it
 may reach. Delta Agent enforces it around the agent, whatever the agent's own
-settings say. An admin [moves a project there](#moving-a-project-into-the-sandbox);
+settings say. An admin can [change that](#change-a-project-between-sandbox-and-host);
 until then nothing changes. There are four modes:
 
 | | Read only | Ask first | Unattended | Full auto |
@@ -241,12 +285,14 @@ addresses included, and the list of hosts holds nothing back. Read only keeps
 reaching its model alone. This needs containers: without them, a task of such a
 project fails to start, except in Read only.
 
-#### Moving a project into the sandbox
+#### Change a project between sandbox and host
 
-Only an admin can do this, under **Project settings → Sandbox → Move into the
-sandbox…**. Delta Agent first shows everything that changes, each with its value
-now, its value after the move and what that means. Nothing changes until you
-confirm.
+An admin can change this as often as needed, in both directions: **Project settings
+→ Where tasks run → Change to the sandbox…** or **Change to the host…**. Delta Agent
+first shows everything that changes, each with its value now, its value after the
+change and what that means. Nothing changes until you confirm.
+
+**To the sandbox:**
 
 | Mode now | Becomes | What changes |
 | --- | --- | --- |
@@ -266,45 +312,35 @@ agent profiles. Its [approval rules](#approval-rules) change too:
 | Tools of an MCP server | Allows the tools Delta Agent has read and nobody decided about. Before the tools are read, or for a server that is no connection of the project, it stops working |
 
 - **The sandbox must be able to start.** The preview says so when it cannot on the
-  project's machine, with what to do, and the move is refused until it can. A
+  project's machine, with what to do, and the change is refused until it can. A
   runner that is offline cannot be checked; the preview says that.
-- **If something changed since you opened the preview**, nothing moves and you see
+- **If something changed since you opened the preview**, nothing is changed and you see
   the new preview.
 - **Settle first questions.** In the same step you can accept Claude Code's warning
   about skipping its permission checks, for the whole server, and trust the
   project's folder for each agent that asks. Otherwise a task can stop there.
 - Running tasks finish the way they started. Queued tasks follow the project.
-- The project's settings keep a record of each move: who made it, when, and every
+- The project's settings keep a record of each change: who made it, when, and every
   value it changed.
 
-**Going back.** **Go back…** first shows what it does, in the same way.
+**To the host:** what the last change to the sandbox altered gets its old value back.
 
-| Goes back | Stays |
+| Gets its old value back | Stays |
 | --- | --- |
-| Each mode the move changed, unless somebody changed it since | A mode somebody changed since the move |
-| The project's earlier state, and the reason of an exception if it had one | Templates, schedules and triggers made since, with their mode |
-| Hosts and tools the move allowed, unless somebody changed them since | Hosts and limits that an admin set for the sandbox, for a next move |
-| Trust for the folder that you gave with the move | The accepted warning of Claude Code. Take it back under **Agent warnings** |
+| Each mode that change altered, unless somebody changed it since | A mode somebody changed since |
+| Hosts and tools that change allowed, unless somebody changed them since | Hosts and limits that an admin set for the sandbox, for a next time |
+| Trust for the folder that you gave with that change | The accepted warning of Claude Code. Take it back under **Agent warnings** |
 | Approval rules answer again | Running tasks: they finish in the sandbox |
+| The note the project had on the host, unless you write another | Templates, schedules and triggers made since, with their mode |
 
-An agent you added has only its own settings outside the sandbox, so a row that
-gave it a mode since gets those.
+A mode that stays keeps its name, but on the host the agent CLI holds it. The preview
+says so for each, and warns when something stays on **Full auto**: nothing limits the
+agent then. An agent you added has only its own settings on the host, so a row that
+gave it a mode gets those.
 
-#### The exception outside the sandbox
-
-Some work needs the graphics card, Docker or a service on the machine. For that an
-admin can let a project run outside the sandbox: **Project settings → Sandbox →
-Make an exception…**, with a reason.
-
-- Its tasks run as in a project that has not moved: each agent CLI's own flags hold
-  the mode.
-- Every task it covers shows **Outside the sandbox**: on its page, with the reason,
-  who decided and when, and in the lists. A task keeps what it started with.
-- It ends when an admin moves the project into the sandbox.
-- No agent can set it or move a project, not through the API, the command line, MCP
-  or Agent mode, and not for a task it starts.
-
-It is an exception for a whole project, so put such work in a project of its own.
+**A note.** A project on the host can have a note, for example why it runs there. It
+is optional. Everyone who opens one of its tasks can read it, with who wrote it and
+when.
 
 #### Questions from the sandbox
 
@@ -538,7 +574,7 @@ be small. Choose one:
 A project can let Delta Agent answer some approvals for you: **Project
 settings → Approval rules**, or straight from a waiting approval. In a project that
 runs in [the sandbox](#the-sandbox-of-a-project) rules have no effect: its agents
-ask no such questions, and [the move](#moving-a-project-into-the-sandbox) turns web
+ask no such questions, and [the change to it](#change-a-project-between-sandbox-and-host) turns web
 addresses and tools into settings of the project. A rule allows one of:
 
 - **This command, exactly**: `go test ./...` allows that text and nothing else.

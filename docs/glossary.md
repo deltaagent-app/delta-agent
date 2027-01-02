@@ -743,8 +743,9 @@ enforces them.
 
 ### Sandbox
 
-What one task may reach: files, hosts, secrets and memory. An admin moves a
-project into it, sees every change first and can go back; the [permission mode](#permission-mode) decides the rules, and
+What one task may reach: files, hosts, secrets and memory. A project runs its tasks
+here or on the [host](#host), which whoever creates it chooses. The
+[permission mode](#permission-mode) decides the rules, and
 the task page lists them. The project, and a person for one task, set the hosts
 it reaches and its memory and processor limits. A container carries them out, or
 bubblewrap on a Linux server without containers. The task commits in a Git
@@ -754,12 +755,14 @@ allows that, and no token of an [MCP server](#connection). A rule that Delta
 Agent does not enforce is marked.
 [Docs: The sandbox of a project](user/concepts/permissions.md#the-sandbox-of-a-project)
 
-### Outside the sandbox
+### Host
 
-An exception that lets a project work without the [sandbox](#sandbox), for work
-that needs the graphics card, Docker or a local service. Only an admin sets it,
-with a reason, and every task it covers shows it. An agent never can.
-[Docs: The exception outside the sandbox](user/concepts/permissions.md#the-exception-outside-the-sandbox)
+The machine a task runs on, when its project does not use the
+[sandbox](#sandbox). Each agent CLI then holds its [permission mode](#permission-mode)
+with its own flags. Whoever creates a project chooses sandbox or host, and an admin
+can change it later; an agent never can. A project on the host can have a note, such
+as why it runs there. Tasks without a project run on the host.
+[Docs: Sandbox or host](user/concepts/permissions.md#sandbox-or-host)
 
 ### Sandbox question
 

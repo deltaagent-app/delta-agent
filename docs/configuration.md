@@ -239,7 +239,7 @@ Runs each task agent in a Docker or Podman container that sees only the task's w
 
 ## `[sandbox]`
 
-The sandbox of a project (its page switches it on), where this server has no containers and bubblewrap carries it out.
+The sandbox of a project (chosen when it is created, or later in its settings), where this server has no containers and bubblewrap carries it out.
 
 | Key | Default | Accepted | Applies | Description |
 | --- | --- | --- | --- | --- |

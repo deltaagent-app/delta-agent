@@ -169,27 +169,39 @@ keeps the short invariants; this is the full text they summarise.
   and the keeper raises its descendants by parent pid (`tree` mode). Either
   falls back rather than fail a start. `[task_scope] enabled = false` runs
   exactly as before; the session scope (`kitty-….scope`) is never limited.
-- **Moving a project into the sandbox** (`sandbox_move.go`, migration 0153). A
-  project is `off`, in the `sandbox` or `outside` it (`Project.SandboxState`), and
-  only `MoveProjectSandbox` changes that, for a human admin (`errSandboxMoveGate`
-  on top of the API's gates).
-  - `planSandboxMove` is pure and makes the preview and the move: the move reads
-    the facts again in its transaction and is refused when the plan's revision (a
-    hash of everything but the task counts) is another. Whatever a move has to
-    change goes into that plan, never beside it.
-  - The record (`sandbox_move`) holds each old and new value. Going back
-    restores a value only where it still holds what the move wrote, so somebody's
-    later choice stays.
+- **Sandbox or host.** A project runs its tasks in the `sandbox` or on the `host`
+  (`Project.SandboxState`, from `project.sandbox`). Both are lasting choices. Tasks
+  without a project run on the host.
+  - **The choice** (`project_place.go`). Every way to create a project ends in
+    `createProject`, which makes nothing without `runs_in`; there is no default.
+    `canRunIn` also refuses the sandbox where `sandboxEngineCheck` fails, before a
+    folder is made or a clone starts. An agent never chooses: the routes are an
+    admin's with a human gate, and `create_project` refuses the field, so the person
+    who accepts the card or the plan gives it.
+  - **Modes.** On the host the six of `permissions.go`, which each CLI holds by its
+    flags. In the sandbox four; `cli` and `edit` mean `ask` there (`sandboxMode`).
+    A project made in the sandbox stores the mode it stands for.
+  - **The move** (`sandbox_move.go`, migration 0153). Only `MoveProjectSandbox`
+    changes the place afterwards, for a human admin (`errSandboxMoveGate` on top of
+    the API's gates). `planSandboxMove` is pure and makes the preview and the move:
+    the move reads the facts again in its transaction and is refused when the plan's
+    revision (a hash of everything but the task counts) is another. Whatever a move
+    has to change goes into that plan, never beside it.
+  - The record (`sandbox_move`) holds each old and new value. To the host, a value the
+    last move into the sandbox changed comes back only where it still holds what that
+    move wrote, so somebody's later choice stays. A project made in the sandbox has a
+    first record without `from`.
   - The engine is checked before the transaction, as `doctor` does
     (`sandbox_engine.go`). A start that finds no engine still fails; it never runs
-    outside.
-  - `outside` is the exception: `project.sandbox_exception`, copied to the run
-    (`run.sandbox_exception`) at its start, so a task keeps showing what it
-    started under. Such a run is launched as in a project that has not moved.
-  - `newProjectsInSandbox` starts every new project in the sandbox. It is off
-    until the CLIs have passed there with real sign-ins.
-- **Sandbox recipe.** In a project that runs in the sandbox (`project.sandbox`,
-  off by default), every new run starts from a recipe (`model.SandboxRecipe`):
+    on the host instead.
+  - **The note** (`HostNote`) says why a project is on the host; it is optional and
+    changes nothing. It is copied to the run at its start, so a task keeps showing
+    what it started under. Its columns are still called `sandbox_exception`, and
+    `SandboxStateOf` reads the states of older records (`off`, `outside`) as `host`.
+  - **The agent user** is for the host: bubblewrap does not start with
+    `[agent_user]`, and `[container]` is its alternative. The check says so.
+- **Sandbox recipe.** In a project that runs in the sandbox (`project.sandbox`),
+  every new run starts from a recipe (`model.SandboxRecipe`):
   mounts, hosts, commits, push, credentials, rights on Delta Agent's API and
   limits. `sandboxRecipe` (`sandbox_recipe.go`) makes it from the permission
   mode, the project and the task before the start; it is stored with the run
@@ -1961,7 +1973,7 @@ turn, the reason of its own that a change may have (`actionPlan.asks`) and the
 | Create, change, assign, comment on or triage an issue, or save a view | Waits | Happens | Happens |
 | Cancel accepted work or reopen a closed issue (`cancelling`, `reopening`) | Waits | Waits | Waits |
 | The same where it reaches an external tracker (`external`) | Waits | Waits | Happens |
-| Create a project (`new_project`) | Waits | Waits | Happens |
+| Create a project (`new_project`): the person chooses sandbox or host | Waits | Waits | Waits |
 | Start or retry a task | Waits | Happens | Happens |
 | The same for an issue that has an unfinished task (`open_task`) | Waits | Waits | Happens |
 | Ask something about the code (`ask_code`): it starts a task | Waits | Happens | Happens |
@@ -2286,6 +2298,8 @@ project done by the agent: a new folder with a Git repository, an existing
 folder or a repository to clone, through `CreateProject` and `checkClone`
 with all their checks (path, name, connection, offline).
 
+- It waits at every level: the person who accepts it chooses sandbox or host
+  (`runs_in`), and the tool refuses that field.
 - Only for a person whose role may create projects: `SourceReader.CreatesProjects`,
   false for a limited account, asked at the call, on acceptance and again when
   a clone ends. Everyone else's agent is refused.
@@ -2307,9 +2321,8 @@ with all their checks (path, name, connection, offline).
   stays, for the person to choose or remove.
 - A clone takes longer than a call may. The action stays `running` with the
   job's id (`clone_job`) and neither the turn nor the acceptance waits for it;
-  the job settles it. When it fails, an accepted card waits again with the
-  reason and an Autopilot one is `failed`; the reason is in our words, never
-  git's. Rejecting a running one stops the clone, and so does deleting the
+  the job settles it. When it fails, the card waits again with the
+  reason, in our words, never git's. Rejecting a running one stops the clone, and so does deleting the
   thread. A restart ends every clone: at boot `madeProject` finds the project
   by the id that follows from the action's, or removes the work folder and the
   action settles as any other that was cut off.
@@ -3541,7 +3554,7 @@ the pauses again, on the request and on the stored account.
   or Jira, the outline names it (`tracker`) and the approval repeats that name. One
   that would reach a tracker the outline did not name is refused.
 - *A new project* goes first, through the code of `create_project` with all its
-  checks. The plan is `creating` meanwhile, for a clone as long as that takes. The
+  checks; the approval carries sandbox or host (`runs_in`). The plan is `creating` meanwhile, for a clone as long as that takes. The
   project's id follows from the plan's, so it is made once. When it fails, no issue
   exists and the plan is a draft again with the reason in `error`. When only the
   issues fail, the plan keeps the project, says so, and the next approval goes on

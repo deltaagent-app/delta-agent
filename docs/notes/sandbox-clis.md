@@ -1,6 +1,6 @@
 # How the agent CLIs start in the sandbox
 
-In a project with the sandbox on, a run has a recipe (`run.sandbox`) and the
+In a project that runs in the sandbox, a run has a recipe (`run.sandbox`) and the
 sandbox around the agent holds it to its mode. So the CLI starts one way in
 every mode: with its own checks and its own command sandbox off. This note
 records how each CLI was started, what was tried and what nobody has tried.
