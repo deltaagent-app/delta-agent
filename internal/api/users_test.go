@@ -165,9 +165,9 @@ func TestRolesBoundWhatPeopleMayDo(t *testing.T) {
 	repo := t.TempDir()
 
 	// Projects are an admin's: Bob may not make one, Ada may.
-	bob.wantRefused(http.MethodPost, "/api/projects", map[string]any{"name": "Atlas", "path": repo}, http.StatusForbidden, "role_forbidden")
+	bob.wantRefused(http.MethodPost, "/api/projects", map[string]any{"runs_in": "host", "name": "Atlas", "path": repo}, http.StatusForbidden, "role_forbidden")
 	var project model.Project
-	if code, raw := ada.do(http.MethodPost, "/api/projects", map[string]any{"name": "Atlas", "path": repo}, &project); code != http.StatusCreated {
+	if code, raw := ada.do(http.MethodPost, "/api/projects", map[string]any{"runs_in": "host", "name": "Atlas", "path": repo}, &project); code != http.StatusCreated {
 		t.Fatalf("ada creates a project = %d %s", code, raw)
 	}
 	task := map[string]any{"prompt": "fix the bug", "repo_path": repo, "agent_kind": "claude", "autostart": false, "project_id": project.ID}
@@ -233,7 +233,7 @@ func TestActionsNameThePerson(t *testing.T) {
 	_, ada, bob, _, st := teamServerStore(t)
 	repo := t.TempDir()
 	var project model.Project
-	if code, raw := ada.do(http.MethodPost, "/api/projects", map[string]any{"name": "Atlas", "path": repo}, &project); code != http.StatusCreated {
+	if code, raw := ada.do(http.MethodPost, "/api/projects", map[string]any{"runs_in": "host", "name": "Atlas", "path": repo}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d %s", code, raw)
 	}
 	var created model.TaskView
@@ -446,7 +446,7 @@ func TestAgentTokenNeverReachesAccounts(t *testing.T) {
 	}
 	repo := t.TempDir()
 	var project model.Project
-	if code, raw := ada.do(http.MethodPost, "/api/projects", map[string]any{"name": "Atlas", "path": repo}, &project); code != http.StatusCreated {
+	if code, raw := ada.do(http.MethodPost, "/api/projects", map[string]any{"runs_in": "host", "name": "Atlas", "path": repo}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d %s", code, raw)
 	}
 	liveRunWithToken(t, st, project.ID, repo, "tsk_agent", agent)

@@ -382,8 +382,8 @@ func TestUpgradeDoesNotApplyOldBlocksAgain(t *testing.T) {
 	}
 }
 
-// downgradeTo137 takes the migrations from 0138 on back, so that Open applies
-// them again.
+// downgradeTo137 takes migrations 0138 and 0139 back, so that Open applies them
+// again. What later ones add says nothing about replies and stays.
 func downgradeTo137(t *testing.T, path string) {
 	t.Helper()
 	db, err := sql.Open("sqlite", path)
@@ -397,7 +397,7 @@ func downgradeTo137(t *testing.T, path string) {
 		`ALTER TABLE run DROP COLUMN transport`,
 		`DROP TABLE claude_token_retirement`,
 		`ALTER TABLE runner DROP COLUMN own_machine`,
-		`DELETE FROM schema_migrations WHERE version >= 138`,
+		`DELETE FROM schema_migrations WHERE version IN (138, 139, 141)`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {
 			t.Fatalf("%s: %v", stmt, err)

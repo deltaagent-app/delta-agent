@@ -17,6 +17,7 @@ import (
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/events"
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/limits"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/store"
@@ -645,36 +646,38 @@ func (o *Orchestrator) runAgentLogin(ctx context.Context, task model.Task, run m
 	t := task
 	t.AgentKind = run.AgentKind
 	if run.AgentKind == transcript.AgentOpenCode {
-		login, err := o.runOpenCodeLogins(ctx, t)
+		login, err := o.runOpenCodeLogins(ctx, t, run.Sandbox != nil)
 		if err != nil || !opencodeOnClaudeAgent(t.AgentKind, t.AgentModel) {
 			return login, err
 		}
-		return o.runClaudeAgentLogin(ctx, t, login)
+		return o.runClaudeAgentLogin(ctx, t, run, login)
 	}
 	if run.AgentKind != transcript.AgentClaude {
 		return nil, nil
 	}
-	return o.heldClaudeLogin(ctx, t)
+	return o.heldClaudeLogin(ctx, t, run)
 }
 
 // heldClaudeLogin resolves the sign-in Delta Agent holds for the Claude account
-// task runs on, or nil when it holds none. An added Claude account without a
+// task runs on in run, or nil when it holds none. An added Claude account without a
 // config directory would run on the default ~/.claude files, so without a
 // stored sign-in it runs only where it has a folder of its own
 // (claude_home_accounts.go).
-func (o *Orchestrator) heldClaudeLogin(ctx context.Context, task model.Task) (*runLogin, error) {
+func (o *Orchestrator) heldClaudeLogin(ctx context.Context, task model.Task, run model.Run) (*runLogin, error) {
 	kind, account := transcript.AgentClaude, claudeAccountID(task)
 	r, err := o.st.GetAgentLogin(ctx, kind, account)
 	if errors.Is(err, store.ErrNotFound) {
 		if account != "" && account != DefaultClaudeAccountID && strings.TrimSpace(task.AgentConfigDir) == "" {
-			if h, err := o.hostFor(task.RunnerID); err == nil {
+			h, err := o.hostFor(task.RunnerID)
+			if err == nil {
+				h = h.forRun(run)
 				if dir, err := o.claudeHomeAccount(ctx, h, account); err == nil && dir != "" {
 					return nil, nil
 				}
 			}
-			if o.agentReadHome() != "" {
+			if run.Sandbox != nil || o.agentReadHome() != "" {
 				return nil, fmt.Errorf("Claude account %s has no config directory and no stored sign-in: run `%s` where this task runs, "+
-					"or store an API key under Settings › Subscriptions › Advanced", account, claudeLoginCommand(*o.conf(), account, ""))
+					"or store an API key under Settings › Subscriptions › Advanced", account, o.claudeLoginCommandOn(h, account, ""))
 			}
 			return nil, fmt.Errorf("Claude account %s has no config directory and no stored sign-in: give it a folder that "+
 				"Claude Code is signed in to, or store an API key, under Settings › Subscriptions", account)
@@ -724,16 +727,28 @@ func (o *Orchestrator) heldClaudeLogin(ctx context.Context, task model.Task) (*r
 // directory as a Claude run does; a config-less account has none and fails to
 // start. A run whose OpenCode has no Claude Agent connection (checked on this
 // machine, and on runners supporting opencode-credential-1) fails: falling back
-// would run the task on another sign-in.
-func (o *Orchestrator) runClaudeAgentLogin(ctx context.Context, task model.Task, login *runLogin) (*runLogin, error) {
-	if where, ok := o.claudeAgentConnected(ctx, task.RunnerID); !ok {
-		return nil, fmt.Errorf("OpenCode in %s has no Claude Agent connection, so it offers no %s/<model> model: "+
-			"run `opencode auth login` there and choose Claude Agent (in a container, `delta-agent container login opencode`)",
-			where, opencodeClaudeAgent.ID)
+// would run the task on another sign-in. In the sandbox the sign-in must be
+// held: Claude Code's own would otherwise be in the home that every OpenCode
+// task reads.
+func (o *Orchestrator) runClaudeAgentLogin(ctx context.Context, task model.Task, run model.Run, login *runLogin) (*runLogin, error) {
+	if where, ok := o.claudeAgentConnected(ctx, run); !ok {
+		how := "`opencode auth login` there and choose Claude Agent (in a container, `delta-agent container login opencode`)"
+		if run.Sandbox != nil {
+			how = "`delta-agent container login opencode --sandbox` on that machine and choose Claude Agent"
+		}
+		return nil, fmt.Errorf("OpenCode in %s has no Claude Agent connection, so it offers no %s/<model> model: run %s",
+			where, opencodeClaudeAgent.ID, how)
 	}
-	held, err := o.heldClaudeLogin(ctx, task)
-	if err != nil || held == nil {
-		return login, err
+	held, err := o.heldClaudeLogin(ctx, task, run)
+	if err != nil {
+		return nil, err
+	}
+	if held == nil && run.Sandbox != nil {
+		return nil, fmt.Errorf("OpenCode's Claude Agent needs an API key for Claude account %s in this project's sandbox, "+
+			"where OpenCode's tasks see no sign-in of Claude Code: store an Anthropic API key for it under Settings › Subscriptions › Advanced", claudeAccountID(task))
+	}
+	if held == nil {
+		return login, nil
 	}
 	if held.method == model.LoginAPIKey {
 		held = &runLogin{method: held.method, env: map[string]string{envAnthropicAPIKey: held.env[envClaudeAPIKey]}}
@@ -788,17 +803,7 @@ func withClaudeSettings(args []string, extra map[string]any) ([]string, error) {
 // CLAUDE_CONFIG_DIR, else in the home it runs with (the container home, the
 // agent user's home through its view, the server's own home).
 func (o *Orchestrator) claudeRunConfigFile(env map[string]string) string {
-	if dir := strings.TrimSpace(env[claudeConfigDirEnvName]); dir != "" {
-		return filepath.Join(o.claudeEnvDirOn(nil, dir), claudeGlobalConfigName)
-	}
-	if home := o.agentReadHome(); home != "" {
-		return filepath.Join(home, claudeGlobalConfigName)
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(home, claudeGlobalConfigName)
+	return o.claudeRunConfigFileOn(o.localHost(), env)
 }
 
 // seedClaudeOnboarding marks Claude Code's first-run screens (the theme
@@ -813,7 +818,7 @@ func seedClaudeOnboarding(path string) error {
 	}
 	doc := map[string]any{}
 	mode := os.FileMode(0o600)
-	raw, err := os.ReadFile(path)
+	raw, err := homefs.ReadFile(path)
 	switch {
 	case err == nil:
 		if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
@@ -822,7 +827,7 @@ func seedClaudeOnboarding(path string) error {
 		if done, _ := doc["hasCompletedOnboarding"].(bool); done {
 			return nil
 		}
-		if info, err := os.Stat(path); err == nil {
+		if info, err := homefs.Stat(path); err == nil {
 			mode = info.Mode().Perm()
 		}
 	case errors.Is(err, os.ErrNotExist):
@@ -834,25 +839,7 @@ func seedClaudeOnboarding(path string) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".claude.json.platform-*")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	defer os.Remove(name)
-	if err := tmp.Chmod(mode); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if _, err := tmp.Write(append(out, '\n')); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(name, path)
+	return homefs.WriteFile(path, append(out, '\n'), mode)
 }
 
 // claudeRunConfigFileOn is claudeRunConfigFile on the machine h: on a
@@ -860,13 +847,13 @@ func seedClaudeOnboarding(path string) error {
 // (its agent user's view or container home under the runner's data
 // directory, else the runner's own home).
 func (o *Orchestrator) claudeRunConfigFileOn(h *host, env map[string]string) string {
-	if h == nil || !h.remote() {
-		return o.claudeRunConfigFile(env)
-	}
 	if dir := strings.TrimSpace(env[claudeConfigDirEnvName]); dir != "" {
 		return filepath.Join(o.claudeEnvDirOn(h, dir), claudeGlobalConfigName)
 	}
-	if home := h.rebase(o.agentReadHome()); home != "" {
+	if h == nil {
+		h = o.localHost()
+	}
+	if home := h.readHome(); home != "" {
 		return filepath.Join(home, claudeGlobalConfigName)
 	}
 	home, err := h.homeDir()

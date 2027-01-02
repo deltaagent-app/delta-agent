@@ -22,7 +22,9 @@ import (
 // a Git repository, an existing folder or a repository to clone. It is New
 // project done by the agent, with the same functions and so the same checks
 // (CreateProject, checkClone); it can do nothing the person could not do
-// there. The project is linked to the thread's agent as it is created, unless
+// there. Whether the project runs in the sandbox or on the host is no input of
+// the tool: the person chooses that as they accept the card, which is why every
+// level waits for them (actionPerson.runsIn). The project is linked to the thread's agent as it is created, unless
 // that agent is someone else's: a shared agent changes for its owner only
 // (mayChangeAgent), so the project is then the person's alone and the card
 // and the reply say so (Unlinked).
@@ -58,7 +60,7 @@ var createProjectAction = agentAction{
 	name: "create_project",
 	area: areaProjects,
 	description: "Creates a Work project on this machine. You can then work in it, unless the answer says that it is not linked to you. Start from new_folder (a folder that does not exist yet, with an empty Git repository), existing_folder, or clone (a Git repository to copy here). " +
-		"It starts no task. The person usually has to accept it first. A clone goes on after this call. Ask the person which folder or address they mean when they did not say; never guess one.",
+		"It starts no task. The person always has to accept it first, and chooses there whether its tasks run in Delta Agent's sandbox or on the host: you cannot choose that, and say so when they ask you to. A clone goes on after this call. Ask the person which folder or address they mean when they did not say; never guess one.",
 	input: toolInput([]string{"start"}, map[string]any{
 		"start":       map[string]any{"type": "string", "enum": []string{startNewFolder, startExistingFolder, startClone}},
 		"name":        toolText("The project's name. Left out, it is the folder's."),
@@ -105,9 +107,16 @@ func planCreateProject(ctx context.Context, o *Orchestrator, p *actionPerson, in
 		return plan, err
 	}
 	plan.title, plan.input = in.Name, in
+	runsIn := p.runsIn
+	if p.accepting {
+		// Before a clone runs for minutes.
+		if runsIn, err = o.canRunIn(ctx, runsIn, sandboxPlace{}, "the project was not created"); err != nil {
+			return plan, err
+		}
+	}
 	plan.run = func(ctx context.Context, id string) (string, error) {
-		return o.beginNewProject(ctx, p, id, in, clone, func(ctx context.Context, work *folderWork, cause error) (func(), error) {
-			return o.endActionClone(ctx, p.owner, p.thread, id, in, work, cause)
+		return o.beginNewProject(ctx, p, id, in, runsIn, clone, func(ctx context.Context, work *folderWork, cause error) (func(), error) {
+			return o.endActionClone(ctx, p.owner, p.thread, id, in, runsIn, work, cause)
 		})
 	}
 	// The same change made before is what takes the folder.
@@ -150,17 +159,17 @@ func (o *Orchestrator) checkNewProject(ctx context.Context, p *actionPerson, in 
 	return in, clone, err
 }
 
-// beginNewProject makes the project of key, once however often it is called,
-// or starts its clone: that returns errGoesOn and calls end when it is over
+// beginNewProject makes the project of key, run where the person chose, once
+// however often it is called, or starts its clone: that returns errGoesOn and calls end when it is over
 // (cloneAction.end).
-func (o *Orchestrator) beginNewProject(ctx context.Context, p *actionPerson, key string, in createProjectInput, clone checkedClone, end func(ctx context.Context, work *folderWork, cause error) (func(), error)) (string, error) {
+func (o *Orchestrator) beginNewProject(ctx context.Context, p *actionPerson, key string, in createProjectInput, runsIn string, clone checkedClone, end func(ctx context.Context, work *folderWork, cause error) (func(), error)) (string, error) {
 	if made, err := o.st.GetProject(ctx, projectIDFor(key)); err == nil {
 		return made.ID, nil
 	}
 	if in.Start == startClone {
 		return "", o.startActionClone(ctx, p, key, clone, end)
 	}
-	return o.makeActionProject(ctx, p, key, in)
+	return o.makeActionProject(ctx, p, key, in, runsIn)
 }
 
 // leavesUnlinked reports whether a project the turn creates stays without a
@@ -305,13 +314,13 @@ func (o *Orchestrator) projectFits(ctx context.Context, p *actionPerson, in crea
 // makeActionProject creates the project, linked to the thread's agent unless
 // in says otherwise. The store links only an agent of the person's own
 // (CreateLinkedProject). The built-in Agent has no links and reaches it anyway.
-func (o *Orchestrator) makeActionProject(ctx context.Context, p *actionPerson, id string, in createProjectInput) (string, error) {
+func (o *Orchestrator) makeActionProject(ctx context.Context, p *actionPerson, id string, in createProjectInput, runsIn string) (string, error) {
 	by := projectMaker{key: id, owner: p.owner}
 	if p.agent != nil && !in.Unlinked {
 		by.agent = p.agent.ID
 	}
 	made, err := o.createProject(ctx, ProjectInput{Name: &in.Name, Path: &in.Folder, Description: &in.Description,
-		NewFolder: in.Start == startNewFolder}, by)
+		NewFolder: in.Start == startNewFolder, RunsIn: runsIn}, by)
 	if err != nil {
 		return "", err
 	}
@@ -347,8 +356,8 @@ func (o *Orchestrator) startActionClone(ctx context.Context, p *actionPerson, id
 
 // endActionClone finishes the project or cleanup for an action's clone and
 // returns what settles the action once the clone job is no longer running.
-func (o *Orchestrator) endActionClone(ctx context.Context, owner, thread, id string, in createProjectInput, work *folderWork, cause error) (func(), error) {
-	target, stopped, err := o.endNewProjectClone(ctx, owner, thread, id, in, work, cause)
+func (o *Orchestrator) endActionClone(ctx context.Context, owner, thread, id string, in createProjectInput, runsIn string, work *folderWork, cause error) (func(), error) {
+	target, stopped, err := o.endNewProjectClone(ctx, owner, thread, id, in, runsIn, work, cause)
 	jobErr := err
 	if stopped {
 		jobErr = cause
@@ -377,9 +386,9 @@ func (o *Orchestrator) endActionClone(ctx context.Context, owner, thread, id str
 // endNewProjectClone makes the project once its repository is there, or
 // removes what the clone left. stopped: a person or a stopping server ended
 // it. It runs in the clone's job, which a stopping server waits for.
-func (o *Orchestrator) endNewProjectClone(ctx context.Context, owner, thread, key string, in createProjectInput, work *folderWork, cause error) (project string, stopped bool, err error) {
+func (o *Orchestrator) endNewProjectClone(ctx context.Context, owner, thread, key string, in createProjectInput, runsIn string, work *folderWork, cause error) (project string, stopped bool, err error) {
 	if err = cloneFailure(cause); err == nil {
-		project, err = o.projectFromClone(ctx, owner, thread, key, in, work)
+		project, err = o.projectFromClone(ctx, owner, thread, key, in, runsIn, work)
 	}
 	if err != nil && !errors.Is(err, errProjectUnsure) {
 		work.discard()
@@ -389,7 +398,7 @@ func (o *Orchestrator) endNewProjectClone(ctx context.Context, owner, thread, ke
 
 // projectFromClone checks the person once more, minutes after they or their
 // agent started the clone, and creates the project in its place.
-func (o *Orchestrator) projectFromClone(ctx context.Context, owner, thread, id string, in createProjectInput, work *folderWork) (string, error) {
+func (o *Orchestrator) projectFromClone(ctx context.Context, owner, thread, id string, in createProjectInput, runsIn string, work *folderWork) (string, error) {
 	p, err := o.actionOwner(ctx, owner, thread)
 	if err != nil {
 		return "", err
@@ -400,7 +409,7 @@ func (o *Orchestrator) projectFromClone(ctx context.Context, owner, thread, id s
 	if err := work.place(); err != nil {
 		return "", err
 	}
-	return o.makeActionProject(ctx, p, id, in)
+	return o.makeActionProject(ctx, p, id, in, runsIn)
 }
 
 // cloneFailure words a clone's end for the thread: never in git's own output,

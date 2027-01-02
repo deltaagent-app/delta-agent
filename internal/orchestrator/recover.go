@@ -69,19 +69,18 @@ func (o *Orchestrator) openLocalRecovery(task model.Task, run model.Run, until t
 	if run.WorktreePath != "" {
 		repo = run.WorktreePath
 	}
-	dir := ""
+	dir, home, tr := "", o.runHome(run), o.transcriptsOf(run)
 	session, path := run.AgentSessionID, ""
 	var err error
 	switch run.AgentKind {
 	case transcript.AgentClaude:
-		dir = o.claudeReadConfigDir(task.AgentConfigDir)
+		dir = o.claudeRunReadDir(run, task.AgentConfigDir)
 		if session != "" {
 			path, err = transcript.DetectClaudeLogIn(dir, repo, session)
 		} else {
 			session, path, err = transcript.FindClaudeSessionByPrompt(dir, repo, task.Prompt, run.StartedAt, until)
 		}
 	case transcript.AgentCodex:
-		home := o.agentReadHome()
 		if session != "" {
 			path, err = transcript.DetectCodexLog(home, repo, session)
 		} else {
@@ -89,20 +88,19 @@ func (o *Orchestrator) openLocalRecovery(task model.Task, run model.Run, until t
 		}
 	case transcript.AgentOpenCode:
 		if session == "" {
-			session, err = transcript.FindOpenCodeSessionByPrompt(o.agentReadHome(), repo, task.Prompt, run.StartedAt, until)
+			session, err = transcript.FindOpenCodeSessionByPrompt(home, repo, task.Prompt, run.StartedAt, until)
 		}
 		if err == nil {
-			path, err = transcript.DetectOpenCodeDB(o.agentReadHome(), repo, session)
+			path, err = transcript.DetectOpenCodeDB(home, repo, session)
 		}
 	case transcript.AgentAgy:
-		home := o.agentReadHome()
 		if session != "" {
 			path, err = transcript.DetectAgyLog(home, repo, session)
 		} else {
 			session, path, err = transcript.FindAgySessionByPrompt(home, repo, task.Prompt, run.StartedAt, until)
 		}
 	default:
-		if o.tr != nil && (o.tr.Native(run.AgentKind) || run.Transport == model.TransportACP) {
+		if tr != nil && (tr.Native(run.AgentKind) || run.Transport == model.TransportACP) {
 			ref := transcript.RunRef{
 				AgentKind:      run.AgentKind,
 				AgentSessionID: session,
@@ -114,11 +112,11 @@ func (o *Orchestrator) openLocalRecovery(task model.Task, run model.Run, until t
 			}
 			if session != "" {
 				var ok bool
-				if path, ok = o.tr.DetectLog(ref); !ok {
+				if path, ok = tr.DetectLog(ref); !ok {
 					err = fmt.Errorf("%w: %s log not found", transcript.ErrNoTranscript, run.AgentKind)
 				}
 			} else {
-				session, path, err = o.tr.FindSessionByPrompt(ref, task.Prompt, run.StartedAt, until)
+				session, path, err = tr.FindSessionByPrompt(ref, task.Prompt, run.StartedAt, until)
 			}
 			break
 		}
@@ -127,7 +125,7 @@ func (o *Orchestrator) openLocalRecovery(task model.Task, run model.Run, until t
 	if err != nil {
 		return nil, "", "", err
 	}
-	src, err := o.tr.For(transcript.RunRef{
+	src, err := tr.For(transcript.RunRef{
 		AgentKind: run.AgentKind, AgentSessionID: session,
 		RepoPath: repo, Cwd: repo, PaneID: run.PaneID, ConfigDir: dir,
 		Since: contextSince(run), ContextUntil: run.EndedAt,

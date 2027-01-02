@@ -16,7 +16,7 @@ func TestEachPersonHasTheirOwnNotifications(t *testing.T) {
 	_, ada, bob, cy := teamServer(t)
 	repo := t.TempDir()
 	var project model.Project
-	if code, raw := ada.do(http.MethodPost, "/api/projects", map[string]any{"name": "Atlas", "path": repo}, &project); code != http.StatusCreated {
+	if code, raw := ada.do(http.MethodPost, "/api/projects", map[string]any{"runs_in": "host", "name": "Atlas", "path": repo}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d %s", code, raw)
 	}
 	var task model.TaskView

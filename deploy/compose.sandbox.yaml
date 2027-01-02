@@ -1,0 +1,26 @@
+# Lets the sandbox of a project (Settings › Projects) start inside Delta
+# Agent's own container, with bubblewrap. Add this file after the compose file
+# you run, with sandbox-seccomp.json beside it:
+#
+#   docker compose -f compose.yaml -f compose.sandbox.yaml up -d
+#
+# or name both once in .env: COMPOSE_FILE=compose.yaml:compose.sandbox.yaml
+#
+# Without it, a task of a project with the sandbox on fails at start; it never
+# runs outside the sandbox. Each setting loosens this container a little, for
+# every process in it. docs/guides/remote.md, "The project sandbox in the
+# container", says what each one opens, and what a host with AppArmor's limit
+# on user namespaces (Ubuntu 24.04) needs as well.
+services:
+  platform:
+    security_opt:
+      # In place of the engine's own profile. It refuses the same calls that
+      # need no capability (keys, BPF, io_uring and such), and lets a program
+      # make user namespaces and mount inside them.
+      - seccomp=./sandbox-seccomp.json
+      # /proc without the engine's masks: the kernel mounts a new /proc in a
+      # namespace only where the outer one is whole.
+      - systempaths=unconfined
+      # Docker's AppArmor profile refuses every mount. No effect on a host
+      # without AppArmor.
+      - apparmor=unconfined

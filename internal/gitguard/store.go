@@ -82,6 +82,7 @@ var registry = records{workspaces: map[string]*workspace{}, shared: map[string]*
 // an agent can have done that: it could put the folder back later.
 func Open(dir string) (*Store, error) {
 	s := &Store{dir: dir}
+	taskFolders.Store(realPath(s.tasksDir()), true)
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return s, nil
@@ -270,6 +271,19 @@ type Mount struct {
 // records dir's repository; afterwards it refuses a dir whose .git leads to
 // another one.
 func (s *Store) Isolate(ctx context.Context, dir string) (*Repo, error) {
+	ws, err := s.isolate(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	if ws == nil {
+		return &Repo{}, nil
+	}
+	return ws.repo(ctx, dir)
+}
+
+// isolate records dir's workspace for Isolate. It is nil when the repository
+// there is one the host's Git refuses.
+func (s *Store) isolate(ctx context.Context, dir string) (*workspace, error) {
 	if s == nil {
 		return nil, errors.New("git guard: no store")
 	}
@@ -305,7 +319,7 @@ func (s *Store) Isolate(ctx context.Context, dir string) (*Repo, error) {
 			// protection from this agent.
 			if _, err := pinFound(ctx, r); err != nil {
 				slog.Warn("git guard: a repository made during a task is not used", "folder", dir, "err", err)
-				return &Repo{}, nil
+				return nil, nil
 			}
 			ws = newWorkspace(real, r, true)
 		}
@@ -320,7 +334,7 @@ func (s *Store) Isolate(ctx context.Context, dir string) (*Repo, error) {
 	if err := s.saveWorkspace(&next); err != nil {
 		return nil, err
 	}
-	return next.repo(ctx, dir)
+	return &next, nil
 }
 
 // firstSight checks a repository that is about to be recorded for what no

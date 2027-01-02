@@ -2,11 +2,13 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"time"
 
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/prompt"
+	"deltaagent.app/delta-agent/internal/transcript"
 )
 
 // Remembered folder trust.
@@ -19,9 +21,22 @@ import (
 // repository auto-answer the same dialog for their own workspace directory
 // through the same verified answerClaimed path auto-answer rules use.
 //
+// Claude Code and Codex remember it themselves, except in the project sandbox:
+// a task of Codex has a home of its own there, and Claude Code sees a folder
+// it does not know in each worktree. Their dialogs count only there.
+//
 // Delta Agent never edits the CLI's own configuration file, never shares trust
 // across projects or unfiled tasks, and leaves any unrecognised or mismatched
 // dialog to a human.
+
+// folderTrustDialog is the folder-trust dialog d of run, nil for any other
+// dialog and for one the agent remembers the answer to itself.
+func folderTrustDialog(run model.Run, d *model.Dialog) *prompt.FolderTrust {
+	if run.AgentKind != transcript.AgentAgy && run.Sandbox == nil {
+		return nil
+	}
+	return prompt.ParseFolderTrust(run.AgentKind, d)
+}
 
 // claimFolderTrust checks whether d is a recognised folder-trust dialog for
 // the run's own working directory in a project whose human already trusted
@@ -44,9 +59,9 @@ func (o *Orchestrator) claimFolderTrust(taskID, runID, projectID string, d *mode
 	kind := ar.run.AgentKind
 	repoPath := ar.task.RepoPath
 	workdir := workspaceCwd(ar.task, ar.run)
+	ft := folderTrustDialog(ar.run, d)
 	o.mu.Unlock()
 
-	ft := prompt.ParseFolderTrust(kind, d)
 	if ft == nil || repoPath == "" || !sameWorkspacePath(ft.Path, workdir) {
 		return nil, ruleNone
 	}
@@ -78,6 +93,24 @@ func (o *Orchestrator) claimFolderTrust(taskID, runID, projectID string, d *mode
 	return &ruleClaim{folderTrust: ft, dialog: d}, ruleClaimed
 }
 
+// trustRetryAfter is how long a start gets to take a key it has not read yet,
+// before the folder-trust dialog is answered once more.
+const trustRetryAfter = 2 * time.Second
+
+// answerFolderTrust answers claim's dialog, and once more when the highlight
+// did not move: a CLI drops a key that comes right after it drew the dialog.
+// Nothing was confirmed then, and the second try reads the screen again.
+func (o *Orchestrator) answerFolderTrust(ctx context.Context, taskID, runID string, claim *ruleClaim) error {
+	err := o.answerAsRule(ctx, taskID, runID, claim)
+	if late := (focusLateError{}); !errors.As(err, &late) {
+		return err
+	}
+	if sleepCtx(ctx, trustRetryAfter) != nil {
+		return err
+	}
+	return o.answerAsRule(ctx, taskID, runID, claim)
+}
+
 // maybeRememberFolderTrust saves a project's folder trust after a human
 // approves a recognised folder-trust dialog for the task's own working
 // directory. It never fails the already-delivered dialog answer.
@@ -85,20 +118,18 @@ func (o *Orchestrator) maybeRememberFolderTrust(ctx context.Context, la liveAgen
 	if o.st == nil || d == nil {
 		return
 	}
-	ft := prompt.ParseFolderTrust(la.kind, d)
-	if ft == nil || option != ft.Allow {
-		return
-	}
 	o.mu.Lock()
 	ar, ok := o.active[la.taskID]
 	var projectID, repoPath, workdir string
+	var ft *prompt.FolderTrust
 	if ok && ar.run.ID == la.runID {
+		ft = folderTrustDialog(ar.run, d)
 		projectID = ar.task.ProjectID
 		repoPath = ar.task.RepoPath
 		workdir = workspaceCwd(ar.task, ar.run)
 	}
 	o.mu.Unlock()
-	if !ok || projectID == "" || repoPath == "" || !sameWorkspacePath(ft.Path, workdir) {
+	if ft == nil || option != ft.Allow || projectID == "" || repoPath == "" || !sameWorkspacePath(ft.Path, workdir) {
 		return
 	}
 	cleanRepo := filepath.Clean(repoPath)

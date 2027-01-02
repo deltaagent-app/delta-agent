@@ -112,7 +112,7 @@ func TestDeleteSampleProjectLeavesNothing(t *testing.T) {
 	ctx := context.Background()
 	before := dataEntries(t, data)
 
-	p, err := o.CreateSampleProject(ctx, SampleInput{})
+	p, err := o.CreateSampleProject(ctx, SampleInput{RunsIn: "host"})
 	if err != nil {
 		t.Fatalf("CreateSampleProject: %v", err)
 	}
@@ -191,7 +191,7 @@ func TestDeleteSampleProjectLeavesNothing(t *testing.T) {
 		t.Fatalf("task.deleted events = %d, want 2", gone)
 	}
 	// A new sample takes the first name again.
-	again, err := o.CreateSampleProject(ctx, SampleInput{})
+	again, err := o.CreateSampleProject(ctx, SampleInput{RunsIn: "host"})
 	if err != nil || filepath.Base(again.Path) != "sample-shop" {
 		t.Fatalf("a new sample after the delete = %+v, %v", again, err)
 	}
@@ -206,7 +206,7 @@ func TestDeleteSampleProjectRefusesOwnProject(t *testing.T) {
 	if err := os.Mkdir(own, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	p, err := o.CreateProject(ctx, ProjectInput{Path: &own})
+	p, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Path: &own})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +225,7 @@ func TestDeleteSampleProjectRefusesOwnProject(t *testing.T) {
 	if err := os.MkdirAll(other, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	q, err := o.CreateProject(ctx, ProjectInput{Path: &other})
+	q, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Path: &other})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +248,7 @@ func TestDeleteSampleProjectAfterFolderRemovedByHand(t *testing.T) {
 	o, st, data := newSampleTest(t)
 	ctx := context.Background()
 	before := dataEntries(t, data)
-	p, err := o.CreateSampleProject(ctx, SampleInput{})
+	p, err := o.CreateSampleProject(ctx, SampleInput{RunsIn: "host"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +299,7 @@ func TestDeleteSampleProjectAfterFolderRemovedByHand(t *testing.T) {
 func TestDeleteSampleProjectKeepsAnotherRepositorysWorktree(t *testing.T) {
 	o, st, _ := newSampleTest(t)
 	ctx := context.Background()
-	p, err := o.CreateSampleProject(ctx, SampleInput{})
+	p, err := o.CreateSampleProject(ctx, SampleInput{RunsIn: "host"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +344,7 @@ func TestDeleteSampleProjectKeepsAnotherRepositorysWorktree(t *testing.T) {
 func TestDeleteSampleProjectRefusesHeldTaskFirst(t *testing.T) {
 	o, st, _ := newSampleTest(t)
 	ctx := context.Background()
-	p, err := o.CreateSampleProject(ctx, SampleInput{})
+	p, err := o.CreateSampleProject(ctx, SampleInput{RunsIn: "host"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -360,7 +360,7 @@ func TestDeleteSampleProjectRefusesHeldTaskFirst(t *testing.T) {
 	}
 	createProjectTask("tsk_sample_done", p.ID, p.Path, model.TaskDone, "")
 	own := t.TempDir()
-	mine, err := o.CreateProject(ctx, ProjectInput{Path: &own})
+	mine, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Path: &own})
 	if err != nil {
 		t.Fatal(err)
 	}

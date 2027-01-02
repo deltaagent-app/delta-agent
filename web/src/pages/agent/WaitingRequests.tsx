@@ -1,13 +1,15 @@
 import { useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { ApprovalBar } from "../../components/ApprovalBar";
 import { Icon } from "../../components/Icon";
+import { SandboxAsk } from "../../components/SandboxQuestions";
 import { SecretConsent } from "../../components/SecretRequests";
 import { t } from "../../i18n";
 import type { RequestAdvice, Task } from "../../lib/api";
 import { PlainButton } from "../../lib/astryx";
 import { agentLabel, formatList } from "../../lib/format";
+import { pendingQuestions } from "../../lib/sandboxAsk";
 import { dialogLine, heldBy, openRequest, type CardedTask } from "../../lib/taskCards";
-import { isAdmin, ProjectViewerProvider, useViewer } from "../../lib/viewer";
+import { canOperate, isAdmin, ProjectViewerProvider, useViewer } from "../../lib/viewer";
 import { taskActionHandlers } from "../taskDetail/handlers";
 import { SpendPausedNotice } from "../taskDetail/parts";
 import { LimitSuggestion, limitTitle, waitInThread } from "./LimitStops";
@@ -48,7 +50,8 @@ export function RequestBody({ task, carded, advice, setTask, refresh }: {
   setTask: (task: Task) => void;
   refresh: () => void;
 }): ReactNode {
-  const admin = isAdmin(useViewer().role);
+  const { role } = useViewer();
+  const admin = isAdmin(role);
   const [busy, setBusy] = useState<string | null>(null);
   const settled = useSettled(task.dialog?.id ?? "");
   const handlers = taskActionHandlers({
@@ -69,6 +72,7 @@ export function RequestBody({ task, carded, advice, setTask, refresh }: {
   const agent = agentLabel(task.agent_kind);
   return (
     <>
+      <SandboxAsk questions={pendingQuestions(task, canOperate(role))} onChanged={refresh} />
       {admin ? <SecretConsent requests={task.secret_requests} onChanged={refresh} /> : null}
       {held === "dialog" ? (
         <ApprovalBar
@@ -122,7 +126,7 @@ export function requestLine(task: Task): string {
     case "unread":
       return t("agentWaiting.unread.line");
     default:
-      return t("agentWaiting.secret.line");
+      return task.pending_sandbox_questions ? t("agentWaiting.sandbox.line") : t("agentWaiting.secret.line");
   }
 }
 

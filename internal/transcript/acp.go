@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"deltaagent.app/delta-agent/internal/acp"
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/model"
 )
 
@@ -124,7 +125,7 @@ func (s *acpSource) Read(ctx context.Context, c Cursor) ([]model.Message, Cursor
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	f, err := os.Open(s.path)
+	f, err := homefs.Open(s.path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, c, nil

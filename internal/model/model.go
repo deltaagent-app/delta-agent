@@ -208,6 +208,9 @@ type Task struct {
 	// Question marks a task that only answers a question about the code
 	// (IsQuestion), nil for any other.
 	Question *TaskQuestion `json:"question,omitempty"`
+	// Sandbox is what the task changes about its project's sandbox, nil for
+	// nothing.
+	Sandbox *TaskSandbox `json:"sandbox,omitempty"`
 	// MergeFollow is what Delta Agent knows about the task's merged request
 	// and why the task is still open after it, nil for neither.
 	MergeFollow *MergeFollow `json:"merge_follow,omitempty"`
@@ -503,6 +506,11 @@ type Run struct {
 	// that started the run was tested with: AgentCompatOK, AgentCompatOld,
 	// AgentCompatNew or AgentCompatUnknown. Empty with no version.
 	AgentCompat string `json:"agent_compat,omitempty"`
+	// Sandbox is the recipe the run started with, in a project that has the
+	// switch on (Project.Sandbox). Nil on every other run.
+	Sandbox *SandboxRecipe `json:"sandbox,omitempty"`
+	// HostNote is the note of a project on the host that the run started under.
+	HostNote *HostNote `json:"host_note,omitempty"`
 	// Transport is how Delta Agent drives the run's agent, fixed when the run
 	// is created: empty is its terminal app, TransportAppServer the messages
 	// of `codex app-server`, TransportStreamJSON those of `claude --print`,
@@ -708,6 +716,22 @@ type TaskView struct {
 	// SecretRequests lists this task's consent requests, newest first.
 	// Detail response only.
 	SecretRequests []SecretRequest `json:"secret_requests,omitempty"`
+	// PendingSandboxQuestions counts what the live run asks a person from its
+	// sandbox: a new host, a push.
+	PendingSandboxQuestions int `json:"pending_sandbox_questions,omitempty"`
+	// SandboxQuestions lists those of the latest run, newest first. The hosts
+	// that were allowed are what it reaches besides its recipe. Detail
+	// response only.
+	SandboxQuestions []SandboxQuestion `json:"sandbox_questions,omitempty"`
+	// SandboxState is where the task works: its latest run's, or the project's
+	// for one that waits to start; the host without a project. HostNote is what
+	// an admin wrote about working there.
+	SandboxState string    `json:"sandbox_state,omitempty"`
+	HostNote     *HostNote `json:"host_note,omitempty"`
+	// KeptCommits says that commits of the agent may be kept apart from the
+	// task's branch: GET /api/tasks/{id}/kept-commits has those that still
+	// are. Detail response only.
+	KeptCommits bool `json:"kept_commits,omitempty"`
 	// Spend is the task's spend since a person last replied, against the
 	// task limit that applies (spend_limits.go). Nil when no limit applies.
 	Spend *TaskSpend `json:"spend,omitempty"`
@@ -808,6 +832,10 @@ type TaskSummary struct {
 	HandedBackAt          *time.Time        `json:"handed_back_at,omitempty"`
 	Background            []BackgroundJob   `json:"background,omitempty"`
 	PendingSecretRequests int               `json:"pending_secret_requests,omitempty"`
+	// PendingSandboxQuestions is TaskView.PendingSandboxQuestions.
+	PendingSandboxQuestions int `json:"pending_sandbox_questions,omitempty"`
+	// SandboxState is TaskView.SandboxState.
+	SandboxState string `json:"sandbox_state,omitempty"`
 }
 
 // TaskSummaryOf converts a stored task to its list row, dropping the heavy
@@ -1655,15 +1683,17 @@ type DiffFile struct {
 }
 
 // Diff modes: a task's isolated worktree against its base commit, or a shared
-// checkout against the snapshot taken when the task first started.
+// checkout against the snapshot taken when the task first started. Commits is
+// one commit against another, without uncommitted work.
 const (
 	DiffModeWorktree = "worktree"
 	DiffModeSnapshot = "snapshot"
+	DiffModeCommits  = "commits"
 )
 
 // DiffResult is the reviewed change set of one task.
 type DiffResult struct {
-	// Mode is worktree or snapshot.
+	// Mode is worktree, snapshot or commits.
 	Mode string `json:"mode"`
 	// BaseCommit is the worktree's base commit. Empty in snapshot mode.
 	BaseCommit string `json:"base_commit"`
@@ -2017,6 +2047,11 @@ type DashboardRun struct {
 	// PendingSecretRequests mirrors TaskView.PendingSecretRequests: consent
 	// requests from the agent still waiting for the human.
 	PendingSecretRequests int `json:"pending_secret_requests,omitempty"`
+	// PendingSandboxQuestions mirrors TaskView.PendingSandboxQuestions. A task
+	// with one is under what needs a person, whatever its status.
+	PendingSandboxQuestions int `json:"pending_sandbox_questions,omitempty"`
+	// SandboxQuestions are those questions, oldest first.
+	SandboxQuestions []SandboxQuestion `json:"sandbox_questions,omitempty"`
 	// ParentID, SubtaskKey and ParentTitle mark a subtask: the task whose
 	// agent delegated it, so the board can draw it under that task. All are
 	// empty on a task nobody delegated (a follow-up is not a subtask).
@@ -2032,18 +2067,23 @@ type DashboardRun struct {
 	// the run predates permission modes, so the board can mark the runs that
 	// work unconfined (Full auto).
 	PermissionMode PermissionMode `json:"permission_mode,omitempty"`
+	// SandboxState is where the run works, as TaskView.SandboxState.
+	SandboxState string `json:"sandbox_state,omitempty"`
 }
 
 // Dashboard is the single overview payload.
 type Dashboard struct {
-	Counts       map[string]int `json:"counts"`
-	NeedsInput   []DashboardRun `json:"needs_input"`
-	Active       []DashboardRun `json:"active"`
-	RecentlyDone []DashboardRun `json:"recently_done"`
-	Queued       []TaskSummary  `json:"queued"`
-	RepoWarnings []RepoWarning  `json:"repo_warnings"`
-	Herdr        HerdrHealth    `json:"herdr"`
-	GeneratedAt  time.Time      `json:"generated_at"`
+	Counts map[string]int `json:"counts"`
+	// SandboxQuestions counts the tasks under NeedsInput that are at work, so
+	// not in Counts as waiting, and have a question of their sandbox.
+	SandboxQuestions int            `json:"sandbox_questions,omitempty"`
+	NeedsInput       []DashboardRun `json:"needs_input"`
+	Active           []DashboardRun `json:"active"`
+	RecentlyDone     []DashboardRun `json:"recently_done"`
+	Queued           []TaskSummary  `json:"queued"`
+	RepoWarnings     []RepoWarning  `json:"repo_warnings"`
+	Herdr            HerdrHealth    `json:"herdr"`
+	GeneratedAt      time.Time      `json:"generated_at"`
 	// ProposedLearnings counts agent-proposed memories and skills waiting for a
 	// human decision in the selected project. The rail uses it as an inbox
 	// badge; it is not part of the task lifecycle.
@@ -2244,6 +2284,21 @@ type Project struct {
 	// merged before it, nil for nothing.
 	CloseMergedTasks bool       `json:"close_merged_tasks"`
 	CloseMergedSince *time.Time `json:"close_merged_since,omitempty"`
+	// Sandbox starts every new run of the project from a sandbox recipe
+	// (SandboxRecipe); without it they run on the host. Whoever creates the
+	// project chooses, and an admin changes it by a route of its own
+	// (SandboxPlan): neither the project's other settings nor an agent do.
+	Sandbox bool `json:"sandbox"`
+	// SandboxSettings are the project's own hosts and limits in those
+	// recipes, set by the same route.
+	SandboxSettings SandboxSettings `json:"sandbox_settings"`
+	// SandboxPersonal gives the project's sandboxed tasks a read-only copy of
+	// the instructions and skills of the person Delta Agent runs as. Only an
+	// admin switches it, by a route of its own.
+	SandboxPersonal bool `json:"sandbox_personal"`
+	// HostNote is what an admin wrote about the project running on the host,
+	// nil for nothing. Only a move writes it (SandboxPlan).
+	HostNote *HostNote `json:"host_note,omitempty"`
 	// Git reports that the folder is a git checkout with a commit, so a new
 	// task there runs in its own worktree by default. API responses fill it
 	// from the folder each time (absent means no); it is never stored.
@@ -2688,12 +2743,34 @@ type Runner struct {
 	// VersionMismatch is set while a connected runner runs another
 	// version than the server.
 	VersionMismatch bool `json:"version_mismatch,omitempty"`
+	// Sandbox says whether a connected runner can start the sandbox of a
+	// project; nil while it has not said.
+	Sandbox *RunnerSandbox `json:"sandbox,omitempty"`
 	// Active counts its tasks holding a queue slot now; Tasks the tasks
 	// that have not ended.
 	Active    int       `json:"active"`
 	Tasks     int       `json:"tasks"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// What keeps a runner from starting a project's sandbox.
+const (
+	RunnerSandboxContainersOff = "containers_off" // [container] is off on the server
+	RunnerSandboxOldRunner     = "old_runner"
+	RunnerSandboxNoEngine      = "no_engine"
+)
+
+// RunnerSandbox is whether a runner can start the sandbox of a project. Engine
+// is the container engine that does it; otherwise Problem says what is missing:
+// containers_off, old_runner or no_engine.
+type RunnerSandbox struct {
+	Engine  string `json:"engine,omitempty"`
+	Problem string `json:"problem,omitempty"`
+	// Detail is what the runner said about its missing engine. Bubblewrap
+	// says that bubblewrap works there, which a runner does not use yet.
+	Detail     string `json:"detail,omitempty"`
+	Bubblewrap bool   `json:"bubblewrap,omitempty"`
 }
 
 // RunnerToken is a runner with its connect token, returned once when the

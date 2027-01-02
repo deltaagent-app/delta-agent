@@ -20,7 +20,7 @@ func TestProjectCRUDAndScopedLists(t *testing.T) {
 	dir := t.TempDir()
 
 	var created model.Project
-	code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{
+	code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"runs_in": "host",
 		"name": "Atlas", "path": dir,
 	}, &created)
 	if code != http.StatusCreated {
@@ -85,7 +85,7 @@ func TestProjectCRUDAndScopedLists(t *testing.T) {
 	}
 
 	// A second project sees none of it.
-	other, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{
+	other, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{RunsIn: "host",
 		Name: strPtr("Pulse"), Path: strPtr(t.TempDir()),
 	})
 	if err != nil {
@@ -105,7 +105,7 @@ func TestProjectCRUDAndScopedLists(t *testing.T) {
 func TestCreateProjectInANewFolder(t *testing.T) {
 	srv, _ := testServer(t)
 	path := filepath.Join(t.TempDir(), "atlas")
-	body := map[string]any{"name": "Atlas", "path": path, "new_folder": true}
+	body := map[string]any{"runs_in": "host", "name": "Atlas", "path": path, "new_folder": true}
 	var created model.Project
 	if code := doJSON(t, "POST", srv.URL+"/api/projects", body, &created); code != http.StatusCreated || created.Path != path {
 		t.Fatalf("create = %d %+v", code, created)
@@ -189,13 +189,13 @@ func TestFSBrowseListsDirectoriesOnly(t *testing.T) {
 
 func TestProjectImportEndpoint(t *testing.T) {
 	srv, orch := testServer(t)
-	source, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{
+	source, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{RunsIn: "host",
 		Name: strPtr("Atlas"), Path: strPtr(t.TempDir()),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{
+	target, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{RunsIn: "host",
 		Name: strPtr("Pulse"), Path: strPtr(t.TempDir()),
 	})
 	if err != nil {
@@ -232,7 +232,7 @@ func TestNewProjectShipsBuiltinSkills(t *testing.T) {
 	srv, _ := testServer(t)
 
 	var project model.Project
-	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{
+	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"runs_in": "host",
 		"name": "Atlas", "path": t.TempDir(),
 	}, &project); code != http.StatusCreated {
 		t.Fatalf("create project status = %d", code)
@@ -290,7 +290,7 @@ func strPtr(v string) *string { return &v }
 func TestProjectCostPolicyEndpoints(t *testing.T) {
 	srv, _ := testServer(t)
 	var project model.Project
-	if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]string{
+	if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]string{"runs_in": "host",
 		"name": "Budgeted", "path": t.TempDir(),
 	}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d", code)
@@ -366,7 +366,7 @@ func TestProjectContainerImageEndpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	var created model.Project
-	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"path": dir}, &created); code != http.StatusCreated {
+	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"runs_in": "host", "path": dir}, &created); code != http.StatusCreated {
 		t.Fatalf("create status = %d", code)
 	}
 	if created.ContainerImageSource != "auto" {
@@ -394,7 +394,7 @@ func TestProjectContainerImageEndpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	var notedProject model.Project
-	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"path": noted}, &notedProject); code != http.StatusCreated {
+	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"runs_in": "host", "path": noted}, &notedProject); code != http.StatusCreated {
 		t.Fatalf("noted project status = %d", code)
 	}
 	var notedImage model.ProjectContainerImage

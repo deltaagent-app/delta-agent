@@ -36,8 +36,10 @@ import { SwitchTaskDialog } from "../components/SwitchTaskDialog";
 import { FirstTaskGuide } from "../components/FirstTaskGuide";
 import { EmptyState } from "../components/EmptyState";
 import { AgentFinishNote } from "../components/AgentFinishNote";
+import { KeptCommitsNote } from "../components/KeptCommits";
 import { MergeNote, changeKeepOpen } from "../components/MergeNote";
 import { RubricReview, rubricProgress } from "../components/RubricReview";
+import { SandboxAsk } from "../components/SandboxQuestions";
 import { SecretConsent, SecretRequestsPanel } from "../components/SecretRequests";
 import { ChecksPanel, checksNeedingAttention } from "../components/ChecksPanel";
 import { TaskChanges } from "../components/TaskChanges";
@@ -49,6 +51,8 @@ import {
   type DetailTab,
   type HeaderActionKey,
 } from "./taskDetail/actions";
+import { pendingQuestions } from "../lib/sandboxAsk";
+import { HostPanel, SandboxPanel } from "./taskDetail/SandboxPanel";
 import { handbackHandlers, taskActionHandlers } from "./taskDetail/handlers";
 import {
   prefersReducedMotion,
@@ -221,8 +225,8 @@ export function TaskDetail({
   }, [location.hash]);
   useApprovalFocus({
     approvalHash: location.hash === "#approval",
-    heldNow: task?.status === "needs_input",
-    approvalDialog: task?.dialog?.id ?? "",
+    heldNow: task?.status === "needs_input" || Boolean(task?.pending_sandbox_questions),
+    approvalDialog: task?.dialog?.id ?? task?.sandbox_questions?.[0]?.id ?? "",
     tab,
     setTab,
   });
@@ -589,6 +593,8 @@ export function TaskDetail({
         />
       ) : null}
       <RunPanel task={task} />
+      {task.sandbox_state === "host" ? <HostPanel note={task.host_note} /> : null}
+      {task.run?.sandbox ? <SandboxPanel recipe={task.run.sandbox} questions={task.sandbox_questions} /> : null}
       <TimelinePanel timeline={timeline} />
       {proposedLearnings.length ? (
         <LearningsPanel learnings={proposedLearnings} onChanged={refreshLearnings} />
@@ -738,6 +744,8 @@ export function TaskDetail({
               {!wide && !phone && task.rubric?.length ? (
                 <RubricReview task={task} onUpdated={setTask} variant="bar" />
               ) : null}
+              <KeptCommitsNote task={task} operates={operates} onChanged={setTask} />
+              <SandboxAsk questions={pendingQuestions(task, operates)} onChanged={refresh} />
               {admin ? <SecretConsent requests={task.secret_requests} onChanged={refresh} /> : null}
               {!operates ? (
                 <p className="read-only-note" role="note">

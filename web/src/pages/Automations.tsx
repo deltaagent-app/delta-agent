@@ -34,7 +34,7 @@ import {
 import { notifySchedulesChanged } from "../lib/scheduleEvents";
 import { Link, useLocation } from "../lib/router";
 import { AgentBadge } from "../components/AgentBadge";
-import { PermissionModeChip } from "../components/PermissionModeField";
+import { PermissionModeChip, useProjectSandboxed } from "../components/PermissionModeField";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
@@ -187,6 +187,7 @@ function ScheduleCard({
   onDelete: () => void;
 }): ReactNode {
   const operates = canOperate(useViewer().role);
+  const sandboxed = useProjectSandboxed();
   const next = schedule.enabled
     ? schedule.next_run_at
       ? formatCountdown(schedule.next_run_at, now)
@@ -284,7 +285,7 @@ function ScheduleCard({
               {schedule.repo_path ? repoName(schedule.repo_path) : t("automations.card.noRepository")}
             </span>
             {schedule.worktree ? <span className="schedule-fact__muted">{t("automations.card.ownWorktree")}</span> : null}
-            <PermissionModeChip mode={schedule.permission_mode} />
+            <PermissionModeChip mode={schedule.permission_mode} sandboxed={sandboxed} />
           </dd>
         </div>
       </dl>

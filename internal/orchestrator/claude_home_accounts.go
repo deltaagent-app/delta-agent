@@ -12,14 +12,17 @@ import (
 	"deltaagent.app/delta-agent/internal/agentcheck"
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/taskhome"
 	"deltaagent.app/delta-agent/internal/transcript"
 )
 
-// A container and the agent user have one home, whose ~/.claude is one Claude
-// sign-in. An added account signs in beside it, in a folder of its own:
-// <home>/.claude-accounts/<account id>, which `delta-agent container login
-// claude --account` and `delta-agent agent-user login --account` make. A run
-// of the account gets it as CLAUDE_CONFIG_DIR.
+// A container, the agent user and the sandbox's Claude tasks have one home,
+// whose ~/.claude is one Claude sign-in. An added account signs in beside it,
+// in a folder of its own: <home>/.claude-accounts/<account id>, which
+// `delta-agent container login claude --account` (with --sandbox for the
+// sandbox) and `delta-agent agent-user login --account` make. A run of the
+// account gets it as CLAUDE_CONFIG_DIR. A task with a home of its own has no
+// such folder: Delta Agent holds its sign-in.
 //
 // The folder's projects is a link to ~/.claude/projects, so every conversation
 // stays in one place: a session started before the account had a folder can be
@@ -28,7 +31,7 @@ import (
 // An account without such a folder uses the home's sign-in, as before, unless
 // Delta Agent deleted the token it held for it: falling back then would move
 // its runs to another account.
-const claudeHomeAccountsName = ".claude-accounts"
+const claudeHomeAccountsName = taskhome.ClaudeAccountsName
 
 // ClaudeHomeLoginScript signs Claude Code in for the account $1 in the home it
 // runs in, in the account's own folder. Claude Code starts so that it can show
@@ -55,7 +58,7 @@ func (o *Orchestrator) claudeHomeAccount(ctx context.Context, h *host, account s
 	if h == nil {
 		return "", nil
 	}
-	dir := claudeHomeAccountDir(h.rebase(o.agentReadHome()), account)
+	dir := claudeHomeAccountDir(h.readHome(), account)
 	if dir == "" {
 		return "", nil
 	}
@@ -69,27 +72,31 @@ func (o *Orchestrator) claudeHomeAccount(ctx context.Context, h *host, account s
 	return dir, nil
 }
 
-// claudeHomeDirOn is the Claude folder a run of account uses in a container's
-// or the agent user's home on h, as the server reads it.
+// claudeHomeDirOn is the Claude folder a run of account uses in the home that
+// runs have on h (host.readHome), as the server reads it.
 func (o *Orchestrator) claudeHomeDirOn(ctx context.Context, h *host, account string) string {
 	if dir, err := o.claudeHomeAccount(ctx, h, account); err == nil && dir != "" {
 		return dir
 	}
-	return filepath.Join(h.rebase(o.agentReadHome()), ".claude")
+	return filepath.Join(h.readHome(), ".claude")
 }
 
-// claudeHomeAccountEnv is the CLAUDE_CONFIG_DIR of a run in a container or as
-// the agent user, as the agent sees it: the account's folder there, or "" for
+// claudeHomeAccountEnv is the CLAUDE_CONFIG_DIR of a run in a container, in the
+// sandbox or as the agent user, as the agent sees it: the account's folder there, or "" for
 // the home's own ~/.claude. It fails for an account whose stored token was
 // deleted and that has neither a folder nor another held sign-in.
 func (o *Orchestrator) claudeHomeAccountEnv(ctx context.Context, h *host, task model.Task, run model.Run, held bool) (string, error) {
 	account := claudeAccountID(task)
-	if h == nil || o.agentReadHome() == "" || account == DefaultClaudeAccountID || !runsOnClaudeAccount(run.AgentKind, task.AgentModel) {
+	if h == nil || h.readHome() == "" || account == DefaultClaudeAccountID || !runsOnClaudeAccount(run.AgentKind, task.AgentModel) {
 		return "", nil
 	}
 	dir, err := o.claudeHomeAccount(ctx, h, account)
 	if err != nil {
 		return "", err
+	}
+	if dir != "" && h.home != "" {
+		// The sandbox's homes are at the same path inside.
+		return dir, nil
 	}
 	if dir != "" {
 		return o.agentSidePathOn(ctx, h, dir), nil
@@ -104,7 +111,7 @@ func (o *Orchestrator) claudeHomeAccountEnv(ctx context.Context, h *host, task m
 	if removed {
 		return "", fmt.Errorf("Delta Agent no longer stores a token for Claude account %s, and the account is not signed in where this task runs: "+
 			"run `%s` there, or store an API key under Settings › Subscriptions › Advanced",
-			account, claudeLoginCommand(*o.conf(), account, task.AgentConfigDir))
+			account, o.claudeLoginCommandOn(h, account, task.AgentConfigDir))
 	}
 	return "", nil
 }
@@ -118,12 +125,12 @@ func inClaudeHomeAccounts(dir string) bool {
 // claudeEnvDirOn is the CLAUDE_CONFIG_DIR dir of a run on h as the server
 // reads it: the agent user's home is read through its view.
 func (o *Orchestrator) claudeEnvDirOn(h *host, dir string) string {
-	home := o.agentReadHome()
+	if h == nil {
+		h = o.localHost()
+	}
+	home := h.readHome()
 	if home == "" || !inClaudeHomeAccounts(dir) {
 		return dir
-	}
-	if h != nil {
-		home = h.rebase(home)
 	}
 	return filepath.Join(home, claudeHomeAccountsName, filepath.Base(dir))
 }
@@ -132,6 +139,19 @@ func (o *Orchestrator) claudeEnvDirOn(h *host, dir string) string {
 // run in a terminal there. configDir is the account's folder on the host.
 func claudeLoginCommand(cfg config.Config, account, configDir string) string {
 	return claudeLoginCommandIn(cfg, claudeActiveRuntime(cfg), account, configDir)
+}
+
+// claudeLoginCommandOn is claudeLoginCommand for the home that runs have on h:
+// one of the sandbox signs in with a command of its own.
+func (o *Orchestrator) claudeLoginCommandOn(h *host, account, configDir string) string {
+	if h == nil || h.home == "" {
+		return claudeLoginCommand(*o.conf(), account, configDir)
+	}
+	signedOut := taskhome.NoSignInError{Agent: transcript.AgentClaude, Account: account}
+	if h.remote() {
+		signedOut.DataDir = h.dataDir()
+	}
+	return signedOut.Command()
 }
 
 // claudeActiveRuntime is the runtime new runs start in.
@@ -195,7 +215,8 @@ func (o *Orchestrator) adoptClaudeFolder(ctx context.Context, task *model.Task, 
 		return nil
 	}
 	for _, run := range runs {
-		if run.AgentKind != transcript.AgentClaude || run.AgentSessionID == "" {
+		if run.AgentKind != transcript.AgentClaude || run.AgentSessionID == "" || run.Sandbox != nil {
+			// The sandbox keeps its conversations in its own home.
 			continue
 		}
 		if run.AgentAccount != "" && run.AgentAccount != account {

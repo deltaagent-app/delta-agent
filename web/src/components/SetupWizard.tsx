@@ -18,6 +18,7 @@ import {
   type ModuleKey,
   type PermissionMode,
   type Project,
+  type SandboxState,
   type RuntimeBackend,
   type SetupAccess,
   type SetupAgent,
@@ -64,6 +65,7 @@ import {
 import { HerdrInstallLink } from "./HerdrProblem";
 import { Icon } from "./Icon";
 import { PermissionModeField } from "./PermissionModeField";
+import { RunsInField, focusRunsIn } from "./RunsInField";
 import { Skeleton } from "./Skeleton";
 import { StatusPill } from "./StatusPill";
 
@@ -927,7 +929,6 @@ function RuntimeStep(props: StepProps): ReactNode {
 
 function SecurityStep(props: StepProps): ReactNode {
   const { status, settings, onSettings, next, back } = props;
-  const setup = useSetup();
   const { project, reload } = useProject();
   const access = status?.access;
   const worktrees = settings?.editable?.["git.worktrees"];
@@ -937,7 +938,7 @@ function SecurityStep(props: StepProps): ReactNode {
   const [error, setError] = useState<string | null>(null);
   const [tokenDialog, setTokenDialog] = useState(false);
   const viewer = useViewer();
-  const storedMode = project?.permission_mode ?? setup.permissionMode ?? "cli";
+  const storedMode = project?.permission_mode ?? "cli";
   const chosenMode = mode ?? storedMode;
   const chosenWorktrees = worktreesOn ?? worktrees?.value ?? settings?.worktrees_enabled ?? true;
 
@@ -949,13 +950,9 @@ function SecurityStep(props: StepProps): ReactNode {
       if (worktrees && worktreesOn !== null && worktreesOn !== worktrees.value) {
         onSettings(await updateSettings({ "git.worktrees": worktreesOn }));
       }
-      if (mode && mode !== storedMode) {
-        if (project) {
-          await updateProject(project.id, { permission_mode: mode });
-          await reload();
-        } else {
-          setup.updateSetup({ permissionMode: mode });
-        }
+      if (project && mode && mode !== storedMode) {
+        await updateProject(project.id, { permission_mode: mode });
+        await reload();
       }
       setMode(null);
       setWorktreesOn(null);
@@ -1023,24 +1020,22 @@ function SecurityStep(props: StepProps): ReactNode {
 
       {access ? <RemoteAccessFacts access={access} /> : null}
 
-      <h2 className="wizard__subhead">{t("setupWizard.security.permissions")}</h2>
-      <PermissionModeField
-        label={
-          project
-            ? t("setupWizard.security.permissions.labelProject", { project: project.name })
-            : t("setupWizard.security.permissions.label")
-        }
-        value={chosenMode}
-        onChange={(next) => {
-          if (next) setMode(next);
-        }}
-        disabled={saving}
-        note={
-          project
-            ? t("setupWizard.security.permissions.noteProject")
-            : t("setupWizard.security.permissions.note")
-        }
-      />
+      {/* What a mode means depends on sandbox or host, so a project that is still to come gets it there. */}
+      {project ? (
+        <>
+          <h2 className="wizard__subhead">{t("setupWizard.security.permissions")}</h2>
+          <PermissionModeField
+            label={t("setupWizard.security.permissions.labelProject", { project: project.name })}
+            value={chosenMode}
+            onChange={(next) => {
+              if (next) setMode(next);
+            }}
+            sandboxed={project.sandbox}
+            disabled={saving}
+            note={t("setupWizard.security.permissions.noteProject")}
+          />
+        </>
+      ) : null}
 
       <h2 className="wizard__subhead">{t("setupWizard.security.worktrees")}</h2>
       {worktrees ? (
@@ -1171,6 +1166,10 @@ function ProjectStep(props: StepProps): ReactNode {
   const [browsing, setBrowsing] = useState<"path" | "parent" | null>(null);
   const [busy, setBusy] = useState<"clone" | "create" | "sample" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [runsIn, setRunsIn] = useState<SandboxState | "">("");
+  const [missing, setMissing] = useState(false);
+  const runsInRef = useRef<HTMLDivElement>(null);
+  const permissionMode = setup.permissionMode ?? "cli";
   const clone = useCloneJob();
   const updateDraft = useCallback((update: (current: CloneDraft) => CloneDraft) => {
     setDraft(update);
@@ -1187,11 +1186,11 @@ function ProjectStep(props: StepProps): ReactNode {
     next();
   };
 
-  const createSample = async () => {
+  const createSample = async (place: SandboxState) => {
     setBusy("sample");
     try {
       await created(
-        await createSampleProject(setup.permissionMode ? { permission_mode: setup.permissionMode } : {}),
+        await createSampleProject({ runs_in: place, permission_mode: permissionMode }),
       );
     } catch (failure) {
       setError(errorMessage(failure));
@@ -1203,20 +1202,30 @@ function ProjectStep(props: StepProps): ReactNode {
   const create = async () => {
     if (busy) return;
     setError(null);
+    if (source === "clone" && !draft.url.trim()) {
+      setError(t("setupWizard.project.error.url"));
+      return;
+    }
+    if (source === "folder" && !path.trim()) {
+      setError(t("setupWizard.project.error.folder"));
+      setBrowsing("path");
+      return;
+    }
+    setMissing(!runsIn);
+    if (!runsIn) {
+      focusRunsIn(runsInRef);
+      return;
+    }
     if (source === "sample") {
-      await createSample();
+      await createSample(runsIn);
       return;
     }
     let target = path.trim();
     let suggestedName = target.split("/").filter(Boolean).pop() ?? "";
     if (source === "clone") {
-      if (!draft.url.trim()) {
-        setError(t("setupWizard.project.error.url"));
-        return;
-      }
       setBusy("clone");
       try {
-        const cloned = await clone.run(cloneInput(draft));
+        const cloned = await clone.run(cloneInput(draft, runsIn));
         target = cloned.path;
         suggestedName = cloned.name;
         // A retry after a failed create reuses the clone.
@@ -1229,10 +1238,6 @@ function ProjectStep(props: StepProps): ReactNode {
         setBusy(null);
         return;
       }
-    } else if (!target) {
-      setError(t("setupWizard.project.error.folder"));
-      setBrowsing("path");
-      return;
     }
     setBusy("create");
     try {
@@ -1240,7 +1245,8 @@ function ProjectStep(props: StepProps): ReactNode {
         await createProject({
           name: name.trim() || suggestedName || undefined,
           path: target,
-          ...(setup.permissionMode ? { permission_mode: setup.permissionMode } : {}),
+          runs_in: runsIn,
+          permission_mode: permissionMode,
         }),
       );
     } catch (failure) {
@@ -1339,6 +1345,28 @@ function ProjectStep(props: StepProps): ReactNode {
             isDisabled={busy !== null}
           />
         ) : null}
+        <RunsInField
+          value={runsIn}
+          onChange={(next) => {
+            setRunsIn(next);
+            setError(null);
+          }}
+          missing={missing}
+          disabled={busy !== null}
+          fieldRef={runsInRef}
+        />
+        {runsIn ? (
+          <PermissionModeField
+            label={t("setupWizard.security.permissions.label")}
+            value={permissionMode}
+            onChange={(next) => {
+              if (next) setup.updateSetup({ permissionMode: next });
+            }}
+            sandboxed={runsIn === "sandbox"}
+            disabled={busy !== null}
+            note={t("setupWizard.security.permissions.note")}
+          />
+        ) : null}
         {busy === "clone" && clone.job ? (
           <>
             <CloneProgress job={clone.job} />
@@ -1377,7 +1405,9 @@ function ProjectStep(props: StepProps): ReactNode {
               ? t("setupWizard.project.submit.cloning")
               : busy === "create" || busy === "sample"
                 ? t("common.creating")
-                : source === "clone"
+                : !runsIn
+                  ? t("runsIn.submit")
+                  : source === "clone"
                   ? t("setupWizard.project.submit.clone")
                   : source === "sample"
                     ? t("setupWizard.project.submit.sample")

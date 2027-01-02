@@ -19,6 +19,22 @@ func TestParseFolderTrustAgyFixtures(t *testing.T) {
 	}
 }
 
+func TestParseFolderTrustInTheSandbox(t *testing.T) {
+	for _, want := range []struct {
+		agent, fixture string
+		trust          FolderTrust
+	}{
+		{"claude", "claude_trust", FolderTrust{Path: "/home/dev/sandbox", Allow: 1}},
+		{"claude", "claude_358_trust", FolderTrust{Path: "/tmp/platform-smoke-Ab12Cd/data/worktrees/tsk_abcdefghijklmnop", Allow: 1}},
+		{"codex", "codex_trust", FolderTrust{Path: "/home/dev/sandbox4", Allow: 0}},
+	} {
+		d := Parse(want.agent, fixture(t, want.fixture))
+		if got := ParseFolderTrust(want.agent, d); got == nil || *got != want.trust {
+			t.Errorf("%s: %+v, want %+v (dialog %+v)", want.fixture, got, want.trust, d)
+		}
+	}
+}
+
 func TestParseFolderTrustRejects(t *testing.T) {
 	valid := Parse("agy", fixture(t, "agy_trust"))
 	if valid == nil {
@@ -37,8 +53,8 @@ func TestParseFolderTrustRejects(t *testing.T) {
 		d     *model.Dialog
 	}{
 		{"nil dialog", "agy", nil},
-		{"claude trust", "claude", Parse("claude", fixture(t, "claude_trust"))},
-		{"codex trust", "codex", Parse("codex", fixture(t, "codex_trust"))},
+		{"codex trust of the whole repository", "codex", Parse("codex", fixture(t, "codex_179_trust"))},
+		{"codex trust for another agent", "claude", Parse("codex", fixture(t, "codex_trust"))},
 		{"agy question", "agy", Parse("agy", fixture(t, "agy_question_single"))},
 		{"wrong title", "agy", clone(func(d *model.Dialog) { d.Title = "Other" })},
 		{"wrong question", "agy", clone(func(d *model.Dialog) { d.Question = "Trust?" })},

@@ -33,6 +33,7 @@ import (
 	"deltaagent.app/delta-agent/internal/scratchpad"
 	"deltaagent.app/delta-agent/internal/skillrepo"
 	"deltaagent.app/delta-agent/internal/store"
+	"deltaagent.app/delta-agent/internal/taskhome"
 	"deltaagent.app/delta-agent/internal/transcript"
 	"deltaagent.app/delta-agent/internal/worktree"
 )
@@ -151,6 +152,8 @@ type Orchestrator struct {
 	h          atomic.Pointer[herdr.Client]
 	// guard records the repositories tasks started with (gitguard.go).
 	guard *gitguard.Store
+	// taskGits are the tasks' own Git folders (task_commits.go).
+	taskGits taskGits
 	// router routes terminal calls to this machine's runtime or a remote
 	// runner's by the id they name (runtime_router.go); client() returns it.
 	router runtimeRouter
@@ -228,6 +231,9 @@ type Orchestrator struct {
 	// can wait for them, and a test before it changes the checkout.
 	branchRefreshWG sync.WaitGroup
 	byPane          map[string]string // paneID -> taskID
+	// toolHomes are the homes of their own, by task, that the last sweep of
+	// record folders read on each machine (claude_tool_hook.go).
+	toolHomes map[string]map[string]string
 	// serverWatches is the sweep's view of each live run's agent server
 	// (taskID -> watch), touched only by a sweep pass. serverProbe
 	// replaces herdr in a test; its zero value asks herdr.
@@ -287,8 +293,16 @@ type Orchestrator struct {
 	// Its lock is a leaf and is never held while reading the source.
 	usage usageGate
 
+	// tools are the calls of sandboxed runs to MCP servers (tool_gateway.go).
+	// toolTransport replaces the network to those servers in a test.
+	tools         toolGateways
+	toolTransport http.RoundTripper
+
 	// forgeTransport is nil outside recorded-response tests.
 	forgeTransport http.RoundTripper
+	// opencodeHomes holds one place per home OpenCode's own commands run in
+	// (takeOpenCodeHome).
+	opencodeHomes sync.Map
 	// prStatus caches the pull and merge request statuses read from gh,
 	// glab and az (see pullrequests.go). Its lock is a leaf.
 	prStatus     prStatusCache
@@ -555,6 +569,9 @@ type Orchestrator struct {
 	claudeManagedDir string
 	// opencodeAPI replaces `opencode api` in tests. Nil runs the binary.
 	opencodeAPI opencodeAPIFunc
+	// openCodeVersion replaces `opencode --version` in tests, asked after a
+	// command of OpenCode failed.
+	openCodeVersion func(ctx context.Context, h *host, dir string) ([]byte, error)
 	// agyModelsCommand replaces `agy models` in tests. Nil runs the binary in
 	// the agents' environment.
 	agyModelsCommand agyModelsFunc
@@ -579,6 +596,9 @@ type Orchestrator struct {
 	// ctr caches the container runtime and serialises image builds when
 	// [container] is enabled (container.go).
 	ctr containerState
+	// asks are the questions of sandboxed runs to a person
+	// (sandbox_questions.go).
+	asks sandboxAsks
 
 	// scratchpadClean, when set, replaces scratchpadCleaner's choice of
 	// cleaner. The function seam keeps lifecycle tests away from the host's
@@ -802,6 +822,7 @@ func New(d Deps) *Orchestrator {
 	// The file is the base; stored overrides are layered on it before any
 	// loop starts, so the first queue pass already sees them.
 	o.loadSettings(d.Config, d.Settings)
+	taskhome.Confine(o.conf().Storage.DataDir)
 	o.initReleaseState()
 	o.registerCustomAdapters()
 	if err := o.loadCustomConnectionCatalog(d.Config.Connections.CatalogFile); err != nil {
@@ -1092,6 +1113,9 @@ func (o *Orchestrator) Close() {
 	case <-drainTimer.C:
 		o.log.Warn("shutdown: start attempts or Agent turns did not drain", "grace", ShutdownGrace.String())
 	}
+	// End the links with MCP servers, and the programs behind them, while the
+	// container engine is still there to remove them.
+	o.closeTools()
 	// Kill running checks and record them as interrupted.
 	o.checks.close()
 	// Stop serving the run gateways; their folders stay for the next
@@ -1215,23 +1239,39 @@ func (o *Orchestrator) transitionIf(taskID string, ts model.TaskStatus, rs model
 			o.cancelChecks(taskID, checksLeftCause(ts))
 		}
 	}
-	// Counted under o.mu, so Close either waits for the read or none starts.
-	refreshBranch := err == nil && prev.Active() && !ts.Active() && !o.closed
-	if refreshBranch {
+	// Counted under o.mu, so Close either waits for the work or none starts, and
+	// whoever sees the new status finds the work that goes with it.
+	settles := err == nil && !ts.Active() && ts != prev && !o.closed
+	if settles {
 		o.branchRefreshWG.Add(1)
 	}
 	o.mu.Unlock()
 	if paneID != "" {
 		o.unsubscribePane(paneID)
 	}
+	// The agent's commits come first: the checks, the branch and the lookup of
+	// its request read the repository.
+	taken := make(chan struct{})
 	if checkGen != 0 {
-		go o.startReviewChecks(taskID, checkGen)
+		go func() {
+			<-taken
+			o.startReviewChecks(taskID, checkGen)
+		}()
 	}
-	if refreshBranch {
-		// The agent's turn ended: the branch its shared checkout has checked
-		// out now is the one its work is on (it may have switched).
+	if !settles {
+		close(taken)
+	} else {
 		go func() {
 			defer o.branchRefreshWG.Done()
+			o.takeEndedTurn(taskID)
+			close(taken)
+			// An answer that came during the turn.
+			o.tellAnswers(o.schedCtx, taskID)
+			if !prev.Active() {
+				return // background work ended, or the agent did after its turn
+			}
+			// The agent's turn ended: the branch its shared checkout has checked
+			// out now is the one its work is on (it may have switched).
 			o.refreshCheckoutBranch(taskID, runID)
 			if question {
 				return

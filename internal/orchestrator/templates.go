@@ -99,7 +99,7 @@ func (o *Orchestrator) CreateTemplateAs(ctx context.Context, c Caller, projectID
 	if t.RepoPath == "" && project != nil {
 		t.RepoPath = project.Path
 	}
-	if t.PermissionMode, err = o.libraryPermission(ctx, c, "template", t.AgentKind, "", in.PermissionMode, true); err != nil {
+	if t.PermissionMode, err = o.libraryPermission(ctx, c, "template", t.ProjectID, t.AgentKind, "", in.PermissionMode, true); err != nil {
 		return nil, err
 	}
 	if err := o.validateTemplate(ctx, &t, true); err != nil {
@@ -160,7 +160,7 @@ func (o *Orchestrator) UpdateTemplateAs(ctx context.Context, c Caller, id string
 	if in.Worktree != nil {
 		t.Worktree = *in.Worktree
 	}
-	if t.PermissionMode, err = o.libraryPermission(ctx, c, "template", t.AgentKind, t.PermissionMode, in.PermissionMode, false); err != nil {
+	if t.PermissionMode, err = o.libraryPermission(ctx, c, "template", t.ProjectID, t.AgentKind, t.PermissionMode, in.PermissionMode, false); err != nil {
 		return nil, err
 	}
 	t.RepoPath = expandTemplateRepo(t.RepoPath)

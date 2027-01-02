@@ -67,6 +67,22 @@ func (o *Orchestrator) runnerContainerPolicy(h *host) runnerapi.ContainerPolicy 
 	return p
 }
 
+// runnerRecipePolicy is runnerContainerPolicy for a run that started from
+// recipe: its network, hosts and limits. A nil
+// recipe changes nothing.
+func (o *Orchestrator) runnerRecipePolicy(h *host, recipe *model.SandboxRecipe) runnerapi.ContainerPolicy {
+	p := o.runnerContainerPolicy(h)
+	if recipe == nil {
+		return p
+	}
+	var limits container.Spec
+	recipeLimits(&limits, recipe)
+	p.Network, _ = recipeNetwork(recipe)
+	p.Allow, p.CPUs = recipe.Hosts.List, limits.CPUs
+	p.Memory, p.MemoryReservation, p.MemorySwap = limits.Memory, limits.MemoryReservation, limits.MemorySwap
+	return p
+}
+
 // runnerContainerImage names task's project image on its runner: the
 // project's settings and the task's checkout there.
 func (o *Orchestrator) runnerContainerImage(ctx context.Context, task model.Task) (runnerapi.ContainerImage, error) {
@@ -92,6 +108,15 @@ func (o *Orchestrator) prepareRunnerContainerScope(ctx context.Context, h *host,
 	if !runnerContainers(h) {
 		return nil, runnerUnsupported("container isolation on a runner of an older build: update the runner")
 	}
+	if run.Sandbox != nil && !runnerSandbox(h.rc.hello) {
+		return nil, errSandboxOldRunner
+	}
+	if !runnerMakesHome(h.rc.hello, run.Sandbox.HomeShared()) {
+		return nil, errTaskHomeOldRunner
+	}
+	if !runnerHoldsSearch(h.rc.hello.Has, run.AgentKind, run.Sandbox) {
+		return nil, errSandboxSearchOldRunner
+	}
 	binary := filepath.Base(o.agentBinary(run.AgentKind))
 	if binary == "" || binary == "." || binary == string(os.PathSeparator) {
 		return nil, fmt.Errorf("agent binary %q has no name", o.agentBinary(run.AgentKind))
@@ -100,11 +125,16 @@ func (o *Orchestrator) prepareRunnerContainerScope(ctx context.Context, h *host,
 	if err != nil {
 		return nil, err
 	}
-	policy := o.runnerContainerPolicy(h)
+	own, err := o.taskGitSpec(ctx, h, task, run)
+	if err != nil {
+		return nil, err
+	}
+	defer o.lockTaskGit(task.ID)()
+	policy := o.runnerRecipePolicy(h, run.Sandbox)
 	name := containerName(run.ID)
 	req := runnerapi.ContainerPrepareRequest{
 		Policy: policy, Image: img, TaskID: task.ID, RunID: run.ID, AgentKind: run.AgentKind,
-		Cwd: filepath.Clean(workspaceCwd(task, run)), Name: name,
+		Account: sandboxAccount(task, run), Cwd: filepath.Clean(workspaceCwd(task, run)), Name: name,
 		Labels: map[string]string{
 			containerLabelInstance: policy.Instance,
 			"dev.platform.task":    task.ID,
@@ -114,6 +144,7 @@ func (o *Orchestrator) prepareRunnerContainerScope(ctx context.Context, h *host,
 		},
 		Env:       append(append([]string(nil), agentKeepEnv...), "CLAUDE_CODE_TMPDIR=/var/tmp"),
 		Sandboxed: o.runCLISandboxed(run),
+		Recipe:    run.Sandbox, TargetBranch: own.Target,
 		StdinOnly: run.Transport != "",
 	}
 	if task.ProjectID != "" {
@@ -123,6 +154,11 @@ func (o *Orchestrator) prepareRunnerContainerScope(ctx context.Context, h *host,
 	if err := h.call(ctx, runnerContainerPrepareTimeout, runnerapi.PathContainerPrepare, req, &out); err != nil {
 		return nil, err
 	}
+	if run.Sandbox.ApartHome() && filepath.Clean(out.Home) != h.home {
+		// The server would read and write another home than the agent's.
+		return nil, fmt.Errorf("the runner made the task's home at %q, not at %q", out.Home, h.home)
+	}
+	o.notePersonalSkipped(ctx, task.ID, run.ID, out.PersonalSkipped)
 	dir := filepath.Join(h.dataDir(), taskScopeRootName, fsSafe(task.ID), "bin")
 	linkDir := filepath.Join(dir, ".container")
 	if err := h.mkdirAll(ctx, linkDir, 0o700); err != nil {
@@ -144,6 +180,10 @@ func (o *Orchestrator) prepareRunnerContainerScope(ctx context.Context, h *host,
 		Plan:      imagePlanOf(out.Plan),
 		ProjectID: task.ProjectID, SandboxProfile: out.SandboxProfile, Agent: run.AgentKind, Binary: binary,
 		Runner: h, RunnerImage: img, RunnerGateway: out.Gateway, RunnerRelay: out.Relay,
+		Recipe: run.Sandbox,
+	}
+	if run.Sandbox != nil && !out.Gateway {
+		return nil, errors.New("the runner opened no gateway for the sandbox")
 	}
 	if out.Gateway {
 		launch.APIURL = container.GatewayURL()
@@ -255,13 +295,20 @@ func (o *Orchestrator) runInRunnerContainer(ctx context.Context, h *host, dir st
 	if !runnerContainers(h) {
 		return nil, runnerUnsupported("container isolation on a runner of an older build: update the runner")
 	}
-	return o.runnerContainerOnce(ctx, h, runnerapi.ContainerRunRequest{Dir: dir, Argv: argv}, opencodeContainerAPITimeout)
+	req := runnerapi.ContainerRunRequest{Dir: dir, Argv: argv}
+	if h.home != "" {
+		req.Policy = o.runnerContainerPolicy(h)
+		req.Policy.Home = h.home
+	}
+	return o.runnerContainerOnce(ctx, h, req, opencodeContainerAPITimeout)
 }
 
 // runnerContainerOnce runs req on the runner h within limit, with the
-// policy and the logins its image may need.
+// logins its image may need, and the server's policy unless req has one.
 func (o *Orchestrator) runnerContainerOnce(ctx context.Context, h *host, req runnerapi.ContainerRunRequest, limit time.Duration) ([]byte, error) {
-	req.Policy = o.runnerContainerPolicy(h)
+	if req.Policy.Home == "" {
+		req.Policy = o.runnerContainerPolicy(h)
+	}
 	req.TimeoutMS = limit.Milliseconds()
 	if req.Image.ProjectID != "" {
 		logins, err := o.runnerRegistryCredentials(ctx, req.Image.ProjectID)
@@ -296,7 +343,8 @@ func (o *Orchestrator) ensureRunnerContainerGateway(ctx context.Context, taskID,
 	if !l.RunnerGateway {
 		return nil
 	}
-	network := o.conf().Container.Network
+	policy := o.runnerRecipePolicy(l.Runner, l.Recipe)
+	network := policy.Network
 	relay := l.RunnerRelay != ""
 	key := "gateway\x00" + l.Runner.runnerID() + "\x00" + l.Runtime.Binary + "\x00" + l.Plan.Image + "\x00" + network
 	if !relay {
@@ -310,7 +358,7 @@ func (o *Orchestrator) ensureRunnerContainerGateway(ctx context.Context, taskID,
 	// The call's bound leaves room for an image build, which the relay's
 	// (the instance's image) may need first.
 	_, err := o.runnerContainerOnce(ctx, l.Runner, runnerapi.ContainerRunRequest{
-		Image: l.RunnerImage, Argv: container.GatewayProbe(), GatewayRun: runID,
+		Policy: policy, Image: l.RunnerImage, Argv: container.GatewayProbe(), GatewayRun: runID,
 	}, gatewayProbeTimeout)
 	if err == nil {
 		if !relay {
@@ -339,9 +387,13 @@ func (o *Orchestrator) admitRunnerGatewayToken(ctx context.Context, task model.T
 	if l == nil || l.Runner == nil || !l.RunnerGateway {
 		return nil
 	}
+	opened, err := o.openedHosts(ctx, run.ID)
+	if err != nil {
+		return err
+	}
 	req := runnerapi.ContainerGatewayRequest{
-		Policy: o.runnerContainerPolicy(l.Runner), TaskID: task.ID, RunID: run.ID,
-		AgentKind: run.AgentKind, TokenSHA256: hashRunToken(token),
+		Policy: o.runnerRecipePolicy(l.Runner, run.Sandbox), TaskID: task.ID, RunID: run.ID,
+		AgentKind: run.AgentKind, TokenSHA256: hashRunToken(token), Recipe: run.Sandbox, Opened: opened,
 	}
 	return l.Runner.call(ctx, runnerCallTimeout, runnerapi.PathContainerGateway, req, nil)
 }
@@ -439,6 +491,12 @@ func (o *Orchestrator) sweepRunnerContainersOn(ctx context.Context, h *host) {
 			}
 			continue
 		}
+		if container.IsCheckGatewayKey(key) {
+			if !o.checkGatewayLive(key) {
+				stale.Gateways = append(stale.Gateways, key)
+			}
+			continue
+		}
 		run, gone := ended(key)
 		if gone {
 			stale.Gateways = append(stale.Gateways, key)
@@ -452,9 +510,15 @@ func (o *Orchestrator) sweepRunnerContainersOn(ctx context.Context, h *host) {
 			o.log.Warn("container gateway: read the run token's hash to reopen on the runner", "run", run.ID, "runner", h.runnerID(), "err", err)
 			continue
 		}
+		opened, err := o.openedHosts(ctx, run.ID)
+		if err != nil {
+			o.log.Warn("container gateway: read the hosts opened for a run on the runner", "run", run.ID, "runner", h.runnerID(), "err", err)
+			continue
+		}
 		var gw runnerapi.ContainerGatewayResponse
 		err = h.call(ctx, runnerCallTimeout, runnerapi.PathContainerGateway, runnerapi.ContainerGatewayRequest{
-			Policy: policy, TaskID: run.TaskID, RunID: run.ID, AgentKind: run.AgentKind, TokenSHA256: hash,
+			Policy: o.runnerRecipePolicy(h, run.Sandbox), TaskID: run.TaskID, RunID: run.ID, AgentKind: run.AgentKind,
+			TokenSHA256: hash, Recipe: run.Sandbox, Opened: opened,
 		}, &gw)
 		if err != nil {
 			o.log.Warn("container gateway: reopen on the runner for a live run", "run", run.ID, "err", err)

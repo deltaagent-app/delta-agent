@@ -78,6 +78,8 @@ import { EmptyState } from "./EmptyState";
 import { Icon } from "./Icon";
 import { KeyHint } from "./KeyHint";
 import { PermissionModeField, inheritedPermission } from "./PermissionModeField";
+import { TaskSandboxFields } from "./TaskSandboxFields";
+import { emptyTaskSandbox, taskSandboxInput } from "../lib/taskSandbox";
 import { RunnerField, type RunnerPlacement } from "./RunnerField";
 import { Skeleton } from "./Skeleton";
 import { StatusPill } from "./StatusPill";
@@ -252,6 +254,7 @@ export function NewTaskDialog({
   const [autocompactTokens, setAutocompactTokens] = useState("");
   /** "" follows the template, then the project's default. */
   const [permissionMode, setPermissionMode] = useState<PermissionMode | "">("");
+  const [sandbox, setSandbox] = useState(emptyTaskSandbox);
   // Bake-off: the picks above are the first contender; rivals are the others.
   const [bakeOff, setBakeOff] = useState(false);
   const [rivals, setRivals] = useState<RivalConfig[]>([]);
@@ -345,6 +348,7 @@ export function NewTaskDialog({
       setPlatformCore(false);
       setAutocompactTokens("");
       setPermissionMode("");
+      setSandbox(emptyTaskSandbox);
       setBakeOff(false);
       setRivals([]);
       setTitle(draft?.title ?? "");
@@ -827,6 +831,7 @@ export function NewTaskDialog({
           autostart,
           // One mode for every contender, so they compare under the same rules.
           permission_mode: permissionMode || undefined,
+          sandbox: project?.sandbox ? taskSandboxInput(sandbox) : undefined,
           contenders,
         });
         setDraftArmed(false);
@@ -864,6 +869,7 @@ export function NewTaskDialog({
         agent_account: taskAgentAccountValue(account),
         // Absent inherits: template, then the project's default.
         ...(permissionMode ? { permission_mode: permissionMode } : {}),
+        sandbox: project?.sandbox ? taskSandboxInput(sandbox) : undefined,
         // Only a hand-ticked core overrides the config default.
         ...coreField,
         ...windowField,
@@ -1011,6 +1017,7 @@ export function NewTaskDialog({
         : null,
       previewRubric ? t("newTaskDialog.more.rubric") : null,
       dependency ? t("newTaskDialog.more.after", { id: shortId(dependency.id) }) : null,
+      project?.sandbox && taskSandboxInput(sandbox) ? t("newTaskDialog.more.sandbox") : null,
     ]
       .filter(Boolean)
       .join(" · ") ||
@@ -1288,6 +1295,7 @@ export function NewTaskDialog({
                       onChange={setPermissionMode}
                       inherit={permissionInherit}
                       agentKind={agent}
+                      sandboxed={project?.sandbox}
                       disabled={busy}
                       isOptional
                       note={bakeOff ? t("newTaskDialog.permission.bakeOffNote") : undefined}
@@ -1624,6 +1632,8 @@ export function NewTaskDialog({
                     }
                   />
                 ) : null}
+
+                <TaskSandboxFields project={project} value={sandbox} onChange={setSandbox} disabled={busy} />
 
                 <div className="form-field">
                   <span className="form-label">

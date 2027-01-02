@@ -1,6 +1,7 @@
 /*
  * Mock of connections (instance-wide, GET/POST/PATCH/DELETE /api/connections,
- * PATCH /api/projects/{id}/connections/{connection_id}, and the catalogue at
+ * PATCH /api/projects/{id}/connections/{connection_id}, its /tools and
+ * /tools/refresh (mockConnectionTools.ts), and the catalogue at
  * GET /api/connections/catalog and POST /api/connections/catalog/{template}),
  * project and shared
  * secrets (/api/secrets, ?shared=true, the task-scoped /api/tasks/{id}/secrets
@@ -47,6 +48,7 @@ import type {
 } from "./api";
 import type { MockResponse } from "./mock";
 import { fieldProblem, previewMethod, renderValues } from "./connectors";
+import { createConnectionToolsMock } from "./mockConnectionTools";
 import { MOCK_CONNECTOR_CATALOG } from "./mockConnectorCatalog";
 
 export interface ConnectionsMockDeps {
@@ -89,6 +91,8 @@ export interface ConnectionsMock {
   ): { pending_secret_requests?: number; secret_requests?: SecretRequest[] };
   /** The previewed secrets key, when admins' key slots open it; else null. */
   slottedKey(): "locked" | "open" | null;
+  /** A person allowed a tool for the whole project, in answer to a task. */
+  allowTool(projectId: string, connectionId: string, tool: string): void;
   /** A passkey opened the previewed key: its new state. */
   openKey(): SecretsKeyStatus;
 }
@@ -256,6 +260,25 @@ export function createConnectionsMock(deps: ConnectionsMockDeps): ConnectionsMoc
       updated_at: minutesAgo(60 * 24 * 3),
     },
     {
+      id: "con_mock_linear",
+      name: "linear",
+      description: "Linear issues of the acme workspace. Use it to read or update the issue the brief names.",
+      kind: "mcp",
+      transport: "http",
+      url: "https://mcp.linear.app/mcp",
+      template: "linear",
+      env_keys: [],
+      header_keys: [],
+      enabled: true,
+      auto_approve_tools: false,
+      scope: "all",
+      projects: [],
+      disabled_projects: [],
+      agents: agentsFor("mcp", "http"),
+      created_at: minutesAgo(60 * 24 * 7),
+      updated_at: minutesAgo(60 * 24 * 7),
+    },
+    {
       id: "con_mock_sentry",
       name: "sentry",
       description: "Sentry issues and stack traces for production. Read-only token.",
@@ -311,6 +334,11 @@ export function createConnectionsMock(deps: ConnectionsMockDeps): ConnectionsMoc
     },
   ];
   connections.sort((a, b) => a.name.localeCompare(b.name));
+  const tools = createConnectionToolsMock({
+    connection: (id) => connections.find((item) => item.id === id),
+    nowIso,
+    emit,
+  });
 
   const secrets: Secret[] = [
     {
@@ -1058,6 +1086,9 @@ export function createConnectionsMock(deps: ConnectionsMockDeps): ConnectionsMoc
       }
     }
 
+    const toolsResponse = tools.route(method, pathname, body);
+    if (toolsResponse) return toolsResponse;
+
     const optOutMatch = pathname.match(/^\/api\/projects\/([^/]+)\/connections\/([^/]+)$/);
     if (optOutMatch && method === "PATCH") {
       const project = decodeURIComponent(optOutMatch[1]);
@@ -1305,5 +1336,5 @@ export function createConnectionsMock(deps: ConnectionsMockDeps): ConnectionsMoc
   const hasProjectSecret = (project: string, name: string) =>
     effectiveSecrets(project).some((secret) => secret.name.toLowerCase() === name.toLowerCase());
 
-  return { route, taskFields, slottedKey, openKey, hasProjectSecret };
+  return { route, taskFields, slottedKey, openKey, hasProjectSecret, allowTool: tools.allow };
 }

@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"deltaagent.app/delta-agent/internal/agentproc"
 	"deltaagent.app/delta-agent/internal/herdr"
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/transcript"
 )
@@ -53,7 +53,7 @@ func (r *Runner) transcriptPending(w http.ResponseWriter, req *http.Request) {
 		// The records of calls that ended go, as on the server.
 		for _, name := range out.Claude.Done {
 			if filepath.Base(name) == name {
-				_ = os.Remove(filepath.Join(in.Records, name))
+				_ = homefs.Remove(filepath.Join(in.Records, name))
 			}
 		}
 	default:

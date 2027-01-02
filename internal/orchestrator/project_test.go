@@ -12,7 +12,7 @@ import (
 
 func createTestProject(t *testing.T, o *Orchestrator, name, path string) *model.Project {
 	t.Helper()
-	project, err := o.CreateProject(context.Background(), ProjectInput{
+	project, err := o.CreateProject(context.Background(), ProjectInput{RunsIn: "host",
 		Name: strp(name), Path: strp(path),
 	})
 	if err != nil {
@@ -43,14 +43,14 @@ func TestCreateProjectResolvesWorkingDirectory(t *testing.T) {
 		t.Fatal("project scratchpad opt-out was not persisted")
 	}
 
-	if _, err := o.CreateProject(context.Background(), ProjectInput{
+	if _, err := o.CreateProject(context.Background(), ProjectInput{RunsIn: "host",
 		Name: strp("Missing"), Path: strp(filepath.Join(dir, "nope")),
 	}); err == nil {
 		t.Fatal("expected an error for a missing directory")
 	}
 
 	// A second project may not claim the same working directory.
-	if _, err := o.CreateProject(context.Background(), ProjectInput{
+	if _, err := o.CreateProject(context.Background(), ProjectInput{RunsIn: "host",
 		Name: strp("Duplicate"), Path: strp(dir),
 	}); err == nil {
 		t.Fatal("expected an error for a duplicate working directory")
@@ -171,7 +171,7 @@ func TestProjectPathAcceptsHomeRelative(t *testing.T) {
 	if err != nil {
 		t.Skip("no home directory")
 	}
-	project, err := o.CreateProject(context.Background(), ProjectInput{
+	project, err := o.CreateProject(context.Background(), ProjectInput{RunsIn: "host",
 		Name: strp("Home"), Path: strp("~"),
 	})
 	if err != nil {
@@ -186,7 +186,7 @@ func TestProjectPathAcceptsHomeRelative(t *testing.T) {
 // in the projects root, and what cannot be created leaves nothing.
 func TestCreateProjectInANewFolder(t *testing.T) {
 	o, root := projectWorld(t)
-	p, err := o.CreateProject(t.Context(), ProjectInput{Name: strp("Atlas"), Path: strp("atlas"), NewFolder: true})
+	p, err := o.CreateProject(t.Context(), ProjectInput{RunsIn: "host", Name: strp("Atlas"), Path: strp("atlas"), NewFolder: true})
 	if err != nil || p.Path != filepath.Join(root, "atlas") || !isGitCheckout(t.Context(), p.Path) {
 		t.Fatalf("project %+v, %v", p, err)
 	}
@@ -195,11 +195,11 @@ func TestCreateProjectInANewFolder(t *testing.T) {
 		in   ProjectInput
 		want error
 	}{
-		"a folder that is there": {ProjectInput{Name: strp("B"), Path: strp("atlas"), NewFolder: true}, ErrConflict},
-		"no path":                {ProjectInput{Name: strp("B"), NewFolder: true}, ErrInvalid},
-		"a missing parent":       {ProjectInput{Name: strp("B"), Path: strp(filepath.Join(base, "no", "b")), NewFolder: true}, ErrInvalid},
-		"on a runner":            {ProjectInput{Name: strp("B"), Path: strp("/srv/b"), RunnerPool: boolp(true), NewFolder: true}, ErrInvalid},
-		"an unknown mode":        {ProjectInput{Path: strp(filepath.Join(base, "b")), PermissionMode: strp("yolo"), NewFolder: true}, ErrInvalid},
+		"a folder that is there": {ProjectInput{RunsIn: "host", Name: strp("B"), Path: strp("atlas"), NewFolder: true}, ErrConflict},
+		"no path":                {ProjectInput{RunsIn: "host", Name: strp("B"), NewFolder: true}, ErrInvalid},
+		"a missing parent":       {ProjectInput{RunsIn: "host", Name: strp("B"), Path: strp(filepath.Join(base, "no", "b")), NewFolder: true}, ErrInvalid},
+		"on a runner":            {ProjectInput{RunsIn: "host", Name: strp("B"), Path: strp("/srv/b"), RunnerPool: boolp(true), NewFolder: true}, ErrInvalid},
+		"an unknown mode":        {ProjectInput{RunsIn: "host", Path: strp(filepath.Join(base, "b")), PermissionMode: strp("yolo"), NewFolder: true}, ErrInvalid},
 	} {
 		if _, err := o.CreateProject(t.Context(), c.in); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v", name, err)

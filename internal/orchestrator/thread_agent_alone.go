@@ -39,7 +39,6 @@ const (
 	aloneTasks      = "tasks"
 	aloneTracker    = "tracker"
 	aloneSecondTask = "second_task"
-	aloneNewProject = "new_project"
 	aloneStopAll    = "stop_all"
 	aloneFinish     = "finish"
 	aloneCloseTask  = "close_task"
@@ -54,7 +53,6 @@ var aloneItems = []aloneItem{
 	{key: aloneTasks, asks: alwaysAsks(""), starts: true},
 	{key: aloneTracker, asks: alwaysAsks(model.ApprovalExternal)},
 	{key: aloneSecondTask, asks: alwaysAsks(model.ApprovalOpenTask), starts: true},
-	{key: aloneNewProject, asks: alwaysAsks(model.ApprovalNewProject)},
 	{key: aloneStopAll, asks: alwaysAsks(model.ApprovalStopAll)},
 	{key: aloneCloseTask, asks: allowedElse(func(r turnReach) bool { return r.closes }, model.ApprovalClosing)},
 	{key: aloneCloseIssue, asks: allowedElse(func(r turnReach) bool { return r.closesIssues }, model.ApprovalClosing)},

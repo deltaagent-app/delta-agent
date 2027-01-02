@@ -60,6 +60,18 @@ func (o *Orchestrator) NotificationsFor(ctx context.Context, p Person) (*model.N
 			BakeOffID: b.ID, ProjectID: b.ProjectID, Title: b.Title, At: b.LastActivityAt,
 		})
 	}
+	// A question of the sandbox waits while its task works on.
+	questions := o.pendingQuestions(ctx)
+	asking, err := o.askingTasks(ctx, "", questions, nil)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range asking {
+		if compared[t.ID] || reader.task(ctx, t) == "" {
+			continue
+		}
+		out.Items = append(out.Items, o.questionNotification(ctx, t, questions[t.ID]))
+	}
 	for _, f := range []struct {
 		kind   model.NotificationKind
 		status model.TaskStatus
@@ -78,6 +90,11 @@ func (o *Orchestrator) NotificationsFor(ctx context.Context, p Person) (*model.N
 			if compared[t.ID] || reader.task(ctx, t) == "" {
 				continue
 			}
+			if f.kind == model.NotificationReview && len(questions[t.ID]) > 0 {
+				// Its agent ended the turn while the question waits.
+				out.Items = append(out.Items, o.questionNotification(ctx, t, questions[t.ID]))
+				continue
+			}
 			n, ok, err := o.taskNotification(ctx, t, f.kind, now)
 			if err != nil {
 				return nil, err
@@ -91,6 +108,19 @@ func (o *Orchestrator) NotificationsFor(ctx context.Context, p Person) (*model.N
 		return nil, err
 	}
 	return out, nil
+}
+
+// questionNotification is the entry of a task that is not blocked itself but
+// whose sandbox asks something. asked are its questions, the newest first.
+func (o *Orchestrator) questionNotification(ctx context.Context, t model.Task, asked []model.SandboxQuestion) model.Notification {
+	n := model.Notification{
+		ID: model.NotificationTaskPrefix + t.ID, Kind: model.NotificationNeedsInput,
+		TaskID: t.ID, ProjectID: t.ProjectID, Title: t.Title, At: asked[0].CreatedAt,
+	}
+	if !o.maskBlocked(ctx, t.ProjectID) {
+		n.Text = truncate(o.maskerFor(ctx, t.ProjectID).Mask(dialogLine(questionDialog(asked[0]))), 300)
+	}
+	return n
 }
 
 // taskNotification is the entry of one task; ok is false for one the tray

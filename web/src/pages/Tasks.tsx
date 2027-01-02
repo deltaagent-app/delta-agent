@@ -61,12 +61,13 @@ import {
 } from "../lib/subtasks";
 import { AgentBadge } from "../components/AgentBadge";
 import { CodeQuestionMark } from "../components/CodeQuestion";
-import { PermissionModeChip } from "../components/PermissionModeField";
+import { PermissionModeChip, RunsInChip } from "../components/PermissionModeField";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import { KeyHint } from "../components/KeyHint";
 import { ProfileAvatar } from "../components/ProfileAvatar";
 import { QueueHoldChip } from "../components/QueueHoldChip";
+import { SandboxAskChip } from "../components/SandboxQuestions";
 import { SecretChip } from "../components/SecretChip";
 import { SkeletonRows } from "../components/Skeleton";
 import { StatusPill } from "../components/StatusPill";
@@ -1135,7 +1136,8 @@ function TaskRow({
           <span className="task-row__line">
             {/* First on the line, so Full auto rows line up down the list;
                 the agent column has no room to spare for it. */}
-            <PermissionModeChip mode={task.permission_mode} cautionOnly />
+            <PermissionModeChip mode={task.permission_mode} sandboxed={task.sandbox_state === "sandbox"} cautionOnly />
+            <RunsInChip state={task.sandbox_state} />
             {task.question ? <CodeQuestionMark /> : null}
             {repo ? (
               <span className="task-row__repo-inline" title={task.repo_path}>
@@ -1184,6 +1186,7 @@ function TaskRow({
               </span>
             ) : null}
             <SecretChip count={task.pending_secret_requests} />
+            <SandboxAskChip count={task.pending_sandbox_questions} />
             {failed ? (
               <span className="task-row__excerpt" data-tone="error" title={task.error}>
                 {task.error}

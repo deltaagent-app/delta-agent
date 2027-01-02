@@ -164,6 +164,29 @@ func RangeFor(kind string) (Range, bool) {
 	return r, ok
 }
 
+// startsFrom is the oldest version Delta Agent can start at all, for a kind
+// whose older versions lack what a start needs. An older one than Range.Min of
+// any other kind starts, and may misread.
+var startsFrom = map[string]string{
+	// 1.x has no `opencode api`, which makes the session a task runs in.
+	OpenCode: "2.0.0",
+}
+
+// TooOldToStart returns the version kind needs when Delta Agent cannot start
+// version at all, "" when it can or the version is not known.
+func TooOldToStart(kind, version string) string {
+	least, ok := startsFrom[kind]
+	if !ok {
+		return ""
+	}
+	v, known := parseNumbers(version)
+	min, _ := parseNumbers(least)
+	if !known || compare(v[:], min[:]) >= 0 {
+		return ""
+	}
+	return least
+}
+
 // Compatibility of a version with its kind's Range.
 const (
 	// CompatOK is within the verified range.

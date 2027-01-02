@@ -143,12 +143,22 @@ func asksForPaths(args []string, sub int) bool {
 	switch args[sub] {
 	case "worktree":
 		return len(rest) > 0 && rest[0] == "list"
+	case "for-each-ref":
+		// Git names the main checkout after the shared folder.
+		return slices.Contains(rest, worktreePathFormat)
 	case "rev-parse":
 		return slices.ContainsFunc(rest, func(a string) bool {
 			return slices.Contains([]string{"--git-path", "--git-dir", "--absolute-git-dir", "--git-common-dir"}, a)
 		})
 	}
 	return false
+}
+
+// worktreePathFormat has git for-each-ref print where a branch is checked out.
+const worktreePathFormat = "--format=%(worktreepath)"
+
+func makesWorktree(args []string, sub int) bool {
+	return sub >= 0 && args[sub] == "worktree" && len(args) > sub+1 && args[sub+1] == "add"
 }
 
 // writesConfig reports whether a command is there to change the configuration.

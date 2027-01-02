@@ -122,9 +122,11 @@ func (o *Orchestrator) ProfileWork(ctx context.Context, id string, limit int) ([
 		view.Profile = summary
 		view.QueuePosition = positions[task.ID]
 		view.Warning, view.WarningMsgs = o.taskWarnings(ctx, task)
-		if run, err := o.st.LatestRun(ctx, task.ID); err == nil {
+		run, err := o.st.LatestRun(ctx, task.ID)
+		if err == nil {
 			view.Run = model.RunSummaryOf(run)
 		}
+		view.SandboxState, _ = o.taskSandboxState(ctx, task, run)
 		view.Usage = taskUsageSummaryOf(usages[task.ID], view.Run)
 		out = append(out, view)
 	}

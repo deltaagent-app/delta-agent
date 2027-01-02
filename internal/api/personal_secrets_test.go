@@ -57,7 +57,7 @@ func TestPersonalSecretsThroughTheAPI(t *testing.T) {
 
 	var project model.Project
 	code, _, raw = doRequest(t, http.DefaultClient, http.MethodPost, srv.URL+"/api/projects",
-		map[string]any{"name": "Atlas", "path": t.TempDir()}, bearer(token))
+		map[string]any{"runs_in": "host", "name": "Atlas", "path": t.TempDir()}, bearer(token))
 	if code != http.StatusCreated {
 		t.Fatalf("create project = %d %s", code, raw)
 	}

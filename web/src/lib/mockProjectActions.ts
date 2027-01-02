@@ -1,4 +1,4 @@
-import type { AgentAction } from "./api";
+import type { AgentAction, SandboxState } from "./api";
 import type { MockResponse } from "./mock";
 
 /*
@@ -32,7 +32,7 @@ export interface MockProjectAction {
 export interface ProjectActionDeps {
   nowIso(): string;
   /** Creates the project (201 with it), starts a clone (202 with its job; ended says how it went), or refuses. */
-  create(input: MockProjectInput, ended: (result: MockResponse) => void): MockResponse;
+  create(input: MockProjectInput, runsIn: SandboxState, ended: (result: MockResponse) => void): MockResponse;
   /** Stops a running clone. */
   stop(job: string): void;
 }
@@ -41,9 +41,9 @@ const message = (refused: MockResponse) => (refused.body as { error?: { message?
 
 export function createProjectActionsMock(deps: ProjectActionDeps) {
   return {
-    /** Why a new project waits for the person; undefined when the agent may create it. */
-    approval(level: string): string | undefined {
-      return level === "autopilot" ? undefined : level === "ask" ? "ask_first" : "new_project";
+    /** Why a new project waits for the person, at every level: they also choose sandbox or host. */
+    approval(level: string): string {
+      return level === "ask" ? "ask_first" : "new_project";
     },
 
     /**
@@ -55,7 +55,11 @@ export function createProjectActionsMock(deps: ProjectActionDeps) {
       action: AgentAction,
       made: (project: string) => AgentAction["project"],
       changed: () => void,
+      runsIn?: SandboxState,
     ): MockResponse | null {
+      if (!runsIn) {
+        return { status: 400, body: { error: { code: "invalid_input", message: 'choose where the project\'s tasks run: runs_in must be "sandbox" or "host"' } } };
+      }
       const settle = (result: MockResponse) => {
         delete action.clone_job;
         delete action.error;
@@ -67,7 +71,7 @@ export function createProjectActionsMock(deps: ProjectActionDeps) {
         }
         action.updated_at = deps.nowIso();
       };
-      const answer = deps.create(action.input as unknown as MockProjectInput, (result) => {
+      const answer = deps.create(action.input as unknown as MockProjectInput, runsIn, (result) => {
         if (action.state !== "running") return; // stopped meanwhile
         settle(result);
         changed();

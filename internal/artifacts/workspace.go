@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -81,18 +82,16 @@ func ExportImage(root, id, mime string, data []byte) error {
 	if !safeName(id) {
 		return fmt.Errorf("image id %q is not a file name", id)
 	}
-	dir, err := EnsureWorkDir(root)
+	dir, err := openWorkDir(root, imagesDir)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Join(dir, imagesDir), 0o755); err != nil {
-		return err
-	}
-	path := filepath.Join(root, filepath.FromSlash(ImagePath(id, mime)))
-	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Size() == int64(len(data)) {
+	defer dir.Close()
+	name := path.Base(ImagePath(id, mime))
+	if holds(dir, name, len(data)) {
 		return nil
 	}
-	return os.WriteFile(path, data, 0o644)
+	return WriteBelow(dir, name, data, 0o644)
 }
 
 // libraryDir holds library skills a human named with /name in a message. It is
@@ -111,34 +110,17 @@ func ExportLibrarySkill(root, slug, body string) error {
 	if !safeName(slug) {
 		return fmt.Errorf("skill %q is not a file name", slug)
 	}
-	dir, err := EnsureWorkDir(root)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Join(dir, libraryDir), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(root, filepath.FromSlash(LibrarySkillPath(slug))), []byte(body), 0o644)
+	return WriteIn(root, LibrarySkillPath(slug), []byte(body))
 }
 
 // EnsureWorkDir creates root/WorkDir with its self-ignoring .gitignore and
 // returns the folder's path.
-func EnsureWorkDir(root string) (string, error) { return ensureDir(root, WorkDir) }
-func ensureDir(root, name string) (string, error) {
-	if strings.TrimSpace(root) == "" {
-		return "", errors.New("no working directory")
-	}
-	dir := filepath.Join(root, name)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+func EnsureWorkDir(root string) (string, error) {
+	dir, err := openWorkDir(root)
+	if err != nil {
 		return "", err
 	}
-	ignore := filepath.Join(dir, ".gitignore")
-	if current, err := os.ReadFile(ignore); err != nil || string(current) != gitignoreBody {
-		if err := os.WriteFile(ignore, []byte(gitignoreBody), 0o644); err != nil {
-			return "", err
-		}
-	}
-	return dir, nil
+	return filepath.Join(root, WorkDir), dir.Close()
 }
 
 // Export writes an artifact's HTML to RefPath(id) under root, replacing any
@@ -147,10 +129,7 @@ func Export(root, id, html string) error {
 	if !safeName(id) {
 		return fmt.Errorf("artifact id %q is not a file name", id)
 	}
-	if _, err := EnsureWorkDir(root); err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(root, filepath.FromSlash(RefPath(id))), []byte(html), 0o644)
+	return WriteIn(root, RefPath(id), []byte(html))
 }
 
 // ExportImageArtifact writes an image artifact's bytes to RefPathFor(id,
@@ -159,37 +138,27 @@ func ExportImageArtifact(root, id, mime string, data []byte) error {
 	if !safeName(id) {
 		return fmt.Errorf("artifact id %q is not a file name", id)
 	}
-	if _, err := EnsureWorkDir(root); err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(root, filepath.FromSlash(RefPathFor(id, TypeImage, mime))), data, 0o644)
+	return WriteIn(root, RefPathFor(id, TypeImage, mime), data)
 }
 
 // WriteGuides replaces the guides folder with one file per key. Guides that
 // are no longer in the map (an archived skill) are removed so an agent never
 // follows a stale copy.
 func WriteGuides(root string, guides map[string]string) error {
-	dir, err := ensureDir(root, WorkDir)
+	dir, err := openWorkDir(root, guidesDir)
 	if err != nil {
 		return err
 	}
-	dir = filepath.Join(dir, guidesDir)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
+	defer dir.Close()
 	for key, body := range guides {
 		if !safeName(key) {
 			return fmt.Errorf("guide key %q is not a file name", key)
 		}
-		path := filepath.Join(dir, key+".md")
-		if current, err := os.ReadFile(path); err == nil && string(current) == body {
-			continue
-		}
-		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		if err := WriteBelow(dir, key+".md", []byte(body), 0o644); err != nil {
 			return err
 		}
 	}
-	entries, err := os.ReadDir(dir)
+	entries, err := fs.ReadDir(dir.FS(), ".")
 	if err != nil {
 		return err
 	}
@@ -199,7 +168,7 @@ func WriteGuides(root string, guides map[string]string) error {
 			continue
 		}
 		if _, keep := guides[strings.TrimSuffix(name, ".md")]; !keep {
-			if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			if err := dir.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
 		}

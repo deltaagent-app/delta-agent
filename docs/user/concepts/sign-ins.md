@@ -33,16 +33,22 @@ browser, then leave Claude Code with `/exit`:
 | On this machine | `claude` | `CLAUDE_CONFIG_DIR=~/.claude-work claude` |
 | In a [container](../guides/container-isolation.md) | `delta-agent container login claude` | `delta-agent container login claude --account Work` |
 | As the [agent user](../guides/agent-user.md) | `delta-agent agent-user login` | `delta-agent agent-user login --account Work` |
+| In a project with [the sandbox](permissions.md#the-sandbox-of-a-project) on | `delta-agent container login claude --sandbox` | `delta-agent container login claude --sandbox --account Work` |
 | On a [remote runner](../guides/remote-runners.md) | `claude` on the runner | `CLAUDE_CONFIG_DIR=~/.claude-work claude` on the runner |
 
 `Work` is the account's name or id. On a runner whose tasks run in a container
-or as the agent user, run that command on the runner with the account's id.
+or as the agent user, run that command on the runner with the account's id. For
+the sandbox there, add `--data-dir` with the runner's data directory.
 
 A container and the agent user have one home for every account. An added account
 that you sign in there with `--account` gets a folder of its own in that home,
 `~/.claude-accounts/<id>`. Conversations stay in the home's `~/.claude`, so a
 task goes on where it was. An added account without such a folder uses the
 home's own sign-in.
+
+The sandbox has one home for Claude's tasks too, apart from the container home,
+with the same folders. There an added account always needs a folder of its own or
+an API key: without one its tasks do not start, and the error has the command.
 
 Add an account under **Settings → Subscriptions**, with its config directory or
 with an Anthropic API key. An account without a config directory runs only on
@@ -254,7 +260,8 @@ efforts `low` to `max`), and runs on a Claude account like a Claude Code task:
 1. Connect OpenCode to Claude Agent once in each runtime it runs in:
    `opencode auth login` (or `/connect` in OpenCode), then **Claude Agent**.
    The connection holds no secret; OpenCode lists the models only while it
-   has one. In a container that is `delta-agent container login opencode`.
+   has one. In a container that is `delta-agent container login opencode`,
+   and for a project that runs in the sandbox the same with `--sandbox`.
 2. Pick a Claude account (the default or an added one), then **OpenCode** as
    its agent platform, and a `claude-agent/<model>` model. Templates and named
    agents pin the Claude account on their OpenCode platform, as they do for
@@ -286,7 +293,8 @@ efforts `low` to `max`), and runs on a Claude account like a Claude Code task:
   `usage_limited` and can be switched manually to another subscription and
   model.
 - **Containers keep the one-time login step.** Each container home still
-  needs `delta-agent container login opencode` › **Claude Agent** once before a
+  needs `delta-agent container login opencode` › **Claude Agent** once (with
+  `--sandbox` for projects that run in the sandbox) before a
   Claude Agent task can start there. OpenCode stores that connection as a
   secret-free row in its own SQLite database (`opencode.db`), and Delta Agent
   treats `opencode.db` as read-only rather than writing undocumented schema

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"deltaagent.app/delta-agent/internal/egress"
 	"deltaagent.app/delta-agent/internal/tunnel"
 )
 
@@ -29,13 +30,19 @@ const (
 	// EventEgressBlocked is a destination a gateway refused: RunID names
 	// the run ("shared" for one-shot containers), Egress what was refused.
 	EventEgressBlocked = "container.egress_blocked"
+	// EventSandboxAsk is a host that run RunID wants to reach and nobody
+	// listed: Ask is the question for a person (FeatureSandboxAsk). It is
+	// answered by PathContainerAnswer. A new stream carries each question
+	// without an answer again.
+	EventSandboxAsk = "sandbox.ask"
 )
 
 // Event is one line of the event stream.
 type Event struct {
-	Type   string       `json:"type"`
-	RunID  string       `json:"run_id,omitempty"`
-	Egress *EgressBlock `json:"egress,omitempty"`
+	Type   string           `json:"type"`
+	RunID  string           `json:"run_id,omitempty"`
+	Egress *EgressBlock     `json:"egress,omitempty"`
+	Ask    *egress.Question `json:"ask,omitempty"`
 }
 
 // MaxEventLine bounds one line of the event stream.

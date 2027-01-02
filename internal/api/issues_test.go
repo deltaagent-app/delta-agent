@@ -13,7 +13,7 @@ func TestIssueRoutes(t *testing.T) {
 	srv, _ := testServer(t)
 
 	var project model.Project
-	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{
+	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"runs_in": "host",
 		"name": "Acme", "path": t.TempDir(),
 	}, &project); code != http.StatusCreated {
 		t.Fatalf("create project status = %d", code)
@@ -144,7 +144,7 @@ func TestIssueRoutes(t *testing.T) {
 func TestIssueTrackerRoutes(t *testing.T) {
 	srv, _ := testServer(t)
 	var project model.Project
-	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{
+	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"runs_in": "host",
 		"name": "Acme", "path": t.TempDir(),
 	}, &project); code != http.StatusCreated {
 		t.Fatalf("create project status = %d", code)
@@ -183,7 +183,7 @@ func TestJiraTrackerSettings(t *testing.T) {
 	srv, _ := testServer(t)
 	project := func(name string) string {
 		var p model.Project
-		if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"name": name, "path": t.TempDir()}, &p); code != 201 {
+		if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"runs_in": "host", "name": name, "path": t.TempDir()}, &p); code != 201 {
 			t.Fatal(code)
 		}
 		return "?project_id=" + p.ID

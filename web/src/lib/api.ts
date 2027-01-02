@@ -194,6 +194,15 @@ export interface Task {
   pending_secret_requests?: number;
   /** This task's consent requests, newest first; task detail only. */
   secret_requests?: SecretRequest[];
+  /** Questions of the live run's sandbox that wait for a person. */
+  pending_sandbox_questions?: number;
+  /** What the latest run's sandbox asked, newest first; task detail only. */
+  sandbox_questions?: SandboxQuestion[];
+  /**
+   * Commits of the agent were kept apart from the task's branch, and nobody
+   * settled them yet: getKeptCommits has them. Task detail only.
+   */
+  kept_commits?: boolean;
   /** Spend since a person last replied, against the task limit; task detail
    * only, and only when a task limit applies. */
   spend?: TaskSpend;
@@ -213,6 +222,12 @@ export interface Task {
   limit_stop?: LimitStop;
   /** The merge of its request on the Git host, and why the task is still open after it. */
   merge_follow?: MergeFollow;
+  /** What the task changes about its project's sandbox. */
+  sandbox?: TaskSandbox;
+  /** Where its run works, or where the next one will. */
+  sandbox_state?: SandboxState;
+  /** The note of its project on the host; task detail only. */
+  host_note?: HostNote;
 }
 
 /**
@@ -288,6 +303,7 @@ export interface TaskSummary
     | "checks_defined"
     | "dialog"
     | "secret_requests"
+    | "sandbox_questions"
     | "spend"
     | "agent_finish"
   > {
@@ -439,6 +455,175 @@ export interface RunContext {
   cache_rewrite_tokens: number;
 }
 
+/**
+ * One rule of a sandbox recipe: what the permission mode asks for and what
+ * holds for this run. They differ while the sandbox does not enforce it yet.
+ */
+export interface SandboxRule {
+  want: string;
+  now: string;
+}
+
+/** How much of the machine a run gets; absent is no limit. */
+export interface SandboxLimits {
+  cpus?: string;
+  memory_max?: string;
+  memory_high?: string;
+  swap_max?: string;
+}
+
+/** What one run may reach. Names only, never a value. */
+export interface SandboxRecipe {
+  version: number;
+  /** read_only, ask, sandbox or full; task_mode is the task's where it differs. */
+  mode: PermissionMode;
+  task_mode?: PermissionMode;
+  mounts: { part: string; access: string; shared?: string }[];
+  /** own_model are those of model that the server's configuration names. */
+  hosts: { model: string[]; list: string[]; own_model?: string[]; other: SandboxRule };
+  commits: SandboxRule;
+  push: SandboxRule;
+  api: SandboxRule;
+  ask_secrets: SandboxRule;
+  tools: SandboxRule;
+  /** The search the agent runs at its provider, past the hosts; absent without one. */
+  web_search?: SandboxRule;
+  credentials: { kind: string; name?: string }[];
+  limits: SandboxLimits;
+  /** "direct" goes past the gateway: no host is then held back. */
+  network?: string;
+  /** Where the hosts and limits come from (SandboxLevel). */
+  from?: { hosts?: Record<string, string>; cpus?: string; memory?: string };
+}
+
+/**
+ * A project's own hosts and limits. hosts are added to the server's; an
+ * absent or empty limit follows the server.
+ */
+export interface SandboxSettings {
+  hosts: string[];
+  cpus?: string;
+  memory?: string;
+  /** "direct" or absent. */
+  network?: string;
+}
+
+/**
+ * Where a project's new runs work, or where a task's do: in Delta Agent's
+ * sandbox, or on the host, where the permission flags of each agent CLI hold.
+ * Whoever creates a project chooses, and an admin can change it. Absent on
+ * older servers.
+ */
+export type SandboxState = "sandbox" | "host";
+
+/** What an admin wrote about a project that runs on the host. */
+export interface HostNote {
+  note: string;
+  by_id?: string;
+  by?: string;
+  at: string;
+}
+
+/** One value a move changes or leaves. From and to are modes; "" follows the project. */
+export interface SandboxChange {
+  kind: string;
+  id?: string;
+  /** The row's name, a rule's pattern or a trusted folder. */
+  name?: string;
+  agent?: string;
+  /** A paused schedule or trigger, or a rule that is switched off. */
+  off?: boolean;
+  from: string;
+  to: string;
+  /** An admin has to say what it becomes. */
+  choose?: boolean;
+  /** What changes, as a code; lib/sandboxMove.ts has the words. */
+  effect: string;
+  rule_kind?: string;
+  rule_match?: string;
+  host?: string;
+  tools?: { connection_id: string; tool: string; fingerprint: string }[];
+}
+
+/** One move of a project, as it was made. */
+export interface SandboxMove {
+  id: string;
+  project_id: string;
+  /** "" for a project that was created there. The same as to when only the note changed. */
+  from: SandboxState | "";
+  to: SandboxState;
+  /** The note it brought, for the host. */
+  note?: string;
+  /** The note until then. */
+  before?: HostNote;
+  changes: SandboxChange[];
+  by_id?: string;
+  by?: string;
+  at: string;
+  undoes?: string;
+  undone_at?: string;
+}
+
+/** Everything a move would change; the move is refused once revision is no longer this one. */
+export interface SandboxPreview {
+  project_id: string;
+  from: SandboxState;
+  to: SandboxState;
+  revision: string;
+  changes: SandboxChange[];
+  hosts: string[];
+  /** The note it has on the host now, and the one it had there before. */
+  note?: HostNote;
+  restores?: HostNote;
+  undoes?: SandboxMove;
+  trust?: { agent: string; path: string; trusted: boolean }[];
+  claude_warning?: AgentNotice;
+  queued: number;
+  live: number;
+  /** Whether the sandbox can start, for a move into it. */
+  engine?: HealthCheck;
+  /** The engine stops the move. */
+  blocked: boolean;
+}
+
+export interface SandboxMoveInput {
+  to: SandboxState;
+  revision: string;
+  choices?: { kind: string; id: string; mode: string }[];
+  /** For the host; left out, the note from before comes back. "" is none. */
+  note?: string;
+  accept_claude_warning?: boolean;
+  trust?: string[];
+}
+
+/** A project's sandbox with what the server gives it. */
+export interface SandboxView {
+  enabled: boolean;
+  settings: SandboxSettings;
+  server: SandboxSettings;
+  /** The highest limits anyone can set; absent is none. */
+  maximum: { cpus?: string; memory?: string };
+  /** What a new task gets when nobody changes anything. */
+  effective: SandboxSettings;
+}
+
+/** What a request changes about one task's sandbox; absent keeps it. */
+export interface SandboxInput {
+  hosts?: string[];
+  /** No more than these of all the hosts; empty is none. */
+  only_hosts?: string[];
+  /** Takes only_hosts off again; only a person can. */
+  all_hosts?: boolean;
+  cpus?: string;
+  memory?: string;
+}
+
+/** What a task changes; only_hosts and the maxima hold it down. */
+export interface TaskSandbox extends Omit<SandboxInput, "all_hosts"> {
+  max_cpus?: string;
+  max_memory?: string;
+}
+
 export interface Run {
   id: string;
   task_id: string;
@@ -481,6 +666,8 @@ export interface Run {
   resumed?: boolean;
   /** The permission mode this attempt launched with; absent on older runs. */
   permission_mode?: PermissionMode;
+  /** What this attempt may reach, in a project with the sandbox on. */
+  sandbox?: SandboxRecipe;
   /** Isolated git worktree (present when the task ran with [git] worktrees on). */
   worktree_path?: string;
   branch?: string;
@@ -693,6 +880,9 @@ export interface DashboardRun {
   background?: BackgroundJob[];
   /** Agent consent requests for secrets still waiting for the human. */
   pending_secret_requests?: number;
+  /** Questions of the run's sandbox that wait for a person, oldest first. */
+  pending_sandbox_questions?: number;
+  sandbox_questions?: SandboxQuestion[];
   /** On a subtask: the task whose agent delegated it, and its key and title. */
   parent_id?: string;
   subtask_key?: string;
@@ -704,6 +894,8 @@ export interface DashboardRun {
    * permission modes). Absent on older servers.
    */
   permission_mode?: PermissionMode;
+  /** Where the run works. */
+  sandbox_state?: SandboxState;
   /** The task only answers a question about the code. */
   question?: boolean;
 }
@@ -750,6 +942,8 @@ export interface WhatsNew {
 
 export interface Dashboard {
   counts: DashboardCounts;
+  /** Tasks in needs_input that are at work and whose sandbox asks something. */
+  sandbox_questions?: number;
   needs_input: DashboardRun[];
   active: DashboardRun[];
   recently_done: DashboardRun[];
@@ -1056,6 +1250,21 @@ export interface Project {
   container_image_source: ContainerImageSource;
   container_image: string;
   /**
+   * New runs start from a sandbox recipe (Run.sandbox). Only an admin changes
+   * it (moveProjectSandbox). Older servers omit it.
+   */
+  sandbox?: boolean;
+  /** A note of an admin about the project running on the host. */
+  host_note?: HostNote;
+  /** The project's own hosts and limits there, changed the same way. */
+  sandbox_settings?: SandboxSettings;
+  /**
+   * Sandboxed tasks get a read-only copy of the person's own agent
+   * instructions and skills. Only an admin changes it
+   * (setProjectSandboxPersonal). Older servers omit it.
+   */
+  sandbox_personal?: boolean;
+  /**
    * The branches no agent of Agent mode merges into by itself; * stands for
    * any text. Older servers omit it.
    */
@@ -1198,6 +1407,8 @@ export interface ModuleInfo {
 }
 
 export interface ProjectInput {
+  /** Where its tasks run: required to create a project, and refused in a change (moveProjectSandbox). */
+  runs_in?: SandboxState;
   name?: string;
   path?: string;
   /**
@@ -1860,6 +2071,8 @@ export interface PermissionModes {
   cli_defaults?: Record<string, string>;
   /** The engine agents run in when [container] is on; absent on the host. */
   container?: "docker" | "podman";
+  /** The four modes of a project in the sandbox. Older servers omit them. */
+  sandbox?: { id: PermissionMode; label: string; summary: string }[];
 }
 
 /** Whether an agent accepts a model / effort choice. */
@@ -3155,6 +3368,8 @@ export interface Runner {
   data_dir?: string;
   /** A connected runner runs another version than the server. */
   version_mismatch?: boolean;
+  /** Whether it can start a project's sandbox; absent while it has not said. */
+  sandbox?: RunnerSandbox;
   /** The words a runner pool asks for ("gpu", "macos"): lowercase, sorted. */
   labels: string[];
   /** An admin marked it as their own machine: only such a runner gets a Claude token that is still stored. */
@@ -3164,6 +3379,16 @@ export interface Runner {
   tasks: number;
   created_at: string;
   updated_at: string;
+}
+
+/** The container engine that carries out the sandbox on a runner, or what is missing. */
+export interface RunnerSandbox {
+  engine?: string;
+  problem?: "containers_off" | "old_runner" | "no_engine";
+  /** What the runner said about its missing engine. */
+  detail?: string;
+  /** bubblewrap works there, which a runner does not use yet. */
+  bubblewrap?: boolean;
 }
 
 /** A runner with its token and start command, returned once. */
@@ -3287,6 +3512,52 @@ export interface SecretRequest {
   created_at: string;
   decided_at?: string;
 }
+
+/**
+ * What the run of a sandboxed task asks a person: a host nobody listed, a
+ * push of its branch, a call of a connection's tool, or an API connection.
+ * The host, tool, input, reason and doing are untrusted text.
+ */
+export interface SandboxQuestion {
+  id: string;
+  project_id: string;
+  task_id: string;
+  run_id: string;
+  kind: "host" | "push" | "tool" | "connection";
+  host?: string;
+  port?: number;
+  /** It leads to a private network, or with own_machine to the task's machine, at address. */
+  private?: boolean;
+  own_machine?: boolean;
+  address?: string;
+  branch?: string;
+  /** A yes pushes this commit and no later one. */
+  commit?: string;
+  /** How many commits it adds; absent when unknown. */
+  commits?: number;
+  /** The connection that a tool or connection question is about. */
+  connection_id?: string;
+  connection?: string;
+  tool?: string;
+  /** What the agent wants to call the tool with, masked; input_cut says there was more. */
+  input?: string;
+  input_cut?: boolean;
+  /** The agent's own words, for a push or a connection. */
+  reason?: string;
+  /** What the agent was busy with. */
+  doing?: string;
+  status: "pending" | "allowed" | "denied";
+  scope?: "task" | "project";
+  decided_by?: string;
+  /** What went wrong with an allowed push. */
+  outcome?: string;
+  created_at: string;
+  decided_at?: string;
+  told_at?: string;
+}
+
+/** For this task, always in its project (not a push; by an admin), or no. */
+export type SandboxAnswer = "task" | "project" | "no";
 
 export type SecretAccessState = "available" | "ask" | "pending" | "approved" | "denied";
 
@@ -3751,14 +4022,15 @@ export interface DiffFile {
   touched?: boolean;
 }
 
-export type DiffMode = "worktree" | "snapshot";
+export type DiffMode = "worktree" | "snapshot" | "commits";
 
 export interface DiffResult {
   /**
    * worktree: the isolated worktree against its base commit. snapshot: the
    * shared checkout against the snapshot taken when the task first started,
-   * so it also holds other tasks' and the human's edits since then. Absent on
-   * older servers, which only had worktree diffs.
+   * so it also holds other tasks' and the human's edits since then. commits:
+   * one commit against another. Absent on older servers, which only had
+   * worktree diffs.
    */
   mode?: DiffMode;
   /** Worktree base commit; empty in snapshot mode. */
@@ -4291,6 +4563,8 @@ export interface CreateTaskInput {
   start_branch?: string;
   /** Continue the worktree at this path, on a detached HEAD. */
   start_worktree?: string;
+  /** Only in a project that runs its tasks in the sandbox. */
+  sandbox?: SandboxInput;
 }
 
 /** The explicit picks a task's context snapshot was rendered from. */
@@ -4333,6 +4607,8 @@ export interface UpdateTaskInput {
   memory_ids?: string[];
   /** "" is the kept settings' rubric, else none. */
   rubric_id?: string;
+  /** Only in a project that runs its tasks in the sandbox. */
+  sandbox?: SandboxInput;
 }
 
 /**
@@ -4720,6 +4996,8 @@ export interface StartIssueInput {
   memory_ids?: string[];
   artifact_ids?: string[];
   image_ids?: string[];
+  /** Only in a project that runs its tasks in the sandbox. */
+  sandbox?: SandboxInput;
 }
 
 export interface ListIssuesParams {
@@ -5850,6 +6128,59 @@ export function setProjectCostPolicy(id: string, policy: ProjectCostUpdate): Pro
   return request("PUT", `/api/projects/${encodeURIComponent(id)}/cost-policy`, policy);
 }
 
+export function getProjectSandbox(id: string, signal?: AbortSignal): Promise<SandboxView> {
+  return request("GET", `/api/projects/${encodeURIComponent(id)}/sandbox`, undefined, signal);
+}
+
+/** Changes the sandbox of a project's new runs (admin); absent fields stay. */
+export function setProjectSandbox(
+  id: string,
+  change: Partial<SandboxSettings>,
+): Promise<Project> {
+  return request("PUT", `/api/projects/${encodeURIComponent(id)}/sandbox`, change);
+}
+
+/** Everything that changes when the project moves (admin); changes nothing. */
+export function previewSandboxMove(id: string, to: SandboxState, signal?: AbortSignal): Promise<SandboxPreview> {
+  return request("GET", `/api/projects/${encodeURIComponent(id)}/sandbox/move?to=${to}`, undefined, signal);
+}
+
+/** Makes the move a preview showed; a 409 when something changed since. */
+export function moveProjectSandbox(id: string, input: SandboxMoveInput): Promise<Project> {
+  return request("POST", `/api/projects/${encodeURIComponent(id)}/sandbox/move`, input);
+}
+
+/** The moves a project made, newest first. */
+export function listSandboxMoves(id: string, signal?: AbortSignal): Promise<{ moves: SandboxMove[] }> {
+  return request("GET", `/api/projects/${encodeURIComponent(id)}/sandbox/moves`, undefined, signal);
+}
+
+/**
+ * Switches whether the project's sandboxed tasks get a read-only copy of the
+ * instructions and skills of the person Delta Agent runs as (admin).
+ */
+export function setProjectSandboxPersonal(id: string, enabled: boolean): Promise<Project> {
+  return request("PUT", `/api/projects/${encodeURIComponent(id)}/sandbox/personal`, { enabled });
+}
+
+/** An agent's own one-time warning that an admin accepts once for the server. */
+export interface AgentNotice {
+  id: string;
+  agent: string;
+  accepted_by?: string;
+  accepted_by_id?: string;
+  accepted_at?: string;
+}
+
+export function listAgentNotices(signal?: AbortSignal): Promise<{ notices: AgentNotice[] }> {
+  return request("GET", "/api/agent-notices", undefined, signal);
+}
+
+/** Accepts a warning for the server, or takes the acceptance back (admin). */
+export function setAgentNotice(id: string, accepted: boolean): Promise<AgentNotice> {
+  return request("PUT", `/api/agent-notices/${encodeURIComponent(id)}`, { accepted });
+}
+
 /** The limits that apply to all projects together. Null is no limit. */
 export interface SpendPolicy {
   daily_limit_cents: number | null;
@@ -5893,8 +6224,38 @@ export function getProjectContainerImage(id: string, signal?: AbortSignal): Prom
   return request("GET", `/api/projects/${encodeURIComponent(id)}/container-image`, undefined, signal);
 }
 
-export function createProject(input: ProjectInput): Promise<Project> {
+export function createProject(input: ProjectInput & { runs_in: SandboxState }): Promise<Project> {
   return request<Project>("POST", "/api/projects", input);
+}
+
+/** Where a new project would run: a runner, a pool of them, or without both the server's machine. */
+export interface ProjectPlace {
+  runner_id?: string;
+  runner_pool?: boolean;
+  runner_labels?: string[];
+}
+
+/** What a person should know there before they choose sandbox or host. */
+export interface PlaceOptions {
+  /** Whether the sandbox can start. */
+  engine: HealthCheck;
+  /** It cannot, so the sandbox cannot be chosen. */
+  blocked: boolean;
+  /** The user that agents run as on the host ([agent_user]); absent is the server's own. */
+  agent_user?: string;
+  /** [container] is on: tasks on the host run in a container as well. */
+  containers: boolean;
+}
+
+/** What sandbox and host mean for a new project at place (admin). */
+export function getPlaceOptions(place: ProjectPlace, signal?: AbortSignal): Promise<PlaceOptions> {
+  const query = new URLSearchParams();
+  if (place.runner_pool) {
+    query.set("runner_pool", "true");
+    if (place.runner_labels?.length) query.set("runner_labels", place.runner_labels.join(","));
+  } else if (place.runner_id) query.set("runner_id", place.runner_id);
+  const text = query.toString();
+  return request("GET", `/api/projects/places${text ? `?${text}` : ""}`, undefined, signal);
 }
 
 export function updateProject(id: string, input: ProjectInput): Promise<Project> {
@@ -7161,6 +7522,8 @@ export function getSetup(refresh = false, signal?: AbortSignal): Promise<SetupSt
 }
 
 export interface CloneInput {
+  /** Where the project made from the clone will run; the clone does not start without it. */
+  runs_in: SandboxState;
   url: string;
   /** The branch to check out; empty is the repository's default. */
   branch?: string;
@@ -7238,6 +7601,7 @@ export function cancelCloneJob(id: string): Promise<CloneJob> {
 }
 
 export interface SampleProjectInput {
+  runs_in: SandboxState;
   /** The mode for tasks people start in it; absent keeps the default, cli. */
   permission_mode?: PermissionMode;
 }
@@ -7246,7 +7610,7 @@ export interface SampleProjectInput {
  * Write a fresh practice repository into the data directory and create its
  * project (human gate). Each call makes a new one: sample-shop, sample-shop-2…
  */
-export function createSampleProject(input: SampleProjectInput = {}): Promise<Project> {
+export function createSampleProject(input: SampleProjectInput): Promise<Project> {
   return request<Project>("POST", "/api/projects/sample", input);
 }
 
@@ -7448,6 +7812,80 @@ export function getTaskDiff(id: string, signal?: AbortSignal): Promise<DiffResul
     undefined,
     signal,
   );
+}
+
+/** One commit in a list. */
+export interface CommitLine {
+  id: string;
+  subject: string;
+  author?: string;
+  at: string;
+}
+
+/** Why a commit was kept apart from the task's branch; empty for an earlier one. */
+export type KeptReason = "rewritten" | "diverged" | "in_use" | "elsewhere";
+
+/** A commit of the agent that is kept apart, compared with the task's branch. */
+export interface KeptCommit {
+  commit: string;
+  ref: string;
+  reason?: KeptReason | string;
+  /** The branch the agent committed on, when that was another one. */
+  branch?: string;
+  /** Nothing merges or publishes the task before a person settled it. */
+  waiting: boolean;
+  subject: string;
+  author?: string;
+  at: string;
+  /** What the branch gets when it is put on this commit, newest first; the lists are capped. */
+  gains: CommitLine[];
+  gain_count: number;
+  /** What is no longer on the branch then. */
+  loses: CommitLine[];
+  lose_count: number;
+  /** The branch was pushed with commits this one lacks: a next push is refused. */
+  push_refused?: boolean;
+}
+
+export interface KeptCommits {
+  /** The task's branch; absent for a detached HEAD. */
+  branch?: string;
+  /** The commit it is on. */
+  tip?: string;
+  /** Why the branch cannot be put on any of them: in_use, switched, no_branch or protected. */
+  refused?: string;
+  refused_by?: string;
+  commits: KeptCommit[];
+  /** The agent is at work: a person chooses after its turn. */
+  busy?: boolean;
+}
+
+/** The agent's commits that were kept apart from the task's branch, the waiting ones first. */
+export function getKeptCommits(id: string, signal?: AbortSignal): Promise<KeptCommits> {
+  return request<KeptCommits>("GET", `/api/tasks/${encodeURIComponent(id)}/kept-commits`, undefined, signal);
+}
+
+/** What changes on the branch, seen at tip, when it is put on a kept commit. */
+export function getKeptCommitDiff(id: string, commit: string, tip: string, signal?: AbortSignal): Promise<DiffResult> {
+  return request<DiffResult>(
+    "GET",
+    `/api/tasks/${encodeURIComponent(id)}/kept-commits/${encodeURIComponent(commit)}/diff?tip=${encodeURIComponent(tip)}`,
+    undefined,
+    signal,
+  );
+}
+
+/**
+ * Puts the task's branch on a kept commit, or drops the commit. branch and tip
+ * are what the person saw: 409 kept_commit_changed when either moved, with
+ * nothing changed. A human gate.
+ */
+export function settleKeptCommit(
+  id: string,
+  commit: string,
+  input: { action: "use" | "drop"; branch: string; tip: string },
+): Promise<Task> {
+  return request<Task>("POST", `/api/tasks/${encodeURIComponent(id)}/kept-commits/${encodeURIComponent(commit)}`, input);
 }
 
 /**
@@ -7660,6 +8098,8 @@ export interface CreateBakeOffInput {
   permission_mode?: string;
   /** Two or three distinct configurations. */
   contenders: BakeOffContenderInput[];
+  /** Only in a project that runs its tasks in the sandbox. */
+  sandbox?: SandboxInput;
 }
 
 /** What keeping or closing a bake-off did. */
@@ -8238,6 +8678,69 @@ export function setProjectConnection(
   );
 }
 
+/** What a project decided about a tool; "" is not decided. */
+export type ToolSetting = "" | "allow" | "ask" | "refuse";
+
+/**
+ * A tool of a connection in one project. Its name, title, description and
+ * inputs are the MCP server's words: untrusted text.
+ */
+export interface ConnectionTool {
+  tool: string;
+  setting: ToolSetting;
+  /** A person's word that it only reads; says_reads is the server's. */
+  reads: boolean;
+  says_reads: boolean;
+  title?: string;
+  description?: string;
+  inputs?: string;
+  /** The form of the tool as listed here, which a decision sends back. */
+  fingerprint?: string;
+  /** Its form is another than the one that was decided about. */
+  changed?: boolean;
+  /** The server no longer has it. */
+  gone?: boolean;
+  decided_by?: string;
+  decided_at?: string;
+  seen_at?: string;
+}
+
+export interface ConnectionToolList {
+  tools: ConnectionTool[];
+  /** The one setting of an API connection, which has no tools. */
+  connection?: ConnectionTool;
+  /** Why a sandboxed task does not get the connection, in English. */
+  unavailable?: string;
+  unavailable_code?: string;
+  /** Tools left out of a fresh list: no usable name or input, or a name twice. */
+  dropped?: number;
+}
+
+export interface ToolSettingInput {
+  tool: string;
+  setting: ToolSetting;
+  reads: boolean;
+  fingerprint: string;
+}
+
+const connectionToolsPath = (projectId: string, connectionId: string): string =>
+  `/api/projects/${encodeURIComponent(projectId)}/connections/${encodeURIComponent(connectionId)}/tools`;
+
+/** A connection's tools as last seen; connects to nothing. */
+export function getConnectionTools(projectId: string, connectionId: string, signal?: AbortSignal): Promise<ConnectionToolList> {
+  return request<ConnectionToolList>("GET", connectionToolsPath(projectId, connectionId), undefined, signal);
+}
+
+/** Asks the MCP server for its tools now. */
+export function refreshConnectionTools(projectId: string, connectionId: string): Promise<ConnectionToolList> {
+  return request<ConnectionToolList>("POST", `${connectionToolsPath(projectId, connectionId)}/refresh`, {});
+}
+
+/** All or none; a tool that changed since it was listed is a 409. */
+export function setConnectionTools(projectId: string, connectionId: string, tools: ToolSettingInput[]): Promise<ConnectionToolList> {
+  return request<ConnectionToolList>("PUT", connectionToolsPath(projectId, connectionId), { tools });
+}
+
 /** The secrets key's state; opens nothing and never returns key material. */
 export function getSecretsKey(signal?: AbortSignal): Promise<SecretsKeyStatus> {
   return request<SecretsKeyStatus>("GET", "/api/secrets-key", undefined, signal);
@@ -8449,6 +8952,14 @@ export function denySecretRequest(id: string): Promise<SecretDecision> {
 /** Human gate: take back an approval. */
 export function revokeSecretRequest(id: string): Promise<SecretDecision> {
   return decideSecretRequest(id, "revoke");
+}
+
+/** Human gate: answer what a sandboxed task asks. notified: its agent heard the answer. */
+export function answerSandboxQuestion(
+  id: string,
+  answer: SandboxAnswer,
+): Promise<{ question: SandboxQuestion; notified: boolean }> {
+  return request("POST", `/api/sandbox-questions/${encodeURIComponent(id)}/answer`, { answer });
 }
 
 /** Run the project's enabled checks on a task, or one check by id. */
@@ -9743,7 +10254,7 @@ export interface AgentAction {
   title: string;
   /** What is asked, as the action takes it. */
   input: Record<string, unknown>;
-  /** Why it needs the person: ask_first (the agent's level), new_project (below Autopilot), one of the limits (many_tasks, tasks_today, spent_today, kept_free), open_task (the issue has an unfinished task), untrusted (web pages or files), task_output (what a task's agent wrote), own_words (an answer to a task in the agent's own words), closing (it marks a task done that the agent may not close by itself), cancelling or reopening (it gives up accepted work or opens a closed issue again, which always waits), work_text (a sensitive change in a conversation that holds text from Work, such as an issue), sensitive (no agent does it by itself, at any level, and only a signed-in person with the right role accepts it), setting (it changes a project's settings or a spend limit, which always needs the person), pushing (it pushes a branch, which the agent may not do by itself), pulling (it pulls the main checkout, which the agent may not do by itself), switching (it switches the branch of the main checkout: always), cleaning (it removes merged branches and worktrees: always), check_command (it adds or changes a check, a command that Delta Agent runs: always), bake_off_choice (it keeps one result of a bake-off or closes it: always), library (it changes a skill, memory, template or learning: no agent does that by itself), automation (it creates, changes or resumes a schedule or trigger: always; or runs one whose tasks may do more than the project allows agents), push_failed (a push without a card did not get through: accepting tries again), issue_work (it changes which tasks an issue has, which the agent could close by itself), stop_all (stopping everything in a project, below Autopilot), resuming (lifting a project's pause, at every level) or external (it reaches an issue tracker). */
+  /** Why it needs the person: ask_first (the agent's level), new_project (it creates a project: always, and the person chooses sandbox or host), one of the limits (many_tasks, tasks_today, spent_today, kept_free), open_task (the issue has an unfinished task), untrusted (web pages or files), task_output (what a task's agent wrote), own_words (an answer to a task in the agent's own words), closing (it marks a task done that the agent may not close by itself), cancelling or reopening (it gives up accepted work or opens a closed issue again, which always waits), work_text (a sensitive change in a conversation that holds text from Work, such as an issue), sensitive (no agent does it by itself, at any level, and only a signed-in person with the right role accepts it), setting (it changes a project's settings or a spend limit, which always needs the person), pushing (it pushes a branch, which the agent may not do by itself), pulling (it pulls the main checkout, which the agent may not do by itself), switching (it switches the branch of the main checkout: always), cleaning (it removes merged branches and worktrees: always), check_command (it adds or changes a check, a command that Delta Agent runs: always), bake_off_choice (it keeps one result of a bake-off or closes it: always), library (it changes a skill, memory, template or learning: no agent does that by itself), automation (it creates, changes or resumes a schedule or trigger: always; or runs one whose tasks may do more than the project allows agents), push_failed (a push without a card did not get through: accepting tries again), issue_work (it changes which tasks an issue has, which the agent could close by itself), stop_all (stopping everything in a project, below Autopilot), resuming (lifting a project's pause, at every level) or external (it reaches an issue tracker). */
   approval?: string;
   /** No level or permission skips its card, and accepting it takes a signed-in session. */
   sensitive?: true;
@@ -10184,8 +10695,8 @@ export function stopThreadTurn(id: string, turn: number) {
 }
 
 /** Accepts or rejects a change that waits for the person; accepting makes it, with everything checked again. options replaces those of the task it starts; confirm is the text a sensitive one asks to type; typed are the secret values it asks for, by name, which nothing may keep; leaveOut the items taken off its list, by id. */
-export function decideAgentAction(id: string, action: string, decision: "accept" | "reject", { options, confirm, typed, leaveOut }: { options?: StartOptions; confirm?: string; typed?: Record<string, string>; leaveOut?: string[] } = {}) {
-  return request<AgentAction>("POST", `${threadPath(id)}/actions/${encodeURIComponent(action)}`, { decision, options, confirm, typed, leave_out: leaveOut });
+export function decideAgentAction(id: string, action: string, decision: "accept" | "reject", { options, confirm, typed, leaveOut, runsIn }: { options?: StartOptions; confirm?: string; typed?: Record<string, string>; leaveOut?: string[]; runsIn?: SandboxState } = {}) {
+  return request<AgentAction>("POST", `${threadPath(id)}/actions/${encodeURIComponent(action)}`, { decision, options, confirm, typed, leave_out: leaveOut, runs_in: runsIn });
 }
 
 /** What the options of a start can name. */
@@ -10225,7 +10736,7 @@ export function editThreadPlan(id: string, plan: string, edit: PlanEdit) {
 }
 
 /** Creates everything in a plan; repeating it creates nothing twice. `start` lets its work start as blockers finish. */
-export function approveThreadPlan(id: string, plan: string, input: { revision: number; start?: boolean; tracker?: string }) {
+export function approveThreadPlan(id: string, plan: string, input: { revision: number; start?: boolean; tracker?: string; runs_in?: SandboxState }) {
   return request<AgentPlan>("POST", `${planPath(id, plan)}/approve`, input);
 }
 

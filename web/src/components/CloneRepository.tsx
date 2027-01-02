@@ -10,6 +10,7 @@ import {
   type CloneJob,
   type CloneOptions,
   type ClonePhase,
+  type SandboxState,
 } from "../lib/api";
 import { useDebounced } from "../hooks/useDebounced";
 import { PlainButton, TextInput } from "../lib/astryx";
@@ -83,11 +84,12 @@ export function ParentFolder({ label, hint, value, root, onBrowse, disabled }: {
 }
 
 /** What the server is asked to clone. */
-export function cloneInput(draft: CloneDraft): CloneInput {
+export function cloneInput(draft: CloneDraft, runsIn: SandboxState): CloneInput {
   const branch = draft.branch.trim();
   const parent = draft.parent.trim();
   const name = draft.folder.trim();
   return {
+    runs_in: runsIn,
     url: draft.url.trim(),
     ...(branch ? { branch } : {}),
     ...(parent ? { parent } : {}),

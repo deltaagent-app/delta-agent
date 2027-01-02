@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
@@ -94,6 +95,8 @@ type EditTaskInput struct {
 	// PermissionMode changes the task's permission mode; absent or "" keeps
 	// it. An agent caller cannot raise it above its own task's mode.
 	PermissionMode *string `json:"permission_mode"`
+	// Sandbox changes the task's own hosts and limits, as at creation.
+	Sandbox *SandboxInput `json:"sandbox"`
 	// DependsOn "" removes the dependency.
 	DependsOn *string `json:"depends_on"`
 	// Autostart is the POST /api/tasks spelling; AutoStart the task field's.
@@ -116,7 +119,7 @@ type EditTaskInput struct {
 func (in EditTaskInput) onlyTitle() bool {
 	return in.Prompt == nil && in.ProfileID == nil && in.AgentKind == nil &&
 		in.AgentModel == nil && in.AgentEffort == nil && in.AgentAccount == nil &&
-		in.PermissionMode == nil && in.DependsOn == nil && in.Autostart == nil &&
+		in.PermissionMode == nil && in.Sandbox == nil && in.DependsOn == nil && in.Autostart == nil &&
 		in.AutoStart == nil && in.Worktree == nil && in.SkillIDs == nil &&
 		in.MemoryIDs == nil && in.RubricID == nil
 }
@@ -178,6 +181,9 @@ func (o *Orchestrator) EditTaskAs(ctx context.Context, c Caller, id string, in E
 	// own would hand the agent that autonomy; a rename changes nothing it runs.
 	if !in.onlyTitle() {
 		if err := o.authorizePermissionEdit(ctx, c, "task", task.PermissionMode); err != nil {
+			return nil, err
+		}
+		if err := o.authorizeSandboxReach(ctx, c, *task, nil); err != nil {
 			return nil, err
 		}
 	}
@@ -487,7 +493,8 @@ func (o *Orchestrator) planQueuedEdit(ctx context.Context, task model.Task, in E
 	}
 
 	// Permission mode: an explicit change, validated as at creation. A move
-	// to a custom agent drops to the CLI's own settings, the only mode it has.
+	// to a custom agent drops to the CLI's own settings, the only mode it has
+	// outside the sandbox.
 	if in.PermissionMode != nil || kindChanged {
 		mode, explicit := permissionModeOf(task), false
 		if in.PermissionMode != nil {
@@ -499,25 +506,37 @@ func (o *Orchestrator) planQueuedEdit(ctx context.Context, task model.Task, in E
 				mode, explicit = m, true
 			}
 		}
-		if _, custom := o.conf().CustomAgent(kind); custom {
-			if explicit {
-				if err := o.checkPermissionForKind(kind, mode); err != nil {
-					return edit, nil, "", err
-				}
-			}
+		if err := o.checkPermissionForKind(ctx, task.ProjectID, kind, mode); errors.Is(err, ErrInvalid) && !explicit {
 			mode = model.PermissionCLI
+		} else if err != nil {
+			return edit, nil, "", err
 		}
 		mode, err := o.limitAgentPermission(ctx, in.caller, mode, explicit)
 		if err != nil {
 			return edit, nil, "", err
 		}
-		if c := in.caller; c.Agent && !c.thread && (c.TaskID == "" || task.CreatedByTaskID != c.TaskID) && !permissionWithin(mode, permissionModeOf(task)) {
+		if c := in.caller; c.Agent && !c.thread && (c.TaskID == "" || task.CreatedByTaskID != c.TaskID) && !o.modeWithinProject(ctx, task.ProjectID, mode, permissionModeOf(task)) {
 			return edit, nil, "", humanGate("an agent can give more permission only to a task its own task created; another waiting task goes from %s to %s only by the human's decision",
-				permissionLabel(permissionModeOf(task)), permissionLabel(mode))
+				o.projectModeLabel(ctx, task.ProjectID, permissionModeOf(task)), o.projectModeLabel(ctx, task.ProjectID, mode))
 		}
 		if mode != task.PermissionMode {
 			edit.PermissionMode, edit.PermissionWas = &mode, in.modeWas
 			mark("permission_mode")
+		}
+	}
+
+	if in.Sandbox != nil {
+		project, err := o.projectFor(ctx, task.ProjectID)
+		if err != nil {
+			return edit, nil, "", err
+		}
+		next, err := o.taskSandbox(ctx, in.caller, project, task.Sandbox, in.Sandbox)
+		if err != nil {
+			return edit, nil, "", err
+		}
+		if !reflect.DeepEqual(next.Clone(), task.Sandbox.Clone()) {
+			edit.Sandbox = next.Clone()
+			mark("sandbox")
 		}
 	}
 
@@ -562,7 +581,7 @@ func (o *Orchestrator) planQueuedEdit(ctx context.Context, task model.Task, in E
 	// The context snapshot has not been delivered, so it is rendered again
 	// when what it is rendered from changes. The kind is among those inputs:
 	// the subtask protocol names the kind subtasks run on.
-	if agentRemoved || kindChanged || in.SkillIDs != nil || in.MemoryIDs != nil || in.RubricID != nil {
+	if agentRemoved || kindChanged || edit.Sandbox != nil || in.SkillIDs != nil || in.MemoryIDs != nil || in.RubricID != nil {
 		inputs := model.TaskContextInputs{SkillIDs: []string{}, MemoryIDs: []string{}}
 		if task.ContextInputs != nil {
 			inputs = *task.ContextInputs
@@ -593,6 +612,10 @@ func (o *Orchestrator) planQueuedEdit(ctx context.Context, task model.Task, in E
 			ScheduleID: task.ScheduleID,
 			TriggerID:  task.TriggerID,
 			question:   task.Question,
+			sandbox:    task.Sandbox,
+		}
+		if edit.Sandbox != nil {
+			contextIn.sandbox = edit.Sandbox
 		}
 		if task.CreatedByTaskID != "" {
 			contextIn.caller = AgentCaller(task.CreatedByTaskID)
@@ -826,6 +849,7 @@ func (o *Orchestrator) taskDeleted(ctx context.Context, deleted *model.Task, run
 	o.recordTaskDeleted(ctx, deleted)
 	o.removeTaskScopeDir(deleted.ID)
 	o.removeRunnerTaskScopeDirs(context.WithoutCancel(ctx), deleted.ID, scopeRunners(*deleted, runs), failed)
+	o.releaseTaskGits(ctx, *deleted, runs)
 	o.log.Info("task deleted", "task", deleted.ID, "status", deleted.Status)
 	if deleted.Status == model.TaskQueued {
 		o.kickQueue()

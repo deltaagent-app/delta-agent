@@ -219,15 +219,15 @@ func (s *Store) UpdateConnection(ctx context.Context, c ConnectionRecord, by ...
 	return s.GetConnection(ctx, c.ID)
 }
 
-// DeleteConnection removes a connection, every project's opt-out of it and
-// the projects it was shared with.
+// DeleteConnection removes a connection, every project's opt-out of it, the
+// projects it was shared with and what they decided about its tools.
 func (s *Store) DeleteConnection(ctx context.Context, id string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return wrapID("delete connection", id, err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	for _, table := range []string{"connection_opt_out", "connection_project"} {
+	for _, table := range []string{"connection_opt_out", "connection_project", "connection_tool"} {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE connection_id = ?`, id); err != nil {
 			return wrapID("delete connection", id, err)
 		}

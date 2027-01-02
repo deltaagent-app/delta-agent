@@ -34,6 +34,7 @@ import (
 	"deltaagent.app/delta-agent/internal/pricing"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/runtimebackend"
+	"deltaagent.app/delta-agent/internal/taskhome"
 	"deltaagent.app/delta-agent/internal/transcript"
 	"deltaagent.app/delta-agent/internal/tunnel"
 	"deltaagent.app/delta-agent/internal/worktree"
@@ -123,6 +124,7 @@ func New(opts Options) (*Runner, error) {
 	if err := os.MkdirAll(opts.DataDir, 0o700); err != nil {
 		return nil, fmt.Errorf("data directory: %w", err)
 	}
+	taskhome.Confine(opts.DataDir)
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, fmt.Errorf("home directory: %w", err)
@@ -217,14 +219,18 @@ func (r *Runner) makeHello() tunnel.Hello {
 	// the watch on a run held at its memory_high, the end of what an ended
 	// run left running, the status of several requests in one call, and the
 	// merge of exactly the commit that was checked, where a branch stands
-	// against its Git host, exact moves of a main checkout, and Codex, Claude
-	// Code and ACP agents over structured messages.
-	h.Features = append(h.Features, runnerapi.FeatureMachine, runnerapi.FeatureContainer, runnerapi.FeatureEvents,
+	// against its Git host, exact moves of a main checkout, questions of a
+	// sandboxed run, its checks in the same sandbox, its web search switched off
+	// in its home, its commits that were kept apart, the tools of its
+	// connections, which are called through the server, which sandbox this machine
+	// can start, and Codex, Claude Code and ACP agents over structured messages.
+	h.Features = append(h.Features, runnerapi.FeatureMachine, runnerapi.FeatureContainer, runnerapi.FeatureSandbox, runnerapi.FeatureSandboxHosts, runnerapi.FeatureTaskHome, runnerapi.FeatureAgentHome, runnerapi.FeatureEvents,
 		runnerapi.FeatureCheckIsolation, runnerapi.FeatureBranches, runnerapi.FeatureUpkeep, runnerapi.FeatureStartTarget,
 		runnerapi.FeatureScopeMemory, runnerapi.FeatureScopeEnd, runnerapi.FeaturePressure,
 		runnerapi.FeatureAgentVersions, runnerapi.FeatureAgentContainerVersion, runnerapi.FeatureOpenCodeCredential,
 		runnerapi.FeatureRequestStatuses, runnerapi.FeatureExactMerge, runnerapi.FeatureBranchPush, runnerapi.FeatureProjectGitRead,
-		runnerapi.FeatureCheckoutMove, runnerapi.FeatureGitGuard, runnerapi.FeatureGitLook,
+		runnerapi.FeatureCheckoutMove, runnerapi.FeatureGitGuard, runnerapi.FeatureGitLook, runnerapi.FeatureGitTask, runnerapi.FeatureGitSubtasks, runnerapi.FeatureSandboxAsk,
+		runnerapi.FeatureSandboxCheck, runnerapi.FeatureSandboxSearch, runnerapi.FeatureGitKept, runnerapi.FeatureSandboxTools, runnerapi.FeatureSandboxReport,
 		runnerapi.FeatureCodexBridge, runnerapi.FeatureClaudeBridge, runnerapi.FeatureACPBridge)
 	return h
 }

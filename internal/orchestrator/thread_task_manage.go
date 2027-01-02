@@ -203,6 +203,9 @@ func planEditTask(ctx context.Context, o *Orchestrator, p *actionPerson, input j
 	if err := o.authorizePermissionEdit(ctx, caller, "task", task.PermissionMode); err != nil {
 		return plan, err
 	}
+	if err := o.authorizeSandboxReach(ctx, caller, *task, nil); err != nil {
+		return plan, err
+	}
 	if in.Add != "" && strings.HasSuffix(task.Prompt, in.Add) {
 		return plan, conflict("the brief holds that already")
 	}

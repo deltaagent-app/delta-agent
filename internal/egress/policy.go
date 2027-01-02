@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Rule is one allowed destination: a host name, a wildcard for its
@@ -158,7 +159,25 @@ func validHostname(h string) bool {
 // allows nothing.
 type Policy struct {
 	rules []Rule
+	// any allows every host on every port (NewOpenPolicy).
+	any bool
+	// sandbox sorts the addresses a name leads to (NewSandboxPolicy), and
+	// listed are the rules a person wrote, which open more of them.
+	sandbox bool
+	listed  []Rule
+	// opened are the hosts a person let through while the run was going
+	// (Open), guarded by mu; true opens private addresses too.
+	mu     sync.RWMutex
+	opened map[hostPort]bool
+	// Refusal is the reason a refused destination is answered with; empty
+	// names the server's allowlist.
+	Refusal string
 }
+
+// NewOpenPolicy allows every host on every port. The gateway still refuses
+// the addresses it never connects to: this machine's own, link-local and
+// multicast ones.
+func NewOpenPolicy() *Policy { return &Policy{any: true} }
 
 // NewPolicy allows every rule given, duplicates dropped.
 func NewPolicy(rules ...Rule) *Policy {
@@ -189,25 +208,14 @@ func (p *Policy) Allows(host string, port int) bool {
 	if host == "" {
 		return false
 	}
-	for _, r := range p.rules {
-		if r.Port == 0 {
-			if port != 80 && port != 443 {
-				continue
-			}
-		} else if r.Port != port {
-			continue
-		}
-		if r.Wildcard {
-			if strings.HasSuffix(host, "."+r.Host) {
-				return true
-			}
-			continue
-		}
-		if host == r.Host {
-			return true
-		}
+	if p.any {
+		return port > 0 && port <= 65535
 	}
-	return false
+	if slices.ContainsFunc(p.rules, func(r Rule) bool { return r.matches(host, port) }) {
+		return true
+	}
+	open, _ := p.openedLater(host, port)
+	return open
 }
 
 // normalizeHost lower-cases host, drops brackets and a trailing dot, and

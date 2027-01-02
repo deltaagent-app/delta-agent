@@ -382,6 +382,8 @@ func TestCheckMessages(t *testing.T) {
 	c.Check(sandboxToolsCheck())
 	stub("socat", "#!/bin/sh\n")
 	c.Check(sandboxToolsCheck())
+	// What carries out a project's sandbox: every way it can be unusable.
+	projectSandboxFindings(t, ctx, &c)
 	// git missing, mute, old and current.
 	checkGit(ctx, &c)
 	for _, script := range []string{"#!/bin/sh\nexit 0\n", "#!/bin/sh\nexit 1\n", "#!/bin/sh\n[ \"$1\" = var ] && exit 128\necho git version 2.47.1\n", "#!/bin/sh\necho git version 2.30.1\n", "#!/bin/sh\necho git version 2.47.1\n"} {

@@ -25,3 +25,14 @@ func clearTaskEnv() {
 		_ = os.Unsetenv("DELTA_AGENT_" + key)
 	}
 }
+
+// callsAsTask reports whether a command calls the API as the task it runs in.
+// Without that task's token the call would be made as the operator, past the
+// limits of the agent that made it.
+func callsAsTask(command string) bool {
+	switch command {
+	case "task", "issue", "project", "mcp":
+		return true
+	}
+	return false
+}

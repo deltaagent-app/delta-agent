@@ -6,11 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/store"
@@ -84,7 +84,7 @@ func (o *Orchestrator) toolCallsRootOn(h *host) (string, error) {
 	if base == "" {
 		return "", errors.New("no state directory")
 	}
-	if view := h.rebase(o.agentReadHome()); view != "" {
+	if view := h.readHome(); view != "" {
 		base = filepath.Join(view, ".local", "state", "platform")
 	}
 	return filepath.Join(base, toolCallsDirName, containerInstance(state)), nil
@@ -134,8 +134,10 @@ func claudeModeMayAsk(mode string) bool {
 }
 
 // claudeToolHookArgs prepares run's record folder and returns the flag that
-// loads its hook, or nothing for a run that gets none. A folder that cannot
-// be prepared leaves the run without the hook; it never fails the start.
+// loads its hook, or nothing for a run that gets none: one in a mode that
+// never asks, or in its project's sandbox, where no mode does. A folder that
+// cannot be prepared leaves the run without the hook; it never fails the
+// start.
 func (o *Orchestrator) claudeToolHookArgs(run model.Run) []string {
 	return o.claudeToolHookArgsOn(context.Background(), o.localHost(), run, nil)
 }
@@ -144,7 +146,7 @@ func (o *Orchestrator) claudeToolHookArgs(run model.Run) []string {
 // the hook, its settings and its records are there. extra is the run's other
 // settings, which join the hook's file: Claude Code reads one --settings only.
 func (o *Orchestrator) claudeToolHookArgsOn(ctx context.Context, h *host, run model.Run, extra map[string]any) []string {
-	if run.AgentKind != transcript.AgentClaude || h.goos() == "windows" || !claudeModeMayAsk(run.PermissionMode) {
+	if run.AgentKind != transcript.AgentClaude || h.goos() == "windows" || !claudeModeMayAsk(run.PermissionMode) || startsUnchecked(run) {
 		return nil
 	}
 	if _, custom := o.conf().CustomAgent(run.AgentKind); custom {
@@ -238,7 +240,7 @@ func (o *Orchestrator) claudeToolCalls(ctx context.Context, src runLog) (transcr
 	calls, err := transcript.ClaudePendingTools(ctx, src.path, src.session, src.calls)
 	for _, name := range calls.Done {
 		if filepath.Base(name) == name {
-			_ = os.Remove(filepath.Join(src.calls, name))
+			_ = homefs.Remove(filepath.Join(src.calls, name))
 		}
 	}
 	return calls, err
@@ -270,8 +272,53 @@ func (o *Orchestrator) sweepToolCalls(ctx context.Context) {
 	}
 }
 
-// sweepToolCallsOn is sweepToolCalls for the record folders on machine h.
+// sweepToolCallsOn is sweepToolCalls for the record folders on machine h: in
+// the homes tasks share, and in the homes of their own that live runs have.
 func (o *Orchestrator) sweepToolCallsOn(ctx context.Context, h *host, live map[string]model.Run) {
+	for _, h := range o.sharedHomes(h) {
+		o.sweepToolCallsIn(ctx, h, live)
+	}
+	for _, own := range o.toolCallHomes(h, live) {
+		o.sweepToolCallsIn(ctx, own, live)
+	}
+}
+
+// toolCallHomes are the tasks with a home of their own to sweep on machine h:
+// those with a live run there, and those that had one at the last sweep, for
+// the last thing that run wrote.
+func (o *Orchestrator) toolCallHomes(h *host, live map[string]model.Run) map[string]*host {
+	now := map[string]*host{}
+	for _, run := range live {
+		if run.RunnerID == h.runnerID() && run.Sandbox.OwnHome() {
+			now[run.TaskID] = h.forRun(run)
+		}
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	out := maps.Clone(now)
+	for task, home := range o.toolHomes[h.runnerID()] {
+		if out[task] == nil {
+			// The connection is this sweep's.
+			own := *h
+			own.home = home
+			out[task] = &own
+		}
+	}
+	last := make(map[string]string, len(now))
+	for task, own := range now {
+		last[task] = own.home
+	}
+	if o.toolHomes == nil {
+		o.toolHomes = map[string]map[string]string{}
+	}
+	o.toolHomes[h.runnerID()] = last
+	return out
+}
+
+// sweepToolCallsIn sweeps the record folders in the home of h. An agent writes
+// in its home, so a folder in a home of the sandbox counts only for a run that
+// has that home.
+func (o *Orchestrator) sweepToolCallsIn(ctx context.Context, h *host, live map[string]model.Run) {
 	root, err := o.toolCallsRootOn(h)
 	if err != nil {
 		return
@@ -286,6 +333,9 @@ func (o *Orchestrator) sweepToolCallsOn(ctx context.Context, h *host, live map[s
 			continue
 		}
 		if run, ok := live[id]; ok {
+			if !h.hasHomeOf(run) {
+				continue
+			}
 			src := o.runLogOf(run)
 			if src.runner == h.runnerID() {
 				o.collectClaudeRunUsage(ctx, h, filepath.Join(root, id), run)
@@ -302,6 +352,9 @@ func (o *Orchestrator) sweepToolCallsOn(ctx context.Context, h *host, live map[s
 		}
 		run, err := o.st.GetRun(ctx, id)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if run != nil && !h.hasHomeOf(*run) {
 			continue
 		}
 		if run == nil || run.EndedAt != nil {

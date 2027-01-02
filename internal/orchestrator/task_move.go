@@ -454,6 +454,9 @@ func (o *Orchestrator) carryBranch(ctx context.Context, from model.Task, last mo
 				o.runnerName(ctx, from.RunnerID), why, bm.branch)}
 		}
 	}
+	if err := o.settledCommits(ctx, from); err != nil {
+		return nil, err
+	}
 	var dst *runnerConn
 	if to.RunnerID != "" {
 		if dst = o.runnerConn(to.RunnerID); dst == nil {

@@ -398,6 +398,7 @@ export function TriggerDialog({
               )}
               agentKind={runKind}
               unattended
+              sandboxed={project?.sandbox}
               disabled={busy}
               note={
                 editing

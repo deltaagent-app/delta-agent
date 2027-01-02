@@ -293,3 +293,14 @@ func TestSignInDetailMessages(t *testing.T) {
 		t.Errorf("NoSignInCheck JSON = %s", raw)
 	}
 }
+
+func TestTooOldToStart(t *testing.T) {
+	for _, tc := range []struct{ kind, version, want string }{
+		{OpenCode, "1.19.6", "2.0.0"}, {OpenCode, "2.0.0", ""}, {OpenCode, "2.7.0", ""}, {OpenCode, "", ""}, {OpenCode, "next", ""},
+		{Claude, "2.0.1", ""}, {"custom", "0.1", ""},
+	} {
+		if got := TooOldToStart(tc.kind, tc.version); got != tc.want {
+			t.Errorf("%s %s needs %q, want %q", tc.kind, tc.version, got, tc.want)
+		}
+	}
+}

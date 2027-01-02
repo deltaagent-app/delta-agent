@@ -4,6 +4,7 @@ import { useEventRefresh } from "../../hooks/useEventRefresh";
 import { ApiError, getTask, type AgentMessage, type RequestAdvice, type Task, type ThreadNeeds } from "../../lib/api";
 import { adviceFor } from "../../lib/requestAdvice";
 import { useServerEvents } from "../../lib/serverEvents";
+import { pendingQuestions } from "../../lib/sandboxAsk";
 import {
   changesCard, heldBy, limitGroups, mayAsk, neededTasks, pendingSecrets, reachableTasks, touchesRequest, waitsForReset,
   type CardedTask, type LimitGroup,
@@ -74,7 +75,7 @@ function Report({ id, onFound, ...found }: Omit<Found, "asks" | "limited"> & { i
   const { role } = useViewer();
   const { task, error, lost, setTask, refresh } = found;
   const operates = canOperate(role);
-  const asks = task !== null && ((operates && heldBy(task) !== null) || pendingSecrets(task, isAdmin(role)).length > 0);
+  const asks = task !== null && ((operates && heldBy(task) !== null) || pendingQuestions(task, operates).length > 0 || pendingSecrets(task, isAdmin(role)).length > 0);
   const limited = operates && Boolean(task?.limit_stop);
   useEffect(() => {
     onFound(id, { task, error, lost, asks, limited, setTask, refresh });

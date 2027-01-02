@@ -88,8 +88,10 @@ curl --fail http://127.0.0.1:8789/api/triggers/trg_…/fire \
 
 ## Guarding automations
 
-- Give automation agents a **Sandboxed** permission mode (the default for
-  new triggers and schedules).
+- Give automation agents the mode that never asks (the default for new triggers
+  and schedules): **Unattended** in a project that runs in
+  [the sandbox](/docs/user/concepts/permissions.md#the-sandbox-of-a-project),
+  **Sandboxed** in any other.
 - A schedule or trigger that used a named agent shows
   [the settings kept from it](/docs/user/concepts/agents.md#settings-kept-from-an-agent).
   One that says **Paused by the upgrade** needs a look before you turn it on.

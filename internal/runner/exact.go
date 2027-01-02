@@ -14,6 +14,7 @@ func (r *Runner) exactRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+runnerapi.PathGitExactState, r.gitExactState)
 	mux.HandleFunc("POST "+runnerapi.PathGitExactMerge, r.gitExactMerge)
 	mux.HandleFunc("POST "+runnerapi.PathGitPushState, r.gitPushState)
+	mux.HandleFunc("POST "+runnerapi.PathGitPushExact, r.gitPushExact)
 }
 
 func (r *Runner) gitExactState(w http.ResponseWriter, req *http.Request) {

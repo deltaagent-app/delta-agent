@@ -86,6 +86,11 @@ type checkProcess struct {
 	// scopeRemove says the scope is a cgroup of Delta Agent's own, removed
 	// once the check has ended (checkCgroupPrelude).
 	scopeRemove bool
+	// limits, when set, bound the check's scope in place of [task_scope]'s: a
+	// sandboxed run's recipe has its own.
+	limits *model.SandboxLimits
+	// note, when set, is what goes below the output once it has ended.
+	note func() string
 }
 
 // hostCheckProcess runs command with sh -c in dir, as the server's user.
@@ -103,7 +108,8 @@ func checkDirResult(dir string) (checkResult, bool) {
 // runCheck runs one queued check where the task's agent runs: on its remote
 // runner (runnerID) as the runner's user (runRunnerCheck); in a one-shot
 // container like the task's when [container] is on (containerCheckProcess),
-// as the agent user when [agent_user] is set (agentCheckProcess), else with
+// in the sandbox of its run when that had one (sandbox_check.go), as the agent user
+// when [agent_user] is set (agentCheckProcess), else with
 // sh -c on the host as the server's user. A check that cannot start in its
 // container or as the agent user fails with the reason; it never runs as
 // the server's user instead. A host or agent-user check runs in a systemd
@@ -125,6 +131,22 @@ func (o *Orchestrator) runCheck(ctx context.Context, runnerID string, row model.
 // runCheckHere is runCheck for a check on this machine, in a folder that is
 // there.
 func (o *Orchestrator) runCheckHere(ctx context.Context, row model.CheckRun, timeout time.Duration) checkResult {
+	run, err := o.sandboxedCheckRun(ctx, row)
+	switch {
+	case ctx.Err() != nil:
+		return checkResult{status: model.CheckCancelled}
+	case err != nil:
+		return checkResult{status: model.CheckError, reason: err.Error()}
+	case run != nil:
+		// What the run kept from the host, its checks do too.
+		return runIsolatedCheck(ctx, timeout, sandboxCheckWhere, sandboxCheckNever,
+			func(ctx context.Context) (checkProcess, error) {
+				if o.containerEnabled() {
+					return o.sandboxCheckContainer(ctx, row, *run)
+				}
+				return o.sandboxCheckBox(ctx, row, *run)
+			})
+	}
 	if o.containerEnabled() {
 		return runIsolatedCheck(ctx, timeout, "in a container",
 			"with [container] on, checks never run on the host",
@@ -177,7 +199,7 @@ func runIsolatedCheck(ctx context.Context, timeout time.Duration, where, never s
 // given up on, and the reason says so.
 func runCheckProcess(ctx context.Context, p checkProcess, timeout time.Duration) checkResult {
 	return checkResultOf(checkrun.RunProcess(ctx, checkrun.Process{
-		Argv: p.argv, Env: p.env, Cwd: p.cwd, Cleanup: p.cleanup, Signal: p.signal,
+		Argv: p.argv, Env: p.env, Cwd: p.cwd, Cleanup: p.cleanup, Note: p.note, Signal: p.signal,
 		Session: p.session, ScopeUnit: p.scopeUnit, ScopeRemove: p.scopeRemove, CgroupRoot: checkCgroupRoot,
 		KillWait: checkKillWait,
 	}, timeout, maxCheckOutput))

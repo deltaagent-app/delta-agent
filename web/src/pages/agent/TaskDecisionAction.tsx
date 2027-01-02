@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Icon } from "../../components/Icon";
-import { permissionModeLabel, usePermissionModes } from "../../components/PermissionModeField";
+import { permissionModeLabel, usePermissionModes, useProjectSandboxed } from "../../components/PermissionModeField";
 import { t, type MessageKey } from "../../i18n";
 import type { AgentAction } from "../../lib/api";
 import { formatCost } from "../../lib/format";
@@ -70,9 +70,10 @@ function Effects({ children }: { children: ReactNode }): ReactNode {
   return <Field name={t("agentAction.protected.effects")}><ul className="agent-action__effects">{children}</ul></Field>;
 }
 
-function PermissionFields({ input, waits }: { input: Record<string, unknown>; waits: boolean }): ReactNode {
+function PermissionFields({ input, waits, project }: { input: Record<string, unknown>; waits: boolean; project?: string }): ReactNode {
   const { data } = usePermissionModes();
-  const mode = (value: unknown) => permissionModeLabel(data, text(value));
+  const sandboxed = useProjectSandboxed(project);
+  const mode = (value: unknown) => permissionModeLabel(data, text(value), sandboxed);
   return (
     <>
       <Field name={waits ? t("agentAction.protected.now") : t("agentAction.protected.before")}>{mode(input.from)}</Field>
@@ -136,7 +137,7 @@ export function AskedTaskDecision({ action, waits = true }: { action: AgentActio
   return (
     <div className="agent-file__shared-body">
       <dl className="agent-action__input agent-change__fields">
-        {kind === "permission" ? <PermissionFields input={input} waits={waits} /> : null}
+        {kind === "permission" ? <PermissionFields input={input} waits={waits} project={action.project?.id} /> : null}
         {kind === "subscription" ? <SubscriptionFields input={input} waits={waits} /> : null}
         {kind === "spend" ? <SpendFields input={input} waits={waits} /> : null}
         {kind === "criterion" ? <CriterionFields input={input} waits={waits} /> : null}

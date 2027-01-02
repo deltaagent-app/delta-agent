@@ -15,6 +15,7 @@ import (
 
 	_ "modernc.org/sqlite" // pure-Go SQLite driver
 
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/pricing"
 )
@@ -78,13 +79,58 @@ func openOpenCodeDB(ctx context.Context, path string) (*sql.DB, error) {
 	if !isRegularFile(path) {
 		return nil, fmt.Errorf("%w: no opencode database at %s", ErrNoTranscript, path)
 	}
-	db, err := sql.Open("sqlite", opencodeDSN(path))
+	db, err := openLogDB(path)
 	if err != nil {
 		return nil, fmt.Errorf("%w: open opencode database: %v", ErrNoTranscript, err)
 	}
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	return db, nil
+}
+
+// openLogDB opens an agent's database read-only. In a task's own home the
+// agent can put a link where its database was, which SQLite would follow
+// (homefs.CheckDB).
+func openLogDB(path string) (*sql.DB, error) {
+	if err := homefs.CheckDB(path); err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", opencodeDSN(path))
+	if err != nil {
+		return nil, err
+	}
+	if err := homefs.SameDB(db, path); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	if err := noViews(db, path); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+// maxLogQuery bounds a search in an agent's database that no run's end stops.
+const maxLogQuery = 10 * time.Second
+
+// noViews refuses a database in a task's own home with a view in the place of
+// a table that is read: the agent can write one whose query never ends.
+func noViews(db *sql.DB, path string) error {
+	if !homefs.Confined(path) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), maxLogQuery)
+	defer cancel()
+	var n int
+	err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_schema WHERE type = 'view' AND lower(name) IN
+		('session', 'message', 'part', 'session_v2', 'session_message', 'session_part', 'conversation_summaries')`).Scan(&n)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		return fmt.Errorf("%s has a view in the place of a table", path)
+	}
+	return nil
 }
 
 // opencodeDSN opens the store read-only. mode=ro is enforced by SQLite, so a

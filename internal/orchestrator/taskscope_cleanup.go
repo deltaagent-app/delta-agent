@@ -9,7 +9,9 @@ import (
 	"slices"
 	"strings"
 
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/taskhome"
 )
 
 // A run's wrapper folder, <data dir>/task-scope/<task>/bin (prepareTaskScope,
@@ -22,7 +24,11 @@ import (
 // (scopeMark): while the task still has a scope on the machine, the folder
 // waits there until the leftover sweep has ended what is in it.
 //
-// A run on a remote runner has its wrapper in the runner's data directory.
+// A task's own home, <data dir>/task-homes/<task> (internal/taskhome), lives
+// as long as the task and goes the same way. It does hold state, the agent's
+// conversation among it, so nothing else removes it.
+//
+// A run on a remote runner has both in the runner's data directory.
 // A deletion removes it there too while the runner is connected;
 // a runner that was away is swept once it connects again, and every
 // connected runner with the daily sweep.
@@ -31,8 +37,12 @@ import (
 // task's wrapper folder.
 const taskScopeRootName = "task-scope"
 
-// removeTaskScopeDir removes the wrapper folder of a deleted task on this
-// machine. Best effort: the sweep removes a folder left behind later.
+// taskFolderRoots are the folders under the data directory that hold a folder
+// per task, named for its id.
+var taskFolderRoots = []string{taskScopeRootName, taskhome.RootName}
+
+// removeTaskScopeDir removes the folders of a deleted task on this machine.
+// Best effort: the sweep removes one left behind.
 func (o *Orchestrator) removeTaskScopeDir(taskID string) {
 	data := strings.TrimSpace(o.conf().Storage.DataDir)
 	name := fsSafe(taskID)
@@ -40,16 +50,13 @@ func (o *Orchestrator) removeTaskScopeDir(taskID string) {
 		// Another id could map to the same folder name.
 		return
 	}
-	r, err := os.OpenRoot(filepath.Join(data, taskScopeRootName))
-	if err != nil {
-		return
-	}
-	defer r.Close()
 	if o.tasksWithScope(context.Background(), o.localHost())[unitSafe(taskID)] {
 		return
 	}
-	if err := r.RemoveAll(name); err != nil {
-		o.log.Warn("remove a deleted task's wrapper folder", "task", taskID, "err", err)
+	for _, root := range taskFolderRoots {
+		if err := homefs.RemoveAll(filepath.Join(data, root, name)); err != nil {
+			o.log.Warn("remove a deleted task's folder", "task", taskID, "folder", root, "err", err)
+		}
 	}
 }
 
@@ -102,16 +109,19 @@ func (o *Orchestrator) removeRunnerTaskScopeDirs(ctx context.Context, taskID str
 		if data == "" || o.tasksWithScope(ctx, h)[unitSafe(taskID)] {
 			continue
 		}
-		if err := h.remove(ctx, filepath.Join(data, taskScopeRootName, name), true); err != nil {
-			if failed != nil {
-				failed[id] = true
+		for _, root := range taskFolderRoots {
+			if err := h.remove(ctx, filepath.Join(data, root, name), true); err != nil {
+				if failed != nil {
+					failed[id] = true
+				}
+				o.log.Warn("remove a deleted task's folder on its runner", "task", taskID, "runner", id, "folder", root, "err", err)
+				break
 			}
-			o.log.Warn("remove a deleted task's wrapper folder on its runner", "task", taskID, "runner", id, "err", err)
 		}
 	}
 }
 
-// sweepTaskScopeDirs removes the wrapper folders that no task owns on this
+// sweepTaskScopeDirs removes the wrapper folders and homes that no task owns on this
 // machine and on every connected runner: those of tasks deleted before
 // deletion removed them, while their runner was away, or whose removal
 // failed. On a machine whose runs get cgroups of Delta Agent's own it also
@@ -147,20 +157,20 @@ func (o *Orchestrator) sweepLocalTaskScopeDirs(ctx context.Context) {
 	if data == "" || o.st == nil {
 		return
 	}
-	r, err := os.OpenRoot(filepath.Join(data, taskScopeRootName))
-	if err != nil {
-		// No run has written a wrapper yet.
+	for _, root := range taskFolderRoots {
+		o.sweepLocalTaskFolders(ctx, filepath.Join(data, root))
+	}
+}
+
+// sweepLocalTaskFolders removes the folders of deleted tasks in root.
+func (o *Orchestrator) sweepLocalTaskFolders(ctx context.Context, root string) {
+	entries, err := os.ReadDir(root)
+	if errors.Is(err, fs.ErrNotExist) {
+		// No run has written one yet.
 		return
 	}
-	defer r.Close()
-	dir, err := r.Open(".")
 	if err != nil {
-		return
-	}
-	entries, err := dir.ReadDir(-1)
-	_ = dir.Close()
-	if err != nil {
-		o.log.Warn("task scope: list the wrapper folders", "err", err)
+		o.log.Warn("list the tasks' folders", "folder", root, "err", err)
 		return
 	}
 	names := make([]string, 0, len(entries))
@@ -175,14 +185,14 @@ func (o *Orchestrator) sweepLocalTaskScopeDirs(ctx context.Context) {
 		if ctx.Err() != nil {
 			break
 		}
-		if err := r.RemoveAll(name); err != nil {
-			o.log.Warn("task scope: remove a deleted task's wrapper folder", "folder", name, "err", err)
+		if err := homefs.RemoveAll(filepath.Join(root, name)); err != nil {
+			o.log.Warn("remove a deleted task's folder", "folder", filepath.Join(root, name), "err", err)
 			continue
 		}
 		removed++
 	}
 	if removed > 0 {
-		o.log.Info("task scope: removed the wrapper folders of deleted tasks", "count", removed)
+		o.log.Info("removed the folders of deleted tasks", "folder", root, "count", removed)
 	}
 }
 
@@ -195,11 +205,18 @@ func (o *Orchestrator) sweepRunnerTaskScopeDirs(ctx context.Context, h *host) {
 	if data == "" || o.st == nil {
 		return
 	}
-	root := filepath.Join(data, taskScopeRootName)
+	for _, root := range taskFolderRoots {
+		o.sweepRunnerTaskFolders(ctx, h, filepath.Join(data, root))
+	}
+}
+
+// sweepRunnerTaskFolders removes the folders of deleted tasks in root on the
+// runner h.
+func (o *Orchestrator) sweepRunnerTaskFolders(ctx context.Context, h *host, root string) {
 	entries, err := h.readDir(ctx, root)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) && ctx.Err() == nil {
-			o.log.Debug("task scope: list the wrapper folders on a runner", "runner", h.runnerID(), "err", err)
+			o.log.Debug("list the tasks' folders on a runner", "runner", h.runnerID(), "folder", root, "err", err)
 		}
 		return
 	}
@@ -217,14 +234,14 @@ func (o *Orchestrator) sweepRunnerTaskScopeDirs(ctx context.Context, h *host) {
 		}
 		if err := h.remove(ctx, filepath.Join(root, name), true); err != nil {
 			if ctx.Err() == nil {
-				o.log.Warn("task scope: remove a deleted task's wrapper folder on a runner", "runner", h.runnerID(), "folder", name, "err", err)
+				o.log.Warn("remove a deleted task's folder on a runner", "runner", h.runnerID(), "folder", filepath.Join(root, name), "err", err)
 			}
 			break
 		}
 		removed++
 	}
 	if removed > 0 {
-		o.log.Info("task scope: removed the wrapper folders of deleted tasks on a runner", "runner", h.runnerID(), "count", removed)
+		o.log.Info("removed the folders of deleted tasks on a runner", "runner", h.runnerID(), "folder", root, "count", removed)
 	}
 }
 

@@ -251,3 +251,35 @@ func TestNotificationTraySpansProjects(t *testing.T) {
 		t.Fatal("marking nothing read was accepted")
 	}
 }
+
+// A question of the sandbox is in the tray while its task works on, and after
+// its agent ended the turn without an answer.
+func TestNotificationTrayHoldsSandboxQuestions(t *testing.T) {
+	o, st, _ := newPhase3Test(t, nil)
+	ctx := context.Background()
+	s := newSettledTask(t, o, st, "tsk_boxed", createProject(t, st, "Atlas"))
+	s.to(model.TaskRunning)
+	q, err := st.CreateSandboxQuestion(ctx, model.SandboxQuestion{TaskID: s.id, RunID: s.runID,
+		Kind: model.SandboxQuestionHost, Host: "api.example.com", Port: 443})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []model.TaskStatus{model.TaskRunning, model.TaskReview} {
+		s.to(status)
+		got, err := o.NotificationsFor(ctx, Person{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Items) != 1 || got.NeedsInput != 1 || got.Items[0].Kind != model.NotificationNeedsInput ||
+			got.Items[0].Text != "New host: api.example.com:443 · May this task reach it?" || !got.Items[0].At.Equal(q.CreatedAt) {
+			t.Errorf("tray of a task in %s = %+v", status, got.Items)
+		}
+	}
+	if _, err := st.DecideSandboxQuestion(ctx, q.ID, model.SandboxQuestionAllowed, model.SandboxScopeTask, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	s.to(model.TaskRunning)
+	if got, err := o.NotificationsFor(ctx, Person{}); err != nil || len(got.Items) != 0 {
+		t.Errorf("tray after the answer = %+v, %v", got, err)
+	}
+}

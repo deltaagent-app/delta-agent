@@ -333,6 +333,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/projects/clone/jobs/{id}", s.handleGetCloneJob)
 	s.mux.HandleFunc("DELETE /api/projects/clone/jobs/{id}", s.handleCancelCloneJob)
 	s.mux.HandleFunc("POST /api/projects/sample", s.handleCreateSampleProject)
+	s.mux.HandleFunc("GET /api/projects/places", s.handleProjectPlaces)
 	s.mux.HandleFunc("GET /api/projects/insights", s.handleCrossProjectInsights)
 	s.mux.HandleFunc("GET /api/projects/{id}", s.handleGetProject)
 	s.mux.HandleFunc("PATCH /api/projects/{id}", s.handleUpdateProject)
@@ -350,6 +351,12 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/projects/{id}/insights", s.handleProjectInsights)
 	s.mux.HandleFunc("GET /api/projects/{id}/cost-policy", s.handleProjectCostStatus)
 	s.mux.HandleFunc("PUT /api/projects/{id}/cost-policy", s.handleSetProjectCostPolicy)
+	s.mux.HandleFunc("GET /api/projects/{id}/sandbox", s.handleProjectSandbox)
+	s.mux.HandleFunc("PUT /api/projects/{id}/sandbox", s.handleSetProjectSandbox)
+	s.mux.HandleFunc("PUT /api/projects/{id}/sandbox/personal", s.handleSetProjectSandboxPersonal)
+	s.mux.HandleFunc("GET /api/projects/{id}/sandbox/move", s.handlePreviewSandboxMove)
+	s.mux.HandleFunc("POST /api/projects/{id}/sandbox/move", s.handleSandboxMove)
+	s.mux.HandleFunc("GET /api/projects/{id}/sandbox/moves", s.handleSandboxMoves)
 	s.mux.HandleFunc("GET /api/projects/{id}/container-image", s.handleProjectContainerImage)
 	s.mux.HandleFunc("GET /api/projects/{id}/merged-tasks", s.handleMergedTasks)
 	s.mux.HandleFunc("GET /api/spend-policy", s.handleSpendStatus)
@@ -378,6 +385,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/tasks/{id}/screen-capture", s.handleScreenCapture)
 	s.mux.HandleFunc("POST /api/tasks/{id}/terminal/size", s.handleTerminalSize)
 	s.mux.HandleFunc("GET /api/tasks/{id}/diff", s.handleTaskDiff)
+	s.mux.HandleFunc("GET /api/tasks/{id}/kept-commits", s.handleKeptCommits)
+	s.mux.HandleFunc("GET /api/tasks/{id}/kept-commits/{commit}/diff", s.handleKeptCommitDiff)
+	s.mux.HandleFunc("POST /api/tasks/{id}/kept-commits/{commit}", s.handleSettleKeptCommit)
 	s.mux.HandleFunc("GET /api/tasks/{id}/branch", s.handleTaskBranch)
 	s.mux.HandleFunc("POST /api/tasks/{id}/merge", s.handleMerge)
 	s.mux.HandleFunc("POST /api/tasks/{id}/cleanup", s.handleCleanup)
@@ -394,6 +404,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/tasks/{id}/secrets", s.handleTaskSecrets)
 	s.mux.HandleFunc("GET /api/tasks/{id}/secrets/{name}", s.handleReadTaskSecret)
 	s.mux.HandleFunc("POST /api/tasks/{id}/secrets/{name}/request", s.handleRequestTaskSecret)
+	s.mux.HandleFunc("POST /api/tasks/{id}/push-request", s.handleRequestTaskPush)
+	s.mux.HandleFunc("GET /api/tasks/{id}/mcp/{connection}", s.handleTaskTools)
+	s.mux.HandleFunc("POST /api/tasks/{id}/mcp/{connection}", s.handleTaskTools)
+	s.mux.HandleFunc("POST /api/tasks/{id}/connections/{connection}/request", s.handleRequestTaskConnection)
+	s.mux.HandleFunc("GET /api/tasks/{id}/connections/{connection}/values/{variable}", s.handleReadTaskConnection)
 
 	s.mux.HandleFunc("GET /api/templates", s.handleListTemplates)
 	s.mux.HandleFunc("POST /api/templates", s.handleCreateTemplate)
@@ -552,6 +567,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("PATCH /api/connections/{id}", s.handleUpdateConnection)
 	s.mux.HandleFunc("DELETE /api/connections/{id}", s.handleDeleteConnection)
 	s.mux.HandleFunc("PATCH /api/projects/{id}/connections/{connection_id}", s.handleProjectConnection)
+	s.mux.HandleFunc("GET /api/projects/{id}/connections/{connection_id}/tools", s.handleConnectionTools)
+	s.mux.HandleFunc("PUT /api/projects/{id}/connections/{connection_id}/tools", s.handleSetConnectionTools)
+	s.mux.HandleFunc("POST /api/projects/{id}/connections/{connection_id}/tools/refresh", s.handleRefreshConnectionTools)
 
 	s.mux.HandleFunc("GET /api/secrets", s.handleListSecrets)
 	s.mux.HandleFunc("GET /api/secrets-key", s.handleSecretsKey)
@@ -576,6 +594,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/registry-logins", s.handleCreateRegistryLogin)
 	s.mux.HandleFunc("PATCH /api/registry-logins/{id}", s.handleUpdateRegistryLogin)
 	s.mux.HandleFunc("DELETE /api/registry-logins/{id}", s.handleDeleteRegistryLogin)
+	s.mux.HandleFunc("POST /api/sandbox-questions/{id}/answer", s.handleAnswerSandboxQuestion)
 	s.mux.HandleFunc("POST /api/secret-requests/{id}/approve", s.secretDecisionHandler(orchestrator.DecisionApprove))
 	s.mux.HandleFunc("POST /api/secret-requests/{id}/deny", s.secretDecisionHandler(orchestrator.DecisionDeny))
 	s.mux.HandleFunc("POST /api/secret-requests/{id}/revoke", s.secretDecisionHandler(orchestrator.DecisionRevoke))
@@ -622,6 +641,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/agent-logins", s.handleListAgentLogins)
 	s.mux.HandleFunc("PUT /api/agent-logins", s.handleSetAgentLogin)
 	s.mux.HandleFunc("DELETE /api/agent-logins", s.handleDeleteAgentLogin)
+	s.mux.HandleFunc("GET /api/agent-notices", s.handleListAgentNotices)
+	s.mux.HandleFunc("PUT /api/agent-notices/{id}", s.handleSetAgentNotice)
 	// Pause and the emergency stop. Instance-wide or one project, named in
 	// the body; never scoped by the project header.
 	s.mux.HandleFunc("GET /api/pause", s.handlePauseState)
@@ -712,6 +733,7 @@ func errorStatus(err error) (string, int) {
 	var runnerOffline *orchestrator.RunnerOfflineError
 	var runnerUnsupported *orchestrator.RunnerUnsupportedError
 	var moveSourceAway *orchestrator.MoveSourceAwayError
+	var startRefused *orchestrator.StartRefusedError
 	var moduleOff *orchestrator.ModuleOffError
 	var report *orchestrator.ReportError
 	var setup *orchestrator.ThreadAgentSetupError
@@ -751,6 +773,8 @@ func errorStatus(err error) (string, int) {
 		code, status = "runner_offline", http.StatusConflict
 	case errors.As(err, &runnerUnsupported):
 		code, status = "runner_unsupported", http.StatusConflict
+	case errors.As(err, &startRefused):
+		code, status = "start_refused", http.StatusConflict
 	case errors.As(err, &moveSourceAway):
 		code, status = "move_source_away", http.StatusConflict
 	case errors.As(err, &queueFull):
@@ -785,6 +809,8 @@ func errorStatus(err error) (string, int) {
 		code, status = "secret_unreadable", http.StatusConflict
 	case errors.Is(err, orchestrator.ErrSecretsLocked):
 		code, status = "secrets_locked", http.StatusServiceUnavailable
+	case errors.Is(err, orchestrator.ErrKeptCommitChanged):
+		code, status = "kept_commit_changed", http.StatusConflict
 	case errors.Is(err, orchestrator.ErrCheckoutBusy):
 		code, status = "checkout_busy", http.StatusConflict
 	case errors.Is(err, worktree.ErrSignInNoAnswer):

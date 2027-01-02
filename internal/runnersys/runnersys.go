@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 )
 
@@ -75,7 +76,7 @@ func (r *Machine) sysList(w http.ResponseWriter, req *http.Request) {
 	if !runnerapi.Decode(w, req, &in) || !absolute(w, "path", in.Path) {
 		return
 	}
-	entries, err := os.ReadDir(in.Path)
+	entries, err := homefs.ReadDir(in.Path)
 	if err != nil {
 		writeFSError(w, err)
 		return
@@ -193,9 +194,9 @@ func (r *Machine) sysStat(w http.ResponseWriter, req *http.Request) {
 	if !runnerapi.Decode(w, req, &in) || !absolute(w, "path", in.Path) {
 		return
 	}
-	stat := os.Stat
+	stat := homefs.Stat
 	if in.Lstat {
-		stat = os.Lstat
+		stat = homefs.Lstat
 	}
 	info, err := stat(in.Path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -209,9 +210,9 @@ func (r *Machine) sysStat(w http.ResponseWriter, req *http.Request) {
 	out := runnerapi.StatResponse{Exists: true, Mode: uint32(info.Mode()), Size: info.Size()}
 	out.Dev, out.UID, out.GID, out.Owned = fileIDs(info)
 	if info.Mode()&fs.ModeSymlink != 0 {
-		out.Link, _ = os.Readlink(in.Path)
+		out.Link, _ = homefs.Readlink(in.Path)
 	}
-	if resolved, err := filepath.EvalSymlinks(in.Path); err == nil {
+	if resolved, err := homefs.EvalSymlinks(in.Path); err == nil {
 		out.Resolved = resolved
 	}
 	runnerapi.WriteJSON(w, http.StatusOK, out)
@@ -228,37 +229,6 @@ func writeFSError(w http.ResponseWriter, err error) {
 	}
 }
 
-// writeAtomic replaces path with data through a temporary file in its
-// folder: a shell may be running the old copy of a wrapper, and must never
-// read half a file.
-func writeAtomic(path string, data []byte, mode fs.FileMode) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	fail := func(err error) error {
-		_ = tmp.Close()
-		_ = os.Remove(name)
-		return err
-	}
-	if err := tmp.Chmod(mode); err != nil {
-		return fail(err)
-	}
-	if _, err := tmp.Write(data); err != nil {
-		return fail(err)
-	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(name)
-		return err
-	}
-	if err := os.Rename(name, path); err != nil {
-		_ = os.Remove(name)
-		return err
-	}
-	return nil
-}
-
 func (r *Machine) sysWrite(w http.ResponseWriter, req *http.Request) {
 	req.Body = http.MaxBytesReader(w, req.Body, maxWriteBytes)
 	var in runnerapi.WriteRequest
@@ -266,7 +236,7 @@ func (r *Machine) sysWrite(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if in.DirMode != 0 {
-		if err := os.MkdirAll(filepath.Dir(in.Path), fs.FileMode(in.DirMode).Perm()); err != nil {
+		if err := homefs.MkdirAll(filepath.Dir(in.Path), fs.FileMode(in.DirMode).Perm()); err != nil {
 			writeFSError(w, err)
 			return
 		}
@@ -275,7 +245,7 @@ func (r *Machine) sysWrite(w http.ResponseWriter, req *http.Request) {
 	if mode == 0 {
 		mode = 0o600
 	}
-	if err := writeAtomic(in.Path, in.Data, mode); err != nil {
+	if err := homefs.WriteFile(in.Path, in.Data, mode); err != nil {
 		writeFSError(w, err)
 		return
 	}
@@ -291,7 +261,7 @@ func (r *Machine) sysMkdir(w http.ResponseWriter, req *http.Request) {
 	if mode == 0 {
 		mode = 0o700
 	}
-	if err := os.MkdirAll(in.Path, mode); err != nil {
+	if err := homefs.MkdirAll(in.Path, mode); err != nil {
 		writeFSError(w, err)
 		return
 	}
@@ -307,7 +277,7 @@ func (r *Machine) sysRead(w http.ResponseWriter, req *http.Request) {
 	if limit <= 0 || limit > sysReadMax {
 		limit = sysReadMax
 	}
-	f, err := os.Open(in.Path)
+	f, err := homefs.Open(in.Path)
 	if err != nil {
 		writeFSError(w, err)
 		return
@@ -337,9 +307,9 @@ func (r *Machine) sysRemove(w http.ResponseWriter, req *http.Request) {
 	}
 	var err error
 	if in.All {
-		err = os.RemoveAll(clean)
+		err = homefs.RemoveAll(clean)
 	} else {
-		err = os.Remove(clean)
+		err = homefs.Remove(clean)
 	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		writeFSError(w, err)

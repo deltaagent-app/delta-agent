@@ -153,6 +153,7 @@ func (o *Orchestrator) sweepLeftovers(ctx context.Context, now time.Time) {
 	runners := o.connectedRunners()
 	o.forgetScopeFolders(runners)
 	o.sweepLeftoversOn(ctx, o.localHost(), now)
+	o.sweepToolScopes(ctx, now)
 	for _, rc := range runners {
 		if rc.facts != nil && rc.hello.Has(runnerapi.FeatureScopeEnd) {
 			o.sweepLeftoversOn(ctx, &host{o: o, rc: rc}, now)

@@ -10,6 +10,7 @@ import (
 
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/transcript"
 )
 
 // TestPermissionLaunchMapping pins the documented per-CLI mapping
@@ -616,5 +617,14 @@ func TestAgentMessageHeldToItsOwnMode(t *testing.T) {
 	// The human instructs any task.
 	if _, err := o.SendMessage(ctx, liveFull, "deploy it", nil, nil); err != nil {
 		t.Fatalf("human message to full: %v", err)
+	}
+}
+
+// Every agent has a mode to go to where no sandbox starts inside another.
+func TestModesWithoutCLISandbox(t *testing.T) {
+	for kind, want := range map[string]string{transcript.AgentClaude: "Read only, Ask first, Auto-edit, Full auto", transcript.AgentCodex: "Full auto"} {
+		if got := strings.Join(modesWithoutCLISandbox(kind), ", "); got != want {
+			t.Errorf("%s: %s, want %s", kind, got, want)
+		}
 	}
 }

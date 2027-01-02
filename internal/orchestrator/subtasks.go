@@ -676,7 +676,7 @@ func (o *Orchestrator) describeSubtaskRun(ctx context.Context, t model.Task) str
 		parts = append(parts, "effort "+t.AgentEffort)
 	}
 	if t.PermissionMode != "" && t.PermissionMode != model.PermissionCLI {
-		parts = append(parts, permissionLabel(t.PermissionMode))
+		parts = append(parts, o.projectModeLabel(ctx, t.ProjectID, t.PermissionMode))
 	}
 	return strings.Join(parts, ", ")
 }

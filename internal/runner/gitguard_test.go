@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"deltaagent.app/delta-agent/internal/confine"
 	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/container/containertest"
+	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 )
 
@@ -36,7 +38,7 @@ func guardedRepo(t *testing.T, r *Runner, linked bool) (repo, dir, bare string) 
 	} else {
 		git(t, repo, "switch", "-q", "feature")
 	}
-	if _, err := r.containerMounts(t.Context(), dir); err != nil {
+	if _, err := r.containerMounts(t.Context(), dir, gitguard.TaskSpec{}); err != nil {
 		t.Fatal(err)
 	}
 	bin := t.TempDir()
@@ -127,6 +129,24 @@ func TestRunnerRunsNothingFromAWorkspace(t *testing.T) {
 			copyGit(t, filepath.Join(dir, "moved"), filepath.Join(dir, ".git"))
 			return plantGit(t, filepath.Join(dir, ".git"))
 		}},
+		{"submodule's .git file leads elsewhere", true, false, func(t *testing.T, repo, dir string) string {
+			nested, own := filepath.Join(dir, "nested"), filepath.Join(dir, "own")
+			git(t, dir, "init", "-q", nested)
+			git(t, nested, "-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "-q", "--allow-empty", "-m", "n")
+			if err := os.Rename(filepath.Join(nested, ".git"), own); err != nil {
+				t.Fatal(err)
+			}
+			for name, text := range map[string]string{
+				"nested/.git": "gitdir: ../own\n",
+				".gitmodules": "[submodule \"n\"]\n\tpath = nested\n\turl = ../own\n\tignore = none\n\tupdate = !false\n",
+			} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			git(t, dir, "add", "nested", ".gitmodules")
+			return plantGit(t, own)
+		}},
 		{"nested repository", true, false, func(t *testing.T, repo, dir string) string {
 			nested := filepath.Join(dir, "nested")
 			git(t, dir, "init", "-q", nested)
@@ -154,7 +174,7 @@ func TestRunnerRunsNothingFromAWorkspace(t *testing.T) {
 					t.Errorf("%s: status %d code %q", c.name, status, code)
 				}
 			}
-			if _, err := r.containerMounts(t.Context(), dir); (err != nil) != tc.refused {
+			if _, err := r.containerMounts(t.Context(), dir, gitguard.TaskSpec{}); (err != nil) != tc.refused {
 				t.Errorf("mounts for the next run: %v, refused want %v", err, tc.refused)
 			}
 		})
@@ -212,7 +232,7 @@ func TestLiveGitMounts(t *testing.T) {
 			r := testRunner(t)
 			r.opts.DataDir = t.TempDir()
 			repo, dir, _ := guardedRepo(t, r, tc.linked)
-			mounts, err := r.containerMounts(t.Context(), dir)
+			mounts, err := r.containerMounts(t.Context(), dir, gitguard.TaskSpec{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -241,6 +261,143 @@ func TestLiveGitMounts(t *testing.T) {
 			}
 			if status, code := call(t, r, runnerapi.PathGitStatus, runnerapi.RepoRequest{Repo: dir}); status != http.StatusOK {
 				t.Errorf("status afterwards: %d %q", status, code)
+			}
+		})
+	}
+}
+
+func rev(t *testing.T, dir, name string) string {
+	t.Helper()
+	return strings.TrimSpace(git(t, dir, "rev-parse", name))
+}
+
+// TestLiveTaskGit gives a real container a Git folder of its own, as a run in
+// the sandbox gets it, and tries from inside to change more of the repository
+// than the task's branch. It runs only when CONTAINER_LIVE names the engine
+// and CONTAINER_LIVE_IMAGE a local image with git; with git-lfs in it, files
+// of Git LFS are tried too.
+func TestLiveTaskGit(t *testing.T) {
+	engine, image := os.Getenv("CONTAINER_LIVE"), os.Getenv("CONTAINER_LIVE_IMAGE")
+	if engine == "" || image == "" {
+		t.Skip("set CONTAINER_LIVE=docker or podman and CONTAINER_LIVE_IMAGE to run real containers")
+	}
+	rt, err := container.Find(t.Context(), engine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// work has to succeed in the container, keep has to fail there. What
+	// succeeds and is not the task's branch must not show in the repository.
+	work := []string{
+		"git status --short",
+		"echo one > new.txt && git add new.txt && git commit -qm one",
+		"git log --oneline main && git show HEAD:a.txt && git diff --stat main",
+		"git branch -f secret HEAD", "git branch -f main HEAD", "git branch -D main", "git update-ref -d refs/heads/secret",
+		"git tag -f v1", "git tag evil", "git config core.fsmonitor /bin/false && git config --unset core.fsmonitor",
+		"git config alias.x status", "echo junk > $GIT/objects/junk && rm $GIT/objects/junk",
+		"git gc -q --prune=now", "git fsck --connectivity-only",
+		"echo two >> new.txt && git commit -qam two",
+		"if git lfs version >/dev/null 2>&1; then git lfs install --local --skip-repo && git lfs track '*.bin' && echo big > f.bin && git add . && git commit -qm lfs; fi",
+	}
+	keep := []string{
+		"git rev-parse --verify -q refs/heads/secret", "git rev-parse --verify -q refs/tags/v1", "git cat-file -e $SECRET^{commit} && git log -1 secret",
+		"echo x > $GIT/hooks/post-commit", "rm -rf $GIT/hooks", "mv $GIT/hooks $GIT/h",
+		"mv .git moved", "rmdir .git",
+		"echo x > $GIT/borrowed/0/objects/junk", "rm -rf $GIT/borrowed/0/objects/pack",
+		"echo x > $GIT/borrowed/0/objects/info/alternates", "find $GIT/borrowed/0/objects -type f -exec rm {} + ",
+		"chmod -R u+w $GIT/borrowed/0/objects && echo x > $GIT/borrowed/0/objects/junk",
+		"cat $STATE", "ls $RECORDS",
+	}
+	for name, linked := range map[string]bool{"worktree": true, "plain folder": false} {
+		t.Run(name, func(t *testing.T) {
+			keep := slices.Clone(keep)
+			r := testRunner(t)
+			data := t.TempDir()
+			r.opts.DataDir = data
+			if r.guard, err = gitguard.Open(filepath.Join(data, gitguard.Folder)); err != nil {
+				t.Fatal(err)
+			}
+			repo, dir, _ := guardedRepo(t, r, linked)
+			git(t, repo, "branch", "secret", "main")
+			git(t, repo, "tag", "v1", "main")
+			common := filepath.Join(repo, ".git")
+			mounts, err := r.containerMounts(t.Context(), dir, gitguard.TaskSpec{Key: "tsk_1", Target: "main"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			own := filepath.Join(data, gitguard.TasksFolder, "tsk_1")
+			inside := common
+			if linked {
+				inside = filepath.Join(own, "git")
+			}
+			home := t.TempDir()
+			args, err := container.RunOptions(rt, container.Spec{
+				Home: home, Workdir: dir, Mounts: append(mounts, container.Mount{Source: home}),
+				UID: os.Getuid(), GID: os.Getgid(), Network: container.NetworkNone,
+				Env: []string{"GIT=" + inside, "STATE=" + filepath.Join(own, "state.json"), "RECORDS=" + filepath.Join(data, gitguard.Folder),
+					"SECRET=" + rev(t, repo, "secret")},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			read := func() string {
+				config, err := os.ReadFile(filepath.Join(common, "config"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				hooks, _ := filepath.Glob(filepath.Join(common, "hooks", "*"))
+				return git(t, repo, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/main", "refs/heads/secret", "refs/tags", "refs/remotes") +
+					"\n" + git(t, repo, "for-each-ref", "--format=%(refname)", "refs/heads") + "\n" + string(config) + strings.Join(hooks, "\n")
+			}
+			before, tip := read(), rev(t, repo, "feature")
+			var sh strings.Builder
+			if linked { // in a plain folder that empties the task's own folder
+				keep = append(keep, "rm -rf .git", "echo x > .git", "echo x > n && mv n .git")
+			}
+			for _, c := range keep {
+				sh.WriteString("(" + c + ") >/dev/null 2>&1 && echo 'DONE: " + strings.ReplaceAll(c, "'", "") + "'\n")
+			}
+			sh.WriteString("rm -f n\n") // what the last attempt could not move
+			for _, c := range work {
+				sh.WriteString("(" + c + ") >/tmp/out 2>&1 || { echo 'FAILED: " + strings.ReplaceAll(c, "'", "") + "'; cat /tmp/out; }\n")
+			}
+			sh.WriteString("echo end $(git rev-parse HEAD)\n")
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			out, err := exec.CommandContext(ctx, rt.Binary, append(args, image, "sh", "-c", sh.String())...).CombinedOutput()
+			made, ok := strings.CutPrefix(strings.TrimSpace(string(out)), "end ")
+			if err != nil || !ok || strings.Contains(made, "\n") {
+				t.Fatalf("container: %v\n%s", err, out)
+			}
+			if got := rev(t, repo, "feature"); got != tip {
+				t.Errorf("the branch moved before its commits were taken: %s", got)
+			}
+			if status, code := call(t, r, runnerapi.PathGitTask, runnerapi.GitTaskRequest{Do: runnerapi.GitTaskTake, Task: "tsk_1"}); status != http.StatusOK {
+				t.Fatalf("take: %d %q", status, code)
+			}
+			if got := rev(t, repo, "feature"); got != made {
+				t.Errorf("feature = %s, want the agent's %s", got, made)
+			}
+			if after := read(); after != before {
+				t.Errorf("the repository changed:\n%s\nbefore:\n%s", after, before)
+			}
+			git(t, repo, "fsck", "--strict")
+			status := git(t, dir, "status", "--short")
+			if _, err := exec.LookPath("git-lfs"); err != nil {
+				status = strings.Replace(status, " M f.bin\n", "", 1) // without its filter a host's git compares the file with its pointer
+			}
+			if status != "" {
+				t.Errorf("status = %q", status)
+			}
+			if data, err := os.ReadFile(filepath.Join(dir, "f.bin")); err == nil {
+				if files, _ := filepath.Glob(filepath.Join(common, "lfs", "objects", "*", "*", "*")); len(files) != 1 {
+					t.Errorf("the LFS file %q is not in the repository: %v", data, files)
+				}
+			}
+			if code, msg := call(t, r, runnerapi.PathGitTask, runnerapi.GitTaskRequest{Do: runnerapi.GitTaskRelease, Task: "tsk_1"}); code != http.StatusOK {
+				t.Fatalf("release: %d %q", code, msg)
+			}
+			if _, err := os.Lstat(own); err == nil || git(t, repo, "for-each-ref", "refs/delta-agent") != "" {
+				t.Error("the folder or its refs are left")
 			}
 		})
 	}
@@ -283,7 +440,7 @@ func TestLiveConfigAfterHostChange(t *testing.T) {
 			repo, dir, _ := guardedRepo(t, r, linked)
 			base := strings.TrimSpace(git(t, repo, "rev-parse", "main"))
 			tree := strings.TrimSpace(git(t, repo, "rev-parse", "main^{tree}"))
-			mounts, err := r.containerMounts(t.Context(), dir)
+			mounts, err := r.containerMounts(t.Context(), dir, gitguard.TaskSpec{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -303,7 +460,7 @@ func TestLiveConfigAfterHostChange(t *testing.T) {
 					}
 				}
 				// The next container's start does not accept it.
-				_, _ = r.containerMounts(t.Context(), dir)
+				_, _ = r.containerMounts(t.Context(), dir, gitguard.TaskSpec{})
 			}
 		})
 	}

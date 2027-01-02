@@ -185,3 +185,56 @@ func TestPushNeverForces(t *testing.T) {
 		t.Errorf("the target branch: %v", err)
 	}
 }
+
+// PushExact pushes the one commit it is given, while the branch still holds it,
+// and never a tag, a rewritten branch or anything that is no commit.
+func TestPushExact(t *testing.T) {
+	ctx := context.Background()
+	repo, bare, wtPath, branch := prRepo(t)
+	runGit(t, repo, "config", "push.followTags", "true")
+	first := strings.TrimSpace(runGit(t, repo, "rev-parse", branch))
+	runGit(t, wtPath, "tag", "-a", "-m", "v9", "v9")
+	second := addCommit(t, wtPath, "more.txt", "more\n", "more work")
+	dest := readPush(t, repo, branch, "main", false).Destination
+	m := New("")
+	push := func(commit string) error {
+		return m.PushExact(ctx, ExactPush{Repo: repo, Branch: branch, Commit: commit, Expected: dest})
+	}
+	at := func() string {
+		return strings.TrimSpace(runGit(t, bare, "for-each-ref", "--format=%(objectname)", "refs/heads/"+branch))
+	}
+	for _, bad := range []string{"", branch, "HEAD", "+" + first, first[:12], "--force", first + ":refs/heads/main"} {
+		if err := push(bad); !errors.Is(err, ErrMoved) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	other := strings.TrimSpace(runGit(t, repo, "commit-tree", "-m", "other", "main^{tree}"))
+	if err := push(other); !errors.Is(err, ErrMoved) {
+		t.Errorf("a commit of no branch: %v", err)
+	}
+	if at() != "" {
+		t.Fatal("something was pushed")
+	}
+	if err := push(first); err != nil || at() != first {
+		t.Fatalf("push = %v, the host has %s, want %s", err, at(), first)
+	}
+	if err := push(second); err != nil || at() != second {
+		t.Fatalf("push = %v, the host has %s, want %s", err, at(), second)
+	}
+	if tags := runGit(t, bare, "tag"); strings.TrimSpace(tags) != "" {
+		t.Errorf("tags went along: %s", tags)
+	}
+	// Going back would need a force.
+	if err := push(first); err == nil && at() != second {
+		t.Errorf("the host went back to %s", at())
+	}
+	runGit(t, wtPath, "commit", "--amend", "-m", "rewritten")
+	rewritten := strings.TrimSpace(runGit(t, repo, "rev-parse", branch))
+	if err := push(rewritten); err == nil || at() != second {
+		t.Errorf("a rewritten branch: %v, the host has %s", err, at())
+	}
+	dest.Remote = "elsewhere"
+	if err := push(rewritten); err == nil {
+		t.Error("another remote than the one looked at")
+	}
+}

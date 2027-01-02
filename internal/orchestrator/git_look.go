@@ -18,12 +18,13 @@ import (
 // Delta Agent's own Git trusts nothing an isolated agent can have written
 // (package gitguard). The Git a person runs in a terminal does, and nothing
 // here can stop it. So the sweep looks at the repository of every run in a
-// container or under the agent user, and the task says when that Git would
-// meet something:
+// container, in the sandbox or under the agent user, and the task says when
+// that Git would meet something:
 //
 //   - a file the container had mounted read-only was replaced on the host
 //     (git config, git push -u), so the container can write it until the
-//     task's next run;
+//     task's next run. A run in the sandbox mounts none of them: its task has
+//     a Git folder of its own;
 //   - the configuration has a setting that may run a program and was not there
 //     before the first such task;
 //   - the folder no longer leads to its own repository.
@@ -76,6 +77,7 @@ var (
 // sweep goroutine touches it.
 type gitWatch struct {
 	runID, runnerID, dir string
+	sandboxed            bool
 	// ended is set once the run is over and was looked at since.
 	ended bool
 	// told are the events on the timeline already, with what they name.
@@ -142,13 +144,17 @@ func (o *Orchestrator) lookGit(ctx context.Context, w *gitWatch, end bool) (look
 // ones until nothing is left to warn about. runs is the sweep's snapshot.
 func (o *Orchestrator) watchGit(ctx context.Context, runs []sweepRun) {
 	if !o.gitIsolated() {
-		for id := range o.gitWatches {
+		// Only the sandbox isolates a run then.
+		runs = slices.DeleteFunc(slices.Clone(runs), func(r sweepRun) bool { return !r.sandboxed })
+		for id, w := range o.gitWatches {
+			if w.sandboxed {
+				continue
+			}
 			if o.setGitLook(id, gitguard.Look{}) {
 				o.publish(events.TaskUpdated, id, "", 0)
 			}
+			delete(o.gitWatches, id)
 		}
-		o.gitWatches = nil
-		return
 	}
 	if o.gitWatches == nil {
 		o.gitWatches = make(map[string]*gitWatch)
@@ -175,7 +181,7 @@ func (o *Orchestrator) watchGit(ctx context.Context, runs []sweepRun) {
 			if w != nil && !w.ended {
 				_, _ = lookGit(w, true)
 			}
-			w = &gitWatch{runID: r.runID, runnerID: r.runnerID, dir: r.dir, told: o.gitTold(ctx, r.taskID, r.runID)}
+			w = &gitWatch{runID: r.runID, runnerID: r.runnerID, dir: r.dir, sandboxed: r.sandboxed, told: o.gitTold(ctx, r.taskID, r.runID)}
 			o.gitWatches[r.taskID] = w
 		}
 		if look, ok := lookGit(w, false); ok {

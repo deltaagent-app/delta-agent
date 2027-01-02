@@ -34,7 +34,7 @@ func TestProjectTreeAndFile(t *testing.T) {
 	if err := os.Symlink(filepath.Join(base, "outside.txt"), filepath.Join(root, "escape.txt")); err != nil {
 		t.Fatal(err)
 	}
-	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{
+	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{RunsIn: "host",
 		Name: strPtr("Atlas"), Path: strPtr(root),
 	})
 	if err != nil {
@@ -92,7 +92,7 @@ func TestProjectTreeAndFile(t *testing.T) {
 func TestProjectGitStatus(t *testing.T) {
 	srv, orch := testServer(t)
 
-	plain, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{
+	plain, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{RunsIn: "host",
 		Name: strPtr("Loose"), Path: strPtr(t.TempDir()),
 	})
 	if err != nil {
@@ -113,7 +113,7 @@ func TestProjectGitStatus(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, "b.txt"), []byte("new\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{
+	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{RunsIn: "host",
 		Name: strPtr("Repo"), Path: strPtr(repo),
 	})
 	if err != nil {
@@ -144,7 +144,7 @@ func TestProjectCheckout(t *testing.T) {
 	srv, _, st := testServerWithHerdr(t)
 
 	var plain model.Project
-	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{
+	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"runs_in": "host",
 		"name": "Loose", "path": t.TempDir(),
 	}, &plain); code != http.StatusCreated {
 		t.Fatalf("create plain project = %d", code)
@@ -159,7 +159,7 @@ func TestProjectCheckout(t *testing.T) {
 	}
 
 	var project model.Project
-	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{
+	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"runs_in": "host",
 		"name": "Shop", "path": repo,
 	}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d", code)
@@ -230,7 +230,7 @@ func TestProjectPull(t *testing.T) {
 	srv, _, st := testServerWithHerdr(t)
 
 	var project model.Project
-	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"name": "Clone", "path": repo}, &project); code != http.StatusCreated {
+	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"runs_in": "host", "name": "Clone", "path": repo}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d", code)
 	}
 	pullURL := srv.URL + "/api/projects/" + project.ID + "/pull"
@@ -307,7 +307,7 @@ func TestProjectFetch(t *testing.T) {
 	srv, _, st := testServerWithHerdr(t)
 
 	var project model.Project
-	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"name": "Clone", "path": repo}, &project); code != http.StatusCreated {
+	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"runs_in": "host", "name": "Clone", "path": repo}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d", code)
 	}
 	fetchURL := srv.URL + "/api/projects/" + project.ID + "/fetch"
@@ -405,7 +405,7 @@ func TestProjectPullInfersUpstream(t *testing.T) {
 	srv, _, _ := testServerWithHerdr(t)
 
 	var project model.Project
-	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"name": "Linked", "path": repo}, &project); code != http.StatusCreated {
+	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"runs_in": "host", "name": "Linked", "path": repo}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d", code)
 	}
 	pullURL := srv.URL + "/api/projects/" + project.ID + "/pull"

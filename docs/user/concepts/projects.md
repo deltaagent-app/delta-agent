@@ -8,6 +8,11 @@ every list read through.
   asks for a folder using a directory browser over `GET /api/fs`, or clones a
   repository URL into a new folder, as New project does. Nothing can be
   briefed until a project exists.
+- **Sandbox or host.** Every way to create a project asks where its tasks run: in
+  Delta Agent's sandbox or on the host. Nothing is chosen beforehand, and without an
+  answer no project is made. Where the sandbox cannot start, the form says why and
+  how to solve it. An admin can change it later:
+  [Sandbox or host](/docs/user/concepts/permissions.md#sandbox-or-host).
 - **New project › A new folder** makes the folder for you, with a Git
   repository and an empty first commit so that tasks can work in worktrees. It
   goes in `[git] projects_root` unless you choose another place, and never

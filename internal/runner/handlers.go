@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -69,6 +70,8 @@ func (r *Runner) Handler() http.Handler {
 	mux.HandleFunc("POST "+runnerapi.PathDiff, r.diff)
 	mux.HandleFunc("POST "+runnerapi.PathCurrentBranch, r.currentBranch)
 	mux.HandleFunc("POST "+runnerapi.PathGitGuard, r.gitGuard)
+	mux.HandleFunc("POST "+runnerapi.PathGitTask, r.gitTask)
+	mux.HandleFunc("POST "+runnerapi.PathGitKept, r.gitKept)
 	mux.HandleFunc("POST "+runnerapi.PathGitLook, r.gitLook)
 	mux.HandleFunc("POST "+runnerapi.PathFilesWrite, r.filesWrite)
 	mux.HandleFunc("POST "+runnerapi.PathFileRead, r.fileRead)
@@ -326,7 +329,7 @@ func (r *Runner) registry(ref runnerapi.RunRef) *transcript.Registry {
 	if home == r.home {
 		return r.tr
 	}
-	return transcript.NewRegistry(transcript.Deps{HomeDir: home, Prices: r.tr.Prices()})
+	return r.tr.At(home)
 }
 
 func (r *Runner) logFor(w http.ResponseWriter, h string) *openLog {
@@ -605,8 +608,8 @@ func below(root, path string) bool {
 	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// filesWrite writes files under a run's working directory, confined to it
-// by os.Root: a path or a link in it cannot leave the folder.
+// filesWrite writes files under a run's working directory. It follows no link
+// the agent left there (artifacts.WriteBelow).
 func (r *Runner) filesWrite(w http.ResponseWriter, req *http.Request) {
 	req.Body = http.MaxBytesReader(w, req.Body, maxWriteBytes)
 	var in runnerapi.FilesWriteRequest
@@ -629,18 +632,11 @@ func (r *Runner) filesWrite(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	for _, f := range in.Files {
-		name := filepath.FromSlash(f.Path)
-		if dir := filepath.Dir(name); dir != "." {
-			if err := root.MkdirAll(dir, 0o755); err != nil {
-				runnerapi.WriteError(w, http.StatusInternalServerError, "", err.Error())
-				return
-			}
-		}
 		mode := os.FileMode(f.Mode).Perm()
 		if mode == 0 {
 			mode = 0o644
 		}
-		if err := root.WriteFile(name, f.Data, mode); err != nil {
+		if err := artifacts.WriteBelow(root, path.Clean(f.Path), f.Data, mode); err != nil {
 			runnerapi.WriteError(w, http.StatusInternalServerError, "", err.Error())
 			return
 		}

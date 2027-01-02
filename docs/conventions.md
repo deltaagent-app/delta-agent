@@ -712,6 +712,8 @@ are parsed from plain text:
 - Images are capped at 10 MiB and 8 per brief or message. Trust the sniffed
   type, never the claimed one, and serve them with `nosniff` and a sandbox CSP.
 - `.delta-agent-artifacts/` contains its own `.gitignore` (`*`); never commit it.
+- Write files into a task's working directory only through `artifacts.WriteIn`
+  or `artifacts.WriteBelow`, which keep to it.
 - A shared-checkout diff includes other tasks' and the human's edits since the
   snapshot; `touched` marks only files the task's file tools edited (shell
   commands are not attributed). Snapshot trees are unreferenced, so `git gc`

@@ -3,8 +3,9 @@ import { Button } from "@astryxdesign/core/Button";
 import { ErrorText } from "../../components/ErrorText";
 import { Icon } from "../../components/Icon";
 import { IssueLamp } from "../../components/IssueMarks";
+import { focusRunsIn, RunsInField } from "../../components/RunsInField";
 import { t } from "../../i18n";
-import { ApiError, decideAgentAction, undoAgentAction, type AgentAction, type AgentMessage } from "../../lib/api";
+import { ApiError, decideAgentAction, undoAgentAction, type AgentAction, type AgentMessage, type SandboxState } from "../../lib/api";
 import { TextInput } from "../../lib/astryx";
 import { deleteConfirm, deleteItems, isDeleteAction } from "../../lib/deleteActions";
 import { formatDateTime } from "../../lib/format";
@@ -218,6 +219,10 @@ function WaitingAction({ threadId, action, writable, rejectOnly, onDecided }: {
   const [chosen, setChosen] = useState<ChosenOptions>();
   /** What the person typed to confirm a sensitive change that asks for it. */
   const [typed, setTyped] = useState("");
+  /** Sandbox or host for the project it creates: the person chooses, never the agent. */
+  const [runsIn, setRunsIn] = useState<SandboxState | "">("");
+  const [missing, setMissing] = useState(false);
+  const runsInRef = useRef<HTMLDivElement>(null);
   /** The secret values they typed: only here, and gone once they are sent. */
   const [values, setValues] = useState<Record<string, string>>({});
   const [lines, setLines] = useState(false);
@@ -230,19 +235,27 @@ function WaitingAction({ threadId, action, writable, rejectOnly, onDecided }: {
   const hiddenSensitive = Boolean(action.sensitive) && !action.title && !action.project?.name;
   const hidden = hiddenCheck || hiddenAutomation || hiddenSensitive || (Boolean(taskActionWords(action) || isControlAction(action) || isLibraryAction(action)) && !action.project?.name && !action.title);
   const only = rejectOnly || hidden;
+  const creates = Boolean(projectActionWords(action));
   const confirm = deleteConfirm(action, leftOut);
   const nothingLeft = leftOut.length > 0 && deleteItems(action.input).every(({ id }) => leftOut.includes(id));
   const unconfirmed = nothingLeft || (Boolean(confirm) && typed.trim() !== confirm);
   const untyped = Boolean(action.typed?.some((name) => !values[name]));
   const decide = async (decision: "accept" | "reject") => {
     if (busy) return;
+    if (decision === "accept" && creates) {
+      setMissing(!runsIn);
+      if (!runsIn) {
+        focusRunsIn(runsInRef);
+        return;
+      }
+    }
     setBusy(decision);
     setError(null);
     setStill(null);
     const secrets = action.typed?.length ? values : undefined;
     setValues({});
     try {
-      const decided = await decideAgentAction(threadId, action.id, decision, decision === "accept" ? { options: chosen?.options, confirm: confirm ? typed.trim() : undefined, typed: secrets, leaveOut: leftOut.length ? leftOut : undefined } : {});
+      const decided = await decideAgentAction(threadId, action.id, decision, decision === "accept" ? { options: chosen?.options, confirm: confirm ? typed.trim() : undefined, typed: secrets, leaveOut: leftOut.length ? leftOut : undefined, runsIn: (creates && runsIn) || undefined } : {});
       onDecided();
       if (decided.state !== "waiting") return;
       setStill(decided);
@@ -300,10 +313,13 @@ function WaitingAction({ threadId, action, writable, rejectOnly, onDecided }: {
         />
       ) : null}
       {writable && !only ? <TypedValues action={action} values={values} onChange={setValues} lines={lines} onLines={setLines} disabled={busy !== null} /> : null}
+      {creates && writable && !only ? (
+        <RunsInField value={runsIn} onChange={setRunsIn} missing={missing} disabled={busy !== null} fieldRef={runsInRef} />
+      ) : null}
       {writable ? (
         <div className="agent-file__buttons">
           {only ? null : (
-            <Button label={accept} size="sm" variant="primary" isDisabled={busy !== null || unconfirmed || untyped} isLoading={busy === "accept"} onClick={() => void decide("accept")} />
+            <Button label={creates && !runsIn ? t("runsIn.submit") : accept} size="sm" variant="primary" isDisabled={busy !== null || unconfirmed || untyped} isLoading={busy === "accept"} onClick={() => void decide("accept")} />
           )}
           <Button label={t("agentAction.reject")} size="sm" variant="secondary" isDisabled={busy !== null} isLoading={busy === "reject"} onClick={() => void decide("reject")} />
         </div>

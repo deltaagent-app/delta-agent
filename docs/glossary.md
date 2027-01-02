@@ -436,6 +436,14 @@ in [review](#review) and says why. **Keep open after its merge**, under **More**
 on a task, leaves one task to you.
 [Docs: Mark tasks done after their merge](user/guides/worktrees-and-merging.md#mark-tasks-done-after-their-merge)
 
+### Kept commit
+
+A commit of an agent in the sandbox that does not follow on the [task](#task)'s
+branch, because the agent rewrote the branch or committed elsewhere. Delta Agent
+keeps it apart and does not merge or push the task until you choose **Use this
+commit** or **Drop it** on the task page.
+[Docs: Commits of a task in the sandbox](user/concepts/permissions.md#commits-of-a-task-in-the-sandbox)
+
 ### Protected branch
 
 A Git branch that no agent merges into by itself, such as `main` or `release/*`.
@@ -737,10 +745,52 @@ approval.
 
 ### Permission mode
 
-What the agent may do before it has to ask: Agent's own settings, Read only,
-Ask first, Auto-edit, Sandboxed or Full auto. Delta Agent passes it to the
-[agent platform](#agent-platform) at launch and the CLI enforces it.
+What the agent may do before it has to ask. In a project in the
+[sandbox](#sandbox) there are four, which the sandbox enforces: Read only, Ask
+first, Unattended and Full auto. In any other project there are six: Agent's own
+settings, Read only, Ask first, Auto-edit, Sandboxed and Full auto. Delta Agent
+passes those to the [agent platform](#agent-platform) at launch and the CLI
+enforces them.
 [Docs: Permission modes](user/concepts/permissions.md#permission-modes)
+
+### Sandbox
+
+What one task may reach: files, hosts, secrets and memory. A project runs its tasks
+here or on the [host](#host), which whoever creates it chooses. The
+[permission mode](#permission-mode) decides the rules, and
+the task page lists them. The project, and a person for one task, set the hosts
+it reaches and its memory and processor limits. A container carries them out, or
+bubblewrap on a Linux server without containers. The task commits in a Git
+folder of its own, and Delta Agent brings its commits into the repository. It has
+a home folder of its own too, without other agents' sign-ins, where its agent
+allows that, and no token of an [MCP server](#connection). A rule that Delta
+Agent does not enforce is marked.
+[Docs: The sandbox of a project](user/concepts/permissions.md#the-sandbox-of-a-project)
+
+### Host
+
+The machine a task runs on, when its project does not use the
+[sandbox](#sandbox). Each agent CLI then holds its [permission mode](#permission-mode)
+with its own flags. Whoever creates a project chooses sandbox or host, and an admin
+can change it later; an agent never can. A project on the host can have a note, such
+as why it runs there. Tasks without a project run on the host.
+[Docs: Sandbox or host](user/concepts/permissions.md#sandbox-or-host)
+
+### Sandbox question
+
+What a task in the [sandbox](#sandbox) asks a person in Ask first before
+something leaves it: a host that is not listed, a push, a
+[tool](#tool-setting) nobody allowed, or an API connection. A person answers for
+the task, an admin also for the whole project; an agent never can.
+[Docs: Questions from the sandbox](user/concepts/permissions.md#questions-from-the-sandbox)
+
+### Tool setting
+
+What the sandboxed tasks of a project may do with one tool of a
+[connection](#connection): allow, ask or refuse, and whether it only reads. An
+admin decides; what the tool's server says about it is a suggestion. A tool that is
+new or that changed counts as not decided.
+[Docs: Connections in the sandbox](user/concepts/permissions.md#connections-in-the-sandbox)
 
 ### Issue
 

@@ -221,7 +221,7 @@ func checkAgentIsolation(ctx context.Context, cfg config.Config, rep health.Repo
 			c := check("agent_user", health.Fail, &msgAgentUserTitle, msgAgentUserNoSudo, args)
 			cannotStart(&c)
 			c.Fix = health.NewFix(msgAgentUserInstallSudo, nil).WithCommand(agentUserSetup.Command)
-			if install := installCommand("sudo"); install != "" {
+			if install := health.InstallCommand("sudo"); install != "" {
 				c.Fix.WithCommand(install + " && " + agentUserSetup.Command)
 			}
 			rep.Check(c)
@@ -245,7 +245,7 @@ func checkAgentIsolation(ctx context.Context, cfg config.Config, rep health.Repo
 				c := check("acl."+tool, health.Fail, nil, msgACLMissing, i18n.Args{"tool": tool})
 				c.Title = tool
 				c.Explain, c.ExplainMsg = msgACLMissingExplain.Say(nil)
-				c.Fix = health.NewFix(msgACLFix, nil).WithCommand(installCommand("acl"))
+				c.Fix = health.NewFix(msgACLFix, nil).WithCommand(health.InstallCommand("acl"))
 				rep.Check(c)
 			}
 		}

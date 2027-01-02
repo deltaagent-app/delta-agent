@@ -223,6 +223,9 @@ func (o *Orchestrator) prepareRunnerWorktree(ctx context.Context, task model.Tas
 	if err != nil {
 		return nil, err
 	}
+	if err := o.takeParentCommits(ctx, task); err != nil {
+		return nil, err
+	}
 	base, err := o.subtaskBase(ctx, task)
 	if err != nil {
 		return nil, err

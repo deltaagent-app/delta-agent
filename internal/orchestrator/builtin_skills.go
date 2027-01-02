@@ -122,7 +122,10 @@ import (
 // Version 62 gates keeping a task open after its merge.
 // Version 63 says that only an ask-first secret needs consent, and that a new
 // credential belongs in Delta Agent's secrets and never in a project file.
-const builtinSkillVersion = 63
+// Version 64 gates answering what a sandboxed task asks.
+// Version 65 gates using or dropping a commit that was kept apart.
+// Version 66 has both of these and version 63.
+const builtinSkillVersion = 66
 
 // Groups the seeded skills are listed under. Migration 0038 backfills them
 // onto existing rows, edited or not.
@@ -647,6 +650,8 @@ func platformBuiltinSkills() []model.Skill {
 				"  dialogs, merging, opening pull or merge requests, handing a subtask's outcome",
 				"  back, moving a task to another machine and switching a task that hit a usage",
 				"  limit to another subscription are the human's decisions.",
+				"- POST /api/tasks/{id}/kept-commits/{commit}. A commit that was kept apart from",
+				"  its branch is used or dropped by the human.",
 				"- PUT /api/tasks/{id}/keep-open. Whether a task stays open after its merge is",
 				"  the human's choice, and so is a project's close_merged_tasks.",
 				"- POST /api/tasks/{id}/terminal/size, on any task including your own. A",
@@ -662,7 +667,8 @@ func platformBuiltinSkills() []model.Skill {
 				"- A permission_mode above your own task's, and PATCH of a queued task (beyond",
 				"  its title), template, schedule or trigger, or rotating a trigger's",
 				"  secret, when it runs above your own mode.",
-				"  A project's permission defaults are the human's (PATCH /api/projects/{id}).",
+				"  A project's permission defaults are the human's (PATCH /api/projects/{id}),",
+				"  and so is its sandbox (PUT /api/projects/{id}/sandbox).",
 				"- POST /api/tasks/{id}/messages to a live task whose permission_mode is",
 				"  above your own task's: its agent would act on your words with more than",
 				"  you may. The server refuses it; tell the human what you would send.",
@@ -698,7 +704,8 @@ func platformBuiltinSkills() []model.Skill {
 				"- Secrets and connections: POST /api/secret-requests/{id}/approve, /deny and",
 				"  /revoke (consent is the human's), POST, PATCH or DELETE /api/secrets,",
 				"  /api/connections and /api/registry-logins, and PATCH",
-				"  /api/projects/{id}/connections/{connection_id}.",
+				"  /api/projects/{id}/connections/{connection_id}, PUT its /tools and POST its",
+				"  /tools/refresh.",
 				"  Reading a secret your task may use and filing a request for an ask-first one",
 				"  (POST /api/tasks/{id}/secrets/{name}/request) are yours to do, without asking",
 				"  in the conversation first; never print, log, commit or repeat a secret's",
@@ -707,6 +714,10 @@ func platformBuiltinSkills() []model.Skill {
 				"  secrets_locked answer means the secrets key has not opened since Delta Agent",
 				"  restarted; it opens on the human's next request, so tell the human and try",
 				"  again later.",
+				"- What a sandboxed task asks: POST /api/sandbox-questions/{id}/answer. A new",
+				"  host, a push, a tool or a connection waits for the human, also when you",
+				"  started the task. Asking for an API connection of your own sandboxed task, or",
+				"  for a push of its branch (POST /api/tasks/{id}/push-request), is yours to do.",
 				"- Anything on your own task (DELTA_AGENT_TASK_ID): stop, retry, delete, messages,",
 				"  done.",
 				"- Stop, retry or delete a task your task did not create (with POST /api/tasks,",

@@ -16,7 +16,10 @@ import (
 	"time"
 
 	"deltaagent.app/delta-agent/internal/config"
+	"deltaagent.app/delta-agent/internal/homefs"
+	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
+	"deltaagent.app/delta-agent/internal/taskhome"
 )
 
 // A run's launch is prepared on the machine its agent runs on:
@@ -39,6 +42,16 @@ type host struct {
 	o *Orchestrator
 	// rc is the runner, nil for this machine.
 	rc *runnerConn
+	// home is the home of the run a launch is prepared for when its task has
+	// one of its own (forRun), a path on the machine; "" for the home all
+	// tasks share.
+	home string
+	// box is the run whose bubblewrap sandbox the agent's home and CLI are
+	// in, or nil (forRun).
+	box *model.Run
+	// sandboxed is the run with a sandbox recipe that the launch is for, or
+	// nil (forRun): a command beside its agent gets that recipe too.
+	sandboxed *model.Run
 }
 
 // localHost is this machine.
@@ -178,6 +191,52 @@ func (h *host) rebase(path string) string {
 	return path
 }
 
+// readHome is the home the agent's own files are read and written in, as
+// Delta Agent reaches it on the machine: the run's in the sandbox (forRun),
+// else the container home or the agent user's view, "" when agents run in the
+// home of the user Delta Agent runs as.
+func (h *host) readHome() string {
+	switch {
+	case h.home != "":
+		return h.home
+	case h.box != nil:
+		return h.o.conf().Container.Home
+	}
+	return h.rebase(h.o.agentReadHome())
+}
+
+// forRun is the machine h as run's agent sees it: with the home its recipe
+// gives it, the task's own or its agent's, and with the CLI in the sandbox when
+// bubblewrap carries the recipe out. A nil h stays nil.
+func (h *host) forRun(run model.Run) *host {
+	if h == nil || run.Sandbox == nil {
+		return h
+	}
+	out := *h
+	out.home, out.box = taskhome.For(h.dataDir(), run.TaskID, run.AgentKind, run.Sandbox), nil
+	out.sandboxed = &run
+	if !h.remote() && !h.o.containerEnabled() {
+		out.box = &run
+	}
+	return &out
+}
+
+// hasHomeOf reports whether the home of h, when that is one of the sandbox, is
+// the one run has.
+func (h *host) hasHomeOf(run model.Run) bool {
+	return h.home == "" || run.Sandbox != nil && h.forRun(run).home == h.home
+}
+
+// runHome is where this machine's server reads the files of run's agent: the
+// task's own home or its agent's, else the one its sandbox had, also once the
+// configuration no longer has that sandbox's engine, else agentReadHome.
+func (o *Orchestrator) runHome(run model.Run) string {
+	if run.RunnerID != "" {
+		return o.agentReadHome()
+	}
+	return o.localHost().forRun(run).readHome()
+}
+
 // call runs a machine operation on the runner, bounded by limit.
 func (h *host) call(ctx context.Context, limit time.Duration, path string, req, resp any) error {
 	if ctx == nil {
@@ -276,7 +335,7 @@ func (h *host) stat(ctx context.Context, path string) (hostStat, error) {
 		return hostStat{exists: out.Exists, mode: out.FileMode(), dev: out.Dev,
 			uid: out.UID, gid: out.GID, owned: out.Owned, resolved: out.Resolved}, nil
 	}
-	info, err := os.Stat(path)
+	info, err := homefs.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return hostStat{}, nil
 	}
@@ -285,7 +344,7 @@ func (h *host) stat(ctx context.Context, path string) (hostStat, error) {
 	}
 	st := hostStat{exists: true, mode: info.Mode(), dev: deviceOf(info)}
 	st.uid, st.gid, st.owned = fileOwner(info)
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+	if resolved, err := homefs.EvalSymlinks(path); err == nil {
 		st.resolved = resolved
 	}
 	return st, nil
@@ -313,7 +372,7 @@ func (h *host) mkdirAll(ctx context.Context, path string, perm fs.FileMode) erro
 	if h.rc != nil {
 		return h.call(ctx, runnerCallTimeout, runnerapi.PathSysMkdir, runnerapi.MkdirRequest{Path: path, Mode: uint32(perm)}, nil)
 	}
-	return os.MkdirAll(path, perm)
+	return homefs.MkdirAll(path, perm)
 }
 
 // writeFile replaces path atomically with data at perm, making its folder
@@ -324,40 +383,10 @@ func (h *host) writeFile(ctx context.Context, path string, data []byte, perm fs.
 			Path: path, Data: data, Mode: uint32(perm), DirMode: 0o700,
 		}, nil)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	if err := homefs.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return writeFileAtomic(path, data, perm)
-}
-
-// writeFileAtomic replaces path with data at perm through a temporary file
-// in its folder.
-func writeFileAtomic(path string, data []byte, perm fs.FileMode) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	fail := func(err error) error {
-		_ = tmp.Close()
-		_ = os.Remove(name)
-		return err
-	}
-	if err := tmp.Chmod(perm); err != nil {
-		return fail(err)
-	}
-	if _, err := tmp.Write(data); err != nil {
-		return fail(err)
-	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(name)
-		return err
-	}
-	if err := os.Rename(name, path); err != nil {
-		_ = os.Remove(name)
-		return err
-	}
-	return nil
+	return homefs.WriteFile(path, data, perm)
 }
 
 // errHostTooLarge is a file larger than a read allows.
@@ -379,7 +408,7 @@ func (h *host) readFile(ctx context.Context, path string, max int64) ([]byte, er
 		}
 		return out.Data, nil
 	}
-	f, err := os.Open(path)
+	f, err := homefs.Open(path)
 	if err != nil {
 		return nil, err
 	}
@@ -402,9 +431,9 @@ func (h *host) remove(ctx context.Context, path string, all bool) error {
 	}
 	var err error
 	if all {
-		err = os.RemoveAll(path)
+		err = homefs.RemoveAll(path)
 	} else {
-		err = os.Remove(path)
+		err = homefs.Remove(path)
 	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -438,7 +467,7 @@ func (h *host) readDir(ctx context.Context, path string) ([]hostEntry, error) {
 		}
 		return entries, nil
 	}
-	list, err := os.ReadDir(path)
+	list, err := homefs.ReadDir(path)
 	if err != nil {
 		return nil, err
 	}

@@ -305,6 +305,20 @@ func (o *Orchestrator) RunScheduleNow(ctx context.Context, id string) (*model.Sc
 	return o.runScheduleNow(ctx, id, "")
 }
 
+// RunScheduleNowAs is RunScheduleNow on behalf of c.
+func (o *Orchestrator) RunScheduleNowAs(ctx context.Context, c Caller, id string) (*model.Schedule, *model.TaskView, error) {
+	if c.Agent {
+		sched, err := o.GetSchedule(ctx, id)
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := o.authorizeSandboxStart(ctx, c, "schedule", sched.ProjectID); err != nil {
+			return nil, nil, err
+		}
+	}
+	return o.runScheduleNow(ctx, id, "")
+}
+
 // runScheduleNow is RunScheduleNow with the id of the new task, "" for any.
 func (o *Orchestrator) runScheduleNow(ctx context.Context, id, taskID string) (*model.Schedule, *model.TaskView, error) {
 	o.scheduleMu.Lock()
@@ -371,6 +385,9 @@ func (o *Orchestrator) ResumeScheduleAs(ctx context.Context, c Caller, id string
 		return nil, err
 	}
 	if err := refuseAgentUnpause(c, "schedule", sched.PausedReason, sched.Enabled, true); err != nil {
+		return nil, err
+	}
+	if err := o.authorizeSandboxStart(ctx, c, "schedule", sched.ProjectID); err != nil {
 		return nil, err
 	}
 	now := time.Now().UTC()

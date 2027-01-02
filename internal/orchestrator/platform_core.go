@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	artifactspkg "deltaagent.app/delta-agent/internal/artifacts"
@@ -311,10 +310,7 @@ func codexCoreArgs(core string) []string {
 
 // writeCoreFile writes the core into the folder Delta Agent keeps in dir.
 func writeCoreFile(dir, core string) error {
-	if _, err := artifactspkg.EnsureWorkDir(dir); err != nil {
-		return err
-	}
-	return writeFileAtomic(filepath.Join(dir, filepath.FromSlash(platformCoreFile)), []byte(core+"\n"), 0o644)
+	return artifactspkg.WriteIn(dir, platformCoreFile, []byte(core+"\n"))
 }
 
 // envClaudeCompactWindow is Claude Code's compaction window variable.

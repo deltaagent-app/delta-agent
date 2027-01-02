@@ -4,6 +4,7 @@ package gitguard
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -428,4 +429,32 @@ func TestAcceptedGitFolderStaysTheAgents(t *testing.T) {
 	if _, err := guarded(t, repo, "status"); !errors.Is(err, ErrChanged) || exists(marker) {
 		t.Errorf("status = %v, want ErrChanged", err)
 	}
+}
+
+// The project's own folder can be the one an agent is held in. Git then knows
+// that folder, and a first worktree can still be made.
+func TestWorktreesOfAnIsolatedCheckout(t *testing.T) {
+	repo, tree, s := testRepo(t)
+	run(t, repo, "worktree", "remove", tree)
+	if _, err := os.Lstat(filepath.Join(repo, ".git", "worktrees")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("git keeps the folder now: %v", err)
+	}
+	if _, err := s.Isolate(t.Context(), repo); err != nil {
+		t.Fatal(err)
+	}
+	where := func(branch, want string) {
+		t.Helper()
+		if out, err := guarded(t, repo, "for-each-ref", worktreePathFormat, "refs/heads/"+branch); err != nil || strings.TrimSpace(out) != want {
+			t.Errorf("%s is checked out in %q, %v, want %q", branch, out, err, want)
+		}
+	}
+	where("main", repo)
+	// The caller reserves the folder, which git may then write in.
+	if err := os.Mkdir(tree, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := guarded(t, repo, "worktree", "add", "-q", tree, "task"); err != nil {
+		t.Fatalf("worktree add: %v %s", err, out)
+	}
+	where("task", tree)
 }

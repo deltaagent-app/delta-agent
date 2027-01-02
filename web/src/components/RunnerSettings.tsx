@@ -18,6 +18,7 @@ import {
   rotateRunnerToken,
   updateRunner,
   type Runner,
+  type RunnerSandbox,
   type RunnerToken,
 } from "../lib/api";
 import { PlainButton, TextInput } from "../lib/astryx";
@@ -207,6 +208,20 @@ export function RunnerSettings({ sectionId }: { sectionId?: string }): ReactNode
   );
 }
 
+/** Why a runner cannot start the sandbox of a project, in one line. */
+function sandboxProblem(sandbox: RunnerSandbox): string {
+  switch (sandbox.problem) {
+    case "containers_off":
+      return t("runners.row.sandbox.containersOff");
+    case "old_runner":
+      return t("runners.row.sandbox.oldRunner");
+    default:
+      return t(sandbox.bubblewrap ? "runners.row.sandbox.bubblewrap" : "runners.row.sandbox.noEngine", {
+        detail: sandbox.detail ?? "",
+      });
+  }
+}
+
 function RunnerRow({
   runner,
   canManage,
@@ -276,7 +291,11 @@ function RunnerRow({
           </span>
           <span>{t("runners.row.tasks", { count: runner.tasks })}</span>
           {runner.version ? <span className="mono">{runner.version}</span> : null}
+          {runner.sandbox?.engine ? <span>{t("runners.row.sandbox", { engine: runner.sandbox.engine })}</span> : null}
         </p>
+        {runner.sandbox?.problem ? (
+          <p className="library-row__muted">{sandboxProblem(runner.sandbox)}</p>
+        ) : null}
         {runner.labels?.length ? (
           <ul className="runner-row__labels" aria-label={t("runners.row.labels")}>
             {runner.labels.map((label) => (

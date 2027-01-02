@@ -39,6 +39,8 @@ import {
   type AgentAccountRef,
 } from "../lib/agentAccounts";
 import { keptFromAgent } from "../lib/namedAgents";
+import { useProject } from "../lib/project";
+import { taskSandboxChange, taskSandboxDraft, type TaskSandboxDraft } from "../lib/taskSandbox";
 import { AgentModelFields } from "./AgentModelFields";
 import { AgentAccountFields } from "./AgentAccountFields";
 import { Dialog } from "./Dialog";
@@ -47,6 +49,7 @@ import { KeptSettingsSection } from "./KeptSettings";
 import { KeyHint } from "./KeyHint";
 import { PermissionModeField } from "./PermissionModeField";
 import { TaskContextPickers } from "./TaskContextPickers";
+import { TaskSandboxFields } from "./TaskSandboxFields";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Button } from "@astryxdesign/core/Button";
 import { TextInput } from "../lib/astryx";
@@ -65,6 +68,7 @@ interface Draft {
   agentModel: string;
   agentEffort: string;
   permissionMode: PermissionMode | "";
+  sandbox: TaskSandboxDraft;
   skillIds: string[];
   memoryIds: string[];
   rubricId: string;
@@ -95,6 +99,7 @@ function draftOf(task: Task): Draft {
     agentModel: task.agent_model ?? "",
     agentEffort: task.agent_effort ?? "",
     permissionMode: task.permission_mode ?? "",
+    sandbox: taskSandboxDraft(task.sandbox),
     skillIds: [...(task.context_inputs?.skill_ids ?? [])],
     memoryIds: [...(task.context_inputs?.memory_ids ?? [])],
     rubricId: task.rubric_id ?? "",
@@ -113,6 +118,7 @@ function patchOf(
   task: Task,
   draft: Draft,
   queued: boolean,
+  sandboxed: boolean,
   touched: TouchedAgentFields,
 ): UpdateTaskInput {
   const before = draftOf(task);
@@ -142,6 +148,8 @@ function patchOf(
   if (draft.permissionMode && draft.permissionMode !== before.permissionMode) {
     patch.permission_mode = draft.permissionMode;
   }
+  const sandbox = sandboxed ? taskSandboxChange(task.sandbox, draft.sandbox) : undefined;
+  if (sandbox) patch.sandbox = sandbox;
   if (!sameStringList(draft.skillIds, before.skillIds)) patch.skill_ids = draft.skillIds;
   if (!sameStringList(draft.memoryIds, before.memoryIds)) patch.memory_ids = draft.memoryIds;
   if (draft.rubricId !== before.rubricId) patch.rubric_id = draft.rubricId;
@@ -153,8 +161,9 @@ function patchOf(
 
 /**
  * Edits a queued task before the queue admits it: brief, title, account,
- * platform, model, permission mode, skills, memories, rubric, dependency,
- * autostart and worktree, and whether it keeps the settings of the archived
+ * platform, model, permission mode, sandbox hosts and limits, skills,
+ * memories, rubric, dependency, autostart and worktree, and whether it keeps
+ * the settings of the archived
  * agent it was made with. Any other task can only be renamed; its
  * brief has already been delivered.
  */
@@ -170,6 +179,8 @@ export function EditTaskDialog({
   onSaved: (task: Task) => void;
 }): ReactNode {
   const queued = task.status === "queued";
+  const { projects } = useProject();
+  const project = projects.find((item) => item.id === task.project_id);
   const [draft, setDraft] = useState<Draft>(() => draftOf(task));
   const [agentErrors, setAgentErrors] = useState<AgentErrors>({});
   const [busy, setBusy] = useState(false);
@@ -240,7 +251,7 @@ export function EditTaskDialog({
     (kind, index, all) =>
       Boolean(kind) && all.indexOf(kind) === index && accountSupportsPlatform(selectedAccount, draft.account, kind),
   );
-  const patch = patchOf(task, draft, queued, touchedRef.current);
+  const patch = patchOf(task, draft, queued, project?.sandbox === true, touchedRef.current);
   const dirty = Object.keys(patch).length > 0;
   const set = (next: Partial<Draft>) => setDraft((current) => ({ ...current, ...next }));
   const setKeptRemoved = (keptRemoved: boolean) => {
@@ -498,9 +509,18 @@ export function EditTaskDialog({
                   value={draft.permissionMode}
                   onChange={(permissionMode) => set({ permissionMode })}
                   agentKind={draft.platform}
+                  sandboxed={project?.sandbox}
                   disabled={busy}
                 />
               )}
+
+              <TaskSandboxFields
+                project={project}
+                saved={task.sandbox}
+                value={draft.sandbox}
+                onChange={(sandbox) => set({ sandbox })}
+                disabled={busy}
+              />
 
               {task.question ? null : (
                 <TaskContextPickers

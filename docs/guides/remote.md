@@ -329,6 +329,9 @@ a minute, says so on the task and lifts `memory_high` for the rest of that
 run, so it goes on or is killed at `memory_max`. For a kill at the limit
 without that minute, set the two equal
 (`delta-agent config set task_scope.memory_high=6G`).
+Connections to an MCP server that runs as a program need this cgroup too when
+projects run in the bubblewrap sandbox: without it nothing can limit such a
+program, so it does not start, and the Connections page says so.
 The cgroup also lets Delta Agent end what a run leaves behind: a process that
 detached from the agent's terminal is ended about a minute after its run.
 With the container's shared limit alone Delta Agent cannot tell whose such a
@@ -364,11 +367,61 @@ The entrypoint logs `each task gets a cgroup of its own` at start when the
 split worked (`docker compose logs platform`); without the opt-in it leaves
 the cgroup alone.
 
+### The project sandbox in the container
+
+A project with [the sandbox](../user/concepts/permissions.md#the-sandbox-of-a-project)
+on starts its tasks with bubblewrap in this container. Docker and Podman forbid
+that by default, so the start is refused until you loosen the container with
+`compose.sandbox.yaml`. Copy it and `sandbox-seccomp.json` from
+[`deploy/`](../../deploy) next to your compose file, and name both in `.env`:
+
+```
+COMPOSE_FILE=compose.yaml:compose.sandbox.yaml
+```
+
+Then run `docker compose up -d`. `docker compose exec platform delta-agent doctor`
+says whether it works.
+
+Each setting counts for every process in the container, also for tasks of
+projects without the sandbox:
+
+| Setting | What it opens |
+| --- | --- |
+| `seccomp=./sandbox-seccomp.json` | A process can make a user namespace and mount inside it, without any right on the host. That reaches more of the kernel's code, where a kernel bug could be used to get out. The profile still refuses the calls for kernel keys, BPF, io_uring and loading modules |
+| `systempaths=unconfined` | All of `/proc` and `/sys` is visible. Delta Agent's user cannot write the kernel's settings there or read its memory. A process that is root in the container could change some of them |
+| `apparmor=unconfined` | Docker's AppArmor profile no longer applies. It has no effect on a host without AppArmor |
+
+Agents in the sandbox do not get these: they cannot make a namespace again, and
+a stricter filter holds them. So the sandbox keeps a task from Delta Agent's data
+and from other tasks, and the container stays the boundary with the host.
+
+- **Ubuntu 23.10 and newer with Docker.** The host allows user namespaces only to
+  programs with an AppArmor profile. Load the one for bubblewrap once, on the host:
+
+  ```bash
+  sudo apt-get install apparmor-profiles
+  sudo install -m 644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
+  sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+  ```
+
+  Rootless Podman on Ubuntu does not need it.
+- **Podman** takes the same three settings, as `--security-opt`.
+- **Limits.** A task's memory and processor limits are held only as far as
+  [Task memory](#task-memory) is set up; the task page shows which ones are.
+- **SELinux hosts** (Fedora, RHEL) are not tested.
+
+Do not use `--privileged` or mount the engine's socket for this. `--privileged`
+gives root in the container every right on the host's devices and kernel. Who
+reaches the socket can start a container with the host's whole disk in it, so
+every agent outside the sandbox would own the host.
+
 ### What the container does not do
 
-- Agents run as the container's user, and the container is their boundary.
-  Delta Agent's own isolation does not run inside it: there is no Docker socket
-  for [container isolation](../user/guides/container-isolation.md#container-isolation), no separate
+- Agents run as the container's user, and the container is their boundary,
+  unless you let it start
+  [the sandbox of a project](#the-project-sandbox-in-the-container).
+- It has no Docker socket for
+  [container isolation](../user/guides/container-isolation.md#container-isolation), no separate
   [agent user](../user/guides/agent-user.md#agent-user), and no systemd for task memory
   limits (see [Task memory](#task-memory)).
 - It runs the built-in terminal host, not herdr. `docker compose exec -it

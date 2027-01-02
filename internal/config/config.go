@@ -39,6 +39,7 @@ type Config struct {
 	TaskScope     TaskScopeConfig     `toml:"task_scope"`
 	AgentUser     AgentUserConfig     `toml:"agent_user"`
 	Container     ContainerConfig     `toml:"container"`
+	Sandbox       SandboxConfig       `toml:"sandbox"`
 	Connections   ConnectionsConfig   `toml:"connections"`
 	Git           GitConfig           `toml:"git"`
 	Logs          LogsConfig          `toml:"logs"`
@@ -304,6 +305,18 @@ type ContainerConfig struct {
 	Allow []string `toml:"allow"`
 	// CPUs caps the CPUs a container may use ("2", "1.5"). Empty sets no cap.
 	CPUs string `toml:"cpus"`
+	// MaxCPUs and MaxMemory are the most a project or a person starting a
+	// task can set in a project that runs its tasks in the sandbox. Empty
+	// takes the server's own limit, CPUs and [task_scope] memory_max; where
+	// that is empty too there is no maximum.
+	MaxCPUs   string `toml:"max_cpus"`
+	MaxMemory string `toml:"max_memory"`
+	// ModelAddresses are the addresses of models the agents were pointed at
+	// instead of their maker's, "claude=http://192.0.2.20:11434": the
+	// sandbox lets that agent reach them in every mode. They are set here
+	// and nowhere else, since the agents can write to their own settings.
+	// finalizeContainer leaves each as "<agent>=<host>:<port>".
+	ModelAddresses []string `toml:"model_addresses"`
 	// Home is the host directory that is the agent's home in every
 	// container: the agents' sign-ins, settings and transcripts live here,
 	// apart from the operator's own. Empty takes <data dir>/container-home.
@@ -371,10 +384,11 @@ func finalizeContainer(c *ContainerConfig, au AgentUserConfig, dataDir string) e
 	if c.Image != "" && !containerImageRE.MatchString(c.Image) {
 		return fmt.Errorf("config: container.image %q is not an image reference", c.Image)
 	}
-	if c.CPUs != "" {
-		if !containerCPUsRE.MatchString(c.CPUs) || strings.Trim(c.CPUs, "0.") == "" {
-			return fmt.Errorf("config: container.cpus %q is not a positive number of CPUs", c.CPUs)
-		}
+	if c.CPUs != "" && !ValidCPUs(c.CPUs) {
+		return fmt.Errorf("config: container.cpus %q is not a positive number of CPUs", c.CPUs)
+	}
+	if err := finalizeContainerSandbox(c); err != nil {
+		return err
 	}
 	if c.Home == "" {
 		c.Home = filepath.Join(dataDir, "container-home")
@@ -1546,6 +1560,9 @@ func finalize(c Config) (Config, error) {
 		return c, err
 	}
 	if err := finalizeContainer(&c.Container, c.AgentUser, c.Storage.DataDir); err != nil {
+		return c, err
+	}
+	if err := finalizeSandbox(&c.Sandbox); err != nil {
 		return c, err
 	}
 	c.Connections.CatalogFile = strings.TrimSpace(c.Connections.CatalogFile)

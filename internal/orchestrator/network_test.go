@@ -68,7 +68,7 @@ func TestOfflineBlocksOutbound(t *testing.T) {
 	blocked("sign-in", err)
 	_, err = o.CheckOIDC(ctx)
 	blocked("discovery", err)
-	_, err = o.StartClone(ctx, CloneInput{URL: target.URL})
+	_, err = o.StartClone(ctx, CloneInput{RunsIn: "host", URL: target.URL})
 	blocked("clone", err)
 	_, _, _, err = o.fetchSkillRepo(ctx, skillrepo.Repo{}, nil)
 	blocked("skills", err)

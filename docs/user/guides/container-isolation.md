@@ -60,6 +60,9 @@ enabled = true
 # network = "full" # full: internet, not this machine's services (Linux); allowlist: only the model API and allow; host: share the host network
 # allow = []       # with network = "allowlist": hosts besides the model API, e.g. "github.com", "*.npmjs.org"
 # cpus = ""        # e.g. "2"; empty: no CPU cap
+# max_cpus = ""    # the most a project or task can ask for in the sandbox; empty: cpus
+# max_memory = ""  # the same for memory, e.g. "16G"; empty: [task_scope] memory_max
+# model_addresses = [] # a model on another address, e.g. "claude=https://llm.example.com" (sandbox only)
 # home = ""        # default: <data dir>/container-home
 ```
 
@@ -77,7 +80,10 @@ scope) runs `<engine> run --rm --init -it` with:
   settings and transcripts live there, apart from yours, and Delta Agent reads
   the transcripts from it. A Claude account signed in there with
   `--account` has its own folder, `~/.claude-accounts/<id>`; the others share
-  the home's one sign-in, unless Delta Agent holds an API key for the account. The first use copies your git `user.name` and
+  the home's one sign-in, unless Delta Agent holds an API key for the account.
+  In a project with
+  [the sandbox](/docs/user/concepts/permissions.md#the-sandbox-of-a-project) on,
+  most tasks have a home of their own instead. The first use copies your git `user.name` and
   `user.email` into it, so commits are attributed as on the host.
 - the run's environment passed by name (`--env NAME`), never by value, so a
   connection value never reaches the engine's command line.
@@ -171,6 +177,10 @@ starts the pager that the same file can name.
 | `full` (default) | everything | no on Linux; its loopback under Docker Desktop or a Podman machine | through the run's gateway |
 | `allowlist` | only the agent's model API and `allow` | no | through the run's gateway |
 | `host` (Linux) | everything | everything | directly, as on the host |
+
+In a project with the [sandbox](/docs/user/concepts/permissions.md#the-sandbox-of-a-project)
+on, the project decides instead of `network`: its tasks go through the gateway,
+with the project's hosts added to `allow`, or use a direct network.
 
 **The run's gateway.** On `full` and `allowlist` every run gets a small HTTP
 server of its own on a Unix socket in `<data dir>/container/gw/<run id>/`
@@ -545,9 +555,14 @@ The check's tools must be in the image, as the agent's are: the built-in one
 has git, make, Node and Python but no Go or Rust toolchain, so a `make test`
 that needs `go` fails there until the project's devcontainer or its own image
 provides it ([Project images](/docs/user/guides/container-isolation.md#project-images-devcontainers)).
+A check of a task in a project's sandbox gets that task's hosts, limits and access
+instead, and a home folder without sign-ins; see
+[The sandbox of a project](/docs/user/concepts/permissions.md#the-sandbox-of-a-project).
 
-**Permission modes in a container.** The container is not a substitute for
-the agents' own sandboxes: on the `full` network it still reaches the
+**Permission modes in a container.** This is about projects that do not run in
+[Delta Agent's sandbox](/docs/user/concepts/permissions.md#the-sandbox-of-a-project);
+there the container itself holds the mode, and none of what follows applies.
+The container is not a substitute for the agents' own sandboxes: on the `full` network it still reaches the
 internet, and the container home (every agent's sign-in and settings) and the
 repository's git folder are writable in it. So Sandboxed keeps its meaning:
 Claude's sandbox (Sandboxed) and Codex's (every mode but Full auto: Codex

@@ -501,6 +501,11 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 	}
 	now := time.Now().UTC()
 	resumeFrom := o.resumeCandidateFor(*task, runs, opts)
+	homeChanged := false
+	if resumeFrom != nil && o.runHomeChanges(ctx, *task, *resumeFrom) {
+		// The conversation is in a home the new run does not have.
+		resumeFrom, homeChanged = nil, true
+	}
 	// A retry whose latest session never got a turn starts fresh; the
 	// timeline says why it did not resume.
 	resumeSkipped := opts.Resume && resumeFrom == nil && task.Status.Terminal() && len(runs) > 0 &&
@@ -520,6 +525,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			run.Handoff = o.retriedSwitchHandoff(ctx, *task, runs)
 			switchRetried = true
 		}
+	}
+	if homeChanged && run.Handoff == "" {
+		run.Handoff = o.renderHomeHandoff(ctx, *task, runs)
 	}
 	if task.IsQuestion() {
 		// What it has to leave unchanged is the checkout as it is now, not
@@ -570,6 +578,29 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		return o.failStart(ctx, task, run, att, err.Error(), err)
 	}
 
+	// What the run may reach is settled once, here: every step below works
+	// from the recipe stored with the run. Nil in a project without the
+	// sandbox.
+	recipe, note, err := o.runSandbox(ctx, *task, run)
+	if err == nil && resumeFrom != nil && recipe.HomeShared() != resumeFrom.Sandbox.HomeShared() {
+		err = errors.New("the task's home changed while it was starting; start it again")
+	}
+	if err == nil && recipe != nil {
+		run.Sandbox = recipe
+		err = o.startSetSandbox(ctx, taskID, att, run.ID, recipe)
+	}
+	if err == nil && note != nil {
+		// Kept with the run: its task shows it whatever the project does later.
+		run.HostNote = note
+		err = o.startWrite(taskID, att, func() error { return o.st.SetRunHostNote(ctx, run.ID, note) })
+	}
+	if err != nil {
+		if errors.Is(err, errStartCancelled) {
+			return o.cancelStart(ctx, taskID, "")
+		}
+		return o.failStart(ctx, task, run, att, err.Error(), err)
+	}
+
 	// No workspace is created before this step. prepareWorktree removes a
 	// newly created checkout if cancellation or a failed path write wins before
 	// its path is recorded, and a later attempt can adopt a clean checkout left
@@ -611,6 +642,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 	var readyErr error // the agent's readiness, from waitAgentReady
 	fallback := false
 	for {
+		// The run's own view of the machine: its home can be the task's own,
+		// and with bubblewrap its CLI runs inside the sandbox (forRun).
+		mh = mh.forRun(run)
 		// The model: a family the task chose becomes one version here, when
 		// the run starts and on the machine it starts on. launch is the task
 		// as this attempt runs it; the task keeps its choice.
@@ -689,8 +723,11 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			if scope.Container.SandboxProfile != "" {
 				event["container_sandbox"] = true
 			}
+			if scope.Container.Recipe != nil {
+				event["sandbox"] = scope.Container.Recipe.Mode
+			}
 			if scope.Container.Runner != nil && scope.Container.RunnerGateway {
-				event["container_gateway"] = o.conf().Container.Network
+				event["container_gateway"] = o.runnerRecipePolicy(scope.Container.Runner, scope.Container.Recipe).Network
 				if scope.Container.RunnerRelay != "" {
 					event["container_relay"] = scope.Container.RunnerRelay
 				}
@@ -702,10 +739,18 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 				}
 			}
 		}
+		if scope != nil && scope.Box != nil {
+			event["sandbox"] = scope.Box.Recipe.Mode
+			event["sandbox_engine"] = "bubblewrap"
+		}
 		if fallback {
 			event["fallback"] = true
 		} else if resumeSkipped {
 			event["resume_skipped"] = "no_conversation"
+			if homeChanged {
+				event["resume_skipped"] = "other_home"
+				o.appendRunStatus(ctx, taskID, run.ID, msgHomeChanged, nil)
+			}
 		}
 		if run.Handoff != "" && !run.Resumed {
 			// A fresh agent after a move or switch: its brief carries the
@@ -814,7 +859,22 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			}
 			// Late, as an image build takes minutes in which the person may
 			// use Git: the container mounts what is there when it starts.
-			o.noteGitMounts(actx, mh, run, workspaceCwd(launch, run))
+			// In the sandbox it mounts a Git folder of the task's own, and
+			// nothing of the repository that Git on the host could replace.
+			if run.Sandbox == nil {
+				o.noteGitMounts(actx, mh, run, workspaceCwd(launch, run))
+			}
+		}
+
+		// The same proof for a bubblewrap sandbox: it starts, its gateway
+		// answers and the CLI is there.
+		if scope != nil && scope.Box != nil {
+			if err := o.ensureBox(actx, scope.Box); err != nil {
+				if o.startCheck(taskID, att) != startIntentNone || actx.Err() != nil {
+					return o.cancelStart(ctx, taskID, "")
+				}
+				return o.failStart(ctx, task, run, att, "sandbox: "+err.Error(), fmt.Errorf("sandbox: %w", err))
+			}
 		}
 
 		// Claude's and OpenCode's Delta Agent core is a file their launch names:
@@ -834,6 +894,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		if err != nil {
 			if o.startCheck(taskID, att) != startIntentNone || actx.Err() != nil {
 				return o.cancelStart(ctx, taskID, "")
+			}
+			if refused := (*StartRefusedError)(nil); errors.As(err, &refused) {
+				return o.failStart(ctx, task, run, att, err.Error(), err)
 			}
 			return o.failStart(ctx, task, run, att, "select model: "+err.Error(),
 				fmt.Errorf("select model: %w", err))
@@ -867,6 +930,7 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			}
 			return o.failStart(ctx, task, run, att, "agent settings: "+err.Error(), fmt.Errorf("agent settings: %w", err))
 		}
+		perm = agyToolsLaunch(perm, run)
 		args = append(args, perm.Args...)
 		// Claude's MCP approvals name no tool: a hook records each MCP call
 		// so that a rule for some of a server's tools can answer them
@@ -878,6 +942,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		settings := map[string]any{}
 		if login != nil {
 			maps.Copy(settings, login.settings)
+		}
+		if o.skipsClaudeWarning(actx, run) {
+			settings[claudeSkipWarning] = true
 		}
 		if !legacy {
 			// Both write their files on the agent's machine.
@@ -891,8 +958,8 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		if want := o.wantedTransport(run.AgentKind); run.RunnerID != "" && want != "" && want != model.TransportACP && !runnerBridges(o.runnerConn(run.RunnerID), want) {
 			o.appendRunStatus(ctx, taskID, run.ID, msgAppServerRunner, i18n.Args{"agent": o.bridgeAgentOf(want, run.AgentKind).name()})
 		}
-		if run.PermissionMode != "" && run.PermissionMode != model.PermissionCLI {
-			o.appendStatusLine(ctx, taskID, run.ID, permissionStartStatus(run.PermissionMode))
+		if line, ok := runPermissionStatus(run); ok {
+			o.appendStatusLine(ctx, taskID, run.ID, line)
 		}
 		if args, err = withClaudeSettings(args, settings); err != nil {
 			if o.startCheck(taskID, att) != startIntentNone || actx.Err() != nil {
@@ -933,6 +1000,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			// through the relay on the container's loopback.
 			env[envPlatformURL] = scope.Container.APIURL
 		}
+		if scope != nil && scope.Box != nil {
+			env[envPlatformURL] = scope.Box.APIURL
+		}
 		for k, v := range conns.env {
 			if _, taken := env[k]; !taken {
 				env[k] = v
@@ -940,6 +1010,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		}
 		for k, v := range perm.Env {
 			env[k] = v
+		}
+		if conns.opencodeServers != "" {
+			env[envOpenCodeConfigContent] = opencodeGatewayConfig(env[envOpenCodeConfigContent], conns)
 		}
 		if run.Transport == model.TransportStreamJSON {
 			env[envClaudeStates] = "1"
@@ -984,7 +1057,7 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			if scope.Unit != "" {
 				env[envPlatformTaskScope] = scope.Unit
 			}
-			if scope.Agent != nil || scope.Container != nil {
+			if scope.Agent != nil || scope.Container != nil || scope.Box != nil {
 				env[envPlatformAgentEnv] = agentEnvList(env)
 			}
 		}
@@ -1029,6 +1102,8 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 				what := "agent user wrapper"
 				if scope.Container != nil {
 					what = "container wrapper"
+				} else if scope.Box != nil {
+					what = "sandbox wrapper"
 				}
 				return o.failStart(ctx, task, run, att, what+": "+err.Error(),
 					fmt.Errorf("%s: %w", what, err))
@@ -1129,6 +1204,7 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 				failed := run
 				run = o.newStartRun(*task, len(runs)+2, &failed, nil, time.Now().UTC())
 				run.Handoff = cmp.Or(opts.Handoff, o.questionHandoff(ctx, *task, runs))
+				run.Sandbox = recipe
 				if err := o.startCreateRun(ctx, *task, att, &run); err != nil {
 					if errors.Is(err, errStartCancelled) {
 						return o.cancelStart(ctx, taskID, "")
@@ -1458,10 +1534,10 @@ func (o *Orchestrator) runAgentEnv(task model.Task, run model.Run, runToken stri
 		return platformAPIEnv(o.runnerAPIURL(task.RunnerID), runToken, task)
 	}
 	env := platformAPIEnv(o.platformBaseURL(), runToken, task)
-	if o.agentReadHome() != "" {
-		// A separate agent user, or a container, runs with its own config; the
-		// operator's account directories are not readable to it. The account
-		// applies through its folder there (claudeHomeAccountEnv) or the
+	if o.runHome(run) != "" {
+		// A separate agent user, a container or a sandbox runs with its own
+		// config; the operator's account directories are not readable to it. The
+		// account applies through its folder there (claudeHomeAccountEnv) or the
 		// sign-in Delta Agent holds for it, which the start adds
 		// (runAgentLogin).
 		return env
@@ -1478,8 +1554,8 @@ func (o *Orchestrator) runAgentEnv(task model.Task, run model.Run, runToken stri
 // that account's folder on the runner (runnerClaudeConfigDir): one the
 // runner has not signed in fails the start, unless Delta Agent holds the
 // account's sign-in (held), which then applies to the runner's default
-// configuration as before. In a container or as the agent user, on either
-// machine, the account uses its folder in that home (claudeHomeAccountEnv).
+// configuration as before. In a container, in the sandbox or as the agent
+// user, on either machine, the account uses its folder in that home (claudeHomeAccountEnv).
 func (o *Orchestrator) runAgentEnvOn(ctx context.Context, h *host, task model.Task, run model.Run, runToken string, held bool) (map[string]string, error) {
 	own, err := o.claudeHomeAccountEnv(ctx, h, task, run, held)
 	if err != nil {
@@ -1489,7 +1565,7 @@ func (o *Orchestrator) runAgentEnvOn(ctx context.Context, h *host, task model.Ta
 	if own != "" {
 		env[claudeConfigDirEnvName] = own
 	}
-	if task.RunnerID == "" || h == nil || o.agentReadHome() != "" {
+	if task.RunnerID == "" || h == nil || h.readHome() != "" {
 		// An older runner runs with its own default config; a held sign-in
 		// still applies.
 		return env, nil
@@ -1518,7 +1594,7 @@ func (o *Orchestrator) runAgentEnvOn(ctx context.Context, h *host, task model.Ta
 // container (their own default config), and when the runner has no such
 // folder.
 func (o *Orchestrator) runnerClaudeConfigDir(ctx context.Context, h *host, task model.Task, run model.Run) (string, error) {
-	if h == nil || !h.remote() || o.agentReadHome() != "" {
+	if h == nil || !h.remote() || h.readHome() != "" {
 		return "", nil
 	}
 	if claudeConfigDirEnv(task, run) == "" {
@@ -1669,6 +1745,9 @@ func (o *Orchestrator) prepareWorktree(ctx context.Context, task *model.Task, ru
 	}
 	if o.startCheck(task.ID, att) != startIntentNone || ctx.Err() != nil {
 		return errStartCancelled
+	}
+	if err := o.takeParentCommits(createCtx, *task); err != nil {
+		return err
 	}
 	base, err := o.subtaskBase(createCtx, *task)
 	if err != nil {
@@ -1990,6 +2069,23 @@ func (o *Orchestrator) startSetModel(ctx context.Context, taskID string, att *st
 		return errStartCancelled
 	}
 	return o.st.SetRunAgentModel(ctx, runID, mdl)
+}
+
+// startSetSandbox records the recipe a run starts with, refused once a stop or
+// done won the attempt.
+func (o *Orchestrator) startSetSandbox(ctx context.Context, taskID string, att *startAttempt, runID string, recipe *model.SandboxRecipe) error {
+	return o.startWrite(taskID, att, func() error { return o.st.SetRunSandbox(ctx, runID, recipe) })
+}
+
+// startWrite makes one write of a start, refused once a stop or done won the
+// attempt.
+func (o *Orchestrator) startWrite(taskID string, att *startAttempt, write func() error) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if !o.startWriteAllowedLocked(taskID, att) {
+		return errStartCancelled
+	}
+	return write()
 }
 
 // cancelStart cleans up a start attempt that lost to a user stop/done and
@@ -2324,6 +2420,12 @@ func (o *Orchestrator) markTaskDone(ctx context.Context, taskID string, opts Mar
 			return nil, err
 		}
 	}
+	if opts.expect != "" {
+		// Delta Agent closes no task whose commits wait for a person.
+		if err := o.settledCommits(ctx, *task); err != nil {
+			return nil, err
+		}
+	}
 	doneEvent := map[string]any{}
 	if opts.Force && len(task.Rubric) > 0 {
 		doneEvent["rubric_forced"] = true
@@ -2377,6 +2479,7 @@ func (o *Orchestrator) markTaskDone(ctx context.Context, taskID string, opts Mar
 		}
 		o.clearUsageLimited(ctx, taskID, "done")
 		o.timeline(ctx, taskID, runID, "task.done", doneEvent)
+		o.releaseTaskGit(ctx, taskID, task.RunnerID, false)
 		o.cleanupDoneScratchpads(ctx, taskID)
 		return o.GetTask(ctx, taskID)
 	}
@@ -2428,6 +2531,7 @@ func (o *Orchestrator) markTaskDone(ctx context.Context, taskID string, opts Mar
 	o.publish(events.TaskUpdated, taskID, runID, 0)
 	o.notifyWebhook(taskID, runID, task.Title, model.TaskDone, "done")
 	o.reportSubtaskStatus(taskID, runID, model.TaskDone, "done")
+	o.releaseTaskGit(ctx, taskID, task.RunnerID, false)
 	o.cleanupDoneScratchpads(ctx, taskID)
 	return o.GetTask(ctx, taskID)
 }
@@ -2593,6 +2697,9 @@ func (o *Orchestrator) deliverPromptAs(ctx context.Context, taskID, text string,
 			}
 			o.unreportedGone(ctx, taskID, runID)
 		}
+	}
+	if !initial {
+		o.offerCommits(ctx, taskID)
 	}
 
 	// The run may have been replaced or ended while the status check ran.
@@ -3296,8 +3403,8 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 	session := ar.run.AgentSessionID
 	repoPath := ar.task.RepoPath
 	configDir := ar.task.AgentConfigDir
-	if o.agentReadHome() != "" {
-		configDir = o.claudeReadConfigDir(configDir)
+	if o.runHome(runSnap) != "" {
+		configDir = o.claudeRunReadDir(runSnap, configDir)
 	}
 	if ar.run.WorktreePath != "" {
 		// Claude keys its project transcript directory off the cwd, so the
@@ -3548,8 +3655,9 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 // pace.
 func (o *Orchestrator) openTranscript(ctx context.Context, task model.Task, run model.Run, ref transcript.RunRef) (transcript.Source, transcript.Cursor, error) {
 	taskID, runID := task.ID, run.ID
-	if !o.tr.Native(ref.AgentKind) {
-		src, err := o.tr.For(ref)
+	tr := o.transcriptsOf(run)
+	if !tr.Native(ref.AgentKind) {
+		src, err := tr.For(ref)
 		return src, transcript.Cursor{}, err
 	}
 	// After a restart, keep tailing a log already found under another
@@ -3568,9 +3676,9 @@ func (o *Orchestrator) openTranscript(ctx context.Context, task model.Task, run 
 			var session, path string
 			var findErr error
 			if ref.AgentKind == transcript.AgentAgy {
-				session, path, findErr = transcript.FindAgySessionByPrompt(o.tr.Home(), ref.RepoPath, task.Prompt, run.StartedAt, time.Time{})
+				session, path, findErr = transcript.FindAgySessionByPrompt(tr.Home(), ref.RepoPath, task.Prompt, run.StartedAt, time.Time{})
 			} else {
-				session, path, findErr = transcript.FindCodexSessionByPrompt(o.tr.Home(), ref.RepoPath, task.Prompt, run.StartedAt, time.Time{})
+				session, path, findErr = transcript.FindCodexSessionByPrompt(tr.Home(), ref.RepoPath, task.Prompt, run.StartedAt, time.Time{})
 			}
 			if findErr == nil && session != "" {
 				ref.AgentSessionID = session
@@ -3578,9 +3686,9 @@ func (o *Orchestrator) openTranscript(ctx context.Context, task model.Task, run 
 			}
 		}
 		if ref.AgentSessionID != "" {
-			if path, ok := o.detectRunTranscript(ref); ok {
+			if path, ok := detectRunTranscript(tr, ref); ok {
 				o.recordTranscript(ctx, taskID, runID, ref.AgentSessionID, path)
-				src, err := o.tr.For(ref)
+				src, err := tr.For(ref)
 				if err == nil && ref.AgentKind == transcript.AgentClaude && !elsewhere {
 					go o.watchClaudeOwner(ctx, taskID, runID, ref, path)
 				}
@@ -3589,7 +3697,8 @@ func (o *Orchestrator) openTranscript(ctx context.Context, task model.Task, run 
 			// The log may be under another account: a shell function or
 			// alias named claude can drop CLAUDE_CONFIG_DIR. Say so and
 			// tail it from there.
-			if !elsewhere && time.Now().After(deadline) {
+			// A home in the sandbox has no other account to look under.
+			if !elsewhere && !run.Sandbox.ApartHome() && time.Now().After(deadline) {
 				if actual, path, ok := o.findClaudeLogElsewhere(ctx, ref); ok {
 					if !o.taskHasHeldClaudeLogin(ctx, task) {
 						selected := o.claudeAccountForDir(ctx, selectedClaudeDir(ref))
@@ -3599,7 +3708,7 @@ func (o *Orchestrator) openTranscript(ctx context.Context, task model.Task, run 
 					continue
 				}
 			}
-		} else if ref.AgentKind == transcript.AgentClaude || ref.AgentKind == transcript.AgentOpenCode || ref.AgentKind == transcript.AgentAgy || o.tr.Native(ref.AgentKind) {
+		} else if ref.AgentKind == transcript.AgentClaude || ref.AgentKind == transcript.AgentOpenCode || ref.AgentKind == transcript.AgentAgy || tr.Native(ref.AgentKind) {
 			if rec, err := o.recoverTranscript(ctx, task, run, time.Time{}); err == nil {
 				o.recordTranscript(ctx, taskID, runID, rec.session, rec.path)
 				return rec.src, rec.cur, nil
@@ -3650,12 +3759,14 @@ func (o *Orchestrator) missingTranscriptNotice(taskID, kind string) statusLine {
 	})
 }
 
-func (o *Orchestrator) detectRunTranscript(ref transcript.RunRef) (string, bool) {
-	if o.tr != nil {
-		if path, ok := o.tr.DetectLog(ref); ok {
+// detectRunTranscript finds a run's log with tr, the registry for the run's
+// home.
+func detectRunTranscript(tr *transcript.Registry, ref transcript.RunRef) (string, bool) {
+	if tr != nil {
+		if path, ok := tr.DetectLog(ref); ok {
 			return path, true
 		}
-		return detectNativeTranscript(o.tr.HomeDir(), ref)
+		return detectNativeTranscript(tr.HomeDir(), ref)
 	}
 	return detectNativeTranscript("", ref)
 }

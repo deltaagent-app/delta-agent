@@ -41,7 +41,7 @@ func TestPacksAPIEndpoints(t *testing.T) {
 	}
 
 	// Create a project.
-	projBody := `{"name":"PackProj","path":"` + t.TempDir() + `"}`
+	projBody := `{"runs_in":"host","name":"PackProj","path":"` + t.TempDir() + `"}`
 	rec := do(http.MethodPost, "/api/projects", projBody)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create project: %d %s", rec.Code, rec.Body.String())

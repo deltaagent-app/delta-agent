@@ -253,7 +253,7 @@ func TestTaskSkillsEndpoint(t *testing.T) {
 	if err := os.WriteFile(skillFile, []byte("---\nname: lint\ndescription: Run the linters\n---\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{
+	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{RunsIn: "host",
 		Name: strPtr("Atlas"), Path: strPtr(repo),
 	})
 	if err != nil {

@@ -1,0 +1,180 @@
+/* ── Commits that were kept apart (components/KeptCommits.tsx) ── */
+
+/* Earlier ones hold nothing back: a plain plate, without the waiting wash. */
+.kept-commits:not([data-waiting]) {
+  border-top-color: var(--border);
+  background: var(--bg);
+}
+
+.kept-commits:not([data-waiting]) .secret-request {
+  border-color: var(--border);
+  background: var(--panel);
+  box-shadow: none;
+}
+
+.kept-commits:not([data-waiting]) .secret-request__title,
+.kept-commits:not([data-waiting]) .secret-request__head > svg {
+  color: var(--text-secondary);
+}
+
+.kept-commits__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kept-commits__list > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.kept-commits__what {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.kept-commits__list > li > button {
+  flex: none;
+}
+
+.kept-commits__subject,
+.kept-commits__why {
+  margin: 0;
+  font-size: var(--fs-12);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.kept-commits__why {
+  color: var(--text-secondary);
+}
+
+.task-dock > .kept-error {
+  flex: none;
+}
+
+/* ── The dialog ── */
+
+.kept-notices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kept-notices:empty {
+  display: none;
+}
+
+.kept-text {
+  margin: 0;
+  font-size: var(--fs-13);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.kept-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.kept-side {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-sunken);
+}
+
+.kept-side__title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.kept-side__title > svg {
+  flex: none;
+  align-self: center;
+  color: var(--on-yellow);
+}
+
+.kept-side__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-12);
+  line-height: 1.45;
+}
+
+.kept-side__list > li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.kept-side__list code {
+  flex: none;
+}
+
+.kept-side__subject {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kept-side__when,
+.kept-side__none {
+  flex: none;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.kept-diff {
+  min-width: 0;
+}
+
+.kept-diff .diff-block {
+  max-height: 320px;
+  overflow: auto;
+}
+
+.kept-effects {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+  line-height: 1.5;
+}
+
+.kept-effects b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .kept-commits__list > li {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .kept-sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

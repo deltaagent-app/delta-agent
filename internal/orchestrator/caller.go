@@ -37,8 +37,10 @@ type Caller struct {
 	// own links allow is checked by the action that asks (actionPerson).
 	thread bool
 	// permission is the most permissive mode of a task that agent may start,
-	// retry or instruct: its project's default.
+	// retry or instruct: its project's default. sandboxed is set when that
+	// project runs its tasks in the sandbox (modeWithin).
 	permission string
+	sandboxed  bool
 }
 
 // Human is the operator's identity.
@@ -65,6 +67,13 @@ func AccountCaller(u model.User) Caller {
 // project whose tasks run in permission by default.
 func (c Caller) forThread(permission string) Caller {
 	c.Agent, c.thread, c.permission = true, true, permission
+	return c
+}
+
+// inSandbox is c in a project that runs its tasks in the sandbox when on is
+// set.
+func (c Caller) inSandbox(on bool) Caller {
+	c.sandboxed = on
 	return c
 }
 
@@ -115,9 +124,14 @@ func (o *Orchestrator) authorizeTaskAction(ctx context.Context, c Caller, taskID
 	if task == nil {
 		return fmt.Errorf("%w: task %s", ErrNotFound, taskID)
 	}
+	if action == taskActionRetry {
+		if err := o.authorizeSandboxReach(ctx, c, *task, nil); err != nil {
+			return err
+		}
+	}
 	if c.thread {
-		if mode := permissionModeOf(*task); action == taskActionRetry && !permissionWithin(mode, c.permission) {
-			return beyondProjectDefault(*task, mode, c.permission)
+		if mode := permissionModeOf(*task); action == taskActionRetry && !modeWithin(c.sandboxed, mode, c.permission) {
+			return beyondProjectDefault(*task, mode, ownPermission{c.permission, c.sandboxed})
 		}
 		return nil
 	}

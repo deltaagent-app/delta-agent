@@ -23,7 +23,7 @@ func TestCleanupTaskRefusesAnotherLiveTaskInWorktree(t *testing.T) {
 		c.Git.WorktreeRoot = filepath.Join(t.TempDir(), "worktrees")
 	})
 	ctx := context.Background()
-	project, err := o.CreateProject(ctx, ProjectInput{Name: strp("Shop"), Path: strp(repo)})
+	project, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("Shop"), Path: strp(repo)})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -100,7 +100,7 @@ func TestCleanupTaskHoldsWorktreeForQueuedContinuation(t *testing.T) {
 		c.Git.WorktreeRoot = root
 	})
 	ctx := context.Background()
-	project, err := o.CreateProject(ctx, ProjectInput{Name: strp("Shop"), Path: strp(repo)})
+	project, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("Shop"), Path: strp(repo)})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}

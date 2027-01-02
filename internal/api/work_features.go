@@ -256,6 +256,7 @@ var workFeatures = []workFeature{
 			"GET /api/connections",
 			"GET /api/connections/catalog",
 			"GET /api/connections/{id}",
+			"GET /api/projects/{id}/connections/{connection_id}/tools",
 			"GET /api/runners",
 			"GET /api/runners/{id}",
 			"GET /api/runners/{id}/limits",
@@ -393,6 +394,7 @@ var workFeatures = []workFeature{
 			"GET /api/projects/{id}",
 			"GET /api/projects/{id}/container-image",
 			"GET /api/projects/{id}/cost-policy",
+			"GET /api/projects/{id}/sandbox",
 			"GET /api/spend-policy",
 			"GET /api/issues/settings",
 			"GET /api/issues/tracker",
@@ -552,6 +554,7 @@ var workFeatures = []workFeature{
 			"POST /api/secret-requests/{id}/approve",
 			"POST /api/secret-requests/{id}/deny",
 			"POST /api/secret-requests/{id}/revoke",
+			"POST /api/sandbox-questions/{id}/answer",
 			"POST /api/tasks",
 			"POST /api/tasks/{id}/move",
 			"PUT /api/tasks/{id}/keep-open",
@@ -608,6 +611,8 @@ var workFeatures = []workFeature{
 			"POST /api/connections/catalog/{template}",
 			"DELETE /api/connections/{id}",
 			"PATCH /api/projects/{id}/connections/{connection_id}",
+			"PUT /api/projects/{id}/connections/{connection_id}/tools",
+			"POST /api/projects/{id}/connections/{connection_id}/tools/refresh",
 			"DELETE /api/secrets/{id}",
 			"POST /api/me/secrets",
 			"PATCH /api/me/secrets/{id}",
@@ -726,6 +731,29 @@ var workFeatures = []workFeature{
 		reason: "Approving, rejecting or undoing a card or plan is the person's own check over the agent; an agent never approves or discards cards.",
 	},
 	{
+		feature: "Choose whether a project runs in the sandbox or on the host, change that, and set the sandbox's hosts, limits and network",
+		group:   groupNoTool,
+		routes: []string{
+			"GET /api/projects/places",
+			"PUT /api/projects/{id}/sandbox",
+			"PUT /api/projects/{id}/sandbox/personal",
+			"GET /api/projects/{id}/sandbox/move",
+			"POST /api/projects/{id}/sandbox/move",
+			"GET /api/projects/{id}/sandbox/moves",
+		},
+		reason: "Where a project runs is what holds its agents; an agent neither chooses it nor proposes another choice.",
+	},
+	{
+		feature: "Look at the commits that were kept apart from a task's branch, and use or drop one",
+		group:   groupNoTool,
+		routes: []string{
+			"GET /api/tasks/{id}/kept-commits",
+			"GET /api/tasks/{id}/kept-commits/{commit}/diff",
+			"POST /api/tasks/{id}/kept-commits/{commit}",
+		},
+		reason: "An agent rewrote history here, and putting the branch on it can take commits away; a person compares the two and chooses on the task's page.",
+	},
+	{
 		feature: "Sign in to user accounts, manage sessions, passwords, passkeys, OIDC identities, personal API tokens and unlock the secrets key",
 		group:   groupNoTool,
 		routes: []string{
@@ -775,6 +803,15 @@ var workFeatures = []workFeature{
 		reason: "Signing in to an agent account or subscription stays on its own screen so credentials never pass through an agent; the agent links to the screen instead.",
 	},
 	{
+		feature: "Accept a coding agent's own one-time warnings for the whole server",
+		group:   groupNoTool,
+		routes: []string{
+			"GET /api/agent-notices",
+			"PUT /api/agent-notices/{id}",
+		},
+		reason: "The warning says what an agent without permission checks can do; a person reads it and answers for it.",
+	},
+	{
 		feature: "Deliver task-scoped secret values to a running coding task",
 		group:   groupNoTool,
 		routes: []string{
@@ -783,6 +820,23 @@ var workFeatures = []workFeature{
 			"POST /api/tasks/{id}/secrets/{name}/request",
 		},
 		reason: "Secret values are read only by a running coding task's own token and must never enter an Agent-mode conversation or prompt.",
+	},
+	{
+		feature: "Ask for a push of a sandboxed task's own branch",
+		group:   groupNoTool,
+		routes:  []string{"POST /api/tasks/{id}/push-request"},
+		reason:  "Only the agent of the task itself asks, with its own token; an agent of Agent mode proposes a push of a task's branch with push_branch.",
+	},
+	{
+		feature: "Use a sandboxed task's connections: call a tool, ask for an API connection and read its values",
+		group:   groupNoTool,
+		routes: []string{
+			"GET /api/tasks/{id}/mcp/{connection}",
+			"POST /api/tasks/{id}/mcp/{connection}",
+			"POST /api/tasks/{id}/connections/{connection}/request",
+			"GET /api/tasks/{id}/connections/{connection}/values/{variable}",
+		},
+		reason: "Only the agent of the task itself, with its own token: the calls follow that task's permissions, and the values must never enter an Agent-mode conversation.",
 	},
 	{
 		feature: "Browse raw repository files or host directories directly",

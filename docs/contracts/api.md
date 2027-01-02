@@ -24,12 +24,14 @@ listen address, `[server] public_url`'s host, nor listed in
 [Run tokens](#run-tokens)) called a route only the human may call, and
 `403 task_scope` means it reached for another task's secrets, and
 `403 question_reads_only` that the task of a question about the code tried more
-than reading. `502` means herdr returned an unrecognised protocol
+than reading, and `403 sandbox_reads_only` the same of a run whose sandbox
+recipe is Read only. `502` means herdr returned an unrecognised protocol
 error; `503` means herdr is unreachable or the client is shut down, and
 `503 secrets_locked` means the secrets key has not opened since the server
 started (see [Secrets key](#secrets-key)). `409` codes
 include `illegal_transition`, `queue_full`, `usage_exhausted`,
-`worktree_dirty`, `merge_conflict` and `rubric_incomplete`; deleting a task adds
+`worktree_dirty`, `merge_conflict`, `kept_commit_changed` and
+`rubric_incomplete`; deleting a task adds
 `task_in_use` and `worktree_exists` (see [Editing and deleting
 tasks](#editing-and-deleting-tasks)). Diff, cleanup and pull/merge requests also
 return `worktree_exists` when a recorded worktree path cannot be inspected.
@@ -50,6 +52,9 @@ Subtask handback adds
 `runner_offline` (409: its runner is not connected) and
 `runner_unsupported` (409: the action does not reach a runner yet, or the
 runner runs a Delta Agent too old for it); see [Remote runners](#remote-runners).
+A start that cannot work as things are set up is `start_refused` (409), with
+what to do in its message: no engine for the sandbox of the task's project, or
+an OpenCode too old to start.
 A person's own settings add `blocked_by_preferences` (409: they block what an
 agent named, or what an Agent chat would run on) and
 `model_preferences_changed` (409: an edit based on an older revision); see
@@ -144,6 +149,7 @@ interface Task {
   agent_account?: string;       // additional claude account id (claude, or opencode on claude-agent/<model>); absent = default
   agent_config_dir?: string;    // resolved CLAUDE_CONFIG_DIR used by the run
   permission_mode: PermissionMode; // resolved at creation; "cli" on tasks from before migration 0053
+  sandbox?: TaskSandbox;        // what it changes about its project's hosts and limits; absent = nothing (see Project sandbox)
   status: TaskStatus;
   runner_id?: string;          // the remote runner it runs on, fixed at creation (for a pool: when the queue places it); absent = this server, or a pool not placed yet (repo_path is then the folder on the runner; see Remote runners)
   runner_pool?: boolean;       // it runs on any connected runner carrying every runner_labels entry (any runner when none) with a free slot; see Runner pools
@@ -320,6 +326,10 @@ interface TaskView extends Task {
   background?: BackgroundJob[]; // work the live run left running; drives waiting
   pending_secret_requests?: number; // consent requests waiting for the human (list and detail)
   secret_requests?: SecretRequest[]; // this task's consent requests, newest first; GET /api/tasks/{id}
+  pending_sandbox_questions?: number; // what the sandboxed run asks a person (list and detail)
+  sandbox_questions?: SandboxQuestion[]; // those of the latest run, newest first; GET /api/tasks/{id}
+  sandbox_state?: "sandbox" | "host"; // where its latest run works, or before the first one its project (list and detail)
+  host_note?: HostNote;         // with "host": the note on the project when it started; GET /api/tasks/{id}
   spend?: TaskSpend;             // spend against its task limit; GET /api/tasks/{id}, only when a task limit applies (see Spend limits)
 }
 
@@ -329,12 +339,12 @@ interface TaskView extends Task {
 // links, but no context, context_inputs or rubric; prompt is an excerpt of at
 // most 240 characters (ending in "…" when cut); run is a RunSummary; and the
 // detail-only TaskView fields (stats, children, rubric_checks, checks, dialog,
-// secret_requests, spend) are absent. Subtasks are listed without profile.
+// secret_requests, sandbox_questions, spend) are absent. Subtasks are listed without profile.
 // GET /api/tasks/{id} still returns the full TaskView.
 interface TaskSummary extends Omit<Task,
   | "context" | "context_inputs" | "rubric" | "run" | "stats" | "children"
   | "rubric_checks" | "rubric_check_ids" | "checks" | "checks_defined"
-  | "dialog" | "secret_requests" | "spend"> {
+  | "dialog" | "secret_requests" | "sandbox_questions" | "spend"> {
   prompt: string;               // excerpt: at most 240 characters, "…" when cut
   run?: RunSummary;
   usage?: TaskUsageSummary;     // total task cost over every run
@@ -348,6 +358,7 @@ interface TaskSummary extends Omit<Task,
   handed_back_at?: string;
   background?: BackgroundJob[];
   pending_secret_requests?: number;
+  pending_sandbox_questions?: number;
 }
 
 interface RunSummary {
@@ -468,10 +479,14 @@ interface Project {
   id: string; name: string; path: string; description: string;
   archived: boolean;
   cleanup_claude_scratchpads: boolean; // default true; false keeps Claude scratchpads
-  permission_mode: PermissionMode;            // default for tasks people start; new projects "cli"
+  permission_mode: PermissionMode;            // default for tasks people start; new projects "cli", in the sandbox "ask"
   unattended_permission_mode: PermissionMode; // default for new schedules and triggers; new projects "sandbox"
   container_image_source: "auto" | "default" | "image"; // task container image (see Project container image); default "auto"
   container_image: string;      // the image for "image"; kept while another source is chosen
+  sandbox: boolean;             // true: new runs start in the sandbox, false: on the host; chosen at creation (`runs_in`), and only a move changes it (see Project sandbox)
+  host_note?: HostNote;         // a note on a project on the host, such as why it runs there; absent = none
+  sandbox_settings: SandboxSettings; // the project's own hosts and limits there (see Project sandbox)
+  sandbox_personal: boolean;    // default false; true brings the person's own instructions and skills into it, read-only
   protected_branches: string[]; // branches no agent merges into by itself; * stands for any text; [] = none
   close_merged_tasks: boolean;  // default false; true marks a task done after a person merged its request (see Tasks after their merge)
   close_merged_since?: string;  // merges before this do not count; absent = every merge does, or the setting is off
@@ -927,6 +942,7 @@ interface Run {
   context?: RunContext;         // absent until the log shows a call of the run
   resumed?: boolean;            // this attempt reattached to the previous session
   permission_mode?: PermissionMode; // the mode this attempt launched with; absent before migration 0053
+  sandbox?: SandboxRecipe;      // what this attempt may reach; absent without the project's sandbox (see Project sandbox)
   billing?: "subscription"|"api_key"; // its account's billing mode when it started; absent = none yet (follows the account's current mode)
   prompt_delivery_id?: string;  // set once the initial prompt is durable; "resumed" for a resumed attempt
   // Isolated git worktree (present when the task ran with [git] worktrees on).
@@ -986,6 +1002,8 @@ interface DashboardRun {
   warning_msgs?: ServerMessage[]; // mirrors TaskView.warning_msgs
   background?: BackgroundJob[]; // mirrors TaskView.background
   pending_secret_requests?: number; // mirrors TaskView.pending_secret_requests
+  pending_sandbox_questions?: number; // mirrors TaskView.pending_sandbox_questions
+  sandbox_questions?: SandboxQuestion[]; // those questions, oldest first
   parent_id?: string;          // on a subtask: the task that delegated it
   subtask_key?: string;        // on a subtask: its key within the parent
   parent_title?: string;       // on a subtask: the parent's title
@@ -996,6 +1014,7 @@ interface DashboardRun {
 
 interface Dashboard {
   counts: Record<TaskStatus|"total"|"done_today", number>;
+  sandbox_questions?: number;   // tasks under needs_input that are at work and whose sandbox asks something
   needs_input: DashboardRun[];
   active: DashboardRun[];
   recently_done: DashboardRun[];
@@ -1427,7 +1446,7 @@ interface PullRequestStatus {
   ci?: "success" | "failure" | "pending" | "none";
   ci_url?: string;              // the pipeline or build, when the provider names one
   conflicts?: boolean;          // cannot merge cleanly into its target
-  blocked?: boolean;            // open, and GitLab refuses to merge it until somebody acts; other hosts say conflicts only
+  blocked: boolean;             // open, and GitLab refuses to merge it until somebody acts; other hosts say conflicts only
   updated_at?: string;
   source_repo?: string;         // the repository source_branch is in, "group/name"; GitHub and GitLab
   head_commit?: string;         // the request's last commit, of a merged one that at its merge; GitHub and GitLab
@@ -1609,7 +1628,8 @@ interface AgentModels {
   models: AgentModelOption[];
   families: AgentModelFamily[]; // the families among models, in their order
   efforts: string[];            // offer these when no listed model is chosen
-  default_model?: string;       // what the CLI uses when agent_model is empty
+  default_model?: string;       // what the CLI uses when agent_model is empty; absent for
+                                // opencode in a project that runs in the sandbox
   // One level the CLI uses for every model when agent_effort is empty (codex
   // model_reasoning_effort). It wins over a model's default_effort. Never set
   // for claude: Claude Code ignores the top-level effortLevel.
@@ -2174,12 +2194,13 @@ fails or the redemption outcome is uncertain.
 | GET | `/api/limits?refresh=` | – | `LimitsSnapshot` |
 | POST | `/api/limits/reset` | `{kind, account?, reset_id, remaining, request_id}` | `ProviderLimits` |
 | GET | `/api/projects?include_archived=` | – | `{projects: Project[]}` |
-| POST | `/api/projects` | `{name?, path, new_folder?, description?, cleanup_claude_scratchpads?, permission_mode?, unattended_permission_mode?, modules?, container_image_source?, container_image?, protected_branches?, close_merged_tasks?, runner_id?, runner_pool?, runner_labels?, runner_path?}` | `Project` 201 |
-| POST | `/api/projects/clone` | `{url, branch?, parent?, name?, connection_id?}` | `CloneJob` 202 (admin, human gate; starts cloning a repository into a new folder for a project; see [Cloning a repository](#cloning-a-repository); 400 bad URL, branch, parent, name or connection, 404 unknown connection, 409 the folder exists or three clones run, 503 `secrets_locked`) |
+| POST | `/api/projects` | `{runs_in, name?, path, new_folder?, description?, cleanup_claude_scratchpads?, permission_mode?, unattended_permission_mode?, modules?, container_image_source?, container_image?, protected_branches?, close_merged_tasks?, runner_id?, runner_pool?, runner_labels?, runner_path?}` | `Project` 201 (admin, human gate; 400 without `runs_in`, 409 when the sandbox cannot start there; see [Sandbox or host](#sandbox-or-host)) |
+| GET | `/api/projects/places?runner_id=&runner_pool=&runner_labels=` | – | `PlaceOptions` (admin, human gate; whether the sandbox can start at a place, before a project exists; see [Sandbox or host](#sandbox-or-host)) |
+| POST | `/api/projects/clone` | `{runs_in, url, branch?, parent?, name?, connection_id?}` | `CloneJob` 202 (admin, human gate; starts cloning a repository into a new folder for a project; see [Cloning a repository](#cloning-a-repository); 400 bad URL, branch, parent, name, connection or `runs_in`, 404 unknown connection, 409 the folder exists, three clones run or the sandbox cannot start, 503 `secrets_locked`) |
 | GET | `/api/projects/clone/options?url=` | – | `CloneOptions` `{root, credentials: [{connection_id, name, template?}], locked?}` (admin, human gate) |
 | GET | `/api/projects/clone/jobs/{id}` | – | `CloneJob` (admin, human gate; 404 unknown or ended over 15 minutes ago) |
 | DELETE | `/api/projects/clone/jobs/{id}` | – | `CloneJob` (admin, human gate; stops a running clone and removes its folder, waiting up to 10 s; an ended job is returned as it is) |
-| POST | `/api/projects/sample` | `{permission_mode?}` | `Project` 201 (human gate; writes the practice repository into the data directory and makes it a project; see First-run setup; 400 bad mode, 503 without git or a data directory) |
+| POST | `/api/projects/sample` | `{runs_in, permission_mode?}` | `Project` 201 (human gate; writes the practice repository into the data directory and makes it a project; see First-run setup; 400 bad mode or `runs_in`, 409 when the sandbox cannot start, 503 without git or a data directory) |
 | GET | `/api/projects/{id}` | – | `Project` |
 | PATCH | `/api/projects/{id}` | `{name?, path?, description?, archived?, cleanup_claude_scratchpads?, permission_mode?, unattended_permission_mode?, modules?, container_image_source?, container_image?, protected_branches?, close_merged_tasks?, close_merged_existing?, runner_id?, runner_pool?, runner_labels?, runner_path?}` | `Project` |
 | DELETE | `/api/projects/{id}` | – | `{deleted: true, id}` (409 while the project has tasks) |
@@ -2199,6 +2220,12 @@ fails or the redemption outcome is uncertain.
 | GET | `/api/projects/insights?weeks=` | – | `CrossProjectInsights` (weeks 1–26, default 8; not project-scoped; weeks in the caller's timezone) |
 | GET | `/api/projects/{id}/cost-policy` | – | `ProjectCostStatus` |
 | PUT | `/api/projects/{id}/cost-policy` | `ProjectCostUpdate` | 204 (human gate) |
+| GET | `/api/projects/{id}/sandbox` | – | `SandboxView` (see Project sandbox) |
+| PUT | `/api/projects/{id}/sandbox` | `{hosts?, cpus?, memory?, network?}` | `Project` (human gate; 400 without any field, and for `enabled`: a move switches it) |
+| GET | `/api/projects/{id}/sandbox/move?to=` | – | `SandboxPreview` (admin, human gate; `to`: `sandbox` or `host`) |
+| POST | `/api/projects/{id}/sandbox/move` | `SandboxMoveInput` | `Project` (admin, human gate; 409 when something changed since the preview) |
+| GET | `/api/projects/{id}/sandbox/moves` | – | `{moves: SandboxMove[]}` (admin, human gate; newest first) |
+| PUT | `/api/projects/{id}/sandbox/personal` | `{enabled}` | `Project` (admin, human gate; 400 without `enabled`) |
 | GET | `/api/projects/{id}/container-image` | – | `ProjectContainerImage` (see Project container image) |
 | GET | `/api/spend-policy` | – | `SpendStatus` (see Spend limits) |
 | PUT | `/api/spend-policy` | `SpendPolicyUpdate` | 204 (human gate; 409 `spend_policy_changed`) |
@@ -2209,12 +2236,14 @@ fails or the redemption outcome is uncertain.
 | GET | `/api/agent-logins` | – | `{accounts: AgentLogin[]}` (see Sign-ins Delta Agent holds) |
 | PUT | `/api/agent-logins` | `{kind, account?, method, value}` | `AgentLogin` (human gate; 400 unknown kind, account or method, or a value that does not fit; 503 `secrets_locked`) |
 | DELETE | `/api/agent-logins?kind=&account=` | – | `{deleted: true, kind, account}` (human gate; 404 when none is held) |
+| GET | `/api/agent-notices` | – | `{notices: AgentNotice[]}` (see Project sandbox) |
+| PUT | `/api/agent-notices/{id}` | `{accepted}` | `AgentNotice` (admin, human gate; 400 without `accepted`, 404 unknown notice) |
 | GET | `/api/tasks?status=&question=&repo=&profile_id=&agent_kind=&q=&sort=&limit=&offset=` | – | `{tasks: TaskSummary[]}` (`sort=asc` sorts by last update oldest first, default newest first; a parent's `subtasks` list its whole family, also subtasks the filters leave off the list; `status=review` leaves out the tasks that only answer a question about the code, `question=true` lists those in any status) |
 | GET | `/api/tasks/counts?question=&repo=&profile_id=&agent_kind=&q=` | – | `TaskCounts` (counts per status and total matching tasks; `status`, `sort`, `limit` and `offset` are ignored) |
 | GET | `/api/tasks/titles?ids=id,id` | – | `{titles: Record<string, string>}` (up to 500 ids; unknown ids left out; scoped to the selected project) |
-| POST | `/api/tasks` | `{title?, prompt?, repo_path?, agent_kind?, agent_model?, agent_effort?, agent_account?, choose?, permission_mode?, platform_core?, autocompact_tokens?, autostart?, worktree?, runner_id?, runner_pool?, runner_labels?, template_id?, skill_ids?, memory_ids?, rubric_id?, schedule_id?, parent_id?, depends_on?, artifact_ids?, image_ids?}` | `TaskView` 201 |
+| POST | `/api/tasks` | `{title?, prompt?, repo_path?, agent_kind?, agent_model?, agent_effort?, agent_account?, choose?, permission_mode?, sandbox?, platform_core?, autocompact_tokens?, autostart?, worktree?, runner_id?, runner_pool?, runner_labels?, template_id?, skill_ids?, memory_ids?, rubric_id?, schedule_id?, parent_id?, depends_on?, artifact_ids?, image_ids?}` | `TaskView` 201 |
 | GET | `/api/tasks/{id}` | – | `TaskView` (with `run`, `stats`, `children`, `subtasks`) |
-| PATCH | `/api/tasks/{id}` | `{title?, prompt?, profile_id?, agent_kind?, agent_model?, agent_effort?, agent_account?, permission_mode?, depends_on?, autostart?, worktree?, skill_ids?, memory_ids?, rubric_id?}` | `TaskView` (queued and not admitted: any field; other statuses: `title` only, else 409 `illegal_transition`) |
+| PATCH | `/api/tasks/{id}` | `{title?, prompt?, profile_id?, agent_kind?, agent_model?, agent_effort?, agent_account?, permission_mode?, sandbox?, depends_on?, autostart?, worktree?, skill_ids?, memory_ids?, rubric_id?}` | `TaskView` (queued and not admitted: any field; other statuses: `title` only, else 409 `illegal_transition`) |
 | DELETE | `/api/tasks/{id}` | – | `{deleted: true, id}` (queued or done/failed/stopped only; 409 `illegal_transition`, `task_in_use`, `worktree_exists`) |
 | POST | `/api/tasks/{id}/start` | `{force?: boolean}` (empty body allowed) | `TaskView` (409 `usage_exhausted` when the account is out of plan usage, unless `force`) |
 | GET | `/api/tasks/{id}/switch-options` | – | `SwitchOptions` (subscriptions configured, installed and allowed by project policy, with usage state; no eligibility required; see [Switching after a usage limit](#switching-after-a-usage-limit)) |
@@ -2234,6 +2263,9 @@ fails or the redemption outcome is uncertain.
 | POST | `/api/tasks/{id}/terminal/size` | `{rows: number, cols: number}` | `{rows, cols}` (human gate; the size the pane now has; see Terminal size) |
 | GET | `/api/tasks/{id}/diff` | – | `DiffResult` |
 | GET | `/api/tasks/{id}/branch` | – | `TaskBranch` (409 `no_branch` when the task has none or ran on the base; see Branches) |
+| GET | `/api/tasks/{id}/kept-commits` | – | `KeptCommits` (see [Kept commits](#kept-commits)) |
+| GET | `/api/tasks/{id}/kept-commits/{commit}/diff?tip=` | – | `DiffResult` with `mode: "commits"` (409 `kept_commit_changed`) |
+| POST | `/api/tasks/{id}/kept-commits/{commit}` | `{action, branch, tip}`: `use` or `drop` | `TaskView` (human gate; 409 `kept_commit_changed`, `illegal_transition`) |
 | POST | `/api/tasks/{id}/merge` | `{base?: string}` | `MergeResult` (human gate; worktree or shared-checkout branch) |
 | POST | `/api/tasks/{id}/cleanup` | `{force?: boolean}` | `CleanupResult` |
 | GET | `/api/tasks/{id}/pr` | – | `PullRequestTarget` (read-only: remote, detected provider, installed CLIs) |
@@ -2251,7 +2283,7 @@ fails or the redemption outcome is uncertain.
 | POST | `/api/bake-offs` | `CreateBakeOffInput` | `BakeOffView` 201 (409 `not_a_repository` when the folder is not a git checkout) |
 | GET | `/api/bake-offs/{id}` | – | `BakeOffView` |
 | POST | `/api/bake-offs/{id}/keep` | `{task_id?: string, merge?: boolean, close?: boolean}` | `BakeOffView` (human gate; `close: true` closes without a winner, see Bake-offs) |
-| POST | `/api/tasks/{id}/followup` | `{prompt, title?, depends_on?, artifact_ids?, image_ids?}` | `TaskView` 201 |
+| POST | `/api/tasks/{id}/followup` | `{prompt, title?, depends_on?, artifact_ids?, image_ids?, sandbox?}` | `TaskView` 201 |
 | GET | `/api/tasks/{id}/handback?subtasks=id,id[&add_ready=1]` | – | `HandbackPreview` (sends nothing) |
 | POST | `/api/tasks/{id}/handback` | `HandbackInput` | `HandbackResult` (409 `parent_busy`, `parent_not_live`, `already_handed_back`, `rubric_incomplete`, `illegal_transition`) |
 | POST | `/api/tasks/{id}/rubric` | `{position, state?: "open"\|"pass", note?}` | `TaskView` (400 with no rubric or out-of-range position) |
@@ -2353,6 +2385,12 @@ fails or the redemption outcome is uncertain.
 | PATCH | `/api/connections/{id}` | any subset of `ConnectionInput` (`env`/`headers` merge; a `null` value removes that key) | `Connection` |
 | DELETE | `/api/connections/{id}` | – | `{deleted: true, id}` |
 | PATCH | `/api/projects/{id}/connections/{connection_id}` | `{enabled: boolean}` | `Connection` (`false` opts the project out; `true` for a project the connection is not shared with is 409 `conflict`) |
+| GET | `/api/projects/{id}/connections/{connection_id}/tools` | – | `ConnectionToolList` (as last read; connects to nothing) |
+| POST | `/api/projects/{id}/connections/{connection_id}/tools/refresh` | `{}` | `ConnectionToolList` (admin, human gate; asks the MCP server now; 400 for an API connection, 409 `conflict` with the reason when it cannot be read) |
+| PUT | `/api/projects/{id}/connections/{connection_id}/tools` | `{tools: ToolSettingInput[]}` | `ConnectionToolList` (admin, human gate; all or none; 409 `conflict` when a tool changed since it was listed) |
+| POST | `/api/tasks/{id}/mcp/{connection}` | one JSON-RPC message | MCP over HTTP for a sandboxed run, by its own run token; see [Connection tools](#connection-tools). GET is 405 |
+| POST | `/api/tasks/{id}/connections/{connection}/request` | `{reason}` | `ConnectionRequest` (a sandboxed run's own token; 200 allowed, 202 a person is asked) |
+| GET | `/api/tasks/{id}/connections/{connection}/values/{variable}` | – | the value as `text/plain` (a sandboxed run's own token, once it may use the API connection) |
 | GET | `/api/secrets-key` | – | `SecretsKeyStatus` (the key's state, and whether the caller's own password or passkey opens it; never key material) |
 | GET | `/api/secrets` | – | `{secrets: Secret[], shared: Secret[]}`: the project's own secrets and the shared secrets that reach it, by name; never the value (400 without a project) |
 | GET | `/api/secrets?shared=true` | – | `{secrets: Secret[]}`: every shared secret, by name (no project needed) |
@@ -2366,6 +2404,8 @@ fails or the redemption outcome is uncertain.
 | POST | `/api/secret-requests/{id}/approve` | `{}` | `SecretDecision` (human gate; 409 `illegal_transition` unless pending) |
 | POST | `/api/secret-requests/{id}/deny` | `{}` | `SecretDecision` (human gate; 409 `illegal_transition` unless pending) |
 | POST | `/api/secret-requests/{id}/revoke` | `{}` | `SecretDecision` (human gate; 409 `illegal_transition` unless approved) |
+| POST | `/api/sandbox-questions/{id}/answer` | `{answer}`: `task`, `project` or `no` | `SandboxAnswered` (human gate, operator role; `project` needs the admin role and a host; 409 `illegal_transition` unless pending) |
+| POST | `/api/tasks/{id}/push-request` | `{reason}` | `SandboxPush` (a run token of that very task; 200 pushed, 202 a person is asked; see [Sandbox questions](#sandbox-questions)) |
 | GET | `/api/learnings?task_id=&profile_id=&status=&kind=&limit=` | – | `{learnings: Learning[]}` |
 | POST | `/api/learnings/{id}/accept` | `{memory_id?\|skill_id?, group?, scope?}` | `{learning, memory?\|skill?}` 200 |
 | POST | `/api/learnings/{id}/dismiss` | `{}` | `Learning` |
@@ -2469,7 +2509,10 @@ Validation and lifecycle semantics:
   resumes only a session that got a turn: when no attempt on that session
   delivered the brief (the agent failed before it, so Claude never wrote the
   session), retry starts fresh and its `run.starting` event carries
-  `resume_skipped: "no_conversation"`. If the agent rejects the resume args,
+  `resume_skipped: "no_conversation"`. It is `"other_home"` when the task has
+  another home than that attempt (its project's sandbox was switched, or the
+  account's sign-in is held since): the new session then gets the conversation
+  so far with its brief. If the agent rejects the resume args,
   or exits before it is ready (Claude's "No conversation found with session
   ID"), that attempt ends with `exit_reason: "resume_failed"` and retry falls
   back once to a normal fresh start (new workspace, prompt delivered as
@@ -3104,9 +3147,13 @@ interface HandbackResult {
   subtask's latest run, capped at 8 KiB with a truncation marker, or a note
   that the run has no reply or never ran), `### Artifacts` it published,
   `### Changed files` when a diff is available (omitted, never an error, when
-  it is not; at most 20 files), and `### Definition of done` with the human's
-  verdict per criterion when the subtask has a rubric. Several subtasks give
-  one message with a section each.
+  it is not; at most 20 files), `### Definition of done` with the human's
+  verdict per criterion when the subtask has a rubric, and `### Branch` when
+  the parent has a Git folder of its own (the sandbox) and the subtask a
+  worktree: how to name its branch there, or why it is missing. Several
+  subtasks give one message with a section each; the last one ends with
+  `### Branches left out` when the folder has room for fewer branches than
+  there are subtasks.
 - `add_ready=1` (preview only) adds the parent's other ready subtasks
   (`review` or `done`, never sent) to the named ones, which stay first, in
   delegation order up to 8; `ready` lists those left out. It never stands in
@@ -3381,6 +3428,10 @@ it; `GET /api/permission-modes` returns the exact mapping, which
 | `edit` | Edits in the working folder without asking; asks before commands. |
 | `sandbox` | Edits in the working folder and runs commands in the CLI's sandbox (no network, nothing outside the folder) without asking. |
 | `full` | Everything, without asking. |
+
+In a project that runs in the sandbox there are four: `read_only`, `ask`,
+`sandbox` (named **Unattended**) and `full`; `edit` and `cli` stand for `ask`,
+and what follows does not apply (see Project sandbox).
 
 The CLI's own allow and deny rules still apply on top of a mode. Custom
 agents always run in `cli`; naming another mode for one is `400
@@ -4029,6 +4080,31 @@ of a clone's. Without git on the server's PATH it is 409, and with a runner or
 pool 400: the folder is made on the server. When the project
 cannot be created, the folder is removed again.
 
+### Sandbox or host
+
+Every request that creates a project says where its tasks run: `runs_in` is
+`"sandbox"` or `"host"`. There is no default. Without it, or with another value, the
+answer is 400 `invalid_input` with both values in the message, and nothing is made: no
+project, folder or clone. `"sandbox"` is 409 `illegal_transition` where the sandbox cannot start,
+with the reason and the fix. `PATCH /api/projects/{id}` refuses the field:
+[a move](#project-sandbox) changes it.
+
+`GET /api/projects/places` says beforehand whether the sandbox can start: on this
+machine, on `?runner_id=`, or in a pool (`?runner_pool=true&runner_labels=a,b`).
+
+```ts
+type PlaceOptions = {
+  engine: Check;                // as `delta-agent doctor` says it, with the fix
+  blocked: boolean;             // engine.status is "fail": the sandbox cannot be chosen
+  agent_user?: string;          // tasks on the host run as this account ([agent_user])
+  containers: boolean;          // [container] is on: tasks on the host run in a container too
+};
+```
+
+A `warn`, such as a runner that is offline, does not block. Every one of these routes
+is an admin's with a human gate: a run token gets 403 `human_gate`, and so does an
+agent that proposes a project and accepts it itself.
+
 ### Cloning a repository
 
 New project › Clone a repository and the setup wizard make a project's folder
@@ -4039,8 +4115,8 @@ git's progress, and once the job is `done` it creates the project from the
 job's `path` with `POST /api/projects`, then opens its dashboard. Every clone
 route is an admin's and a human gate.
 
-`POST /api/projects/clone` takes `{url, branch?, parent?, name?,
-connection_id?}` and runs `git clone --progress` as the operator into
+`POST /api/projects/clone` takes `{runs_in, url, branch?, parent?, name?,
+connection_id?}`, checks [`runs_in`](#sandbox-or-host) before it clones, and runs `git clone --progress` as the operator into
 `<parent>/<name>`, which it creates first (an existing one is 409 and left
 untouched):
 
@@ -4166,6 +4242,215 @@ rebuilt, and its agent layer is rebuilt at the next start. The run's
 devcontainer, `devcontainer`; `container.image_build` carries `image`,
 `source`, `base`, `devcontainer`, `service`, `features` (references), `log`
 and `outdated` when set.
+
+### Project sandbox
+
+A project runs its tasks in the `sandbox` or on the `host`. Whoever creates it
+chooses (`runs_in`); after that only a move changes it, in both directions:
+
+```ts
+type HostNote = { note: string; by?: string; by_id?: string; at: string };
+type SandboxChange = {
+  kind: "project_default" | "project_unattended" | "template" | "profile" | "schedule"
+      | "trigger" | "rule" | "folder_trust" | "agent_notice";
+  id?: string; name?: string; agent?: string;
+  off?: boolean;                // a paused schedule or trigger, a rule that is off
+  from: string; to: string;     // permission modes; "" follows the project
+  choose?: boolean;             // an admin has to choose `to`
+  effect: string;               // what it means, as a code (SandboxEffect… in internal/model/sandbox_move.go)
+  rule_kind?: string; rule_match?: string;
+  host?: string;                // what the rule puts on the project's list, or takes off it
+  tools?: { connection_id: string; tool: string; fingerprint: string }[]; // what it allows, or no longer does
+};
+type SandboxPreview = {
+  project_id: string; from: "sandbox" | "host"; to: "sandbox" | "host";
+  revision: string;             // what the move has to name
+  changes: SandboxChange[];
+  hosts: string[];              // the project's list after the move
+  note?: HostNote;              // on the project now
+  restores?: HostNote;          // to the host: the note it had there before
+  undoes?: SandboxMove;         // to the host: the move into the sandbox whose values come back
+  trust?: { agent: string; path: string; trusted: boolean }[]; // agents that ask about the folder
+  claude_warning?: AgentNotice;
+  queued: number; live: number; // tasks that follow the project, and that finish as they started
+  engine?: Check;               // whether the sandbox can start, as `delta-agent doctor` says it; only to `sandbox`
+  blocked: boolean;             // it cannot, and the move is refused
+};
+type SandboxMoveInput = {
+  to: "sandbox" | "host";
+  revision: string;
+  choices?: { kind: string; id: string; mode: "read_only" | "ask" | "sandbox" | "full" }[]; // one per change with `choose`
+  note?: string;                // only to `host`, at most 500 characters; absent = the earlier note comes back, "" = none
+  accept_claude_warning?: boolean;
+  trust?: string[];             // agents from `trust`
+};
+type SandboxMove = {            // the record of a move
+  id: string; project_id: string;
+  from: "" | "sandbox" | "host"; // "": the project was created in `to`
+  to: "sandbox" | "host";
+  note?: string;
+  before?: HostNote;            // the note before it
+  changes: SandboxChange[];
+  by?: string; by_id?: string; at: string;
+  undoes?: string;              // the move it took back
+  undone_at?: string;
+};
+```
+
+- The preview and the move come from one function. The move is one transaction
+  and is refused with `409` when `revision` is no longer the current one or the
+  sandbox cannot start on the project's machine, and with `400 invalid_input` for a
+  missing or unknown choice. A runner that is offline, or a pool, is only a
+  warning.
+- To `host`, each value the last move into the sandbox changed is restored where it
+  still holds what the move wrote. Every other mode stays as it is stored, and its
+  change says what it means there (`on_host_read_only`, `on_host_ask`,
+  `on_host_unattended`, `on_host_full`).
+- From `host` to `host` changes only the note, and is 409 when the note is the same.
+- Modes on the host are the six of [Permission modes](#permission-modes); in the
+  sandbox `cli` and `edit` mean `ask`. A request can still name them there.
+- Old values are still accepted in a request: `outside` and `off` are `host`, `back`
+  is the other place, and `reason` is `note`. An answer never has them.
+- All three need an admin. An agent gets `403 human_gate`, whatever its token.
+- A move publishes `settings.updated` and `queue.updated`.
+
+`PUT /api/projects/{id}/sandbox` changes the project's hosts and limits, which
+only an admin can, and never an agent. Running tasks finish the
+way they started; queued tasks follow the project when they start. In the sandbox
+a start runs in a container, or with `[container]` off in bubblewrap on a Linux
+server. It fails where neither works, and on a runner without containers or
+without `sandbox-1`, `sandbox-hosts-1` and `git-task-1`, `task-home-1` for a
+task with a home of its own, or `agent-home-1` for one with its agent's home. In bubblewrap a direct network fails the start too.
+
+```ts
+type SandboxSettings = {
+  hosts: string[];              // added to [container] allow; written as allow takes them; at most 200
+  cpus?: string;                // "2", "1.5"; absent = the server's
+  memory?: string;              // "4G"; absent = the server's
+  network?: "direct";           // the engine's own network, no control per host; absent = through the gateway
+};
+type SandboxView = {            // GET; every member of the project and its agents read it
+  enabled: boolean;
+  settings: SandboxSettings;    // the project's own
+  server: SandboxSettings;      // what the configuration gives
+  maximum: { cpus?: string; memory?: string }; // absent = none
+  effective: SandboxSettings;   // what a new task gets when nobody changes anything
+};
+type SandboxInput = {           // `sandbox` of a request that starts or edits a task
+  hosts?: string[];             // added to the project's
+  only_hosts?: string[];        // no more than these of all the hosts; [] = none
+  all_hosts?: true;             // takes only_hosts off again; 400 together with it, 403 human_gate for any agent
+  cpus?: string; memory?: string; // in place of the project's; "" = back to them
+};
+type TaskSandbox = Omit<SandboxInput, "all_hosts"> & { max_cpus?: string; max_memory?: string }; // max_*: what the agent that started it held it down to
+```
+
+`POST /api/tasks`, `PATCH /api/tasks/{id}` (queued), `POST
+/api/tasks/{id}/followup`, `POST /api/issues/{id}/start` and `POST
+/api/bake-offs` take `sandbox: SandboxInput`. In a project without the sandbox
+it is `400 invalid_input`, as is a value above the maximum. An agent only
+tightens: a host its own task does not reach or a higher limit is `403
+human_gate`, and so is a message to, an edit of or a retry of a task that
+reaches more than it, and a schedule or trigger set up from a task held below
+its project. When a person edits a queued task, an absent `only_hosts` stays, and
+the `hosts` they name come on top of it. `cpus` and `memory` take the place of
+`max_cpus` and `max_memory`. See [the rules](../runtime-model.md).
+
+`PUT /api/projects/{id}/sandbox/personal` with `{"enabled": true|false}` switches whether
+those tasks get a read-only copy of the agent instructions and skills of the
+person Delta Agent runs as on that machine. What was left out is on the timeline
+as `sandbox.personal_skipped` `{count, files: {path, reason}[]}` (reason `link`,
+`sign_in`, `kind` or `size`; the first 20).
+
+`GET /api/agent-notices` lists the agents' own one-time warnings that an admin
+can accept for the whole server; the only one is `claude_skip_permissions`.
+Accepting one that is accepted already keeps who did it first.
+
+```ts
+type AgentNotice = {
+  id: "claude_skip_permissions";
+  agent: string;
+  accepted_by?: string;    // a name; absent = not accepted
+  accepted_by_id?: string;
+  accepted_at?: string;
+};
+```
+
+```ts
+type SandboxRule = { want: string; now: string }; // what the mode asks for, and what holds for this run; they differ = not enforced yet
+type SandboxRecipe = {
+  version: number;              // 1; 0 = the stored recipe cannot be read
+  mode: PermissionMode;         // the column it follows: read_only | ask | sandbox | full
+  task_mode?: PermissionMode;   // the task's own mode where that is another (cli and edit follow ask)
+  mounts: {
+    part: "workspace" | "git" | "artifacts" | "home" | "temp" | "sign_in" | "personal";
+    access: "read" | "write";
+    shared?: "repository" | "agent" | "tasks"; // absent = the task's own; agent = the tasks of the same agent
+  }[];
+  hosts: { model: string[]; list: string[]; own_model?: string[]; other: SandboxRule }; // other: refuse | ask | public | any; own_model: those of model from [container] model_addresses
+  commits: SandboxRule;         // none | own_branch | any_branch
+  push: SandboxRule;            // none | ask | own_branch | agent
+  api: SandboxRule;             // read | task
+  ask_secrets: SandboxRule;     // secrets set to "always ask": none | ask | refuse
+  tools: SandboxRule;           // connection tools: read | allowed_ask | allowed | all_but_ask | agent
+  web_search?: SandboxRule;     // the search the agent runs at its provider, past the hosts: none | provider; now agent = switched off by a setting of the agent's own program; absent = the agent has none, or an older run
+  credentials: { kind: "sign_in" | "run_token" | "connection" | "service"; name?: string }[]; // names, never values; service = an MCP connection, whose token is not in the sandbox
+  limits: { cpus?: string; memory_max?: string; memory_high?: string; swap_max?: string };
+  network?: "direct";           // no control per host; absent = through the gateway
+  from?: {                      // server | project | task | maximum | agent; absent on older runs
+    hosts?: Record<string, string>; cpus?: string; memory?: string;
+  };
+};
+```
+
+`agent` as `now` means that nothing outside the agent's own program holds the
+rule. A `git` mount without `shared` is a Git folder of the task's own; runs from
+before that have `shared: "repository"` with `commits.now: "any_branch"`.
+
+The task's timeline then has `commits.taken` (`branch`, `from`, `to`, `commits`),
+`commits.aside` (`branch`, `reason`: `rewritten | diverged | elsewhere | in_use`,
+`commit`, `ref`, `on`: the other branch) and `commits.not_taken` (`error`). While
+a commit is kept aside, merge, publish, opening a request and moving the task
+answer `409 illegal_transition` with its ref.
+
+### Kept commits
+
+Commits of a sandboxed agent that do not follow on the task's branch.
+`TaskView.kept_commits` is `true` while one of them was not settled.
+
+```ts
+type KeptCommits = {
+  branch?: string;     // the task's branch; absent = a detached HEAD
+  tip?: string;        // the commit it is on
+  refused?: "in_use" | "switched" | "no_branch" | "protected"; // why "use" is refused
+  refused_by?: string; // the folder or branch in the way
+  busy?: boolean;      // the agent is at work: nothing can be settled
+  commits: KeptCommit[]; // those that wait first, then at most 50 earlier ones
+};
+type KeptCommit = {
+  commit: string; ref: string;
+  reason?: "rewritten" | "diverged" | "elsewhere" | "in_use"; // absent for an earlier one
+  branch?: string;     // elsewhere: the branch the agent committed on
+  waiting: boolean;    // holds back merge, push, request, move and automatic done
+  subject: string; author?: string; at: string;
+  gains: CommitLine[]; gain_count: number; // what the branch gets with "use"; at most 30 listed
+  loses: CommitLine[]; lose_count: number; // what is no longer on it then
+  push_refused?: boolean; // the branch was pushed with commits this one lacks
+};
+type CommitLine = { id: string; subject: string; author?: string; at: string };
+```
+
+- `POST …/{commit}` takes the `branch` and `tip` the person saw. If the commit,
+  the branch or its tip changed, it answers `409 kept_commit_changed` and changes
+  nothing; read the list again. `use` puts the task's branch on the commit, `drop`
+  deletes it. Both leave the files of the folder alone and never push.
+- It answers `409 illegal_transition` while the agent is at work, and for `use`
+  when `refused` is set.
+- On a runner all three need `git-kept-1`, else `409` with the runner's name.
+- The timeline gets `commits.used` (`branch`, `commit`, `from`, `lost`) or
+  `commits.dropped` (`branch`, `commit`, `from`).
+- Nothing deletes a kept commit but this route: retention and deleting the task
+  leave it.
 
 ### Project cost policy
 
@@ -4726,11 +5011,11 @@ return 404. Request bodies cannot set an owner.
 | PUT | `/api/threads/{id}/turns/{turn}` | `{state:"cancelled"}` | Stop the addressed turn and return its opening `AgentMessage` |
 | GET | `/api/threads/{id}/proposals` | — | `{proposals: ThreadProposalStatus[], truncated?}` the newest 200, oldest first (below) |
 | POST | `/api/threads/{id}/proposals` | `{project_id, proposals: [{key, title, description?, priority?, labels?}]}` | `{project_id, results: [{key, outcome, issue?, error?}]}` |
-| POST | `/api/threads/{id}/actions/{action}` | `{decision: "accept" \| "reject", options?: AgentStartOptions, confirm?: string, leave_out?: string[]}` | `AgentAction` ([Actions of a turn](#actions-of-an-agent-turn)) |
+| POST | `/api/threads/{id}/actions/{action}` | `{decision: "accept" \| "reject", options?: AgentStartOptions, confirm?: string, leave_out?: string[], runs_in?: "sandbox" \| "host"}` | `AgentAction` ([Actions of a turn](#actions-of-an-agent-turn)) |
 | POST | `/api/threads/{id}/actions/{action}/undo` | | `AgentAction`, put back |
 | PUT | `/api/threads/{id}/plans/{plan}` | `PlanEdit` | `AgentPlan` ([Plans](#plans-of-an-agent-thread)) |
 | DELETE | `/api/threads/{id}/plans/{plan}` | | `{deleted:true, id}`; a draft only |
-| POST | `/api/threads/{id}/plans/{plan}/approve` | `{revision, start?, tracker?}` | `AgentPlan` |
+| POST | `/api/threads/{id}/plans/{plan}/approve` | `{revision, start?, tracker?, runs_in?}` | `AgentPlan` |
 | POST | `/api/threads/{id}/plans/{plan}/starts` | `{on}` | `AgentPlan` |
 | GET | `/api/threads/{id}/files` | | `{files: AgentFile[], limits}` oldest first, without content |
 | POST | `/api/threads/{id}/files` | `multipart/form-data` with one `file` field | 201 `AgentFile` |
@@ -5538,7 +5823,10 @@ The `input` of `create_project` is `{start, name, description?, folder, url?,
 branch?, connection?, unlinked?}`: `start` is `new_folder`, `existing_folder` or `clone`,
 `folder` the full path, `connection` the name of the one that signs in ("" for
 none), and `unlinked: true` says that the thread's agent is someone else's and
-gets no link to the project. Accepting it is 403 `role_forbidden` for who may not create projects,
+gets no link to the project. It always waits for a person, at every level, and
+accepting it takes [`runs_in`](#sandbox-or-host): 400 `invalid_input` without it, 409
+when the sandbox cannot start, and the action keeps waiting. On any other action
+`runs_in` is 400. An agent cannot name it in the input. Accepting it is 403 `role_forbidden` for who may not create projects,
 400 or 409 when the folder, the address or the connection no longer fits, and
 409 when the agent has no room for another linked project. Accepting a clone
 answers with the action `running` and its `clone_job`; it becomes `done` with
@@ -5993,7 +6281,8 @@ does not fit and for items that wait for each other: the message names them in o
 `approve` creates the issues, in `todo` and in the order of their blockers, all or
 none. The same call again returns the plan as it is by now. `start: true` also starts
 their work as blockers finish, and is 400 for an agent that is not linked to the
-project. `tracker` repeats the plan's. With `new_project` the answer can be
+project. `tracker` repeats the plan's. With `new_project` the approval needs
+[`runs_in`](#sandbox-or-host), and on a plan without one it is 400. With `new_project` the answer can be
 `creating`, while a repository is cloned; follow `thread.updated`. A plan that comes
 back as `draft` with `error` has no issues, and `project` when that was created.
 Approving is refused for what [accepting an action](#actions-of-an-agent-turn) is
@@ -8346,6 +8635,7 @@ interface CreateBakeOffInput {
   rubric_id?: string; artifact_ids?: string[]; image_ids?: string[]; issue_id?: string;
   depends_on?: string; autostart?: boolean;   // shared, as on POST /api/tasks
   permission_mode?: PermissionMode;           // shared, so contenders compare under the same rules
+  sandbox?: SandboxInput;                     // shared too (see Project sandbox)
   contenders: {                // 2 or 3, pairwise different
     agent_kind: string;
     agent_model?: string;      // absent: the account's default; "": the CLI default
@@ -8751,7 +9041,7 @@ A herdr older than `min_version` is never recommended where the host runs.
 Both New project › Clone a repository and the setup wizard clone through
 [Cloning a repository](#cloning-a-repository).
 
-`POST /api/projects/sample` takes `{permission_mode?}` and makes a practice
+`POST /api/projects/sample` takes `{runs_in, permission_mode?}` and makes a practice
 project, so a newcomer can try every main flow without pointing an agent at
 their own code. It writes a small Python shop, embedded in the
 binary (`internal/sampleproject`), into `<data dir>/samples/sample-shop`
@@ -8762,7 +9052,8 @@ answer is the `Project`, 201, with `sample: true` and `git: true`. The shop
 has one failing test and a TODO; the SPA suggests briefs that use them
 (`web/src/lib/sampleBriefs.ts`): fixing the test in a worktree (an approval, a
 diff, a merge), building the TODO after asking a question, and publishing a
-report as an artifact. `permission_mode` is the project's default, checked
+report as an artifact. `runs_in` is [sandbox or host](#sandbox-or-host) and
+`permission_mode` the project's default, both checked
 before anything is written (400). Without git on the server's `PATH` or
 without a data directory the answer is 503. A folder that could not be
 committed or made a project is removed again. `sample` is computed on every
@@ -9387,8 +9678,8 @@ interface SecretDecision {
 - Approve, deny and revoke are human gates. Approving lets that task read the
   secret for the rest of the task (every run) until revoked; it does not
   extend to other tasks. Approve and deny tell the task's agent in its
-  conversation when it is live and idle (`notified`); otherwise the agent
-  learns on its next read. Each decision writes `secret.approved`,
+  conversation when it is live and idle (`notified`); otherwise it is told
+  once it is idle, unless a read already showed it. Each decision writes `secret.approved`,
   `secret.denied` or `secret.revoked` and publishes `task.updated`.
 - Deleting a secret revokes its pending and approved requests. Deleting a
   task deletes its requests; deleting a project deletes its secrets, requests
@@ -9402,6 +9693,125 @@ interface SecretDecision {
   shared secret, `scope`/`projects` when created or when they changed, and
   `template` when a connection is created from the catalogue; never a value)
   and publish `connection.updated` or `secret.updated`.
+
+#### Sandbox questions
+
+What a task in Delta Agent's sandbox asks a person before something leaves it
+(Ask first; `docs/runtime-model.md`, Questions at the edge). A secret set to
+"always ask" keeps its own request, above; in Sandboxed and Read only that
+request is refused at once (403 `human_gate`).
+
+```ts
+interface SandboxQuestion {
+  id: string;
+  project_id: string;
+  task_id: string;
+  run_id: string;
+  kind: "host" | "push" | "tool" | "connection";
+  host?: string;                // as the agent asked for it; untrusted text
+  port?: number;
+  private?: boolean;            // the name leads to a private network, at address
+  own_machine?: boolean;        // ... or to the machine the task runs on
+  address?: string;
+  branch?: string;              // a push: the task's own branch
+  commit?: string;              // a yes pushes this commit and no later one
+  commits?: number;             // how many it adds; absent when unknown
+  connection_id?: string;       // a tool or an API connection
+  connection?: string;
+  tool?: string;                // the MCP server's name for it; untrusted text
+  input?: string;               // what the agent wants to call it with (masked, at most 4000 characters); untrusted text
+  input_cut?: boolean;          // there was more of it
+  reason?: string;              // a push or a connection: the agent's words; untrusted text
+  doing?: string;               // what the agent was busy with (masked); untrusted text
+  status: "pending" | "allowed" | "denied";
+  scope?: "task" | "project";   // what a yes holds for
+  decided_by?: string;          // the account; absent for the operator
+  outcome?: string;             // what went wrong with an allowed push
+  created_at: string;
+  decided_at?: string;
+  told_at?: string;             // when the agent heard the answer
+}
+interface SandboxAnswered {
+  question: SandboxQuestion;
+  notified: boolean;            // the agent heard it by now: its connection went on, or a message
+}
+interface SandboxPush {
+  status: "asked" | "pushed";
+  branch: string;
+  commit: string;
+  message: string;              // for the agent
+  question?: SandboxQuestion;   // when asked
+}
+```
+
+- `POST /api/sandbox-questions/{id}/answer` is a human gate: no run token and
+  no Agent-mode agent passes it. `task` adds a host to the task's sandbox
+  hosts, `project` to the project's (403 without the admin role, 400 for a
+  push), `no` refuses. It opens the host in the live run at once. A yes to a
+  push pushes before it answers; what went wrong is in `question.outcome`. For a
+  tool, `task` allows this form of it in the task and `project` sets it to
+  `allow`; for an API connection likewise.
+- `POST /api/tasks/{id}/push-request` takes `{reason}` (required, at most 1000
+  characters) from the task's own run token. While a push waits for an
+  answer, asking again returns that question, for the commit it names. 403 `human_gate` in Sandboxed and after a no
+  to that commit, 403 `sandbox_reads_only` in Read only, 400 outside the
+  sandbox, 409 `conflict` with the reason when nothing can be pushed: no
+  commits, a protected branch, another branch, a rewritten commit that waits
+  for a person, or history that the Git host's branch does not lead to.
+- Asking and answering write `sandbox.asked` and `sandbox.answered`, a push
+  `sandbox.pushed`, and each publishes `task.updated`.
+
+#### Connection tools
+
+What the sandboxed tasks of a project may do with each tool of a connection
+(`docs/runtime-model.md`, Connections through the gateway). Other tasks do not
+follow it.
+
+```ts
+interface ConnectionTool {
+  tool: string;                 // the MCP server's name; "" = the API connection itself
+  setting: "" | "allow" | "ask" | "refuse"; // "" = not decided
+  reads: boolean;               // a person's word that it only reads
+  says_reads: boolean;          // the server's; only a suggestion
+  title?: string;               // title, description and inputs are the server's words: untrusted text
+  description?: string;
+  inputs?: string;              // names, the required ones first
+  fingerprint?: string;         // the form the server last described
+  changed?: boolean;            // another form than the one decided about: allow and reads no longer hold
+  gone?: boolean;               // the server no longer has it
+  decided_by?: string;
+  decided_at?: string;
+  seen_at?: string;
+}
+interface ConnectionToolList {
+  tools: ConnectionTool[];
+  connection?: ConnectionTool;  // the one setting of an API connection
+  unavailable?: string;         // why a sandboxed task does not get the connection
+  unavailable_code?: "git_sign_in" | "browser_sign_in" | "no_memory_limit";
+  dropped?: number;             // tools left out of a fresh list: no usable name or input, or a name twice
+}
+interface ToolSettingInput {
+  tool: string;
+  setting: "" | "allow" | "ask" | "refuse";
+  reads: boolean;
+  fingerprint: string;          // of the tool as it was shown
+}
+interface ConnectionRequest {
+  status: "allowed" | "asked";
+  variables?: string[];         // when allowed: read each with GET …/values/{variable}
+  message: string;              // for the agent
+  question?: SandboxQuestion;   // when asked
+}
+```
+
+- `POST /api/tasks/{id}/mcp/{connection}` is what a sandboxed run's CLI gets in
+  place of the MCP server. It takes one message per request (a batch is refused),
+  keeps no session and opens no stream. A refused tool answers a tool result with
+  `isError`, so that the model reads why.
+- Writes `connections.loaded`, `connection.tool` (`tool`, `outcome`),
+  `connection.used` and `connection.unavailable` on the task's timeline: names,
+  never an input, a result or a value. A change of settings is
+  `connection.changed` with `tools_set`.
 
 #### Registry logins
 
@@ -9706,12 +10116,12 @@ mutating route needs `operator`, and these need `admin`: `/api/users` and
 /api/settings`, `POST /api/settings/reset`, `POST /api/health/fix`, `POST
 /api/webhooks/test`, `GET /api/fs`, `POST/PATCH/DELETE` projects, `POST
 /api/projects/{id}/import`, `POST /api/projects/clone`, `POST
-/api/projects/sample`, `DELETE /api/projects/{id}/sample`, `PUT /api/projects/{id}/cost-policy`, `PUT /api/spend-policy`, `POST/PATCH/DELETE`
+/api/projects/sample`, `DELETE /api/projects/{id}/sample`, `PUT /api/projects/{id}/cost-policy`, `PUT /api/projects/{id}/sandbox`, `PUT /api/projects/{id}/sandbox/personal`, `PUT /api/agent-notices/{id}`, `PUT /api/spend-policy`, `POST/PATCH/DELETE`
 checks and dialog rules, `POST /api/skill-sources` and `…/{id}/pull`, `GET
 /api/tasks/{id}/secrets/{name}` (a value in plain text), `POST/PATCH/DELETE`
 secrets and connections, `POST /api/connections/catalog/{template}`, `PATCH
-/api/projects/{id}/connections/{connection_id}`, `POST
-/api/secret-requests/{id}/*`, registry logins, `POST/DELETE
+/api/projects/{id}/connections/{connection_id}`, its `PUT …/tools` and `POST …/tools/refresh`, `POST
+/api/secret-requests/{id}/*`, `POST /api/sandbox-questions/{id}/*`, registry logins, `POST/DELETE
 /api/claude/accounts`, `PUT /api/claude/accounts/{id}/folder`, `PUT
 /api/agent-accounts`, `PUT /api/agent-billing`, `PUT/DELETE
 /api/agent-logins`, `PUT/DELETE /api/issues/tracker` and `PATCH
@@ -10319,14 +10729,18 @@ sign-in is on.
   /api/issues/tracker/test|sync`, `POST /api/issues/{id}/external|comments`,
   `DELETE /api/issue-views/{id}`, `POST/PATCH/DELETE`
   checks and dialog rules, `POST /api/secret-requests/{id}/approve|deny|revoke`,
+  `POST /api/sandbox-questions/{id}/answer`, `POST
+  /api/tasks/{id}/kept-commits/{commit}`,
   `POST/PATCH/DELETE` secrets and connections, `POST
   /api/connections/catalog/{template}`, `PATCH
-  /api/projects/{id}/connections/{connection_id}`, every `/api/admin/*` route,
+  /api/projects/{id}/connections/{connection_id}`, its `PUT …/tools` and `POST …/tools/refresh`, every `/api/admin/*` route,
   `POST/DELETE /api/claude/accounts`, `PUT /api/claude/accounts/{id}/folder`, `PATCH /api/settings`, `POST
   /api/settings/reset`, `POST /api/webhooks/test`, every `/api/push/devices`
   route, `GET/PUT /api/me/model-preferences`, `GET
   /api/me/model-preferences/effective`, `PUT/DELETE /api/tasks/{id}/watch`, `PUT /api/tasks/{id}/keep-open`, `GET /api/notifications`, `POST /api/notifications/read`, `POST /api/notifications/held/release`, `POST/PATCH/DELETE` projects,
-  `PUT /api/projects/{id}/cost-policy`, `PUT /api/spend-policy`, `PUT /api/agent-accounts`,
+  `PUT /api/projects/{id}/cost-policy`, `PUT /api/projects/{id}/sandbox`,
+  `PUT /api/projects/{id}/sandbox/personal`, `PUT /api/agent-notices/{id}`,
+  `PUT /api/spend-policy`, `PUT /api/agent-accounts`,
   `PUT /api/agent-billing`, `PUT/DELETE /api/agent-logins`,
   `POST /api/projects/{id}/import`, `POST /api/projects/clone`,
   `POST /api/projects/sample`, `DELETE /api/projects/{id}/sample`,
@@ -10337,11 +10751,14 @@ sign-in is on.
   Every route that needs the admin role is also a human gate, so an operator
   cannot reach it through an agent's token.
 - The task-scoped secret routes (`GET /api/tasks/{id}/secrets`, `GET
-  …/secrets/{name}`, `POST …/secrets/{name}/request`) accept a run token only
-  for its own task; another task's id is `403 task_scope`.
+  …/secrets/{name}`, `POST …/secrets/{name}/request`) and `POST
+  /api/tasks/{id}/push-request` accept a run token only for its own task;
+  another task's id is `403 task_scope`.
 - The run token of a task that only answers a question about the code
   (`task.question`) reads: any method but `GET` and `HEAD`, and every
-  task-scoped secret route, is `403 question_reads_only`.
+  task-scoped secret route, is `403 question_reads_only`. The run token of a
+  run whose sandbox recipe has `api.now` `read` is held the same way, with
+  `403 sandbox_reads_only`.
 - A run token reaches its own task's project only, by the check a
   person limited to some projects gets (see
   [Project membership](#project-membership)), whoever started the task. Rows
@@ -10851,6 +11268,12 @@ interface Runner {
   server_url?: string;          // the address its agents reach Delta Agent at (DELTA_AGENT_URL in their env)
   home?: string; data_dir?: string;
   version_mismatch?: boolean;   // connected with another version than the server
+  sandbox?: {                   // can it start a project's sandbox; absent while away or not said yet
+    engine?: string;            // the container engine that answers there, as it names its version
+    problem?: "containers_off" | "old_runner" | "no_engine"; // [container] is off here, or why not there
+    detail?: string;            // no_engine: what the runner said
+    bubblewrap?: boolean;       // no_engine: bubblewrap works there, which a runner does not use yet
+  };
   active: number;               // its tasks holding a queue slot now
   tasks: number;                // its tasks that have not ended
   created_at: string; updated_at: string;

@@ -423,6 +423,12 @@ func (s *mcpServer) callTool(ctx context.Context, name string, rawArgs json.RawM
 			Worktree       *bool    `json:"worktree"`
 			Autostart      *bool    `json:"autostart"`
 			ArtifactIDs    []string `json:"artifact_ids"`
+			Sandbox        *struct {
+				Hosts     *[]string `json:"hosts"`
+				OnlyHosts *[]string `json:"only_hosts"`
+				CPUs      *string   `json:"cpus"`
+				Memory    *string   `json:"memory"`
+			} `json:"sandbox"`
 		}
 		if err := decodeToolArgs(rawArgs, &args); err != nil {
 			return errToolResult(err)
@@ -453,6 +459,9 @@ func (s *mcpServer) callTool(ctx context.Context, name string, rawArgs json.RawM
 			Worktree:       args.Worktree,
 			Autostart:      args.Autostart,
 			ArtifactIDs:    args.ArtifactIDs,
+		}
+		if sb := args.Sandbox; sb != nil {
+			in.Sandbox = &orchestrator.SandboxInput{Hosts: sb.Hosts, OnlyHosts: sb.OnlyHosts, CPUs: sb.CPUs, Memory: sb.Memory}
 		}
 		var task model.TaskView
 		if err := s.conn.client.doProject(ctx, http.MethodPost, "/api/tasks", proj, in, &task); err != nil {
@@ -960,6 +969,17 @@ func mcpTools() []mcpToolDef {
 					"worktree":        map[string]any{"type": "boolean"},
 					"autostart":       map[string]any{"type": "boolean"},
 					"artifact_ids":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+					"sandbox": map[string]any{
+						"type":                 "object",
+						"additionalProperties": false,
+						"description":          "What the task changes about its project's sandbox; refused in a project without one. An agent can only give a task hosts its own task reaches and limits no higher than its own.",
+						"properties": map[string]any{
+							"hosts":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Hosts on top of the project's, such as api.example.com or db.internal:5432."},
+							"only_hosts": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "No more than these of all the hosts; an empty list is none. Leave out to keep them all."},
+							"cpus":       map[string]any{"type": "string", "description": "Number of CPUs, such as 2 or 1.5."},
+							"memory":     map[string]any{"type": "string", "description": "Memory, such as 4G or 512M."},
+						},
+					},
 				},
 			},
 		},

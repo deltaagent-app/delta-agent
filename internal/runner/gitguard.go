@@ -48,6 +48,38 @@ func (r *Runner) gitGuard(w http.ResponseWriter, req *http.Request) {
 	runnerapi.WriteJSON(w, http.StatusOK, runnerapi.GitGuardResponse{CommonDir: repo.CommonDir})
 }
 
+// gitTask works on the Git folder a task in the sandbox has of its own.
+func (r *Runner) gitTask(w http.ResponseWriter, req *http.Request) {
+	var in runnerapi.GitTaskRequest
+	if !runnerapi.Decode(w, req, &in) {
+		return
+	}
+	ctx, cancel := gitContext(req)
+	defer cancel()
+	var out runnerapi.GitTaskResponse
+	var err error
+	switch in.Do {
+	case runnerapi.GitTaskList:
+		out.Tasks = r.guard.Tasks()
+	case runnerapi.GitTaskTake:
+		out.Taken, err = r.guard.Take(ctx, in.Task)
+	case runnerapi.GitTaskOffer:
+		err = r.guard.Offer(ctx, in.Task)
+	case runnerapi.GitTaskSubtasks:
+		out.Left, err = r.guard.OfferSubtasks(ctx, in.Task, in.Branches)
+	case runnerapi.GitTaskRelease:
+		out.Taken, err = r.guard.Release(ctx, in.Task, in.Force)
+	default:
+		runnerapi.WriteError(w, http.StatusBadRequest, runnerapi.CodeInvalid, "unknown operation on a task's Git folder")
+		return
+	}
+	if err != nil {
+		writeGitError(w, err)
+		return
+	}
+	runnerapi.WriteJSON(w, http.StatusOK, out)
+}
+
 // gitLook looks at the repository of a run's folder for what a person's own
 // Git would meet there (runnerapi.PathGitLook).
 func (r *Runner) gitLook(w http.ResponseWriter, req *http.Request) {

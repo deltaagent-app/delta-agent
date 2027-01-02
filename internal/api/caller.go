@@ -246,12 +246,20 @@ func taskCallerAllowed(c caller, method, p string) (code, message string, ok boo
 	if id, ok := taskSecretRoute(p); ok && (c.taskID == "" || id != c.taskID) {
 		return "task_scope", "an agent's token reaches only its own task's secrets", false
 	}
+	if seg := pathSegments(p); len(seg) == 4 && seg[1] == "tasks" && seg[3] == "push-request" && (c.taskID == "" || seg[2] != c.taskID) {
+		return "task_scope", "an agent asks for a push of its own task only", false
+	}
+	if id, ok := taskConnectionRoute(p); ok && (c.taskID == "" || id != c.taskID) {
+		return "task_scope", "an agent's token uses the connections of its own task only", false
+	}
 	return "", "", true
 }
 
 // questionMayCall keeps the agent of a question about the code to reading
-// (orchestrator/task_question.go): its credential changes nothing in Work and
-// opens no secret. It has written the refusal when it returns false.
+// (orchestrator/task_question.go), and so the agent of a run whose sandbox
+// recipe only reads (orchestrator/sandbox_recipe.go): its credential changes
+// nothing in Work and opens no secret. It has written the refusal when it
+// returns false.
 func (s *Server) questionMayCall(w http.ResponseWriter, r *http.Request, c caller, p string) bool {
 	_, secret := taskSecretRoute(p)
 	reads := r.Method == http.MethodGet || r.Method == http.MethodHead
@@ -259,12 +267,21 @@ func (s *Server) questionMayCall(w http.ResponseWriter, r *http.Request, c calle
 		return true
 	}
 	question, err := s.orch.IsQuestion(r.Context(), c.taskID)
+	sandbox := false
+	// A call of a connection's tool has rules of its own, for Read only too.
+	seg := pathSegments(p)
+	tool := r.Method == http.MethodPost && len(seg) == 5 && seg[3] == "mcp" && seg[2] == c.taskID
+	if err == nil && !question && !tool {
+		sandbox, err = s.orch.SandboxReadsOnly(r.Context(), c.taskID)
+	}
 	switch {
 	case err != nil:
 		s.log.Warn("look up the task of a credential", "err", err)
 		s.writeErrorCode(w, http.StatusServiceUnavailable, "unavailable", "could not check the credential")
 	case question:
 		s.writeErrorCode(w, http.StatusForbidden, "question_reads_only", "this task only answers a question about the code: its token reads, and opens no secrets")
+	case sandbox:
+		s.writeErrorCode(w, http.StatusForbidden, "sandbox_reads_only", "this task runs in Read only: its token reads, and opens no secrets")
 	default:
 		return true
 	}
@@ -277,6 +294,17 @@ func (s *Server) questionMayCall(w http.ResponseWriter, r *http.Request, c calle
 func taskSecretRoute(p string) (string, bool) {
 	seg := pathSegments(p)
 	if len(seg) >= 4 && seg[0] == "api" && seg[1] == "tasks" && seg[3] == "secrets" {
+		return seg[2], true
+	}
+	return "", false
+}
+
+// taskConnectionRoute reports whether p is one of the routes through which a
+// sandboxed task uses its connections (connection_tools.go), and returns the
+// task id in it.
+func taskConnectionRoute(p string) (string, bool) {
+	seg := pathSegments(p)
+	if len(seg) >= 4 && seg[0] == "api" && seg[1] == "tasks" && (seg[3] == "mcp" || seg[3] == "connections") {
 		return seg[2], true
 	}
 	return "", false
@@ -301,6 +329,8 @@ var humanGateRoutes = []struct{ method, pattern string }{
 	{http.MethodPost, "/api/tasks/*/keys"},
 	{http.MethodPost, "/api/tasks/*/merge"},
 	{http.MethodPost, "/api/tasks/*/cleanup"},
+	// An agent's rewritten history goes on its branch only by a person's hand.
+	{http.MethodPost, "/api/tasks/*/kept-commits/*"},
 	{http.MethodPost, "/api/tasks/*/pr"},
 	{http.MethodPost, "/api/tasks/*/handback"},
 	// Moving a task carries its branch to another machine and removes its
@@ -344,6 +374,8 @@ var humanGateRoutes = []struct{ method, pattern string }{
 	{http.MethodDelete, "/api/dialog-rules/*"},
 	// Consent, secrets, connections and a project's connection opt-outs.
 	{http.MethodPost, "/api/secret-requests/**"},
+	// What a sandboxed task asks: a new host, a push.
+	{http.MethodPost, "/api/sandbox-questions/**"},
 	{http.MethodPost, "/api/secrets"},
 	{http.MethodPatch, "/api/secrets/*"},
 	{http.MethodDelete, "/api/secrets/*"},
@@ -352,6 +384,8 @@ var humanGateRoutes = []struct{ method, pattern string }{
 	{http.MethodPatch, "/api/connections/*"},
 	{http.MethodDelete, "/api/connections/*"},
 	{http.MethodPatch, "/api/projects/*/connections/*"},
+	{http.MethodPut, "/api/projects/*/connections/*/tools"},
+	{http.MethodPost, "/api/projects/*/connections/*/tools/refresh"},
 	// A registry login is a credential the server sends to a registry.
 	{http.MethodPost, "/api/registry-logins"},
 	{http.MethodPatch, "/api/registry-logins/*"},
@@ -397,6 +431,8 @@ var humanGateRoutes = []struct{ method, pattern string }{
 	// an agent storing one would choose whose account later tasks spend.
 	{http.MethodPut, "/api/agent-logins"},
 	{http.MethodDelete, "/api/agent-logins"},
+	// A warning about skipping permission checks is for a person to read.
+	{http.MethodPut, "/api/agent-notices/*"},
 	{http.MethodPatch, "/api/settings"},
 	{http.MethodPost, "/api/settings/reset"},
 	// The pause is the human's brake: an agent neither applies nor lifts it,
@@ -423,8 +459,15 @@ var humanGateRoutes = []struct{ method, pattern string }{
 	{"", "/api/projects/clone/**"},
 	// A sample project is a project too, written into the data directory.
 	{http.MethodPost, "/api/projects/sample"},
+	// What a person should know before they choose sandbox or host for one.
+	{http.MethodGet, "/api/projects/places"},
 	{http.MethodPatch, "/api/projects/*"},
 	{http.MethodPut, "/api/projects/*/cost-policy"},
+	// What holds the project's agents is not theirs to loosen.
+	{http.MethodPut, "/api/projects/*/sandbox"},
+	{http.MethodPut, "/api/projects/*/sandbox/personal"},
+	{"", "/api/projects/*/sandbox/move"},
+	{http.MethodGet, "/api/projects/*/sandbox/moves"},
 	{http.MethodPut, "/api/spend-policy"},
 	{http.MethodDelete, "/api/projects/*"},
 	// Deleting a sample removes its folder, its worktrees and its tasks.

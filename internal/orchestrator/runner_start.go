@@ -59,6 +59,38 @@ func (o *Orchestrator) refuseRunnerStart(ctx context.Context, task model.Task) e
 			return err
 		}
 	}
+	sandboxed, err := o.projectSandboxed(ctx, task.ProjectID)
+	if err != nil {
+		return err
+	}
+	if sandboxed {
+		if !o.conf().Container.Enabled {
+			return errSandboxRunnerEngine
+		}
+		if hello, ok := o.runnerHello(task.RunnerID); ok && !runnerSandbox(hello) {
+			return errSandboxOldRunner
+		} else if ok {
+			home, err := o.taskSandboxHome(ctx, task, task.AgentKind)
+			if err != nil {
+				return err
+			}
+			if r := (&model.SandboxRecipe{Mounts: home.mounts()}); !runnerMakesHome(hello, r.HomeShared()) {
+				return errTaskHomeOldRunner
+			}
+			column, err := sandboxMode(permissionModeOf(task))
+			if err != nil {
+				return err
+			}
+			if r := (&model.SandboxRecipe{WebSearch: sandboxWebSearch(task.AgentKind, column)}); !runnerHoldsSearch(hello.Has, task.AgentKind, r) {
+				return errSandboxSearchOldRunner
+			}
+			if rc := o.runnerConn(task.RunnerID); rc != nil {
+				if err := o.refuseRunnerEngine(ctx, rc); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	if rc := o.runnerConn(task.RunnerID); rc != nil && o.isACP(task.AgentKind) && !runnerBridges(rc, model.TransportACP) {
 		return errRunnerBridge(o.agentLabel(task.AgentKind))
 	}

@@ -22,7 +22,7 @@ import (
 const maxCLIInputBytes = 1 << 20
 
 const taskUsage = `usage:
-  delta-agent task new [TITLE] --prompt TEXT|- [flags]
+  delta-agent task new [TITLE] --prompt TEXT|- [--hosts LIST] [--only-hosts LIST] [--cpus N] [--memory SIZE] [flags]
   delta-agent task list [--status LIST] [--agent KIND] [--profile ID] [--repo PATH] [-q TEXT] [--limit N] [--offset N] [--sort asc|desc] [--all] [flags]
   delta-agent task show <TASK_ID> [--messages [--limit N]] [flags]
   delta-agent task reply <TASK_ID> [TEXT|-] [--text TEXT] [--artifact ID]... [flags]
@@ -279,6 +279,11 @@ func (c apiCLI) taskNew(args []string) int {
 	var artifacts csvListFlag
 	artifacts.split = true
 	fs.Var(&artifacts, "artifact", "referenced artifact id (repeatable or comma-separated)")
+	hosts, onlyHosts := csvListFlag{split: true}, csvListFlag{split: true}
+	fs.Var(&hosts, "hosts", "sandbox: hosts on top of the project's (repeatable or comma-separated)")
+	fs.Var(&onlyHosts, "only-hosts", "sandbox: no more than these of all the hosts (repeatable or comma-separated; \"\" is none)")
+	cpus := fs.String("cpus", "", "sandbox: number of CPUs, such as 2 or 1.5")
+	memory := fs.String("memory", "", "sandbox: memory, such as 4G or 512M")
 
 	if err := parseInterspersedFlags(fs, args); err != nil {
 		return 2
@@ -337,6 +342,23 @@ func (c apiCLI) taskNew(args []string) int {
 	}
 	if seen["permission"] {
 		in.PermissionMode = perm
+	}
+	if hosts.set || onlyHosts.set || seen["cpus"] || seen["memory"] {
+		// An empty list is one without hosts, not one left out.
+		list := func(f csvListFlag) *[]string {
+			if !f.set {
+				return nil
+			}
+			values := append([]string{}, f.values...)
+			return &values
+		}
+		in.Sandbox = &orchestrator.SandboxInput{Hosts: list(hosts), OnlyHosts: list(onlyHosts)}
+		if seen["cpus"] {
+			in.Sandbox.CPUs = cpus
+		}
+		if seen["memory"] {
+			in.Sandbox.Memory = memory
+		}
 	}
 	if *worktree {
 		t := true
@@ -1175,6 +1197,9 @@ func printTaskDetail(w io.Writer, t model.TaskView) {
 	}
 	if t.PendingSecretRequests > 0 {
 		fmt.Fprintf(w, "  secrets:    %d pending consent request%s\n", t.PendingSecretRequests, plural(t.PendingSecretRequests))
+	}
+	if n := t.PendingSandboxQuestions; n > 0 {
+		fmt.Fprintf(w, "  sandbox:    %d question%s waiting for a person\n", n, plural(n))
 	}
 	if t.Dialog != nil {
 		fmt.Fprintf(w, "\nDialog (%s):\n", t.Dialog.ID)

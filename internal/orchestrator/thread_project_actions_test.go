@@ -44,6 +44,20 @@ func cloneCall(more ...string) toolCall {
 	return createProjectCall(in)
 }
 
+// creating has the agent ask for a project, which waits on every level, and the
+// person accept it.
+func creating(t *testing.T, o *Orchestrator, owner, thread string, call toolCall) *model.AgentAction {
+	t.Helper()
+	if got := actingTurn(t, o, owner, thread, call)[0]; got.State != model.ActionWaiting {
+		t.Fatalf("no card for a project: %+v", got)
+	}
+	act, err := decide(t, o, owner, thread, lastAction(t, o, owner, thread).ID, "accept")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return act
+}
+
 // lastAction is the newest action of the thread, once no turn runs.
 func lastAction(t *testing.T, o *Orchestrator, owner, thread string) model.AgentAction {
 	t.Helper()
@@ -124,21 +138,18 @@ func cloneFrom(o *Orchestrator, src string) {
 	}
 }
 
-// Each level, for a new folder: only Autopilot creates the project without
-// asking. It has a repository with a commit, is linked to the agent that made
+// Each level, for a new folder: a person always accepts it, as they choose
+// where the project runs. It has a repository with a commit, is linked to the agent that made
 // it, and starts nothing.
 func TestCreateProjectLevels(t *testing.T) {
-	for _, c := range []struct {
-		level model.Autonomy
-		waits string
-	}{{model.AutonomyAsk, model.ApprovalAskFirst}, {model.AutonomyManage, model.ApprovalNewProject}, {model.AutonomyAutopilot, ""}} {
-		t.Run(string(c.level), func(t *testing.T) {
+	for _, level := range []model.Autonomy{model.AutonomyAsk, model.AutonomyManage, model.AutonomyAutopilot} {
+		t.Run(string(level), func(t *testing.T) {
 			o, root := projectWorld(t)
-			thread := agentThread(t, o, chatOwner, c.level)
+			thread := agentThread(t, o, chatOwner, level)
 			call := createProjectCall(map[string]any{"start": "new_folder", "name": "Atlas Shop", "description": "Sells maps."})
 			got := actingTurn(t, o, chatOwner, thread, call)[0]
 			act := lastAction(t, o, chatOwner, thread)
-			if act.Approval != c.waits || act.Title != "Atlas Shop" {
+			if act.Approval != model.ApprovalNewProject || act.Title != "Atlas Shop" {
 				t.Fatalf("answer %+v, action %+v", got, act)
 			}
 			want := filepath.Join(root, "Atlas-Shop")
@@ -146,17 +157,15 @@ func TestCreateProjectLevels(t *testing.T) {
 			if err := json.Unmarshal(act.Input, &in); err != nil || in.Folder != want || in.Description != "Sells maps." {
 				t.Fatalf("the card shows %s, %v", act.Input, err)
 			}
-			if c.waits != "" {
-				if got.State != model.ActionWaiting || !strings.Contains(got.Note, "NOT happened") {
-					t.Fatalf("answer %+v", got)
-				}
-				noProjectMade(t, o, thread, root)
-				accepted, err := decide(t, o, chatOwner, thread, act.ID, "accept")
-				if err != nil {
-					t.Fatal(err)
-				}
-				act = *accepted
+			if got.State != model.ActionWaiting || !strings.Contains(got.Note, "NOT happened") {
+				t.Fatalf("answer %+v", got)
 			}
+			noProjectMade(t, o, thread, root)
+			accepted, err := decide(t, o, chatOwner, thread, act.ID, "accept")
+			if err != nil {
+				t.Fatal(err)
+			}
+			act = *accepted
 			ps := allProjects(t, o)
 			if act.State != model.ActionDone || len(ps) != 1 || act.Project == nil || act.Project.ID != ps[0].ID || act.Project.Name != "Atlas Shop" {
 				t.Fatalf("action %+v (project %+v), projects %+v", act, act.Project, ps)
@@ -214,7 +223,7 @@ func TestCreateProjectFromExistingFolder(t *testing.T) {
 	repo := newGitRepo(t)
 	thread := agentThread(t, o, chatOwner, model.AutonomyAutopilot)
 	before := entries(t, repo)
-	got := actingTurn(t, o, chatOwner, thread, createProjectCall(map[string]any{"start": "existing_folder", "folder": repo + "/", "name": "Atlas"}))[0]
+	got := creating(t, o, chatOwner, thread, createProjectCall(map[string]any{"start": "existing_folder", "folder": repo + "/", "name": "Atlas"}))
 	ps := allProjects(t, o)
 	if got.State != model.ActionDone || len(ps) != 1 || ps[0].Path != repo || !slices.Equal(linksOf(t, o, chatOwner, thread), []string{ps[0].ID}) {
 		t.Fatalf("answer %+v, projects %+v", got, ps)
@@ -250,6 +259,7 @@ func TestCreateProjectRefusals(t *testing.T) {
 		"no start":                {map[string]any{"name": "Atlas"}, "start must be"},
 		"unknown start":           {map[string]any{"start": "template", "name": "Atlas"}, "start must be"},
 		"unknown field":           {map[string]any{"start": "new_folder", "name": "Atlas", "permission_mode": "bypass"}, "unknown field"},
+		"where it runs":           {map[string]any{"start": "new_folder", "name": "Atlas", "runs_in": "host"}, "unknown field"},
 		"no name or folder":       {map[string]any{"start": "new_folder"}, "give a name"},
 		"a folder that is there":  {map[string]any{"start": "new_folder", "folder": "taken"}, "already exists"},
 		"a hidden folder":         {map[string]any{"start": "new_folder", "folder": ".ssh"}, "not start with a dot"},
@@ -326,7 +336,7 @@ func TestCreateProjectAtTheLinkLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = o.makeActionProject(t.Context(), p, card.ID, createProjectInput{Start: startNewFolder, Name: "atlas", Folder: filepath.Join(root, "atlas")})
+	_, err = o.makeActionProject(t.Context(), p, card.ID, createProjectInput{Start: startNewFolder, Name: "atlas", Folder: filepath.Join(root, "atlas")}, "host")
 	if !errors.Is(err, errAgentLinksFull) {
 		t.Fatalf("created at the limit: %v", err)
 	}
@@ -425,17 +435,12 @@ func TestCreateProjectFromClone(t *testing.T) {
 			thread := agentThread(t, o, chatOwner, level)
 			call := cloneCall("branch", "release/2", "description", "The shop.")
 			got := actingTurn(t, o, chatOwner, thread, call)[0]
-			if level == model.AutonomyManage {
-				if got.State != model.ActionWaiting {
-					t.Fatalf("answer %+v", got)
-				}
-				noProjectMade(t, o, thread, root)
-				act, err := decide(t, o, chatOwner, thread, lastAction(t, o, chatOwner, thread).ID, "accept")
-				if err != nil || act.State != model.ActionRunning {
-					t.Fatalf("accepted: %+v, %v", act, err)
-				}
-			} else if got.State != model.ActionRunning || !strings.Contains(got.Note, "NOT finished") {
+			if got.State != model.ActionWaiting {
 				t.Fatalf("answer %+v", got)
+			}
+			noProjectMade(t, o, thread, root)
+			if act, err := decide(t, o, chatOwner, thread, lastAction(t, o, chatOwner, thread).ID, "accept"); err != nil || act.State != model.ActionRunning {
+				t.Fatalf("accepted: %+v, %v", act, err)
 			}
 			opts := fake.waitStarted(t)
 			act := lastAction(t, o, chatOwner, thread)
@@ -451,7 +456,7 @@ func TestCreateProjectFromClone(t *testing.T) {
 			if names := entries(t, root); len(names) != 1 || !strings.HasPrefix(names[0], ".atlas.delta-agent-") || len(allProjects(t, o)) != 0 {
 				t.Fatalf("the projects root holds %v", names)
 			}
-			if _, err := o.StartClone(t.Context(), CloneInput{URL: atlasURL}); !errors.Is(err, ErrConflict) {
+			if _, err := o.StartClone(t.Context(), CloneInput{RunsIn: "host", URL: atlasURL}); !errors.Is(err, ErrConflict) {
 				t.Fatalf("the same folder in the dialog: %v", err)
 			}
 			// Asking or accepting again changes nothing.
@@ -480,7 +485,7 @@ func TestCreateProjectWithGit(t *testing.T) {
 	o, root := projectWorld(t)
 	cloneFrom(o, newGitRepo(t))
 	thread := agentThread(t, o, chatOwner, model.AutonomyAutopilot)
-	actingTurn(t, o, chatOwner, thread, cloneCall("folder", "maps", "name", "Maps"))
+	creating(t, o, chatOwner, thread, cloneCall("folder", "maps", "name", "Maps"))
 	act := waitAction(t, o, chatOwner, thread, model.ActionDone)
 	p, err := o.GetProject(t.Context(), act.Project.ID)
 	if err != nil || p.Name != "Maps" || p.Path != filepath.Join(root, "maps") || !p.Git {
@@ -490,8 +495,8 @@ func TestCreateProjectWithGit(t *testing.T) {
 	// A repository that is not there: git's own words name its path.
 	secretPath := filepath.Join(t.TempDir(), "not-for-the-thread")
 	cloneFrom(o, secretPath)
-	actingTurn(t, o, chatOwner, thread, cloneCall("folder", "gone"))
-	failed := waitAction(t, o, chatOwner, thread, model.ActionFailed)
+	creating(t, o, chatOwner, thread, cloneCall("folder", "gone"))
+	failed := waitAction(t, o, chatOwner, thread, model.ActionWaiting)
 	if !strings.Contains(failed.Error, "not cloned") || strings.Contains(failed.Error, "not-for-the-thread") || strings.Contains(failed.Error, "fatal") {
 		t.Fatalf("the thread says %q", failed.Error)
 	}
@@ -537,22 +542,6 @@ func TestCloneActionFailsAndStops(t *testing.T) {
 		t.Fatalf("stopped: %+v, %v", act, err)
 	}
 	noProjectMade(t, o, thread, root)
-
-	// On Autopilot there is no card to go back to; a later turn tries again.
-	auto := agentThread(t, o, chatOwner, model.AutonomyAutopilot)
-	actingTurn(t, o, chatOwner, auto, cloneCall())
-	fake.waitStarted(t)
-	fake.release <- fmt.Errorf("%w: the host could not be reached", worktree.ErrClone)
-	if act := waitAction(t, o, chatOwner, auto, model.ActionFailed); !strings.Contains(act.Error, "could not be reached") {
-		t.Fatalf("the action says %q", act.Error)
-	}
-	noProjectMade(t, o, auto, root)
-	if got := actingTurn(t, o, chatOwner, auto, cloneCall())[0]; got.State != model.ActionRunning {
-		t.Fatalf("tried again: %+v", got)
-	}
-	fake.waitStarted(t)
-	fake.release <- nil
-	waitAction(t, o, chatOwner, auto, model.ActionDone)
 }
 
 // A finished clone releases its folder and running slot before its action or
@@ -641,7 +630,7 @@ func TestCloneJobReleasedBeforeSettle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	settleAct, jobErr := o.endActionClone(ctx, chatOwner, thread, actID, in, actWork, fmt.Errorf("%w: boom", worktree.ErrClone))
+	settleAct, jobErr := o.endActionClone(ctx, chatOwner, thread, actID, in, "host", actWork, fmt.Errorf("%w: boom", worktree.ErrClone))
 	if settleAct == nil || !strings.Contains(jobErr.Error(), "boom") {
 		t.Fatalf("endActionClone: settle=%v, err=%v", settleAct != nil, jobErr)
 	}
@@ -663,7 +652,7 @@ func TestCloneJobReleasedBeforeSettle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	settlePlan, jobErr := o.endPlanClone(ctx, chatOwner, planThread, plan.ID, in, planWork, fmt.Errorf("%w: boom", worktree.ErrClone))
+	settlePlan, jobErr := o.endPlanClone(ctx, chatOwner, planThread, plan.ID, in, "host", planWork, fmt.Errorf("%w: boom", worktree.ErrClone))
 	if settlePlan == nil || !strings.Contains(jobErr.Error(), "boom") {
 		t.Fatalf("endPlanClone: settle=%v, err=%v", settlePlan != nil, jobErr)
 	}
@@ -683,7 +672,7 @@ func TestCloneActionChecksAgainAtTheEnd(t *testing.T) {
 	o, root := projectWorld(t)
 	fake := newFakeClone(o)
 	thread := agentThread(t, o, chatOwner, model.AutonomyAutopilot)
-	actingTurn(t, o, chatOwner, thread, cloneCall())
+	creating(t, o, chatOwner, thread, cloneCall())
 	fake.waitStarted(t)
 	theirs := filepath.Join(root, "atlas", "notes.txt")
 	if err := os.MkdirAll(filepath.Dir(theirs), 0o755); err != nil {
@@ -693,7 +682,7 @@ func TestCloneActionChecksAgainAtTheEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	fake.release <- nil
-	if act := waitAction(t, o, chatOwner, thread, model.ActionFailed); !strings.Contains(act.Error, "already exists") {
+	if act := waitAction(t, o, chatOwner, thread, model.ActionWaiting); !strings.Contains(act.Error, "already exists") {
 		t.Fatalf("the action says %q", act.Error)
 	}
 	if b, err := os.ReadFile(theirs); err != nil || string(b) != "mine" || !slices.Equal(entries(t, root), []string{"atlas"}) {
@@ -705,14 +694,14 @@ func TestCloneActionChecksAgainAtTheEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	hers := agentThread(t, o, ada.UserID, model.AutonomyAutopilot)
-	actingTurn(t, o, ada.UserID, hers, cloneCall("folder", "pulse"))
+	creating(t, o, ada.UserID, hers, cloneCall("folder", "pulse"))
 	fake.waitStarted(t)
 	role := userauth.RoleOperator
 	if _, err := o.UpdateUser(t.Context(), ada.UserID, UpdateUserInput{Role: &role}); err != nil {
 		t.Fatal(err)
 	}
 	fake.release <- nil
-	if act := waitAction(t, o, ada.UserID, hers, model.ActionFailed); !strings.Contains(act.Error, "only an admin") {
+	if act := waitAction(t, o, ada.UserID, hers, model.ActionWaiting); !strings.Contains(act.Error, "only an admin") {
 		t.Fatalf("the action says %q", act.Error)
 	}
 	if !slices.Equal(entries(t, root), []string{"atlas"}) || len(allProjects(t, o)) != 0 {
@@ -725,7 +714,7 @@ func TestDeletedThreadStopsItsClone(t *testing.T) {
 	o, root := projectWorld(t)
 	fake := newFakeClone(o)
 	thread := agentThread(t, o, chatOwner, model.AutonomyAutopilot)
-	actingTurn(t, o, chatOwner, thread, cloneCall())
+	creating(t, o, chatOwner, thread, cloneCall())
 	fake.waitStarted(t)
 	job := lastAction(t, o, chatOwner, thread).CloneJob
 	if err := o.DeleteThread(t.Context(), chatOwner, thread, false); err != nil {
@@ -748,6 +737,7 @@ func TestCloneStartedAsItsThreadGoes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	p.accepting, p.runsIn = true, model.SandboxStateHost
 	plan, err := planCreateProject(ctx, o, p, json.RawMessage(mustJSON(t, cloneCall().input)))
 	if err != nil {
 		t.Fatal(err)
@@ -771,7 +761,7 @@ func TestCloneStartedAsItsThreadGoes(t *testing.T) {
 }
 
 // A server that stops during a clone: the next one finds no project, so a
-// card waits again and an agent's own clone failed. What a crash left on disk
+// card waits again. What a crash left on disk
 // goes, and only that.
 func TestRestartDuringAClone(t *testing.T) {
 	o, root := projectWorld(t)
@@ -783,12 +773,12 @@ func TestRestartDuringAClone(t *testing.T) {
 		t.Fatal(err)
 	}
 	auto := agentThread(t, o, chatOwner, model.AutonomyAutopilot)
-	actingTurn(t, o, chatOwner, auto, cloneCall("folder", "pulse"))
+	creating(t, o, chatOwner, auto, cloneCall("folder", "pulse"))
 	fake.waitStarted(t)
 	fake.waitStarted(t)
 	// A third one had its project before that was recorded.
 	done := agentThread(t, o, chatOwner, model.AutonomyAutopilot)
-	actingTurn(t, o, chatOwner, done, createProjectCall(map[string]any{"start": "new_folder", "folder": "orbit"}))
+	creating(t, o, chatOwner, done, createProjectCall(map[string]any{"start": "new_folder", "folder": "orbit"}))
 	made := lastAction(t, o, chatOwner, done)
 	if _, err := o.st.MoveAgentAction(t.Context(), chatOwner, done, made.ID, model.ActionDone, model.ActionRunning, "", ""); err != nil {
 		t.Fatal(err)
@@ -811,8 +801,8 @@ func TestRestartDuringAClone(t *testing.T) {
 	if a := lastAction(t, o2, chatOwner, card); a.State != model.ActionWaiting || !strings.Contains(a.Error, "stopped before") || a.CloneJob != "" {
 		t.Fatalf("the accepted card: %+v", a)
 	}
-	if a := lastAction(t, o2, chatOwner, auto); a.State != model.ActionFailed || !strings.Contains(a.Error, "stopped before") {
-		t.Fatalf("the agent's own: %+v", a)
+	if a := lastAction(t, o2, chatOwner, auto); a.State != model.ActionWaiting || !strings.Contains(a.Error, "stopped before") {
+		t.Fatalf("the other card: %+v", a)
 	}
 	if a := lastAction(t, o2, chatOwner, done); a.State != model.ActionDone || a.Project == nil || a.Project.ID != made.Project.ID {
 		t.Fatalf("the finished one: %+v", a)
@@ -847,8 +837,7 @@ func TestCloneActionConnection(t *testing.T) {
 	}
 	signsIn := func(c toolCall, want bool) {
 		t.Helper()
-		got := actingTurn(t, o, chatOwner, thread, c)[0]
-		if got.State != model.ActionRunning {
+		if got := creating(t, o, chatOwner, thread, c); got.State != model.ActionRunning {
 			t.Fatalf("answer %+v", got)
 		}
 		opts := fake.waitStarted(t)
@@ -857,7 +846,7 @@ func TestCloneActionConnection(t *testing.T) {
 		if (opts.Credential != nil) != want || strings.Contains(string(act.Input), `"connection":"hub"`) != want {
 			t.Fatalf("credential %v, card %s", opts.Credential != nil, act.Input)
 		}
-		if strings.Contains(string(act.Input)+got.text, token) {
+		if strings.Contains(string(act.Input)+act.Error, token) {
 			t.Fatal("the token is in the thread")
 		}
 	}
@@ -878,7 +867,7 @@ func TestCreateProjectOffline(t *testing.T) {
 	o.cfg.Store(&cfg)
 	thread := agentThread(t, o, chatOwner, model.AutonomyAutopilot)
 	got := actingTurn(t, o, chatOwner, thread, cloneCall(), createProjectCall(map[string]any{"start": "new_folder", "folder": "atlas"}))
-	if !got[0].failed || !strings.Contains(got[0].text, "offline") || got[1].State != model.ActionDone {
+	if !got[0].failed || !strings.Contains(got[0].text, "offline") || got[1].State != model.ActionWaiting {
 		t.Fatalf("offline: %+v", got)
 	}
 }
@@ -942,18 +931,18 @@ func TestCreateProjectWithSomeoneElsesAgent(t *testing.T) {
 		t.Fatalf("the agent works in the project: %+v", answers[1])
 	}
 
-	// On the Autopilot the person chose for themselves, at once.
+	// On the Autopilot the person chose for themselves it waits as well.
 	auto := model.AutonomyAutopilot
 	if _, err := o.SetThreadAgentLevel(t.Context(), dee.ID, w.agent.ID, ThreadAgentLevel{Autonomy: &auto, InstructionsVersion: before.InstructionsVersion}); err != nil {
 		t.Fatal(err)
 	}
-	if got := actingTurn(t, o, dee.ID, thread, createProjectCall(map[string]any{"start": "new_folder", "name": "Plans"}))[0]; got.State != model.ActionDone || !strings.Contains(got.Note, says) {
+	if got := creating(t, o, dee.ID, thread, createProjectCall(map[string]any{"start": "new_folder", "name": "Plans"})); got.State != model.ActionDone || !unlinked(*got) {
 		t.Fatalf("on Autopilot: %+v", got)
 	}
 	unchanged("on Autopilot")
 
 	// A clone, and one whose agent is no longer shared when it ends.
-	if got := actingTurn(t, o, dee.ID, thread, cloneCall())[0]; got.State != model.ActionRunning || !strings.Contains(got.Note, says) {
+	if got := creating(t, o, dee.ID, thread, cloneCall()); got.State != model.ActionRunning || !unlinked(*got) {
 		t.Fatalf("a clone: %+v", got)
 	}
 	fake.waitStarted(t)
@@ -961,11 +950,11 @@ func TestCreateProjectWithSomeoneElsesAgent(t *testing.T) {
 	waitAction(t, o, dee.ID, thread, model.ActionDone)
 	unchanged("cloned")
 	made := len(allProjects(t, o))
-	actingTurn(t, o, dee.ID, thread, cloneCall("folder", "later"))
+	creating(t, o, dee.ID, thread, cloneCall("folder", "later"))
 	fake.waitStarted(t)
 	w.share(t, false)
 	fake.release <- nil
-	if act := waitAction(t, o, dee.ID, thread, model.ActionFailed); !strings.Contains(act.Error, "not shared with you") {
+	if act := waitAction(t, o, dee.ID, thread, model.ActionWaiting); !strings.Contains(act.Error, "not shared with you") {
 		t.Fatalf("the action says %q", act.Error)
 	}
 	if names := entries(t, root); !slices.Equal(names, []string{"Notes", "Plans", "atlas"}) || len(allProjects(t, o)) != made {

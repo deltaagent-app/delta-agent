@@ -11,7 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/container"
+	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 )
@@ -58,7 +60,7 @@ func TestWatchGit(t *testing.T) {
 	r := addMemoryRun(t, o, "")
 	r.dir = repo
 	runs := []sweepRun{r}
-	if _, err := o.containerMounts(ctx, repo); err != nil {
+	if _, err := o.containerMounts(ctx, repo, gitguard.TaskSpec{}); err != nil {
 		t.Fatal(err)
 	}
 	o.noteGitMounts(ctx, o.localHost(), model.Run{ID: r.runID}, repo)
@@ -127,7 +129,7 @@ func TestWatchGitAfterTheRun(t *testing.T) {
 	o.openGuard(ctx)
 	r := addMemoryRun(t, o, "")
 	r.dir = repo
-	if _, err := o.containerMounts(ctx, repo); err != nil {
+	if _, err := o.containerMounts(ctx, repo, gitguard.TaskSpec{}); err != nil {
 		t.Fatal(err)
 	}
 	o.watchGit(ctx, []sweepRun{r})
@@ -140,6 +142,44 @@ func TestWatchGitAfterTheRun(t *testing.T) {
 	o.watchGit(ctx, nil)
 	if got := warningCodes(t, o, r.taskID); got != "gitMoved" || taskEventCount(t, o, r.taskID, eventGitMoved) != 1 {
 		t.Errorf("warnings = %q", got)
+	}
+}
+
+// A project in the sandbox is looked at without [container] as well, and
+// nothing else is then. Such a run has no file of the repository mounted, so
+// what a person's git replaces there is no news.
+func TestWatchGitInTheSandbox(t *testing.T) {
+	repo := newGitRepo(t)
+	o, _, _ := newPhase3Test(t, func(c *config.Config) { c.Storage.DataDir = t.TempDir() })
+	ctx := context.Background()
+	o.openGuard(ctx)
+	r := addMemoryRun(t, o, "")
+	r.dir = repo
+	if _, err := o.guard.Isolate(ctx, repo); err != nil {
+		t.Fatal(err)
+	}
+	plantGitCommand(t, filepath.Join(repo, ".git"))
+	o.watchGit(ctx, []sweepRun{r})
+	if got := warningCodes(t, o, r.taskID); got != "" || len(o.gitWatches) != 0 {
+		t.Errorf("warnings of a run on the host = %q, %d watches", got, len(o.gitWatches))
+	}
+	r.sandboxed = true
+	o.watchGit(ctx, []sweepRun{r})
+	if got := warningCodes(t, o, r.taskID); got != "gitProgram" {
+		t.Errorf("warnings of a run in the sandbox = %q", got)
+	}
+	o.mu.Lock()
+	delete(o.active, r.taskID)
+	o.mu.Unlock()
+	o.watchGit(ctx, nil)
+	if got := warningCodes(t, o, r.taskID); got != "gitProgram" {
+		t.Errorf("warnings after that run = %q", got)
+	}
+	gitConfig(t, repo, "--unset", "core.fsmonitor")
+	gitConfig(t, repo, "--unset", "diff.external")
+	o.watchGit(ctx, nil)
+	if got := warningCodes(t, o, r.taskID); got != "" || len(o.gitWatches) != 0 {
+		t.Errorf("warnings of a clean configuration = %q, %d watches", got, len(o.gitWatches))
 	}
 }
 

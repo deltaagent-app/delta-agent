@@ -382,7 +382,7 @@ function StatusLamp({ status }: { status: HealthStatus }): ReactNode {
 }
 
 /** One finding: what was found, what it means, and how to fix it. */
-function CheckCard({
+export function CheckCard({
   check,
   busy,
   running,

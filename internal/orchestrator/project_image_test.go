@@ -301,7 +301,7 @@ func TestProjectContainerImageWithIsolationOff(t *testing.T) {
 func TestProjectContainerImageSettings(t *testing.T) {
 	o, _, _ := newPhase3Test(t, nil)
 	dir := t.TempDir()
-	created, err := o.CreateProject(context.Background(), ProjectInput{Path: strp(dir)})
+	created, err := o.CreateProject(context.Background(), ProjectInput{RunsIn: "host", Path: strp(dir)})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"deltaagent.app/delta-agent/internal/agentadapter"
+	"deltaagent.app/delta-agent/internal/homefs"
 	"deltaagent.app/delta-agent/internal/i18n"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/pricing"
@@ -164,6 +165,31 @@ func NewRegistry(d Deps) *Registry {
 	}
 	r.registerBuiltins()
 	return r
+}
+
+// At returns the registry that reads the sessions in another home, such as
+// one that belongs to a task alone: the same adapters and prices. An empty
+// home is r itself.
+func (r *Registry) At(home string) *Registry {
+	if r == nil || home == "" || filepath.Clean(home) == filepath.Clean(r.home) {
+		return r
+	}
+	out := NewRegistry(Deps{HomeDir: home, Prices: r.prices})
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for kind, a := range r.adapters {
+		switch a := a.(type) {
+		case *claudeAdapter, *codexAdapter, *opencodeAdapter, *agyAdapter:
+			// NewRegistry made this one.
+		case *declarativeAdapter:
+			b := *a
+			b.home = home
+			out.adapters[kind] = &b
+		default:
+			out.adapters[kind] = a
+		}
+	}
+	return out
 }
 
 func (r *Registry) registerBuiltins() {
@@ -397,7 +423,7 @@ func resolveHome(homeDir string) (string, error) {
 }
 
 func isRegularFile(path string) bool {
-	info, err := os.Stat(path)
+	info, err := homefs.Stat(path)
 	return err == nil && info.Mode().IsRegular()
 }
 

@@ -30,6 +30,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -65,6 +66,12 @@ func Command(ctx context.Context, dir string, args ...string) (*exec.Cmd, error)
 	}
 	if p.repo != nil && asksForPaths(args, sub) {
 		p.env = append(p.repo.env(p.repo.common), "GIT_NO_LAZY_FETCH=1")
+	}
+	if p.repo != nil && makesWorktree(args, sub) {
+		// The first one: git does not make the folder that a link leads to.
+		if err := os.Mkdir(filepath.Join(p.repo.common, "worktrees"), 0o777); err != nil && !errors.Is(err, fs.ErrExist) {
+			return nil, err
+		}
 	}
 	full := append([]string{"-C", dir}, alwaysConfig...)
 	for _, c := range p.config {
@@ -173,6 +180,9 @@ var noRepository = filepath.Join(os.DevNull, "none")
 // folder whose repository is not the recorded one. init says that the
 // command makes a repository where there is none.
 func resolve(ctx context.Context, dir string, init bool) (plan, error) {
+	if inTaskFolder(dir) {
+		return plan{}, changed(dir, "it is in the Git folder of a task, where its agent writes", "")
+	}
 	if registry.empty() {
 		return plan{}, nil
 	}

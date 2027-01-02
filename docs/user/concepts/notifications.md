@@ -90,6 +90,9 @@ whose agent asks something come first, then tasks that failed in the last seven
 days, bake-offs you can compare and turns to review. Opening an entry goes to
 its project and its page.
 
+A question from [the sandbox](permissions.md#the-sandbox-of-a-project), such as
+one for a host, is listed too while its task works on.
+
 The bell counts what you have not read. Opening an entry, or its page by any
 other way, reads it; **Mark all as read** reads the rest. News on an entry, such
 as the agent's next question, makes it unread again, and an entry leaves the

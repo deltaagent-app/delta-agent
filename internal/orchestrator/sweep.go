@@ -35,8 +35,10 @@ type sweepRun struct {
 	startedAt time.Time
 	// runnerID is the remote runner the run is on, "" for this machine.
 	runnerID string
-	// dir is the folder the run works in (git_look.go).
-	dir string
+	// dir is the folder the run works in, and sandboxed whether it does so in
+	// its project's sandbox (git_look.go).
+	dir       string
+	sandboxed bool
 }
 
 // needsStatusPath reports whether the observed agent state should be fed
@@ -74,6 +76,8 @@ func (o *Orchestrator) sweepLoop(ctx context.Context) {
 			o.startContainerSweep(ctx)
 			o.startLeftoverSweep(ctx)
 			o.sweepToolCalls(ctx)
+			o.startTaskGitSweep(ctx)
+			o.tellUntold(ctx)
 		}
 	}
 }
@@ -215,6 +219,7 @@ func (o *Orchestrator) sweepSnapshotOn(ctx context.Context, live map[string]herd
 			startedAt:      ar.run.StartedAt,
 			runnerID:       ar.run.RunnerID,
 			dir:            workspaceCwd(ar.task, ar.run),
+			sandboxed:      ar.run.Sandbox != nil,
 		})
 	}
 	for _, run := range updates {

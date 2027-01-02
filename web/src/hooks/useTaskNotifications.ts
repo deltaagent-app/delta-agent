@@ -23,6 +23,7 @@ import {
   subscribeNotifications,
 } from "../lib/notifications";
 import type { ServerEventHub } from "../lib/serverEvents";
+import { sandboxAskLine } from "../lib/sandboxAskText";
 import { t } from "../i18n";
 
 /** How long a check that the server still lists this browser's push device holds. */
@@ -89,6 +90,12 @@ function dialogLine(dialog: AgentDialog | undefined): string {
   return line.length > 300 ? `${line.slice(0, 299)}…` : line;
 }
 
+/** What the task's sandbox asks, in one line. */
+function askedLine(task: Task): string {
+  const question = task.sandbox_questions?.find(({ status }) => status === "pending");
+  return question ? sandboxAskLine(question) : "";
+}
+
 /** What the alert of a task of this kind says. */
 function taskAlert(
   task: Task,
@@ -98,7 +105,7 @@ function taskAlert(
     case "needs_input":
       return {
         title: t("useTaskNotifications.needsInput.title", { task: task.title }),
-        body: dialogLine(task.dialog) || t("useTaskNotifications.needsInput.body"),
+        body: dialogLine(task.dialog) || askedLine(task) || t("useTaskNotifications.needsInput.body"),
       };
     case "review":
       return {
@@ -276,7 +283,7 @@ export function useTaskNotifications(
           let kind: "needs_input" | "review" | "failed" | null = null;
           if (question) {
             // Answered meanwhile: nothing waits any more.
-            if (task.status === "needs_input") kind = "needs_input";
+            if (task.status === "needs_input" || task.pending_sandbox_questions) kind = "needs_input";
           } else if (task.status === "review") {
             // A question about the code is nobody's to review.
             if (!task.question) kind = "review";

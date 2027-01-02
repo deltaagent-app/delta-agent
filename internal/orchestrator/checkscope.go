@@ -129,7 +129,7 @@ func (o *Orchestrator) scopeCheck(ctx context.Context, row model.CheckRun, p che
 		// taskScopeRunner found the user manager through this variable.
 		unset = []string{checkScopeRuntimeVar}
 	}
-	scope := o.checkScopeOn(ctx, o.localHost(), row, unset)
+	scope := o.checkScopeOn(ctx, o.localHost(), row, unset, p.limits)
 	if scope == nil {
 		return p
 	}
@@ -158,8 +158,9 @@ type checkScope struct {
 // checkScopeOn is the scope a check of row starts in on the machine h (this
 // one, or a runner), nil when a run of the same task there would
 // get none. unset are the variables given to systemd-run only, which the
-// prelude drops before the check's argv runs.
-func (o *Orchestrator) checkScopeOn(ctx context.Context, h *host, row model.CheckRun, unset []string) *checkScope {
+// prelude drops before the check's argv runs. limits replace [task_scope]'s
+// when set.
+func (o *Orchestrator) checkScopeOn(ctx context.Context, h *host, row model.CheckRun, unset []string, limits *model.SandboxLimits) *checkScope {
 	cfg := o.conf()
 	if strings.TrimSpace(cfg.Storage.DataDir) == "" {
 		// Like prepareTaskScope: a config that never went through
@@ -168,13 +169,16 @@ func (o *Orchestrator) checkScopeOn(ctx context.Context, h *host, row model.Chec
 		return nil
 	}
 	bound := o.taskBoundOn(ctx, h, row.TaskID)
-	ts := cfg.TaskScope
+	ts, cpus := cfg.TaskScope, ""
+	if limits != nil {
+		ts.MemoryMax, ts.MemoryHigh, ts.MemorySwapMax, cpus = limits.MemoryMax, limits.MemoryHigh, limits.SwapMax, limits.CPUs
+	}
 	unit := checkScopeUnit(row.TaskID, row.ID)
 	switch bound.kind {
 	case boundNone:
 		return nil
 	case boundCgroup:
-		argv := []string{"/bin/sh", "-c", checkCgroupPrelude(ts, path.Join(bound.cgroupDir, unit)), checkScopeName}
+		argv := []string{"/bin/sh", "-c", checkCgroupPrelude(ts, cpus, path.Join(bound.cgroupDir, unit)), checkScopeName}
 		return &checkScope{argv: argv, unit: unit, remove: true}
 	case boundRanks:
 		argv := []string{"/bin/sh", "-c", checkRanksPrelude(ts.OOMScoreAdjust), checkScopeName}
@@ -190,6 +194,9 @@ func (o *Orchestrator) checkScopeOn(ctx context.Context, h *host, row model.Chec
 		"--description", checkScopeDescription(row))
 	for _, prop := range taskScopeProperties(ts, support) {
 		argv = append(argv, "-p", prop)
+	}
+	if quota := cpuQuota(cpus); quota != "" {
+		argv = append(argv, "-p", "CPUQuota="+quota)
 	}
 	argv = append(argv, "--", "/bin/sh", "-c", checkScopePrelude(ts.OOMScoreAdjust, unset), checkScopeName)
 	return &checkScope{argv: argv, unit: unit, systemd: true}
@@ -227,18 +234,19 @@ func checkScopePrelude(adj int, unset []string) string {
 }
 
 // checkCgroupPrelude is a check's first process on a machine whose runs get
-// a cgroup of Delta Agent's own: make the cgroup cg with [task_scope]'s limits
-// (taskCgroupMake) and move in, rank every process of the check at
+// a cgroup of Delta Agent's own: make the cgroup cg with ts's limits
+// (taskCgroupMake) and cpus, and move in, rank every process of the check at
 // oom_score_adjust, report its cgroup on fd 3 for the stop, close fd 3 and
 // exec the check's argv. A cgroup that cannot be made, limited or joined is
 // removed again and the check runs ranked in the server's cgroup: its report
 // then names that cgroup, which is not the check's unit, so the stop kills
 // its process group as before (checkrun's scopeCgroupKill).
-func checkCgroupPrelude(ts config.TaskScopeConfig, cg string) string {
+func checkCgroupPrelude(ts config.TaskScopeConfig, cpus, cg string) string {
 	proc := shellQuote(checkScopeProc)
 	var b strings.Builder
 	b.WriteString("cg=" + shellQuote(cg) + "\n")
 	b.WriteString(taskCgroupMake(ts))
+	b.WriteString(taskCgroupCPUs(cpus))
 	b.WriteString("if [ \"$keep\" = cgroup ] && ! printf '%s' \"$$\" 2>/dev/null >\"$cg/cgroup.procs\"; then\n")
 	b.WriteString("  rmdir \"$cg\" 2>/dev/null\n")
 	b.WriteString("fi\n")
