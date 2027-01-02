@@ -15511,6 +15511,10 @@
       "SandboxInput": {
         "description": "SandboxInput is what a request changes about a task's sandbox. Absent\nfields keep what the task has or takes over from the task it follows.",
         "properties": {
+          "all_hosts": {
+            "description": "AllHosts takes OnlyHosts off the task, which then follows its project\nagain. Only a person can. An empty OnlyHosts is something else: no hosts.",
+            "type": "boolean"
+          },
           "cpus": {
             "description": "CPUs and Memory take the place of the project's limits, \"\" goes back to\nthem. An agent can only lower them.",
             "type": "string"

@@ -374,7 +374,8 @@ func (o *Orchestrator) decideQuestion(ctx context.Context, id string, in Sandbox
 }
 
 // listHost puts the host of a question in the project's list or the task's own.
-// A task that an agent held down to some hosts gets it on top of those.
+// A task that an agent held down to some hosts gets it on top of those, as with
+// a person's edit (setTaskHosts).
 func (o *Orchestrator) listHost(ctx context.Context, q model.SandboxQuestion, toProject bool) error {
 	rule, err := egress.ParseRule(hostPortOf(q))
 	if err != nil {
@@ -409,9 +410,7 @@ func (o *Orchestrator) listHost(ctx context.Context, q model.SandboxQuestion, to
 			return err
 		}
 	}
-	if own.OnlyHosts != nil && coveringHost(*own.OnlyHosts, host) == "" {
-		*own.OnlyHosts = append(*own.OnlyHosts, host)
-	}
+	openToTask(own, []string{host})
 	if err := o.st.SetTaskSandbox(ctx, q.TaskID, own); err != nil {
 		return err
 	}

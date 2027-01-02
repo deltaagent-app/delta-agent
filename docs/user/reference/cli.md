@@ -191,6 +191,24 @@ delta-agent issue list [--status backlog,todo] [-q TEXT]
 cannot approve a dialog that has since changed (`409 dialog_changed`).
 Inline text inputs accept `-` to read up to 1 MiB from stdin.
 
+### Sandbox of a new task
+
+In a project that runs its tasks in the
+[sandbox](/docs/user/concepts/permissions.md#the-sandbox-of-a-project),
+`task new` takes hosts and limits for that task:
+
+| Flag | Meaning |
+| --- | --- |
+| `--hosts LIST` | Hosts on top of the project's |
+| `--only-hosts LIST` | No more than these of all the hosts; `--only-hosts ""` is none |
+| `--cpus N` | Processors, such as `2` or `1.5` |
+| `--memory SIZE` | Memory, such as `4G` or `512M` |
+
+A list is separated by commas, or the flag is repeated. The MCP tool `task_new`
+takes the same as `sandbox: {hosts, only_hosts, cpus, memory}`. An agent can only
+ask for what its own task has: a host it does not reach or a higher limit is
+refused with `human_gate`.
+
 ## MCP server
 
 ```bash

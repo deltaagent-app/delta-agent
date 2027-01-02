@@ -1,10 +1,6 @@
 import { t } from "../i18n";
-import type { SandboxInput, SandboxSettings } from "./api";
-
-/** Hosts as people type them: one per line, or with commas or spaces. */
-export function parseHosts(text: string): string[] {
-  return [...new Set(text.split(/[\s,]+/).filter(Boolean))];
-}
+import type { SandboxSettings } from "./api";
+import { parseHosts } from "./taskSandbox";
 
 /** Where a host or limit comes from. A word of a newer server is shown as is. */
 export function sandboxLevelText(level: string): string {
@@ -51,24 +47,4 @@ export function sandboxChange(
     ...(draft.direct === saved.direct ? {} : { network: draft.direct ? "direct" : "" }),
   };
   return Object.keys(change).length ? change : null;
-}
-
-/** What one new task changes, as its form holds it. */
-export interface TaskSandboxDraft {
-  hosts: string;
-  cpus: string;
-  memory: string;
-}
-
-export const emptyTaskSandbox: TaskSandboxDraft = { hosts: "", cpus: "", memory: "" };
-
-/** The draft as a request takes it, undefined where it changes nothing. */
-export function taskSandboxInput(draft: TaskSandboxDraft): SandboxInput | undefined {
-  const hosts = parseHosts(draft.hosts);
-  const input = {
-    ...(hosts.length ? { hosts } : {}),
-    ...(draft.cpus.trim() ? { cpus: draft.cpus.trim() } : {}),
-    ...(draft.memory.trim() ? { memory: draft.memory.trim() } : {}),
-  };
-  return Object.keys(input).length ? input : undefined;
 }
