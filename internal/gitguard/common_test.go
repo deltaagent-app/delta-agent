@@ -84,7 +84,7 @@ func TestChangesAfterTheCheckRunNothing(t *testing.T) {
 				if linked {
 					dir = tree
 				}
-				if _, err := s.Isolate(t.Context(), dir, Options{ConfigWritable: true}); err != nil {
+				if _, err := s.Isolate(t.Context(), dir); err != nil {
 					t.Fatal(err)
 				}
 				program, marker := script(t)
@@ -152,7 +152,7 @@ func TestConfigurationIsPassedOnExactly(t *testing.T) {
 	}
 	f.Close()
 	run(t, tree, "config", "--worktree", "user.email", "tree@example.com")
-	if _, err := s.Isolate(t.Context(), tree, Options{ConfigWritable: true}); err != nil {
+	if _, err := s.Isolate(t.Context(), tree); err != nil {
 		t.Fatal(err)
 	}
 	ours := func(text string) string {
@@ -181,7 +181,7 @@ func TestConfigurationIsPassedOnExactly(t *testing.T) {
 // A command whose change of the configuration would be lost fails.
 func TestConfigurationIsNotWritten(t *testing.T) {
 	_, tree, s := testRepo(t)
-	if _, err := s.Isolate(t.Context(), tree, Options{}); err != nil {
+	if _, err := s.Isolate(t.Context(), tree); err != nil {
 		t.Fatal(err)
 	}
 	for _, args := range []string{"config user.name b", "remote add x https://git.example/a.git", "push -u origin task", "branch --set-upstream-to=main"} {
@@ -196,7 +196,7 @@ func TestDropBranchConfig(t *testing.T) {
 	run(t, repo, "branch", "gone")
 	run(t, repo, "config", "branch.gone.description", "x")
 	run(t, repo, "config", "branch.kept.description", "x")
-	if _, err := s.Isolate(t.Context(), tree, Options{ConfigWritable: true}); err != nil {
+	if _, err := s.Isolate(t.Context(), tree); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 { // the second time there is nothing to drop
@@ -250,7 +250,7 @@ func TestCommandsInTheAgentsFolders(t *testing.T) {
 		t.Run(tc.value, func(t *testing.T) {
 			repo, tree, s := testRepo(t)
 			run(t, repo, "config", tc.key, strings.ReplaceAll(tc.value, "TREE", tree))
-			if _, err := s.Isolate(t.Context(), tree, Options{ConfigWritable: true}); err != nil {
+			if _, err := s.Isolate(t.Context(), tree); err != nil {
 				t.Fatal(err)
 			}
 			if out, err := guarded(t, tree, "status"); errors.Is(err, ErrChanged) != tc.refused {
@@ -276,7 +276,7 @@ func TestHooksOfAWritableRepository(t *testing.T) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	hook := filepath.Join(repo, ".git", "hooks", "post-commit")
 	write(t, hook, "#!/bin/sh\ncommand -v git-lfs >/dev/null 2>&1 || { echo >&2 \"no git-lfs\"; exit 2; }\ngit lfs post-commit \"$@\"\n", 0o755)
-	if _, err := s.Isolate(t.Context(), tree, Options{ConfigWritable: true}); err != nil {
+	if _, err := s.Isolate(t.Context(), tree); err != nil {
 		t.Fatal(err)
 	}
 	cmd, err := Command(t.Context(), tree, "commit", "-q", "--allow-empty", "-m", "x")
@@ -297,7 +297,7 @@ func TestHooksOfAWritableRepository(t *testing.T) {
 
 func TestAgentWrites(t *testing.T) {
 	repo, tree, s := testRepo(t)
-	if _, err := s.Isolate(t.Context(), tree, Options{ConfigWritable: true}); err != nil {
+	if _, err := s.Isolate(t.Context(), tree); err != nil {
 		t.Fatal(err)
 	}
 	for address, want := range map[string]bool{
@@ -323,7 +323,7 @@ func TestWorktreeOfASparseCheckout(t *testing.T) {
 	run(t, repo, "add", ".")
 	run(t, repo, "commit", "-q", "-m", "folders")
 	run(t, repo, "sparse-checkout", "set", "one")
-	if _, err := s.Isolate(t.Context(), repo, Options{ConfigWritable: true}); err != nil {
+	if _, err := s.Isolate(t.Context(), repo); err != nil {
 		t.Fatal(err)
 	}
 	made := filepath.Join(filepath.Dir(repo), "made")
@@ -344,8 +344,7 @@ func TestWorktreeOfASparseCheckout(t *testing.T) {
 // not for a command, not for the next run and not for a server that starts.
 func TestRecordOutlivesAReplacedGitFolder(t *testing.T) {
 	repo, _, s := testRepo(t)
-	opts := Options{ConfigWritable: true}
-	if _, err := s.Isolate(t.Context(), repo, opts); err != nil {
+	if _, err := s.Isolate(t.Context(), repo); err != nil {
 		t.Fatal(err)
 	}
 	git, moved := filepath.Join(repo, ".git"), filepath.Join(repo, "moved")
@@ -359,10 +358,10 @@ func TestRecordOutlivesAReplacedGitFolder(t *testing.T) {
 	}
 	plantEverywhere(t, git, program)
 	// The moment after the workspace was verified.
-	if _, err := pin(t.Context(), ws.repository(), false); !errors.Is(err, ErrChanged) {
+	if _, err := pin(t.Context(), ws.repository()); !errors.Is(err, ErrChanged) {
 		t.Errorf("pin = %v, want ErrChanged", err)
 	}
-	if err := s.share(t.Context(), ws.repository(), opts, false); !errors.Is(err, ErrChanged) {
+	if err := s.share(t.Context(), ws.repository(), false); !errors.Is(err, ErrChanged) {
 		t.Errorf("share = %v, want ErrChanged", err)
 	}
 	if err := DropBranchConfig(t.Context(), repo, "task"); !errors.Is(err, ErrChanged) {
@@ -384,7 +383,7 @@ func TestRecordOutlivesAReplacedGitFolder(t *testing.T) {
 	if err := os.Rename(moved, git); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Isolate(t.Context(), repo, opts); err != nil && !errors.Is(err, ErrChanged) {
+	if _, err := s.Isolate(t.Context(), repo); err != nil && !errors.Is(err, ErrChanged) {
 		t.Errorf("the next run: %v", err)
 	}
 	if out, err := guarded(t, repo, "status"); !errors.Is(err, ErrChanged) {
@@ -399,7 +398,7 @@ func TestRecordOutlivesAReplacedGitFolder(t *testing.T) {
 // write.
 func TestAcceptedGitFolderStaysTheAgents(t *testing.T) {
 	repo, _, s := testRepo(t)
-	if _, err := s.Isolate(t.Context(), repo, Options{ConfigWritable: true}); err != nil {
+	if _, err := s.Isolate(t.Context(), repo); err != nil {
 		t.Fatal(err)
 	}
 	git, moved := filepath.Join(repo, ".git"), filepath.Join(repo, "moved")

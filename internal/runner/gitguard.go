@@ -40,7 +40,7 @@ func (r *Runner) gitGuard(w http.ResponseWriter, req *http.Request) {
 	}
 	ctx, cancel := gitContext(req)
 	defer cancel()
-	repo, err := r.guard.Isolate(ctx, in.Dir, gitguard.Options{ConfigWritable: true})
+	repo, err := r.guard.Isolate(ctx, in.Dir)
 	if err != nil {
 		writeGitError(w, err)
 		return

@@ -24,7 +24,6 @@ import (
 	"deltaagent.app/delta-agent/internal/checkrun"
 	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/egress"
-	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 )
 
@@ -230,7 +229,7 @@ func (r *Runner) containerMounts(ctx context.Context, cwd string) ([]container.M
 	}
 	gctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	repo, err := r.guard.Isolate(gctx, cwd, gitguard.Options{})
+	repo, err := r.guard.Isolate(gctx, cwd)
 	if err != nil {
 		return nil, err
 	}

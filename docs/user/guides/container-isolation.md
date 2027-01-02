@@ -69,7 +69,8 @@ scope) runs `<engine> run --rm --init -it` with:
   folder's `hooks` and `config` are mounted read-only, and `.git` itself
   cannot be moved or replaced: a hook or
   `core.fsmonitor` written there would otherwise run on your machine the next
-  time Delta Agent or you run git.
+  time you run git. See [Git on your machine](#git-on-your-machine) for what
+  this does not cover.
 - the container home mounted at its own path as `$HOME`. The agents' sign-ins,
   settings and transcripts live there, apart from yours, and Delta Agent reads
   the transcripts from it. Every Claude account shares the one sign-in there,
@@ -124,6 +125,27 @@ workspace that contains Delta Agent's data directory, the wrapper not first on
 put the agent's binary on `PATH`, and `/bin/sh` and `socat` for the relay to
 the run's gateway: without socat an allowlist start fails, and on `full` the
 agent works without Delta Agent's API.
+
+### Git on your machine
+
+Delta Agent runs Git on your machine for a task in a container: to show its
+changes, and to commit, merge and push. That Git trusts nothing the container
+could have changed:
+
+- None of the repository's hooks run, nor hooks set in your own Git
+  configuration. Git LFS's hooks do. Most hooks run files of the repository,
+  which the agent writes. What a hook guards, such as tests before a push,
+  belongs in a project check, which runs in a container.
+- A filter or other program that `.git/config` named before the first task keeps
+  working when it lies outside the repository and the tasks' folders. One that is
+  added later stops Git there with a message, until you confirm it: see
+  [A folder's Git repository was changed](/docs/user/troubleshooting.md#a-folders-git-repository-was-changed).
+
+**Your own Git is not covered.** Commands such as `git config` and `git push -u`
+replace `.git/config`. In a container that is running at that moment the file is
+then no longer read-only, until the task's next run. Delta Agent's Git does not
+mind, but the Git you run yourself trusts that file. Change the configuration
+when no task runs there, or look at `git config --local --list` afterwards.
 
 ### Container networks
 
@@ -567,5 +589,5 @@ relay with and without a run token; on `allowlist` it also checks that an
 allowed host is reached through the proxy while a host off the list and this
 machine's loopback are refused, and that a direct connection and a DNS
 lookup fail. On `full` it warns when a container would reach Delta Agent's own
-listener without a token, which refuses every container start. Merges still run git on the host, on files the agent wrote (with the
-hooks and config it could not change); project checks do not (see above).
+listener without a token, which refuses every container start. Merges still run git on the host, on files the agent wrote (see
+[Git on your machine](#git-on-your-machine)); project checks do not (see above).

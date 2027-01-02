@@ -2743,7 +2743,8 @@ Single-page React app, no SSR, served from `internal/api/dist`:
   podman, else docker, and treats Podman's `docker` shim as podman (the shim
   would exec a process named podman). Mounts are the workspace and the git
   common dir read/write at their own paths, that dir's `hooks` (created first)
-  and `config` read-only so nothing the agent writes runs in host git, and the
+  and `config` read-only (a first line only: `internal/gitguard` trusts neither,
+  as the mount of `config` drops off when the host's git replaces the file), and the
   container home (`[container] home`) at its own path as `$HOME`;
   `refuseStateExposure` refuses a tree holding the data dir, database or key.
   Every path inside the container is the host path, so `config.AgentReadHome`
