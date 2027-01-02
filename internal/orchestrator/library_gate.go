@@ -103,7 +103,7 @@ func (o *Orchestrator) authorizeLibraryReach(ctx context.Context, c Caller, proj
 		}
 		return humanGate("this %s %s, and %s runs in %s, more than this task's own permission mode (%s); "+
 			"only the human can make this change. %s",
-			what, reach, t.what, permissionLabel(t.mode), permissionLabel(own.mode), libraryAlternative(what))
+			what, reach, t.what, own.label(t.mode), own.label(own.mode), libraryAlternative(what))
 	}
 	return nil
 }

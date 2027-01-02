@@ -68,8 +68,12 @@ func (s *TaskSandbox) Clone() *TaskSandbox {
 // SandboxView is a project's sandbox as its settings and the form for a new
 // task show it.
 type SandboxView struct {
-	Enabled  bool            `json:"enabled"`
-	Settings SandboxSettings `json:"settings"`
+	Enabled bool `json:"enabled"`
+	// State says where the project's new runs work (SandboxStateOff and the
+	// others), with the exception when that is outside.
+	State     string            `json:"state"`
+	Exception *SandboxException `json:"exception,omitempty"`
+	Settings  SandboxSettings   `json:"settings"`
 	// Server is what the server gives every project, Maximum the highest
 	// limits a project or a task can set; empty is none.
 	Server  SandboxSettings `json:"server"`

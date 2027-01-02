@@ -180,6 +180,12 @@ func (o *Orchestrator) modeWithinProject(ctx context.Context, projectID string, 
 	return modeWithin(sandboxed, m, own)
 }
 
+// projectModeLabel is modeLabel for a project by id.
+func (o *Orchestrator) projectModeLabel(ctx context.Context, projectID, mode string) string {
+	sandboxed, err := o.projectSandboxed(ctx, projectID)
+	return modeLabel(err == nil && sandboxed, mode)
+}
+
 // sandboxLimits are the limits a run gets today: [container] cpus and
 // [task_scope]'s memory limits, as containerLimits applies them.
 func sandboxLimits(cfg *config.Config) model.SandboxLimits {
@@ -219,20 +225,6 @@ func (o *Orchestrator) projectSandboxed(ctx context.Context, projectID string) (
 	return p.Sandbox, nil
 }
 
-// SetProjectSandbox switches the sandbox of a project's new runs on or off. A
-// run that is going keeps what it started with; a queued task follows the
-// project when it starts.
-func (o *Orchestrator) SetProjectSandbox(ctx context.Context, id string, on bool) (*model.Project, error) {
-	if err := o.st.SetProjectSandbox(ctx, id, on); err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			return nil, fmt.Errorf("%w: project %s", ErrNotFound, id)
-		}
-		return nil, err
-	}
-	o.log.Info("project sandbox switched", "project", id, "on", on)
-	return o.GetProject(ctx, id)
-}
-
 // SetProjectSandboxPersonal switches whether the project's sandboxed tasks get
 // the person's own instructions and skills, from their next start on.
 func (o *Orchestrator) SetProjectSandboxPersonal(ctx context.Context, id string, on bool) (*model.Project, error) {
@@ -256,28 +248,42 @@ func (o *Orchestrator) SandboxReadsOnly(ctx context.Context, taskID string) (boo
 	return run.Sandbox != nil && run.Sandbox.ReadsAPI(), nil
 }
 
-// runSandbox is the recipe run starts with: nil in a project without the
-// switch, and an error when the recipe cannot be made or carried out here.
-func (o *Orchestrator) runSandbox(ctx context.Context, task model.Task, run model.Run) (*model.SandboxRecipe, error) {
-	on, err := o.projectSandboxed(ctx, task.ProjectID)
-	if err != nil {
-		return nil, fmt.Errorf("sandbox: read the project: %w", err)
+// runSandbox is the recipe run starts with, or the exception that leaves it
+// outside the sandbox; both nil in a project that has not moved. It is an error
+// when the recipe cannot be made or carried out here.
+func (o *Orchestrator) runSandbox(ctx context.Context, task model.Task, run model.Run) (*model.SandboxRecipe, *model.SandboxException, error) {
+	// Read once: the project can move while a task starts.
+	var project *model.Project
+	if task.ProjectID != "" && o.st != nil {
+		p, err := o.st.GetProject(ctx, task.ProjectID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return nil, nil, fmt.Errorf("sandbox: read the project: %w", err)
+		}
+		if err == nil {
+			project = p
+		}
 	}
-	if !on {
+	if project == nil || !project.Sandbox {
 		// The project was switched back after the task got its mode.
 		if o.modeNeedsSandbox(run.AgentKind, run.PermissionMode) {
-			return nil, customModeError(run.AgentKind, run.PermissionMode)
+			return nil, nil, customModeError(run.AgentKind, run.PermissionMode)
 		}
-		return nil, nil
+		if project == nil {
+			return nil, nil, nil
+		}
+		return nil, project.SandboxException, nil
 	}
+	r, err := o.projectRecipe(ctx, project, task, run)
+	return r, nil, err
+}
+
+// projectRecipe is the recipe of a run in a project that runs its tasks in the
+// sandbox.
+func (o *Orchestrator) projectRecipe(ctx context.Context, project *model.Project, task model.Task, run model.Run) (*model.SandboxRecipe, error) {
 	cfg := o.conf()
 	bwrap, err := o.sandboxBubblewrap(ctx, task.RunnerID)
 	if err != nil {
 		return nil, err
-	}
-	project, err := o.st.GetProject(ctx, task.ProjectID)
-	if err != nil {
-		return nil, fmt.Errorf("sandbox: read the project: %w", err)
 	}
 	home, err := o.taskSandboxHome(ctx, task, run.AgentKind)
 	if err != nil {
@@ -367,7 +373,7 @@ func (o *Orchestrator) sandboxNetworkSection(ctx context.Context, projectID stri
 		"other work or end your turn, and do not keep trying. An agent cannot answer.\n"
 	if values.Network == model.SandboxDirect {
 		return "## Network\n" +
-			"This task's agent runs in a sandbox. In Ask first, Sandboxed and Full auto it\n" +
+			"This task's agent runs in a sandbox. In Ask first, Unattended and Full auto it\n" +
 			"has a direct network: no host is held back. In Read only Delta Agent's proxy\n" +
 			"(HTTP_PROXY and HTTPS_PROXY are then set) is the only way out:\n" +
 			readOnly + refused + sandboxPushSection + sandboxSubmoduleSection, nil
@@ -381,7 +387,7 @@ func (o *Orchestrator) sandboxNetworkSection(ctx context.Context, projectID stri
 		"proxy (HTTP_PROXY and HTTPS_PROXY are set) lets it reach its model and, by\n" +
 		"permission mode:\n" +
 		readOnly +
-		"- Ask first and Sandboxed: " + list + ".\n" +
+		"- Ask first and Unattended: " + list + ".\n" +
 		"- Full auto: any public host, and of private addresses only those above.\n" +
 		refused + asks + sandboxPushSection + sandboxSubmoduleSection, nil
 }
@@ -391,7 +397,7 @@ func (o *Orchestrator) sandboxNetworkSection(ctx context.Context, projectID stri
 const sandboxPushSection = "\n## Pushing\n" +
 	"This task has no Git sign-in. Delta Agent pushes for it: this task's own branch,\n" +
 	"never forced, never a protected branch. In Ask first the human is asked about each\n" +
-	"push, in Full auto it goes at once, and in Read only and Sandboxed nothing is\n" +
+	"push, in Full auto it goes at once, and in Read only and Unattended nothing is\n" +
 	"pushed: a person does that from the review. Ask only when the work needs the branch\n" +
 	"on the Git host now. Commit first, then:\n\n" +
 	`    curl -s -X POST -H "Authorization: Bearer ${DELTA_AGENT_TOKEN:-}" -H "Content-Type: application/json" \` + "\n" +

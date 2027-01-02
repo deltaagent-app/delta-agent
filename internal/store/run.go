@@ -27,7 +27,8 @@ const runColumns = `id, task_id, attempt, herdr_session,
 	agent_version, agent_compat,
 	context_calls, context_start, context_start_cached, context_peak,
 	context_compactions, context_compacted, context_cache_rewrites,
-	context_cache_rewrite_tokens, agent_model, agent_model_choice, sandbox`
+	context_cache_rewrite_tokens, agent_model, agent_model_choice, sandbox,
+	sandbox_exception`
 
 // CreateRun inserts a new run. StartedAt defaults to now, LastActivityAt to
 // StartedAt and Status to starting. Usage and Resumed are copied into their
@@ -650,6 +651,25 @@ func (s *Store) SetRunSandbox(ctx context.Context, runID string, recipe *model.S
 	return nil
 }
 
+// SetRunSandboxException records the exception a run starts under, outside the
+// sandbox. UpdateRun does not write it.
+func (s *Store) SetRunSandboxException(ctx context.Context, runID string, e *model.SandboxException) error {
+	value, err := encodeSandboxException(e)
+	if err != nil {
+		return wrapID("set run sandbox exception", runID, err)
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE run SET sandbox_exception = ? WHERE id = ?`, value, runID)
+	if err != nil {
+		return wrapID("set run sandbox exception", runID, err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return wrapID("set run sandbox exception", runID, err)
+	} else if n == 0 {
+		return wrapID("set run sandbox exception", runID, ErrNotFound)
+	}
+	return nil
+}
+
 // encodeSandbox is a run's recipe as its column holds it, "" for none.
 func encodeSandbox(recipe *model.SandboxRecipe) (string, error) {
 	if recipe == nil {
@@ -911,6 +931,7 @@ func scanRun(sc rowScanner) (*model.Run, error) {
 		rc           model.RunContext
 		compacted    string
 		sandbox      string
+		exception    string
 	)
 	if err := sc.Scan(&r.ID, &r.TaskID, &r.Attempt, &r.HerdrSession,
 		&r.WorkspaceID, &r.PaneID, &r.AgentName, &r.AgentKind, &r.AgentAccount,
@@ -923,10 +944,11 @@ func scanRun(sc rowScanner) (*model.Run, error) {
 		&r.AgentVersion, &r.AgentCompat,
 		&rc.Calls, &rc.StartTokens, &rc.StartCachedTokens, &rc.PeakTokens,
 		&rc.Compactions, &compacted, &rc.CacheRewrites, &rc.CacheRewriteTokens,
-		&r.AgentModel, &r.AgentModelChoice, &sandbox); err != nil {
+		&r.AgentModel, &r.AgentModelChoice, &sandbox, &exception); err != nil {
 		return nil, err
 	}
 	r.Sandbox = decodeSandbox(sandbox)
+	r.SandboxException = decodeSandboxException(exception)
 	r.Status = model.RunStatus(status)
 	r.StartedAt = timeFromNull(startedAt)
 	r.EndedAt = timePtrFromNull(endedAt)

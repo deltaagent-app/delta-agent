@@ -342,7 +342,10 @@ func TestSandboxNetworkContext(t *testing.T) {
 	o, _, _ := newPhase3Test(t, func(c *config.Config) { c.Container.Allow = []string{"github.com"} })
 	ctx := context.Background()
 	p := createTestProject(t, o, "Atlas", t.TempDir())
-	set := SandboxProjectInput{Enabled: boolp(true), Hosts: &[]string{"db.internal:5432"}}
+	if _, err := o.SetProjectSandbox(ctx, p.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	set := SandboxProjectInput{Hosts: &[]string{"db.internal:5432"}}
 	if _, err := o.UpdateProjectSandbox(ctx, p.ID, set); err != nil {
 		t.Fatal(err)
 	}

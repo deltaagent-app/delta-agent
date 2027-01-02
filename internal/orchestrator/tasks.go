@@ -765,6 +765,7 @@ func (o *Orchestrator) GetTask(ctx context.Context, id string) (*model.TaskView,
 			}
 		}
 	}
+	view.SandboxState, view.SandboxException = o.taskSandboxState(ctx, *task, run)
 	view.LimitStop = o.limitStop(ctx, *task, run)
 	if usages := o.loadTaskUsages(ctx, []string{id}); usages != nil {
 		view.Usage = usages[id]
@@ -852,6 +853,7 @@ func (o *Orchestrator) ListTasks(ctx context.Context, f store.TaskFilter) ([]mod
 		v.Warning, v.WarningMsgs = o.taskWarnings(ctx, t)
 		if run, err := o.st.LatestRun(ctx, t.ID); err == nil {
 			v.Run = model.RunSummaryOf(run)
+			v.SandboxState, _ = o.taskSandboxState(ctx, t, run)
 		}
 		v.Usage = taskUsageSummaryOf(usages[t.ID], v.Run)
 		out = append(out, v)
@@ -907,6 +909,7 @@ func (o *Orchestrator) Queue(ctx context.Context, projectID string) ([]model.Tas
 		v.Warning, v.WarningMsgs = o.taskWarnings(ctx, t)
 		if run, err := o.st.LatestRun(ctx, t.ID); err == nil {
 			v.Run = model.RunSummaryOf(run)
+			v.SandboxState, _ = o.taskSandboxState(ctx, t, run)
 		}
 		v.Usage = taskUsageSummaryOf(usages[t.ID], v.Run)
 		out = append(out, v)
@@ -1110,6 +1113,7 @@ func (o *Orchestrator) dashboardRun(ctx context.Context, t model.Task, run model
 		PendingSecretRequests: pendingSecrets,
 		Question:              t.IsQuestion(),
 	}
+	dr.SandboxState, _ = o.taskSandboxState(ctx, t, &run)
 	dr.Warning, dr.WarningMsgs = o.liveWarnings(t.ID)
 	if dr.PermissionMode == "" {
 		dr.PermissionMode = permissionModeOf(t)
@@ -1137,6 +1141,24 @@ func (o *Orchestrator) dashboardRun(ctx context.Context, t model.Task, run model
 		dr.PendingPrompt, dr.Dialog = o.shownPending(ctx, t.ID, t.ProjectID)
 	}
 	return dr
+}
+
+// taskSandboxState is where a task works: what its latest run started with, or
+// for one that waits to start what its project does now, with the exception
+// that leaves it outside the sandbox.
+func (o *Orchestrator) taskSandboxState(ctx context.Context, t model.Task, run *model.Run) (string, *model.SandboxException) {
+	waits := run == nil || t.Status == model.TaskQueued
+	if !waits && (run.Sandbox != nil || run.SandboxException != nil || t.Status != model.TaskStarting) {
+		return run.SandboxState(), run.SandboxException
+	}
+	if t.ProjectID == "" {
+		return model.SandboxStateOff, nil
+	}
+	p, err := o.st.GetProject(ctx, t.ProjectID)
+	if err != nil {
+		return model.SandboxStateOff, nil
+	}
+	return p.SandboxState(), p.SandboxException
 }
 
 // runDurationSeconds derives a monotonic-enough elapsed time for dashboard

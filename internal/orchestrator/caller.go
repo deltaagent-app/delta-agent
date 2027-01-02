@@ -131,7 +131,7 @@ func (o *Orchestrator) authorizeTaskAction(ctx context.Context, c Caller, taskID
 	}
 	if c.thread {
 		if mode := permissionModeOf(*task); action == taskActionRetry && !modeWithin(c.sandboxed, mode, c.permission) {
-			return beyondProjectDefault(*task, mode, c.permission)
+			return beyondProjectDefault(*task, mode, ownPermission{c.permission, c.sandboxed})
 		}
 		return nil
 	}

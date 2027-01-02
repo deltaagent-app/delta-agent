@@ -869,6 +869,307 @@
         ],
         "type": "object"
       },
+      "SandboxChange": {
+        "description": "SandboxChange is one value a move changes, or leaves as it is, and what that\nmeans. From and To are permission modes (\"\" follows the project's default).",
+        "properties": {
+          "agent": {
+            "description": "Agent is the kind of agent the row names.",
+            "type": "string"
+          },
+          "choose": {
+            "description": "Choose is set where an admin has to say what To becomes.",
+            "type": "boolean"
+          },
+          "effect": {
+            "description": "What changes, as a code the panel words.",
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "project_default, project_unattended, template, profile, schedule, trigger, rule, folder_trust or agent_notice.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the row's name, a rule's pattern or a trusted folder.",
+            "type": "string"
+          },
+          "off": {
+            "description": "Off marks a paused schedule or trigger, or a rule that is off.",
+            "type": "boolean"
+          },
+          "rule_kind": {
+            "description": "RuleKind and RuleMatch are a rule's, and Host what it puts on the\nproject's list, or takes off it again.",
+            "type": "string"
+          },
+          "rule_match": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "effect",
+          "from",
+          "kind",
+          "to"
+        ],
+        "type": "object"
+      },
+      "SandboxChoice": {
+        "description": "SandboxChoice is the mode an admin chose for one row.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "mode": {
+            "description": "read_only, ask, sandbox or full.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "mode"
+        ],
+        "type": "object"
+      },
+      "SandboxException": {
+        "description": "SandboxException is why a project runs outside the sandbox. Only an admin\nsets one. A run keeps the one it started under.",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": "string"
+          },
+          "by_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "SandboxMove": {
+        "description": "SandboxMove is the record of a move: who made it, when, and every value it\nchanged.",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": "string"
+          },
+          "by_id": {
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/SandboxChange"
+            },
+            "type": "array"
+          },
+          "exception": {
+            "$ref": "#/components/schemas/SandboxException"
+          },
+          "from": {
+            "description": "off, sandbox or outside; empty for a project that was made in the sandbox.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "undoes": {
+            "description": "Undoes is the move that this one took back, and UndoneAt when a later\none restored what this one changed.",
+            "type": "string"
+          },
+          "undone_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "at",
+          "changes",
+          "from",
+          "id",
+          "project_id",
+          "to"
+        ],
+        "type": "object"
+      },
+      "SandboxMoveInput": {
+        "description": "SandboxMoveInput is the POST /api/projects/{id}/sandbox/move payload.",
+        "properties": {
+          "accept_claude_warning": {
+            "description": "AcceptClaudeWarning accepts Claude Code's warning for the server, and\nTrust names the agents to trust the project's folder for.",
+            "type": "boolean"
+          },
+          "choices": {
+            "description": "Choices answer every change with choose set.",
+            "items": {
+              "$ref": "#/components/schemas/SandboxChoice"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "description": "Reason is why the project runs outside the sandbox; required for outside\nand refused otherwise.",
+            "type": "string"
+          },
+          "revision": {
+            "description": "Revision is the one of the plan the admin saw.",
+            "type": "string"
+          },
+          "to": {
+            "description": "sandbox, outside or back.",
+            "type": "string"
+          },
+          "trust": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision",
+          "to"
+        ],
+        "type": "object"
+      },
+      "SandboxPreview": {
+        "description": "SandboxPreview is a move of a project before it is made: every value it\nchanges, and whether the sandbox can start. The move is made from the same\nplan, and refused when revision is no longer this one.",
+        "properties": {
+          "back": {
+            "description": "Back is set when the move undoes the last one (Undoes).",
+            "type": "boolean"
+          },
+          "blocked": {
+            "description": "Blocked is set when the finding stops the move.",
+            "type": "boolean"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/SandboxChange"
+            },
+            "type": "array"
+          },
+          "claude_warning": {
+            "$ref": "#/components/schemas/AgentNotice",
+            "description": "The warning Claude Code shows in every mode of the sandbox."
+          },
+          "engine": {
+            "$ref": "#/components/schemas/health.Check",
+            "description": "Engine is the finding of what carries the sandbox out, for a move into\nit."
+          },
+          "exception": {
+            "$ref": "#/components/schemas/SandboxException",
+            "description": "Exception is the one in force now, and Restores the one that going back\nputs back."
+          },
+          "from": {
+            "description": "off, sandbox or outside.",
+            "type": "string"
+          },
+          "hosts": {
+            "description": "Hosts is the project's list after the move.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "live": {
+            "type": "integer"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "queued": {
+            "type": "integer",
+            "description": "Queued tasks follow the project when they start; live ones go on the\nway they started."
+          },
+          "restores": {
+            "$ref": "#/components/schemas/SandboxException"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "to": {
+            "description": "off, sandbox or outside.",
+            "type": "string"
+          },
+          "trust": {
+            "description": "Trust lists the agents that ask about the project's folder; empty when\nthe folder is not known before a task starts.",
+            "items": {
+              "$ref": "#/components/schemas/SandboxTrustAsk"
+            },
+            "type": "array"
+          },
+          "undoes": {
+            "$ref": "#/components/schemas/SandboxMove",
+            "description": "Undoes is the move that this one takes back."
+          }
+        },
+        "required": [
+          "back",
+          "blocked",
+          "changes",
+          "from",
+          "hosts",
+          "live",
+          "project_id",
+          "queued",
+          "revision",
+          "to"
+        ],
+        "type": "object"
+      },
+      "SandboxTrustAsk": {
+        "description": "SandboxTrustAsk is an agent that asks whether it may trust the project's\nfolder, which stops the first task of each new sandbox home.",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "trusted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "agent",
+          "path",
+          "trusted"
+        ],
+        "type": "object"
+      },
       "TaskChoice": {
         "description": "TaskChoice records why Delta Agent chose a task's subscription, model and\neffort, and the figures it rested on. It is made once, when the task is\ncreated.",
         "properties": {
@@ -7771,6 +8072,10 @@
             },
             "type": "array"
           },
+          "sandbox_state": {
+            "description": "SandboxState is where the task works: off, sandbox or outside. Its latest\nrun's, or the project's for one that waits to start.",
+            "type": "string"
+          },
           "started_at": {
             "format": "date-time",
             "type": "string"
@@ -13012,10 +13317,23 @@
               "$ref": "#/components/schemas/PermissionModeInfo"
             },
             "type": "array"
+          },
+          "new_projects_in_sandbox": {
+            "description": "NewProjectsInSandbox is set when a new project starts in the sandbox.",
+            "type": "boolean"
+          },
+          "sandbox": {
+            "description": "Sandbox holds the modes of a project that runs its tasks in the sandbox.",
+            "items": {
+              "$ref": "#/components/schemas/PermissionModeInfo"
+            },
+            "type": "array"
           }
         },
         "required": [
-          "modes"
+          "modes",
+          "new_projects_in_sandbox",
+          "sandbox"
         ],
         "type": "object"
       },
@@ -13378,6 +13696,9 @@
           "sandbox": {
             "description": "Sandbox starts every new run of the project from a sandbox recipe\n(SandboxRecipe). Off unless an admin switches it on, by a route of its\nown: neither the project's other settings nor an agent change it.",
             "type": "boolean"
+          },
+          "sandbox_exception": {
+            "$ref": "#/components/schemas/SandboxException"
           },
           "sandbox_personal": {
             "description": "SandboxPersonal gives the project's sandboxed tasks a read-only copy of\nthe instructions and skills of the person Delta Agent runs as. Only an\nadmin switches it, by a route of its own.",
@@ -15113,6 +15434,9 @@
             "$ref": "#/components/schemas/SandboxRecipe",
             "description": "Sandbox is the recipe the run started with, in a project that has the\nswitch on (Project.Sandbox). Nil on every other run."
           },
+          "sandbox_exception": {
+            "$ref": "#/components/schemas/SandboxException"
+          },
           "started_at": {
             "format": "date-time",
             "type": "string"
@@ -15601,6 +15925,9 @@
           "enabled": {
             "type": "boolean"
           },
+          "exception": {
+            "$ref": "#/components/schemas/SandboxException"
+          },
           "maximum": {
             "$ref": "#/components/schemas/SandboxMaximum"
           },
@@ -15610,6 +15937,10 @@
           },
           "settings": {
             "$ref": "#/components/schemas/SandboxSettings"
+          },
+          "state": {
+            "description": "State says where the project's new runs work: off, sandbox or outside,\nwith the exception when that is outside.",
+            "type": "string"
           }
         },
         "required": [
@@ -15617,7 +15948,8 @@
           "enabled",
           "maximum",
           "server",
-          "settings"
+          "settings",
+          "state"
         ],
         "type": "object"
       },
@@ -18275,6 +18607,10 @@
           "runner_pool": {
             "type": "boolean"
           },
+          "sandbox_state": {
+            "description": "SandboxState is where the task works: off, sandbox or outside. Its latest\nrun's, or the project's for one that waits to start.",
+            "type": "string"
+          },
           "schedule_id": {
             "type": "string"
           },
@@ -18787,12 +19123,19 @@
             "$ref": "#/components/schemas/TaskSandbox",
             "description": "Sandbox is what the task changes about its project's sandbox, absent for\nnothing."
           },
+          "sandbox_exception": {
+            "$ref": "#/components/schemas/SandboxException"
+          },
           "sandbox_questions": {
             "description": "SandboxQuestions lists those of the latest run, newest first. The hosts\nthat were allowed are what it reaches besides its recipe. Detail\nresponse only.",
             "items": {
               "$ref": "#/components/schemas/SandboxQuestion"
             },
             "type": "array"
+          },
+          "sandbox_state": {
+            "description": "SandboxState is where the task works: off, sandbox or outside. Its latest\nrun's, or the project's for one that waits to start.",
+            "type": "string"
           },
           "schedule_id": {
             "description": "ScheduleID records the schedule that created the task. It is empty for a\nmanually created task.",
@@ -39836,7 +40179,7 @@
         "x-required-role": "viewer"
       },
       "put": {
-        "description": "**Documented contract:** Body: `{\"enabled\": true, \"hosts\": [], \"cpus\": \"\", \"memory\": \"\", \"network\": \"\"}`, each optional · Returns: `Project` (human gate)",
+        "description": "**Documented contract:** Body: `{\"hosts\": [], \"cpus\": \"\", \"memory\": \"\", \"network\": \"\"}`, each optional · Returns: `Project` (human gate)",
         "operationId": "putProjectsByIDSandbox",
         "parameters": [
           {
@@ -39920,6 +40263,283 @@
           }
         },
         "summary": "Switch project sandbox",
+        "tags": [
+          "Projects"
+        ],
+        "x-human-gate": true,
+        "x-required-role": "admin"
+      }
+    },
+    "/api/projects/{id}/sandbox/move": {
+      "get": {
+        "description": "**Documented contract:** `?to=sandbox|outside|back` · Returns: `SandboxPreview` (human gate)",
+        "operationId": "getProjectsByIDSandboxMove",
+        "parameters": [
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "sandbox, outside or back (undo the last move).",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxPreview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Preview a move of a project",
+        "tags": [
+          "Projects"
+        ],
+        "x-human-gate": true,
+        "x-required-role": "admin"
+      },
+      "post": {
+        "description": "**Documented contract:** Body: `SandboxMoveInput` · Returns: `Project` (human gate); 409 when something changed since the preview or the sandbox cannot start",
+        "operationId": "postProjectsByIDSandboxMove",
+        "parameters": [
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxMoveInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Move a project into the sandbox, back or outside it",
+        "tags": [
+          "Projects"
+        ],
+        "x-human-gate": true,
+        "x-required-role": "admin"
+      }
+    },
+    "/api/projects/{id}/sandbox/moves": {
+      "get": {
+        "description": "**Documented contract:** Returns: `{\"moves\": SandboxMove[]}`, newest first (human gate)",
+        "operationId": "getProjectsByIDSandboxMoves",
+        "parameters": [
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "moves": {
+                      "items": {
+                        "$ref": "#/components/schemas/SandboxMove"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "moves"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "List a project's moves into and out of the sandbox",
         "tags": [
           "Projects"
         ],

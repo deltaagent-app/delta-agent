@@ -16,7 +16,7 @@ import (
 func TestSandboxSwitchAndRecipe(t *testing.T) {
 	st := newTestStore(t)
 	ctx := context.Background()
-	p, err := st.CreateProject(ctx, model.Project{Name: "Atlas", Path: t.TempDir(), Sandbox: true})
+	p, err := st.CreateProject(ctx, model.Project{Name: "Atlas", Path: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}

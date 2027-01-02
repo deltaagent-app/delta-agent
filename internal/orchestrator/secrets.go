@@ -982,7 +982,7 @@ func (o *Orchestrator) DecideSecretRequest(ctx context.Context, id, decision str
 }
 
 // refuseUnattended refuses an always-ask secret that no person allowed this
-// task yet, when its sandbox asks nobody: the run is Sandboxed (Unattended) or
+// task yet, when its sandbox asks nobody: the run is Unattended or
 // Read only.
 func (o *Orchestrator) refuseUnattended(ctx context.Context, taskID, name string) error {
 	run, err := o.st.LatestRun(ctx, taskID)
@@ -1061,7 +1061,7 @@ func (o *Orchestrator) secretsSection(ctx context.Context, projectID, owner stri
 		b.WriteString(`      "$DELTA_AGENT_URL/api/tasks/$DELTA_AGENT_TASK_ID/secrets/NAME/request" -d '{"reason":"why this task needs it"}'` + "\n\n")
 		b.WriteString("then end your turn and tell the human which secret you asked for and why. Delta Agent\n")
 		b.WriteString("tells you in this conversation when they decide; read it only once they allow it.\n")
-		b.WriteString("A sandboxed task in Read only or Sandboxed asks nobody: such a secret is refused there.")
+		b.WriteString("A sandboxed task in Read only or Unattended asks nobody: such a secret is refused there.")
 	}
 	return b.String(), nil
 }

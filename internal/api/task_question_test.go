@@ -184,12 +184,13 @@ func TestAReadOnlySandboxsTokenReads(t *testing.T) {
 	if code, _, _ := doRequest(t, c, http.MethodPut, path, map[string]any{}, bearer(human)); code != http.StatusBadRequest {
 		t.Errorf("no value = %d", code)
 	}
+	// The switch is a move with a preview; the settings do not make it.
 	code, _, raw := doRequest(t, c, http.MethodPut, path, map[string]any{"enabled": true}, bearer(human))
-	if code != http.StatusOK || !strings.Contains(string(raw), `"sandbox":true`) {
-		t.Errorf("an admin's switch = %d %s", code, raw)
+	if code != http.StatusBadRequest {
+		t.Errorf("a switch without a preview = %d %s", code, raw)
 	}
 	code, _, raw = doRequest(t, c, http.MethodPut, path, map[string]any{"hosts": []string{"DB.internal:5432"}}, bearer(human))
-	if code != http.StatusOK || !strings.Contains(string(raw), `"hosts":["db.internal:5432"]`) || !strings.Contains(string(raw), `"sandbox":true`) {
+	if code != http.StatusOK || !strings.Contains(string(raw), `"hosts":["db.internal:5432"]`) {
 		t.Errorf("an admin's hosts = %d %s", code, raw)
 	}
 	// An agent reads what its project gives it.
@@ -228,7 +229,7 @@ func TestAReadOnlySandboxsTokenReads(t *testing.T) {
 	}
 
 	gone := srv.URL + "/api/projects/prj_gone/sandbox"
-	if code, _, _ := doRequest(t, c, http.MethodPut, gone, map[string]any{"enabled": true}, bearer(human)); code != http.StatusNotFound {
+	if code, _, _ := doRequest(t, c, http.MethodPut, gone, map[string]any{"cpus": "1"}, bearer(human)); code != http.StatusNotFound {
 		t.Errorf("unknown project = %d", code)
 	}
 }

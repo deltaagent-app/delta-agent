@@ -45,7 +45,7 @@ var (
 var errSandboxNoEngine = errors.New("this project runs its tasks in the sandbox, which cannot start here")
 
 func noSandboxEngine(why error, remedy string) error {
-	return fmt.Errorf("%w: %w; %s, or have an admin switch the project's sandbox off", errSandboxNoEngine, why, remedy)
+	return fmt.Errorf("%w: %w; %s, or have an admin move the project out of the sandbox", errSandboxNoEngine, why, remedy)
 }
 
 const switchContainersOn = "switch [container] on in the configuration"

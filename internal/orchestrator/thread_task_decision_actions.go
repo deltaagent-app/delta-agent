@@ -117,7 +117,7 @@ func (o *Orchestrator) taskPermissionLimit(ctx context.Context, task model.Task)
 
 func withinTaskLimit(mode string, limit ownPermission) error {
 	if !limit.covers(mode) {
-		return conflict("%s goes beyond what the project gives a task like this (%s); a person can only choose that in Work", permissionLabel(mode), permissionLabel(limit.mode))
+		return conflict("%s goes beyond what the project gives a task like this (%s); a person can only choose that in Work", limit.label(mode), limit.label(limit.mode))
 	}
 	return nil
 }

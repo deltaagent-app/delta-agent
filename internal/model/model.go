@@ -509,6 +509,9 @@ type Run struct {
 	// Sandbox is the recipe the run started with, in a project that has the
 	// switch on (Project.Sandbox). Nil on every other run.
 	Sandbox *SandboxRecipe `json:"sandbox,omitempty"`
+	// SandboxException is the project's exception the run started under, and
+	// so outside the sandbox.
+	SandboxException *SandboxException `json:"sandbox_exception,omitempty"`
 }
 
 // Where an agent CLI's version falls in the range Delta Agent was tested with
@@ -704,6 +707,11 @@ type TaskView struct {
 	// that were allowed are what it reaches besides its recipe. Detail
 	// response only.
 	SandboxQuestions []SandboxQuestion `json:"sandbox_questions,omitempty"`
+	// SandboxState is where the task works: its latest run's, or the project's
+	// for one that waits to start. SandboxException says why it is outside the
+	// sandbox.
+	SandboxState     string            `json:"sandbox_state,omitempty"`
+	SandboxException *SandboxException `json:"sandbox_exception,omitempty"`
 	// Spend is the task's spend since a person last replied, against the
 	// task limit that applies (spend_limits.go). Nil when no limit applies.
 	Spend *TaskSpend `json:"spend,omitempty"`
@@ -806,6 +814,8 @@ type TaskSummary struct {
 	PendingSecretRequests int               `json:"pending_secret_requests,omitempty"`
 	// PendingSandboxQuestions is TaskView.PendingSandboxQuestions.
 	PendingSandboxQuestions int `json:"pending_sandbox_questions,omitempty"`
+	// SandboxState is TaskView.SandboxState.
+	SandboxState string `json:"sandbox_state,omitempty"`
 }
 
 // TaskSummaryOf converts a stored task to its list row, dropping the heavy
@@ -2035,6 +2045,8 @@ type DashboardRun struct {
 	// the run predates permission modes, so the board can mark the runs that
 	// work unconfined (Full auto).
 	PermissionMode PermissionMode `json:"permission_mode,omitempty"`
+	// SandboxState is where the run works, as TaskView.SandboxState.
+	SandboxState string `json:"sandbox_state,omitempty"`
 }
 
 // Dashboard is the single overview payload.
@@ -2261,6 +2273,9 @@ type Project struct {
 	// the instructions and skills of the person Delta Agent runs as. Only an
 	// admin switches it, by a route of its own.
 	SandboxPersonal bool `json:"sandbox_personal"`
+	// SandboxException is set when an admin has the project run outside the
+	// sandbox, with why. Only a move writes it (SandboxPlan).
+	SandboxException *SandboxException `json:"sandbox_exception,omitempty"`
 	// Git reports that the folder is a git checkout with a commit, so a new
 	// task there runs in its own worktree by default. API responses fill it
 	// from the folder each time (absent means no); it is never stored.

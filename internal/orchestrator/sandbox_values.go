@@ -51,7 +51,8 @@ type SandboxInput struct {
 }
 
 // SandboxProjectInput is the PUT /api/projects/{id}/sandbox payload. Absent
-// fields keep their value.
+// fields keep their value. Enabled is refused: the switch is a move, which an
+// admin sees before it is made (MoveProjectSandbox).
 type SandboxProjectInput struct {
 	Enabled *bool     `json:"enabled"`
 	Hosts   *[]string `json:"hosts"`
@@ -262,9 +263,15 @@ func normalizeSandboxMemory(s string, maximum model.SandboxMaximum) (string, err
 	return s, nil
 }
 
-// UpdateProjectSandbox changes a project's switch, hosts, limits and network.
-// Only a person does (the route is a human gate). It holds for new runs.
+// UpdateProjectSandbox changes a project's hosts, limits and network. Only a
+// person does (the route is a human gate). It holds for new runs.
 func (o *Orchestrator) UpdateProjectSandbox(ctx context.Context, id string, in SandboxProjectInput) (*model.Project, error) {
+	if in.Enabled != nil {
+		return nil, fmt.Errorf("%w: enabled cannot be set here: preview the move with GET /api/projects/{id}/sandbox/move and make it with POST", ErrInvalid)
+	}
+	// A move writes the hosts too.
+	o.protectedBranches.Lock()
+	defer o.protectedBranches.Unlock()
 	p, err := o.st.GetProject(ctx, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, fmt.Errorf("%w: project %s", ErrNotFound, id)
@@ -303,9 +310,6 @@ func (o *Orchestrator) UpdateProjectSandbox(ctx context.Context, id string, in S
 		o.log.Info("project sandbox settings changed", "project", id, "hosts", len(next.Hosts),
 			"cpus", next.CPUs, "memory", next.Memory, "network", next.Network)
 	}
-	if in.Enabled != nil {
-		return o.SetProjectSandbox(ctx, id, *in.Enabled)
-	}
 	return o.GetProject(ctx, id)
 }
 
@@ -323,7 +327,7 @@ func (o *Orchestrator) ProjectSandbox(ctx context.Context, id string) (*model.Sa
 		return model.SandboxSettings{Hosts: v.Hosts, CPUs: v.Limits.CPUs, Memory: v.Limits.MemoryMax, Network: v.Network}
 	}
 	return &model.SandboxView{
-		Enabled: p.Sandbox, Settings: p.SandboxSettings, Maximum: sandboxMaximum(cfg),
+		Enabled: p.Sandbox, State: p.SandboxState(), Exception: p.SandboxException, Settings: p.SandboxSettings, Maximum: sandboxMaximum(cfg),
 		Server:    show(combineSandbox(cfg, model.SandboxSettings{}, nil)),
 		Effective: show(combineSandbox(cfg, p.SandboxSettings, nil)),
 	}, nil

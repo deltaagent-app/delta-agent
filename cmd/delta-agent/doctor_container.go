@@ -16,20 +16,11 @@ import (
 	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/health"
 	"deltaagent.app/delta-agent/internal/i18n"
+	"deltaagent.app/delta-agent/internal/orchestrator"
 )
 
 // The container checks the server words.
 var (
-	msgEngineTitle = i18n.Define("server.health.container.engine.title", "Container engine",
-		"Settings › Health: the title of the check of Docker or Podman, which run task containers.")
-	msgEngineMissing = i18n.Define("server.health.container.engine.missing", "no container engine answers",
-		"Settings › Health: a check's finding, in lower case like the other findings.")
-	msgEngineMissingExplain = i18n.Define("server.health.container.engine.missing.explain",
-		"[container] is on, so every task runs in a container: none can start until Docker or Podman answers.",
-		"Settings › Health: what a missing container engine means. [container] is a config.toml section: keep it.")
-	msgEngineMissingFix = i18n.Define("server.health.container.engine.missing.fix",
-		"Install and start Docker or Podman, or turn [container] off in config.toml",
-		"Settings › Health: a fix. [container] and config.toml are a setting and a file: keep them.")
 	msgEngineOK = i18n.Define("server.health.container.engine.ok",
 		"container runtime {engine} at {binary} ({mode, select, "+
 			"podmanRootless {rootless; agents run as uid {uid} (keep-id)} "+
@@ -163,14 +154,10 @@ func checkContainer(ctx context.Context, env checkEnv, rep health.Reporter) {
 	defer cancel()
 	rt, err := container.Find(cctx, cc.Runtime)
 	if err != nil {
-		c := containerCheck("engine", health.Fail, msgEngineTitle, msgEngineMissing, nil)
-		c.Explain, c.ExplainMsg = msgEngineMissingExplain.Say(nil)
-		c.Detail = err.Error()
-		c.Fix = health.NewFix(msgEngineMissingFix, nil).WithCommand("docker info")
-		rep.Check(c)
+		rep.Check(orchestrator.ContainerEngineMissing(err))
 		return
 	}
-	rep.Check(containerCheck("engine", health.OK, msgEngineTitle, msgEngineOK, containerEngineArgs(rt)))
+	rep.Check(containerCheck("engine", health.OK, orchestrator.ContainerEngineTitle, msgEngineOK, containerEngineArgs(rt)))
 	for _, c := range containerNetworkChecks(cfg, rt) {
 		rep.Check(c)
 	}

@@ -123,11 +123,11 @@ var msgSandboxPermissions = i18n.Define("server.status.sandboxPermissions",
 	"Permissions: {mode, select, "+
 		"read_only {Read only. Works in a sandbox where the workspace cannot be changed and only the agent’s model can be reached.} "+
 		"ask {Ask first. Works in its sandbox; you are asked about a new host, a push or a secret that asks.} "+
-		"sandbox {Sandboxed. Works in its sandbox; anything outside it is refused, never asked.} "+
+		"sandbox {Unattended. Works in its sandbox; anything outside it is refused, never asked.} "+
 		"full {Full auto. Works in its sandbox and reaches the internet without asking.} "+
 		"other {{mode}}}",
 	"Status line in a task's conversation when a run starts in Delta Agent's sandbox: the permission mode's label and what the sandbox lets the agent do. "+
-		"Each branch is a mode; keep the labels as the permission-mode field words them.")
+		"Each branch is a mode; keep the labels as the permission-mode field words them for a project in the sandbox.")
 
 // runPermissionStatus is the conversation line about the mode run starts in.
 // ok is false for a run with the CLI's own settings, which needs none.

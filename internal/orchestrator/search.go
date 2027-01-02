@@ -85,6 +85,8 @@ func (o *Orchestrator) Search(ctx context.Context, projectID, query string, limi
 		view.Profile = summaries[h.Task.ProfileID]
 		view.QueuePosition = positions[h.Task.ID]
 		view.Warning, view.WarningMsgs = o.taskWarnings(ctx, h.Task)
+		run, _ := o.st.LatestRun(ctx, h.Task.ID)
+		view.SandboxState, _ = o.taskSandboxState(ctx, h.Task, run)
 		view.Usage = taskUsageSummaryOf(usages[h.Task.ID], nil)
 		out.Tasks = append(out.Tasks, view)
 	}

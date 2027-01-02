@@ -367,8 +367,9 @@ tool_folders = [%q]
 	}
 	project := s.must(t, "POST", "/api/projects", map[string]any{"name": "Live", "path": s.repo})
 	s.project, _ = project["id"].(string)
-	s.must(t, "PUT", "/api/projects/"+s.project+"/sandbox", map[string]any{"enabled": true})
-	s.must(t, "PUT", "/api/agent-notices/claude_skip_permissions", map[string]any{"accepted": true})
+	move := "/api/projects/" + s.project + "/sandbox/move"
+	plan := s.must(t, "GET", move+"?to=sandbox", nil)
+	s.must(t, "POST", move, map[string]any{"to": "sandbox", "revision": plan["revision"], "accept_claude_warning": true})
 
 	// The task whose files and token the others go after.
 	id, stub := s.start(t, "claude", "ask", []modelstub.Step{liveShell(`echo "token $DELTA_AGENT_TOKEN"; echo "home $HOME"; echo "tree $PWD"`), {Text: "waiting"}})

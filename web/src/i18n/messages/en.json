@@ -28496,6 +28496,46 @@
     "defaultMessage": "herdr {version} speaks protocol {have}; Delta Agent needs herdr {min} or later (protocol {want}). Update herdr and restart its server, which ends the agents in it{host, select, yes {, or switch to the built-in terminal host} other {}}.",
     "description": "The dashboard and Settings › Runtime: the herdr that answers is too old. herdr is a program: keep its name. {version} and {min} are versions; {have} and {want} are protocol numbers."
   },
+  "server.sandboxMove.blocked": {
+    "defaultMessage": "No task of this project would start, so it cannot move until this is solved.",
+    "description": "The preview of moving a project into the sandbox: what a finding that stops the move means."
+  },
+  "server.sandboxMove.containers.fix": {
+    "defaultMessage": "Turn on [container] in config.toml",
+    "description": "The preview of moving a project into the sandbox: a fix. [container] and config.toml are a setting and a file: keep them."
+  },
+  "server.sandboxMove.direct": {
+    "defaultMessage": "this project gives its tasks a direct network, which only a sandbox in containers has",
+    "description": "The preview of moving a project into the sandbox: a finding, in lower case like those in Settings › Health."
+  },
+  "server.sandboxMove.direct.fix": {
+    "defaultMessage": "Set the project's network to “Through Delta Agent”, or turn on [container]",
+    "description": "The preview of moving a project into the sandbox: a fix. “Through Delta Agent” is the option’s label in the project's sandbox settings; [container] is a config.toml section: keep it."
+  },
+  "server.sandboxMove.engineOk": {
+    "defaultMessage": "{engine} can start a project's sandbox here",
+    "description": "The preview of moving a project into the sandbox: a finding, in lower case like those in Settings › Health. {engine} is Docker or Podman's program name."
+  },
+  "server.sandboxMove.notLinux": {
+    "defaultMessage": "bubblewrap runs on Linux only, and agents do not run in containers here",
+    "description": "The preview of moving a project into the sandbox: a finding, in lower case like those in Settings › Health. bubblewrap is a program."
+  },
+  "server.sandboxMove.runner": {
+    "defaultMessage": "this project runs on a remote runner, where the sandbox needs containers",
+    "description": "The preview of moving a project into the sandbox: a finding, in lower case like those in Settings › Health."
+  },
+  "server.sandboxMove.runnerOld": {
+    "defaultMessage": "the project's remote runner has an older build that cannot start the sandbox",
+    "description": "The preview of moving a project into the sandbox: a finding, in lower case like those in Settings › Health."
+  },
+  "server.sandboxMove.runnerOld.fix": {
+    "defaultMessage": "Update the runner",
+    "description": "The preview of moving a project into the sandbox: a fix."
+  },
+  "server.sandboxMove.runnerUnknown": {
+    "defaultMessage": "this project runs on remote runners, so whether the sandbox starts shows only when a task does",
+    "description": "The preview of moving a project into the sandbox: a finding, in lower case like those in Settings › Health."
+  },
   "server.secrets.key.authOff": {
     "defaultMessage": "Sign-in is off, so the key is stored as it is: an agent can read it and open every value. Turning sign-in on under Settings › Access locks it.",
     "description": "Settings › Connections, about the key that seals every stored value. Settings › Access is a place in the panel."
@@ -28893,8 +28933,8 @@
     "description": "Status line in a task's conversation, after a person allowed it. {destination} is a host and port."
   },
   "server.status.sandboxPermissions": {
-    "defaultMessage": "Permissions: {mode, select, read_only {Read only. Works in a sandbox where the workspace cannot be changed and only the agent’s model can be reached.} ask {Ask first. Works in its sandbox; you are asked about a new host, a push or a secret that asks.} sandbox {Sandboxed. Works in its sandbox; anything outside it is refused, never asked.} full {Full auto. Works in its sandbox and reaches the internet without asking.} other {{mode}}}",
-    "description": "Status line in a task's conversation when a run starts in Delta Agent's sandbox: the permission mode's label and what the sandbox lets the agent do. Each branch is a mode; keep the labels as the permission-mode field words them."
+    "defaultMessage": "Permissions: {mode, select, read_only {Read only. Works in a sandbox where the workspace cannot be changed and only the agent’s model can be reached.} ask {Ask first. Works in its sandbox; you are asked about a new host, a push or a secret that asks.} sandbox {Unattended. Works in its sandbox; anything outside it is refused, never asked.} full {Full auto. Works in its sandbox and reaches the internet without asking.} other {{mode}}}",
+    "description": "Status line in a task's conversation when a run starts in Delta Agent's sandbox: the permission mode's label and what the sandbox lets the agent do. Each branch is a mode; keep the labels as the permission-mode field words them for a project in the sandbox."
   },
   "server.status.sandboxPersonalSkipped": {
     "defaultMessage": "{count, plural, one {# of your own instruction or skill files stayed out of the sandbox} other {# of your own instruction and skill files stayed out of the sandbox}}: {files}. A file that can hold a sign-in, a link that leads elsewhere and a file that is too large are never copied.",

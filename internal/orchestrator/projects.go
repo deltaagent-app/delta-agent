@@ -391,6 +391,9 @@ func (o *Orchestrator) createProject(ctx context.Context, in ProjectInput, by pr
 	if err := applyProjectPermissions(&p, in); err != nil {
 		return nil, err
 	}
+	if newProjectsInSandbox {
+		startInSandbox(&p)
+	}
 	p.ContainerImageSource = model.ContainerImageAuto
 	if err := applyProjectContainerImage(&p, in); err != nil {
 		return nil, err
