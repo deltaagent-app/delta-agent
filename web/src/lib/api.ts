@@ -198,6 +198,11 @@ export interface Task {
   pending_sandbox_questions?: number;
   /** What the latest run's sandbox asked, newest first; task detail only. */
   sandbox_questions?: SandboxQuestion[];
+  /**
+   * Commits of the agent were kept apart from the task's branch, and nobody
+   * settled them yet: getKeptCommits has them. Task detail only.
+   */
+  kept_commits?: boolean;
   /** Spend since a person last replied, against the task limit; task detail
    * only, and only when a task limit applies. */
   spend?: TaskSpend;
@@ -3883,14 +3888,15 @@ export interface DiffFile {
   touched?: boolean;
 }
 
-export type DiffMode = "worktree" | "snapshot";
+export type DiffMode = "worktree" | "snapshot" | "commits";
 
 export interface DiffResult {
   /**
    * worktree: the isolated worktree against its base commit. snapshot: the
    * shared checkout against the snapshot taken when the task first started,
-   * so it also holds other tasks' and the human's edits since then. Absent on
-   * older servers, which only had worktree diffs.
+   * so it also holds other tasks' and the human's edits since then. commits:
+   * one commit against another. Absent on older servers, which only had
+   * worktree diffs.
    */
   mode?: DiffMode;
   /** Worktree base commit; empty in snapshot mode. */
@@ -7569,6 +7575,80 @@ export function getTaskDiff(id: string, signal?: AbortSignal): Promise<DiffResul
     undefined,
     signal,
   );
+}
+
+/** One commit in a list. */
+export interface CommitLine {
+  id: string;
+  subject: string;
+  author?: string;
+  at: string;
+}
+
+/** Why a commit was kept apart from the task's branch; empty for an earlier one. */
+export type KeptReason = "rewritten" | "diverged" | "in_use" | "elsewhere";
+
+/** A commit of the agent that is kept apart, compared with the task's branch. */
+export interface KeptCommit {
+  commit: string;
+  ref: string;
+  reason?: KeptReason | string;
+  /** The branch the agent committed on, when that was another one. */
+  branch?: string;
+  /** Nothing merges or publishes the task before a person settled it. */
+  waiting: boolean;
+  subject: string;
+  author?: string;
+  at: string;
+  /** What the branch gets when it is put on this commit, newest first; the lists are capped. */
+  gains: CommitLine[];
+  gain_count: number;
+  /** What is no longer on the branch then. */
+  loses: CommitLine[];
+  lose_count: number;
+  /** The branch was pushed with commits this one lacks: a next push is refused. */
+  push_refused?: boolean;
+}
+
+export interface KeptCommits {
+  /** The task's branch; absent for a detached HEAD. */
+  branch?: string;
+  /** The commit it is on. */
+  tip?: string;
+  /** Why the branch cannot be put on any of them: in_use, switched, no_branch or protected. */
+  refused?: string;
+  refused_by?: string;
+  commits: KeptCommit[];
+  /** The agent is at work: a person chooses after its turn. */
+  busy?: boolean;
+}
+
+/** The agent's commits that were kept apart from the task's branch, the waiting ones first. */
+export function getKeptCommits(id: string, signal?: AbortSignal): Promise<KeptCommits> {
+  return request<KeptCommits>("GET", `/api/tasks/${encodeURIComponent(id)}/kept-commits`, undefined, signal);
+}
+
+/** What changes on the branch, seen at tip, when it is put on a kept commit. */
+export function getKeptCommitDiff(id: string, commit: string, tip: string, signal?: AbortSignal): Promise<DiffResult> {
+  return request<DiffResult>(
+    "GET",
+    `/api/tasks/${encodeURIComponent(id)}/kept-commits/${encodeURIComponent(commit)}/diff?tip=${encodeURIComponent(tip)}`,
+    undefined,
+    signal,
+  );
+}
+
+/**
+ * Puts the task's branch on a kept commit, or drops the commit. branch and tip
+ * are what the person saw: 409 kept_commit_changed when either moved, with
+ * nothing changed. A human gate.
+ */
+export function settleKeptCommit(
+  id: string,
+  commit: string,
+  input: { action: "use" | "drop"; branch: string; tip: string },
+): Promise<Task> {
+  return request<Task>("POST", `/api/tasks/${encodeURIComponent(id)}/kept-commits/${encodeURIComponent(commit)}`, input);
 }
 
 /**

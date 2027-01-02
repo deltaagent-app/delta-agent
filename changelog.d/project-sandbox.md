@@ -11,7 +11,8 @@
   only reads Delta Agent. Full auto reaches public hosts, and a private address
   only when it is listed. In the other modes the agent commits on the task's own
   branch and can change nothing else in the repository; Delta Agent brings its
-  commits in after each turn and keeps a rewritten commit apart until you choose.
+  commits in after each turn and keeps a rewritten commit apart. On the task page
+  you compare it with the branch and then use it or drop it.
   Rules that are not enforced yet, such as the tools of a connection, are marked. The switch is
   off by default; on a runner it needs `[container]` and an up-to-date runner. See
   [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).

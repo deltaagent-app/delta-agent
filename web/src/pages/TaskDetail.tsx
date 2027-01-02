@@ -34,6 +34,7 @@ import { SwitchTaskDialog } from "../components/SwitchTaskDialog";
 import { FirstTaskGuide } from "../components/FirstTaskGuide";
 import { EmptyState } from "../components/EmptyState";
 import { AgentFinishNote } from "../components/AgentFinishNote";
+import { KeptCommitsNote } from "../components/KeptCommits";
 import { MergeNote, changeKeepOpen } from "../components/MergeNote";
 import { RubricReview, rubricProgress } from "../components/RubricReview";
 import { SandboxAsk } from "../components/SandboxQuestions";
@@ -695,6 +696,7 @@ export function TaskDetail({
               {!wide && task.rubric?.length ? (
                 <RubricReview task={task} onUpdated={setTask} variant="bar" />
               ) : null}
+              <KeptCommitsNote task={task} operates={operates} onChanged={setTask} />
               <SandboxAsk questions={pendingQuestions(task, operates)} onChanged={refresh} />
               {admin ? <SecretConsent requests={task.secret_requests} onChanged={refresh} /> : null}
               {!operates ? (

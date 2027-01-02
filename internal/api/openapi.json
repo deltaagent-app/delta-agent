@@ -554,6 +554,30 @@
         ],
         "type": "object"
       },
+      "CommitLine": {
+        "description": "CommitLine is one commit in a list.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "id",
+          "subject"
+        ],
+        "type": "object"
+      },
       "EffectivePreferences": {
         "description": "What a person's settings mean for work in one project with one agent.",
         "properties": {
@@ -615,6 +639,136 @@
           "families",
           "families_scope",
           "blocks"
+        ],
+        "type": "object"
+      },
+      "KeptCommit": {
+        "description": "KeptCommit is a commit that is kept apart, compared with the task's branch. Subject and author are the agent's own words.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "branch": {
+            "description": "The branch the agent made it on, for elsewhere.",
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "gain_count": {
+            "type": "integer"
+          },
+          "gains": {
+            "description": "The newest commits the branch gets with it, at most 30.",
+            "items": {
+              "$ref": "#/components/schemas/CommitLine"
+            },
+            "type": "array"
+          },
+          "lose_count": {
+            "type": "integer"
+          },
+          "loses": {
+            "description": "The newest commits that are no longer on the branch with it, at most 30.",
+            "items": {
+              "$ref": "#/components/schemas/CommitLine"
+            },
+            "type": "array"
+          },
+          "push_refused": {
+            "description": "The Git host had commits of the branch that are not in this one, so a push, which is never forced, is refused once the branch is here.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why it was kept apart: rewritten, diverged, elsewhere or in_use. Empty for one that no longer waits.",
+            "type": "string"
+          },
+          "ref": {
+            "description": "The Git ref that holds it.",
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "waiting": {
+            "description": "Nothing merges or publishes the task before a person settled it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "at",
+          "commit",
+          "gain_count",
+          "gains",
+          "lose_count",
+          "loses",
+          "reason",
+          "ref",
+          "subject",
+          "waiting"
+        ],
+        "type": "object"
+      },
+      "KeptCommitInput": {
+        "description": "KeptCommitInput is a person's choice, with the branch and its commit as they saw them.",
+        "properties": {
+          "action": {
+            "enum": [
+              "use",
+              "drop"
+            ],
+            "type": "string"
+          },
+          "branch": {
+            "description": "KeptCommits.branch",
+            "type": "string"
+          },
+          "tip": {
+            "description": "KeptCommits.tip",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "KeptCommits": {
+        "description": "KeptCommits are the commits of a task that are kept apart from its branch, those that wait for a person first.",
+        "properties": {
+          "branch": {
+            "description": "The task's branch, absent for a detached HEAD.",
+            "type": "string"
+          },
+          "busy": {
+            "description": "The agent is at work: a person chooses after its turn.",
+            "type": "boolean"
+          },
+          "commits": {
+            "items": {
+              "$ref": "#/components/schemas/KeptCommit"
+            },
+            "type": "array"
+          },
+          "refused": {
+            "description": "Why the branch cannot be put on any of them: in_use, switched, no_branch or protected. They can be dropped.",
+            "type": "string"
+          },
+          "refused_by": {
+            "description": "The folder that has the branch, for in_use, or the branch the task's folder is on, for switched.",
+            "type": "string"
+          },
+          "tip": {
+            "description": "The branch's commit.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "commits"
         ],
         "type": "object"
       },
@@ -8312,7 +8466,7 @@
             "type": "array"
           },
           "mode": {
-            "description": "Mode is worktree or snapshot.",
+            "description": "Mode is worktree, snapshot or commits.",
             "type": "string"
           },
           "patch": {
@@ -18674,6 +18828,10 @@
           "issue_id": {
             "description": "IssueID links the task to the work item it advances: an attempt started\nfrom the issue, or a follow-up or subtask of such a task. Empty for work\nthat belongs to no issue.",
             "type": "string"
+          },
+          "kept_commits": {
+            "description": "KeptCommits says that commits of the agent may be kept apart from the\ntask's branch: GET /api/tasks/{id}/kept-commits has those that still\nare. Detail response only.",
+            "type": "boolean"
           },
           "limit_stop": {
             "$ref": "#/components/schemas/LimitStop",
@@ -47784,6 +47942,292 @@
         ],
         "x-human-gate": true,
         "x-required-role": "operator"
+      }
+    },
+    "/api/tasks/{id}/kept-commits": {
+      "get": {
+        "description": "**Documented contract:** Returns: `KeptCommits`, the commits of the task's agent that are kept apart from its branch. It changes nothing.",
+        "operationId": "getTasksByIDKeptCommits",
+        "parameters": [
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeptCommits"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "List a task's kept commits",
+        "tags": [
+          "Tasks"
+        ],
+        "x-human-gate": false,
+        "x-required-role": "viewer"
+      }
+    },
+    "/api/tasks/{id}/kept-commits/{commit}": {
+      "post": {
+        "description": "**Documented contract:** Body: `{action, branch, tip}`, where `action` is `use` or `drop` and the others are what the person saw · Returns: `TaskView` (human gate; 409 `kept_commit_changed` when the commit or the branch changed, and then nothing is done)",
+        "operationId": "postTasksByIDKeptCommitsByCommit",
+        "parameters": [
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Full id of the kept commit.",
+            "in": "path",
+            "name": "commit",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeptCommitInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Use or drop a kept commit",
+        "tags": [
+          "Tasks"
+        ],
+        "x-human-gate": true,
+        "x-required-role": "operator"
+      }
+    },
+    "/api/tasks/{id}/kept-commits/{commit}/diff": {
+      "get": {
+        "description": "**Documented contract:** Query: `tip`, the branch's commit as `KeptCommits` gave it · Returns: `DiffResult` from that commit to the kept one, `mode` `commits` (409 `kept_commit_changed` when either changed)",
+        "operationId": "getTasksByIDKeptCommitsByCommitDiff",
+        "parameters": [
+          {
+            "description": "Resource id.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Full id of the kept commit.",
+            "in": "path",
+            "name": "commit",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The branch's commit as KeptCommits gave it.",
+            "in": "query",
+            "name": "tip",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiffResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Compare a kept commit with the task's branch",
+        "tags": [
+          "Tasks"
+        ],
+        "x-human-gate": false,
+        "x-required-role": "viewer"
       }
     },
     "/api/tasks/{id}/keys": {

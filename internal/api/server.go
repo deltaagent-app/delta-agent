@@ -381,6 +381,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/tasks/{id}/screen-capture", s.handleScreenCapture)
 	s.mux.HandleFunc("POST /api/tasks/{id}/terminal/size", s.handleTerminalSize)
 	s.mux.HandleFunc("GET /api/tasks/{id}/diff", s.handleTaskDiff)
+	s.mux.HandleFunc("GET /api/tasks/{id}/kept-commits", s.handleKeptCommits)
+	s.mux.HandleFunc("GET /api/tasks/{id}/kept-commits/{commit}/diff", s.handleKeptCommitDiff)
+	s.mux.HandleFunc("POST /api/tasks/{id}/kept-commits/{commit}", s.handleSettleKeptCommit)
 	s.mux.HandleFunc("GET /api/tasks/{id}/branch", s.handleTaskBranch)
 	s.mux.HandleFunc("POST /api/tasks/{id}/merge", s.handleMerge)
 	s.mux.HandleFunc("POST /api/tasks/{id}/cleanup", s.handleCleanup)
@@ -789,6 +792,8 @@ func errorStatus(err error) (string, int) {
 		code, status = "secret_unreadable", http.StatusConflict
 	case errors.Is(err, orchestrator.ErrSecretsLocked):
 		code, status = "secrets_locked", http.StatusServiceUnavailable
+	case errors.Is(err, orchestrator.ErrKeptCommitChanged):
+		code, status = "kept_commit_changed", http.StatusConflict
 	case errors.Is(err, orchestrator.ErrCheckoutBusy):
 		code, status = "checkout_busy", http.StatusConflict
 	case errors.Is(err, worktree.ErrSignInNoAnswer):

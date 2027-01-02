@@ -35,7 +35,7 @@ func pushingTask(t *testing.T, mode string, change func(*sandboxLaunch, *model.T
 	if l.task.Status == model.TaskFailed {
 		t.Fatalf("start failed: %s", l.task.Error)
 	}
-	settle(t, l.o, l.task.ID, model.TaskRunning)
+	firstTurn(t, l.o, l.task.ID)
 	return l, taskAgent{l.dataDir, l.task.ID, l.repo, l.run.WorktreePath}, host
 }
 

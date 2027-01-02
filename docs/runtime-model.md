@@ -578,8 +578,20 @@ keeps the short invariants; this is the full text they summarise.
     branch is checked out in another place) is kept at
     `refs/delta-agent/kept/<task>/<commit>` and told once (`commits.aside` and a
     line in the conversation). `settledCommits` then refuses merge, push,
-    request, move and every automatic done until a person used it or deleted
-    the ref; a person's own done goes through. Kept refs outlive the task.
+    request, move and every automatic done until a person settled it; a
+    person's own done goes through.
+  - **Settling a kept commit** (`kept_commits.go`, `gitguard/kept.go`; on a
+    runner with `git-kept-1`) is a human gate, and refused while the agent is at
+    work. The person names the commit, the branch and its tip as they saw them;
+    if one moved, `ErrKeptMoved` and nothing changes. Using it moves the task's
+    branch, and no other, by the same compare-and-swap, and leaves the files;
+    never a protected branch or one checked out elsewhere. Dropping it deletes
+    the ref. The agent's folder follows at the next `Offer` (`taskState.Given`,
+    or `Rejoin` after a commit beside the branch), so the next turn does not keep
+    the same commit again. Nothing is pushed or forced.
+  - **Kept refs are never cleaned up**, by retention neither: no person has
+    looked at them. They outlive the folder, the done and the task; a person
+    settles them on the task page, or with git once the task is deleted.
   - **Borrowed objects stay.** `refs/delta-agent/tasks/<task>/` names what the
     folder builds on, so `git gc` keeps it. Done, cleanup, deletion and
     retention take once more and remove the folder and these refs; a folder

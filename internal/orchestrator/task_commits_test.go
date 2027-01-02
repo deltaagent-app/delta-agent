@@ -70,6 +70,16 @@ func settle(t *testing.T, o *Orchestrator, id string, status model.TaskStatus) {
 	o.branchRefreshWG.Wait()
 }
 
+// firstTurn waits until the launch has settled, which the idle fake agent does
+// at once, and then starts a turn: else that settle can end the turn of the
+// test before it committed anything.
+func firstTurn(t *testing.T, o *Orchestrator, id string) {
+	t.Helper()
+	waitUntil(t, "the launch did not settle", func() bool { return countTaskEvents(t, o, id, "turn.settled") > 0 })
+	o.branchRefreshWG.Wait()
+	settle(t, o, id, model.TaskRunning)
+}
+
 func countTaskEvents(t *testing.T, o *Orchestrator, id, kind string) int {
 	t.Helper()
 	events, err := o.st.ListEvents(context.Background(), id, 0)
@@ -98,7 +108,7 @@ func TestCommitsOfASandboxedTask(t *testing.T) {
 	if strings.Contains(l.wrapper, "source="+filepath.Join(l.repo, ".git")+",") || !strings.Contains(l.wrapper, "source="+a.folder()+",target="+filepath.Join(l.repo, ".git")) {
 		t.Errorf("the repository's Git folder is mounted, or the task's is not:\n%s", l.wrapper)
 	}
-	settle(t, l.o, l.task.ID, model.TaskRunning)
+	firstTurn(t, l.o, l.task.ID)
 	one := a.commit(t, "new.txt", "one")
 	if repoGit(t, l.repo, "rev-parse", "HEAD") == one {
 		t.Fatal("the agent wrote in the repository")
@@ -134,7 +144,7 @@ func TestCommitsOfASandboxedTask(t *testing.T) {
 	}
 	said := 0
 	for _, m := range msgs {
-		if strings.Contains(m.Content, "git reset "+ref) {
+		if strings.Contains(m.Content, ref) {
 			said++
 		}
 	}

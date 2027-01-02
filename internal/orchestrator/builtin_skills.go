@@ -121,7 +121,8 @@ import (
 // to an agent kind, and profile_id starts nothing any more.
 // Version 62 gates keeping a task open after its merge.
 // Version 64 gates answering what a sandboxed task asks.
-const builtinSkillVersion = 64
+// Version 65 gates using or dropping a commit that was kept apart.
+const builtinSkillVersion = 65
 
 // Groups the seeded skills are listed under. Migration 0038 backfills them
 // onto existing rows, edited or not.
@@ -643,6 +644,8 @@ func platformBuiltinSkills() []model.Skill {
 				"  dialogs, merging, opening pull or merge requests, handing a subtask's outcome",
 				"  back, moving a task to another machine and switching a task that hit a usage",
 				"  limit to another subscription are the human's decisions.",
+				"- POST /api/tasks/{id}/kept-commits/{commit}. A commit that was kept apart from",
+				"  its branch is used or dropped by the human.",
 				"- PUT /api/tasks/{id}/keep-open. Whether a task stays open after its merge is",
 				"  the human's choice, and so is a project's close_merged_tasks.",
 				"- POST /api/tasks/{id}/terminal/size, on any task including your own. A",
