@@ -7842,7 +7842,7 @@
   },
   "agentWaiting.sandbox.line": {
     "defaultMessage": "Asks for something outside its sandbox",
-    "description": "One line for a closed request in a chat: the task's agent wants to reach a new host or to push its branch."
+    "description": "One line for a closed request in a chat: the task's agent wants something from outside its sandbox, such as a new host, a push or a tool."
   },
   "agentWaiting.secret.line": {
     "defaultMessage": "Asks to read a secret",
@@ -12386,6 +12386,10 @@
   },
   "credentials.connections.projectIntro": {
     "defaultMessage": "Defined once for this instance and shared with every project or only some; who gets each one is set in <link>Settings</link>. {project} uses each enabled connection shared with it unless you switch it off here. MCP servers load into the agent at launch; an API connection puts its variables in the agent’s shell. Changes reach runs started afterwards."
+  },
+  "credentials.connections.projectIntroSandbox": {
+    "defaultMessage": "Defined once for this instance and shared with every project or only some; who gets each one is set in <link>Settings</link>. {project} uses each enabled connection shared with it unless you switch it off here. Its tasks run in a sandbox: the agent calls a tool through Delta Agent, which keeps the token and holds each tool to its setting here.",
+    "description": "Above the connections of a project whose tasks run in a sandbox."
   },
   "credentials.connections.tag": {
     "defaultMessage": "instance-wide",

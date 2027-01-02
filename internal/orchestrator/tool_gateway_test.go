@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"deltaagent.app/delta-agent/internal/container"
+	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/mcp"
 	"deltaagent.app/delta-agent/internal/mcp/mcptest"
 	"deltaagent.app/delta-agent/internal/model"
@@ -609,7 +610,7 @@ func TestGitSignInStaysOut(t *testing.T) {
 			if _, err := l.o.RequestTaskConnection(context.Background(), AgentCaller(l.task.ID), l.task.ID, "forge", "r"); !errors.Is(err, ErrHumanGate) {
 				t.Errorf("request: %v", err)
 			}
-			if list, err := l.o.ConnectionTools(context.Background(), l.task.ProjectID, c.ID); err != nil || !strings.Contains(list.Unavailable, "Git host") {
+			if list, err := l.o.ConnectionTools(context.Background(), l.task.ProjectID, c.ID); err != nil || !strings.Contains(list.Unavailable, "Git host") || list.UnavailableCode != "git_sign_in" {
 				t.Errorf("the settings say %+v, %v", list, err)
 			}
 		})
@@ -628,7 +629,7 @@ func TestBrowserSignInIsNotAvailable(t *testing.T) {
 			}
 			found++
 			c := model.Connection{Kind: model.ConnectionMCP, Template: tpl.ID, Transport: m.Transport, URL: m.URL}
-			if why := o.sandboxUnavailable(context.Background(), "", c); !strings.Contains(why, "browser") {
+			if why := o.sandboxUnavailable(context.Background(), "", c); !strings.Contains(why, "browser") || unavailableCode(why) != "browser_sign_in" {
 				t.Errorf("%s: %q", tpl.ID, why)
 			}
 			c.HeaderKeys = []string{"Authorization"}
@@ -718,5 +719,19 @@ func TestOldRunnerGetsNoConnections(t *testing.T) {
 		if (recipe.Tools.Now == model.SandboxAllowedAsk) != loads || (len(rc.loaded) == 1) != loads || (len(rc.args) > 0) != loads {
 			t.Errorf("%s: tools %+v, loaded %v, skipped %+v", runner, recipe.Tools, rc.loaded, rc.skipped)
 		}
+	}
+}
+
+// Offline mode holds for the calls that Delta Agent makes for a task, also on a
+// connection that is open already.
+func TestToolCallsOffline(t *testing.T) {
+	srv := mcptest.New(t, "tok-of-notes", mcptest.Tool{Name: "look", Description: "d", Result: "done"})
+	l, conn := connectedTask(t, "claude", model.PermissionFull, srv, 0)
+	wantText(t, "online", l.call(t, conn.ID, "look"), "done")
+	setConfig(l.o, func(c *config.Config) { c.Network.Offline = true })
+	before := len(srv.Calls())
+	wantText(t, "offline", l.call(t, conn.ID, "look"), "offline")
+	if n := len(srv.Calls()); n != before {
+		t.Errorf("the server got %d calls while offline", n-before)
 	}
 }

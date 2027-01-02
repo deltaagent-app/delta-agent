@@ -614,7 +614,7 @@ export function ConnectionsPanel({
       />
       {project ? (
         <p className="connections-panel__line">
-          {tRich("credentials.connections.projectIntro", {
+          {tRich(project.sandbox ? "credentials.connections.projectIntroSandbox" : "credentials.connections.projectIntro", {
             project: project.name,
             link: (chunks) => <Link to={SETTINGS_CONNECTIONS}>{chunks}</Link>,
           })}
