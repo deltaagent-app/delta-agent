@@ -17,6 +17,7 @@ import (
 
 	"deltaagent.app/delta-agent/internal/agentproc"
 	"deltaagent.app/delta-agent/internal/config"
+	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/sandbox"
 )
@@ -211,20 +212,43 @@ func (l *toolLimit) watch(report io.ReadCloser) {
 // why is the reason that the kernel ended the program, nil when it did not.
 // exit is how the program ended, and told whether Delta Agent had signalled it.
 func (l *toolLimit) why(exit error, told bool) error {
+	if l == nil {
+		return nil // limits are off
+	}
 	l.cancel()
 	<-l.watched
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	limit := fmt.Sprintf("its limit of %s ([task_scope] memory_max)", l.max)
 	var status *exec.ExitError
 	switch {
 	case l.seen.Limit > 0 && l.seen.Kills > 0:
-		return &toolOOM{"its program was stopped because it used more memory than " + limit}
+		return overToolLimit(l.max)
 	case l.seen.Kills > 0:
-		return &toolOOM{"the system stopped its program because this machine ran out of memory"}
+		return machineOutOfMemory()
 	case !told && errors.As(exit, &status) && status.String() == "signal: killed":
 		// The scope was gone before its counts were read.
-		return &toolOOM{"the system stopped its program, most likely because it used more memory than " + limit}
+		return likelyOverToolLimit(l.max)
+	}
+	return nil
+}
+
+// containerToolWhy is why for a program in the container name, which has ended
+// and is still there. limit is its memory limit, "" for none. The engine does
+// not tell the limit from a machine without memory.
+func (o *Orchestrator) containerToolWhy(rt container.Runtime, name, limit string, exit error, told bool) error {
+	killed, err := container.OOMKilled(context.Background(), rt, name)
+	if err != nil {
+		o.log.Debug("mcp program: read how its container ended", "container", name, "err", err)
+	}
+	var status *exec.ExitError
+	switch {
+	case killed && limit != "":
+		return overToolLimit(limit)
+	case killed:
+		return machineOutOfMemory()
+	case limit != "" && !told && (err != nil || rt.Name == container.Podman) && errors.As(exit, &status) && status.ExitCode() == 128+9:
+		// Podman did not see it in time.
+		return likelyOverToolLimit(limit)
 	}
 	return nil
 }
@@ -234,7 +258,23 @@ type toolOOM struct{ text string }
 
 func (e *toolOOM) Error() string { return e.text }
 
-// A program in bubblewrap that fails starts again with the next call, but not
+func overToolLimit(limit string) *toolOOM {
+	return &toolOOM{"its program was stopped because it used more memory than " + toolLimitWords(limit)}
+}
+
+func likelyOverToolLimit(limit string) *toolOOM {
+	return &toolOOM{"the system stopped its program, most likely because it used more memory than " + toolLimitWords(limit)}
+}
+
+func machineOutOfMemory() *toolOOM {
+	return &toolOOM{"the system stopped its program because this machine ran out of memory"}
+}
+
+func toolLimitWords(limit string) string {
+	return fmt.Sprintf("its limit of %s ([task_scope] memory_max)", limit)
+}
+
+// A program that fails starts again with the next call, but not
 // in a tight loop: from the second failure in a row on it has to wait, longer
 // each time. One that ran for toolHoldForget before it failed starts anew.
 var toolHolds = []time.Duration{0, 10 * time.Second, 30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute}

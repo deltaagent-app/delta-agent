@@ -290,7 +290,7 @@ func (o *Orchestrator) link(ctx context.Context, runID, projectID string, c mode
 			gone := g.links[key] != l
 			if l.err != nil && !gone {
 				delete(g.links, key)
-				if l.program != nil && l.program.boxed {
+				if l.program != nil {
 					l.err = stoppedFor(l.err, o.failedProgramLocked(key, l, time.Now()))
 				}
 			}
@@ -317,8 +317,8 @@ func (o *Orchestrator) link(ctx context.Context, runID, projectID string, c mode
 // dropLink forgets a link that broke with err: the next request opens another.
 // It returns why it broke.
 func (o *Orchestrator) dropLink(runID string, l *toolLink, err error) error {
-	key, boxed := linkKey{runID, l.conn.ID}, l.program != nil && l.program.boxed
-	if boxed {
+	key, program := linkKey{runID, l.conn.ID}, l.program != nil
+	if program {
 		// How it ended is known before another one may start.
 		err = l.ended(err)
 	}
@@ -328,7 +328,7 @@ func (o *Orchestrator) dropLink(runID string, l *toolLink, err error) error {
 	if g.links[key] == l {
 		delete(g.links, key)
 		var oom *toolOOM
-		if boxed && (errors.As(err, &oom) || errors.Is(err, mcp.ErrClosed)) {
+		if program && (errors.As(err, &oom) || errors.Is(err, mcp.ErrClosed)) {
 			wait = o.failedProgramLocked(key, l, time.Now())
 		}
 	} else if h := g.holds[key]; h != nil {

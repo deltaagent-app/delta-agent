@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	"deltaagent.app/delta-agent/internal/agentproc"
 	"deltaagent.app/delta-agent/internal/checkrun"
 	"deltaagent.app/delta-agent/internal/config"
+	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/mcp/mcptest"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/sandbox"
@@ -78,6 +80,127 @@ func TestLiveToolMemoryOwnCgroup(t *testing.T) {
 	liveToolMemory(t, boundCgroup)
 }
 
+// TestLiveToolMemoryContainer is the same in containers: once the program
+// itself takes the memory, and once a child of it, after which the program
+// would not answer for a minute.
+//
+//	CONTAINER_LIVE=docker CONTAINER_LIVE_IMAGE=debian:bookworm-slim go test -v -run TestLiveToolMemoryContainer ./internal/orchestrator
+func TestLiveToolMemoryContainer(t *testing.T) {
+	engine := os.Getenv("CONTAINER_LIVE")
+	if engine == "" {
+		t.Skip("set CONTAINER_LIVE=docker or podman to let programs in containers run into their memory limit")
+	}
+	l := newLiveTools(t, engine)
+	if engine == container.Podman {
+		// Its images are in this test's home, owned by ids that only it may remove.
+		storage := filepath.Join(os.Getenv("HOME"), ".local", "share", "containers")
+		// The mount point itself is busy until the command ends; TempDir takes it.
+		t.Cleanup(func() { _ = exec.Command(engine, "unshare", "rm", "-rf", storage).Run() })
+	}
+	o, calm := l.o, l.conns[1]
+	ctx := context.Background()
+	rt, err := o.containerRuntime(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	containers := func() []string {
+		names, err := container.Names(ctx, rt, containerLabelInstance+"="+containerInstance(l.dataDir))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return names
+	}
+	add := func(name, before, probe string) *model.Connection {
+		command, args := mcptest.Program(probe)
+		const at = `*'"tools/call"'*) `
+		if args[1] = strings.Replace(args[1], at, at+before, 1); !strings.Contains(args[1], at+before) {
+			t.Fatal("the test program has no place for a call")
+		}
+		c := mustCreateConnection(t, o, ConnectionInput{Name: &name, Kind: ptr("mcp"), Transport: ptr("stdio"), Command: &command, Args: &args})
+		decideTools(t, o, l.project, c.ID, ToolSettingInput{Tool: "peek", Setting: model.ToolAllow})
+		return c
+	}
+	eats := `[ -e "$HOME/` + liveToolEat + `" ] && `
+	itself := add("itself", eats+"exec tail /dev/zero; ", "echo "+liveToolCall)
+	child := add("child", "", eats+"{ tail /dev/zero; sleep 60; }; echo "+liveToolCall)
+	if got := l.task.call(t, calm.ID, "peek"); !strings.Contains(got, liveToolCall) {
+		t.Fatal(got)
+	}
+	calmContainer := containers()
+	if len(calmContainer) != 1 {
+		t.Fatalf("containers: %v", calmContainer)
+	}
+	for _, c := range []*model.Connection{itself, child} {
+		t.Run(c.Name, func(t *testing.T) {
+			if got := l.task.call(t, c.ID, "peek"); !strings.Contains(got, liveToolCall) {
+				t.Fatal(got)
+			}
+			l.eat(t, c, true)
+			for i, again := range []string{"the next call starts it again", "it can start again in 10s"} {
+				began := time.Now()
+				got := l.task.call(t, c.ID, "peek")
+				took := time.Since(began).Round(time.Millisecond)
+				t.Logf("failure %d, after %s: %s", i+1, took, got)
+				for _, want := range []string{"used more memory than its limit of " + liveToolMax, again, `"isError":true`} {
+					if !strings.Contains(got, want) {
+						t.Errorf("failure %d: the agent does not read %q", i+1, want)
+					}
+				}
+				if took > 30*time.Second {
+					t.Errorf("failure %d took %s", i+1, took)
+				}
+				if left := containers(); !slices.Equal(left, calmContainer) {
+					t.Errorf("failure %d: containers %v, want only %v", i+1, left, calmContainer)
+				}
+			}
+			held := time.Now()
+			got := l.task.call(t, c.ID, "peek")
+			t.Logf("held: %s", got)
+			if !strings.Contains(got, "failed 2 times in a row") || time.Since(held) > 2*time.Second {
+				t.Errorf("third time, after %s: %s", time.Since(held), got)
+			}
+			said := 0
+			for _, m := range runStatusRows(t, o, "run_"+l.task.task.ID) {
+				if strings.Contains(m.Content, c.Name+" stopped working") {
+					t.Log(m.Content)
+					said++
+				}
+			}
+			if said != 1 {
+				t.Errorf("the conversation says it %d times", said)
+			}
+			l.eat(t, c, false)
+			time.Sleep(10 * time.Second)
+			if got = l.task.call(t, c.ID, "peek"); !strings.Contains(got, liveToolCall) {
+				t.Errorf("after the wait: %s", got)
+			}
+			l.closeLink(c)
+		})
+	}
+	if got := l.task.call(t, calm.ID, "peek"); !strings.Contains(got, liveToolCall) {
+		t.Errorf("the other program of the task: %s", got)
+	}
+	if now := containers(); !slices.Equal(now, calmContainer) {
+		t.Errorf("the other program started again: %v, was %v", now, calmContainer)
+	}
+	o.closeTools()
+	if left := containers(); len(left) > 0 {
+		t.Errorf("containers are left: %v", left)
+	}
+}
+
+// closeLink ends the program that the task has for c.
+func (l *liveTools) closeLink(c *model.Connection) {
+	g, key := &l.o.tools, linkKey{"run_" + l.task.task.ID, c.ID}
+	g.mu.Lock()
+	link := g.links[key]
+	delete(g.links, key)
+	g.mu.Unlock()
+	if link != nil {
+		link.close()
+	}
+}
+
 // liveTools are two tasks of a project with two programs.
 type liveTools struct {
 	o       *Orchestrator
@@ -89,11 +212,11 @@ type liveTools struct {
 	token   string
 }
 
-func newLiveTools(t *testing.T) *liveTools {
+func newLiveTools(t *testing.T, engine string) *liveTools {
 	t.Helper()
 	ctx := context.Background()
 	runtimeDir := os.Getenv("XDG_RUNTIME_DIR")
-	o, dataDir := liveServer(t, liveBubblewrap, func(c *config.Config) {
+	o, dataDir := liveServer(t, engine, func(c *config.Config) {
 		// A slice of its own: this test may itself run in a task's scope.
 		c.TaskScope.Enabled, c.TaskScope.Slice = boolp(true), "platform-test.slice"
 		c.TaskScope.MemoryHigh, c.TaskScope.MemoryMax, c.TaskScope.MemorySwapMax = "64M", liveToolMax, "1M"
@@ -160,7 +283,7 @@ func (l *liveTools) eat(t *testing.T, c *model.Connection, on bool) {
 }
 
 func liveToolMemory(t *testing.T, kind taskBoundKind) {
-	l := newLiveTools(t)
+	l := newLiveTools(t, liveBubblewrap)
 	o, greedy, calm := l.o, l.conns[0], l.conns[1]
 	if b, limited, err := o.toolBound(context.Background()); err != nil || !limited || b.kind != kind {
 		t.Fatalf("toolBound = %+v, %v, %v; want %s", b, limited, err, kind)
@@ -431,7 +554,7 @@ func TestLiveToolServer(t *testing.T) {
 	if os.Getenv("TOOL_MEMORY_LIVE") != "server" {
 		t.Skip("run by TestLiveToolMemory")
 	}
-	l := newLiveTools(t)
+	l := newLiveTools(t, liveBubblewrap)
 	if got := l.task.call(t, l.conns[0].ID, "peek"); !strings.Contains(got, liveToolCall) {
 		t.Fatal(got)
 	}

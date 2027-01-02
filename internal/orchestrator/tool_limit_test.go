@@ -15,6 +15,7 @@ import (
 
 	"deltaagent.app/delta-agent/internal/agentproc"
 	"deltaagent.app/delta-agent/internal/config"
+	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/model"
 )
 
@@ -178,6 +179,39 @@ func TestToolLimitWhy(t *testing.T) {
 	}
 }
 
+// In a container the engine says it, and Podman may have missed it.
+func TestContainerToolWhy(t *testing.T) {
+	o, _, _ := newPhase3Test(t, nil)
+	killed := exec.Command("sh", "-c", "exit 137").Run()
+	failed := exec.Command("sh", "-c", "exit 1").Run()
+	for name, c := range map[string]struct {
+		engine, says, limit string
+		exit                error
+		told                bool
+		want                string
+	}{
+		"at its limit":           {engine: container.Docker, says: "echo true", limit: "6G", exit: killed, want: "used more memory than its limit of 6G"},
+		"a process of it":        {engine: container.Docker, says: "echo true", limit: "6G", exit: failed, want: "used more memory than its limit of 6G"},
+		"no answer, then closed": {engine: container.Docker, says: "echo true", limit: "6G", exit: killed, told: true, want: "used more memory than its limit of 6G"},
+		"without a limit":        {engine: container.Docker, says: "echo true", exit: killed, want: "this machine ran out of memory"},
+		"Podman missed it":       {engine: container.Podman, says: "echo false", limit: "6G", exit: killed, want: "most likely"},
+		"container gone":         {engine: container.Docker, says: "exit 1", limit: "6G", exit: killed, want: "most likely"},
+		"killed by another":      {engine: container.Docker, says: "echo false", limit: "6G", exit: killed},
+		"killed by Delta Agent":  {engine: container.Podman, says: "echo false", limit: "6G", exit: killed, told: true},
+		"its own failure":        {engine: container.Podman, says: "echo false", limit: "6G", exit: failed},
+		"ended":                  {engine: container.Podman, says: "echo false", limit: "6G"},
+	} {
+		binary := filepath.Join(t.TempDir(), c.engine)
+		if err := os.WriteFile(binary, []byte("#!/bin/sh\n"+c.says+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		err := o.containerToolWhy(container.Runtime{Name: c.engine, Binary: binary}, "x", c.limit, c.exit, c.told)
+		if (err == nil) != (c.want == "") || err != nil && !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
+	}
+}
+
 // A program that fails again and again starts less and less often; one that
 // ran for a while, or whose connection changed, starts at once.
 func TestToolHolds(t *testing.T) {
@@ -185,7 +219,7 @@ func TestToolHolds(t *testing.T) {
 	g, now := &o.tools, time.Now()
 	g.sweeping = true // no sweep beside this test
 	key, conn := linkKey{"run_1", "con_1"}, model.Connection{ID: "con_1", Command: "a"}
-	link := &toolLink{conn: conn, program: &toolProgram{boxed: true, started: now}}
+	link := &toolLink{conn: conn, program: &toolProgram{started: now}}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if err := g.heldLocked(key, conn, now); err != nil {

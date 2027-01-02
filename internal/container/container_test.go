@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -382,6 +383,48 @@ func TestRemoveKillsAtOnce(t *testing.T) {
 	}
 	want := []string{"/usr/bin/podman rm -f --time 0 a b", "/usr/bin/docker rm -f a"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("calls = %q, want %q", got, want)
+	}
+}
+
+// A kept container is there to be asked how it ended, and its volumes go with
+// it, as with --rm.
+func TestKeptContainer(t *testing.T) {
+	for _, keep := range []bool{false, true} {
+		args, err := RunOptions(Runtime{Name: Docker}, Spec{Name: "a", Keep: keep})
+		if err != nil || slices.Contains(args, "--rm") == keep || !slices.Contains(args, "--init") {
+			t.Errorf("keep %v: %q, %v", keep, args, err)
+		}
+	}
+	old := output
+	t.Cleanup(func() { output = old })
+	var got []string
+	answer, failure := "true\n", error(nil)
+	output = func(_ context.Context, bin string, args ...string) ([]byte, error) {
+		got = append(got, bin+" "+strings.Join(args, " "))
+		return []byte(answer), failure
+	}
+	docker, podman := Runtime{Name: Docker, Binary: "docker"}, Runtime{Name: Podman, Binary: "podman"}
+	if killed, err := OOMKilled(t.Context(), docker, "a"); err != nil || !killed {
+		t.Errorf("OOMKilled = %v, %v", killed, err)
+	}
+	answer = "false\n"
+	if killed, err := OOMKilled(t.Context(), podman, "a"); err != nil || killed {
+		t.Errorf("OOMKilled = %v, %v", killed, err)
+	}
+	failure = errors.New("no such container")
+	if killed, err := OOMKilled(t.Context(), docker, "a"); err == nil || killed {
+		t.Errorf("OOMKilled of none = %v, %v", killed, err)
+	}
+	failure = nil
+	if err := errors.Join(RemoveKept(t.Context(), docker, "a"), RemoveKept(t.Context(), podman, "a")); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"docker container inspect --format {{.State.OOMKilled}} a", "podman container inspect --format {{.State.OOMKilled}} a",
+		"docker container inspect --format {{.State.OOMKilled}} a", "docker rm -f --volumes a", "podman rm -f --time 0 --volumes a",
+	}
+	if !slices.Equal(got, want) {
 		t.Errorf("calls = %q, want %q", got, want)
 	}
 }
