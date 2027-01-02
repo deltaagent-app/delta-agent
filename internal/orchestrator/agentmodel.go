@@ -338,10 +338,12 @@ func (o *Orchestrator) builtinLaunchArgs(ctx context.Context, task model.Task, r
 		// resume` takes the flag after the session id as well.
 		args = append(args, codexNoDaemonFlag)
 	}
-	if run.AgentKind == transcript.AgentAgy {
-		// Start every Antigravity CLI run in auto mode, fresh or resumed.
-		// Permission flags are appended later (runPermissionLaunch drops a
-		// duplicate --mode auto).
+	if run.AgentKind == transcript.AgentAgy && (run.PermissionMode != model.PermissionAsk || startsUnchecked(*run)) {
+		// Start an Antigravity CLI run in auto mode, fresh or resumed, unless
+		// it must ask first and no sandbox holds it to that: --mode wins over
+		// the mode's empty agentMode, and auto mode approves edits and safe
+		// commands itself. Permission flags are appended later
+		// (runPermissionLaunch drops a duplicate --mode auto).
 		args = append(args, agyModeFlag, agyAutoMode)
 	}
 	if coreInSystemPrompt(task, *run) {
@@ -552,19 +554,18 @@ func (o *Orchestrator) opencodePrivateAPIOn(ctx context.Context, h *host, runDir
 }
 
 // opencodeLoadedAPIAtOn is opencodeAPIAtOn once OpenCode has loaded location.
-// In a container or sandbox every command has a background service of its own, so one
-// private server there does both the waiting and the answering. It has the
-// variables of the providers Delta Agent holds a key for set to a
-// placeholder, as a run has them set to the key: a default model of such a
-// provider counts.
+//
+// One private server does both the waiting and the answering in a container
+// or sandbox, where every command has a background service of its own, and wherever Delta
+// Agent holds a provider's key. Only runs get that key, so the background
+// service would answer with another provider's model when the configured
+// default is one of that provider's. The private server has the held
+// providers' variables set to a placeholder, as a run has them set to the key.
 func (o *Orchestrator) opencodeLoadedAPIAtOn(ctx context.Context, h *host, runDir, location, op string) ([]byte, error) {
-	if !o.containerEnabled() && h.box == nil {
+	env := o.heldOpenCodeEnv(ctx)
+	if len(env) == 0 && !o.containerEnabled() && h.box == nil {
 		o.waitOpenCodeLocation(ctx, h, runDir, location)
 		return o.opencodeAPIAtOn(ctx, h, runDir, location, op)
-	}
-	var env []string
-	for _, p := range o.heldOpenCodeProviders(ctx) {
-		env = append(env, p.Env+"="+opencodeModelListPlaceholder)
 	}
 	out, err := o.opencodePrivateAPIOn(ctx, h, runDir, location, env, op)
 	if err != nil {
@@ -616,8 +617,8 @@ func checkOpenCodeAnswer(op, location string, out []byte) ([]byte, error) {
 // Like `opencode models`, it takes a folder as loaded once plugin.list names a
 // plugin. Older releases answer only when the folder is loaded; a release
 // without plugin.list, a failure and the end of the wait all let the caller's
-// own call go ahead, whose answer is checked. Where every call has a service
-// of its own, in a container, opencodePrivateScript waits instead.
+// own call go ahead, whose answer is checked. Where a private server answers
+// (opencodeLoadedAPIAtOn), opencodePrivateScript waits instead.
 func (o *Orchestrator) waitOpenCodeLocation(ctx context.Context, h *host, runDir, location string) {
 	// The wait starts after the first answer: that call may have had to start
 	// the service.
@@ -1450,11 +1451,10 @@ func (o *Orchestrator) codexModelsIn(ctx context.Context, h *host, home string) 
 // variants are its effort levels. Suggestions come from the agents' home and
 // the default comes from the requested location.
 //
-// OpenCode's background service lists a provider's models only while it is
-// signed in there, and a key Delta Agent holds reaches runs, not the service.
-// A provider Delta Agent holds a key for and the service lists nothing of is
-// therefore asked of a private server that has the provider's variable set to
-// a placeholder.
+// OpenCode lists a provider's models only while it is signed in there, which
+// opencodeLoadedAPIAtOn sees to for the providers Delta Agent holds a key for.
+// When nothing is listed, `opencode models` is asked, which prints ids only:
+// those models have no effort levels.
 func (o *Orchestrator) opencodeModels(ctx context.Context, h *host, location string) AgentModels {
 	var out AgentModels
 	home, err := o.agentHomeOn(ctx, h)
@@ -1473,32 +1473,11 @@ func (o *Orchestrator) opencodeModels(ctx context.Context, h *host, location str
 	}
 	listed, err := parseOpenCodeModelList(raw)
 	if err == nil && len(listed) == 0 {
-		listed, err = o.opencodeModelIDs(ctx, h, dir, nil)
+		listed, err = o.opencodeModelIDs(ctx, h, dir, o.heldOpenCodeEnv(ctx))
 	}
 	if err != nil {
 		out.Error = err.Error()
 		return out
-	}
-	seen := map[string]bool{}
-	for _, m := range listed {
-		seen[m.ProviderID] = true
-	}
-	var missing []string
-	for _, p := range o.heldOpenCodeProviders(ctx) {
-		if !seen[p.ID] {
-			missing = append(missing, p.Env+"="+opencodeModelListPlaceholder)
-		}
-	}
-	if len(missing) > 0 {
-		more, err := o.opencodeProviderModelList(ctx, h, dir, home, missing)
-		if err != nil {
-			out.Error = err.Error()
-		}
-		for _, m := range more {
-			if !seen[m.ProviderID] {
-				listed = append(listed, m)
-			}
-		}
 	}
 	allowed := opencodeModelProviders()
 	all := map[string]bool{}
@@ -1554,23 +1533,6 @@ func parseOpenCodeModelList(raw []byte) ([]opencodeListedModel, error) {
 		return nil, fmt.Errorf("parse opencode model list: %w", err)
 	}
 	return res.Data, nil
-}
-
-// opencodeProviderModelList lists OpenCode's models in a private server
-// whose environment holds env, placeholders for the providers' keys, at
-// location; runDir is as for runOpenCodeAPI. When the server lists nothing,
-// `opencode models` is asked, which prints ids only: those models have no
-// effort levels.
-func (o *Orchestrator) opencodeProviderModelList(ctx context.Context, h *host, runDir, location string, env []string) ([]opencodeListedModel, error) {
-	raw, err := o.opencodePrivateAPIOn(ctx, h, runDir, location, env, "model.list")
-	if err != nil {
-		return nil, err
-	}
-	listed, err := parseOpenCodeModelList(raw)
-	if err != nil || len(listed) > 0 {
-		return listed, err
-	}
-	return o.opencodeModelIDs(ctx, h, runDir, env)
 }
 
 // opencodeModelIDs lists the models `opencode models` prints in dir, from a

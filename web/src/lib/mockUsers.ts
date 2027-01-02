@@ -29,6 +29,7 @@ import type {
   UserToken,
 } from "./api";
 import type { MockResponse } from "./mock";
+import { BASE64URL, randomText } from "./mockRandom";
 import { validTimeZone as knownZone } from "./quietHours";
 
 export interface UsersMockDeps {
@@ -471,7 +472,7 @@ export function createUsersMock(deps: UsersMockDeps): UsersMock {
         const name = String(input.name ?? "").trim();
         if (!name) return fail(400, "invalid_input", "invalid input: name the token in 1 to 80 characters");
         const days = Number(input.expires_in_days ?? 0);
-        const secret = `plu_${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+        const secret = `plu_${randomText(BASE64URL, 43)}`;
         const created: CreatedUserToken = {
           id: deps.makeId("utk"),
           user_id: me.id,

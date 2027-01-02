@@ -859,6 +859,7 @@ export function Issues({
       <PanelTabs
         label={t("issues.tabs.label")}
         className="library-tabs issue-tabs"
+        data-tour="issues"
         size="lg"
         hasDivider
         value={tab}

@@ -81,11 +81,11 @@ func TestLiveDevcontainerImages(t *testing.T) {
 			spec.Mounts = append(spec.Mounts, Mount{Source: work})
 		}
 		if rt.NeedsPasswd() {
-			passwd, group, err := WritePasswd(t.TempDir(), home)
+			userFile, groupFile, err := WriteUserFiles(t.TempDir(), home)
 			if err != nil {
 				t.Fatal(err)
 			}
-			spec.Passwd, spec.Group = passwd, group
+			spec.UserFile, spec.GroupFile = userFile, groupFile
 		}
 		args, err := RunOptions(rt, spec)
 		if err != nil {

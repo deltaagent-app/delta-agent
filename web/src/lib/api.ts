@@ -642,6 +642,11 @@ export interface Run {
   /** The family agent_model was resolved from ("claude-opus,newest"). */
   agent_model_choice?: string;
   agent_session_id?: string;
+  /**
+   * How the server drives the agent: "app-server" for Codex over structured
+   * messages, which has no terminal app; absent for the agent's terminal app.
+   */
+  transport?: string;
   transcript_path?: string;
   /** The remote runner the run ran on; absent is this server's machine. */
   runner_id?: string;
@@ -1395,8 +1400,6 @@ export interface ModuleInfo {
   description: string;
   /** What switching it off changes for agents; absent when nothing. */
   agents?: string;
-  /** A new install starts with it on. */
-  starter?: boolean;
 }
 
 export interface ProjectInput {

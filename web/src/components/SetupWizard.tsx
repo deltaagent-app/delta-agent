@@ -34,6 +34,7 @@ import { useProject } from "../lib/project";
 import { useNavigate } from "../lib/router";
 import { moduleDescription, moduleLabel } from "../lib/modules";
 import { serverText, t, tRich } from "../i18n";
+import { formatDate } from "../lib/format";
 import {
   SETUP_STEPS,
   useSetup,
@@ -85,20 +86,44 @@ export function firstTaskBrief(): string {
  */
 export function SetupWizard(): ReactNode {
   const setup = useSetup();
-  const { activeProjects } = useProject();
+  const { projects, activeProjects, error: projectsError } = useProject();
   const navigate = useNavigate();
   const hasProject = activeProjects.length > 0;
+
+  // The first setup is the one that finds no project, not even an archived
+  // one. It stays the first once it made one, also across a reload.
+  const first = projects.length === 0 && !projectsError;
+  const { updateSetup } = setup;
+  useEffect(() => {
+    // The guide and tour this browser keeps may be of an earlier installation.
+    if (first) updateSetup({ initial: true, tour: undefined, guideTaskId: undefined });
+    // Only what the wizard finds decides, never the state itself: another tab
+    // that finishes setup starts the tour, while this one may still list no
+    // project. updateSetup is new on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [first]);
 
   const statusApi = useApi((signal) => getSetup(false, signal), []);
   const settingsApi = useApi((signal) => getSettings(signal), []);
   const [rechecking, setRechecking] = useState(false);
+  // One check at a time: coming back to the page by clicking its button asks
+  // for two, and both take the answer of the first.
+  const checkRef = useRef<Promise<SetupStatus> | null>(null);
+  const check = async () => {
+    checkRef.current ??= getSetup(true).finally(() => {
+      checkRef.current = null;
+    });
+    statusApi.setData(await checkRef.current);
+  };
   const recheck = async () => {
-    if (rechecking) return;
+    if (rechecking) return false;
     setRechecking(true);
     try {
-      statusApi.setData(await getSetup(true));
+      await check();
+      return true;
     } catch (error) {
       toast.error(t("setupWizard.error.recheck", { error: errorMessage(error) }));
+      return false;
     } finally {
       setRechecking(false);
     }
@@ -109,6 +134,26 @@ export function SetupWizard(): ReactNode {
     SETUP_STEPS.findIndex((step) => step.key === setup.step),
   );
   const step = SETUP_STEPS[index];
+
+  // Installing and signing in happen in a terminal, so coming back from it
+  // checks again. A check that fails keeps what the page shows.
+  const checkOnReturn = useRef<(() => void) | null>(null);
+  checkOnReturn.current =
+    (step.key === "agents" || step.key === "task") && statusApi.data?.agents.some(agentNeeds)
+      ? () => void check().catch(() => undefined)
+      : null;
+  useEffect(() => {
+    const onReturn = () => {
+      if (document.visibilityState === "visible") checkOnReturn.current?.();
+    };
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("focus", onReturn);
+    return () => {
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("focus", onReturn);
+    };
+  }, []);
+
   const go = (key: SetupStep) => setup.updateSetup({ step: key });
   const next = () => {
     const following = SETUP_STEPS[index + 1];
@@ -116,6 +161,8 @@ export function SetupWizard(): ReactNode {
   };
   const back = index > 0 ? () => go(SETUP_STEPS[index - 1].key) : undefined;
   const finish = (to = "/work") => {
+    // A toast of the last step would cover the tour's buttons.
+    toast.clear();
     setup.closeSetup();
     navigate(to, { replace: true });
   };
@@ -208,7 +255,8 @@ interface StepProps {
   status: SetupStatus | null;
   statusError: unknown;
   statusLoading: boolean;
-  recheck: () => Promise<void>;
+  /** Asks the CLIs again; false when that failed, which it has then said. */
+  recheck: () => Promise<boolean>;
   rechecking: boolean;
   settings: Settings | null;
   onSettings: (settings: Settings) => void;
@@ -343,6 +391,63 @@ function CheckAgain({ busy, onClick }: { busy: boolean; onClick: () => void }): 
   );
 }
 
+/** What a person still does in a terminal before tasks can use this CLI. */
+function agentNeeds(agent: SetupAgent): "install" | "sign_in" | null {
+  if (!agent.installed) return "install";
+  return agent.sign_in.state === "signed_in" ? null : "sign_in";
+}
+
+/**
+ * Check again beside the command it follows, with what the check found. It
+ * stays enabled while it checks, so it keeps the keyboard focus.
+ */
+function AgentCheck({
+  agent,
+  busy,
+  checkedAt,
+  onCheck,
+}: {
+  agent: SetupAgent;
+  busy: boolean;
+  checkedAt: string | undefined;
+  onCheck: () => Promise<boolean>;
+}): ReactNode {
+  const needs = agentNeeds(agent);
+  // What was missing when the button was pressed: the answer is about that.
+  const [asked, setAsked] = useState<"install" | "sign_in" | null>(null);
+  const [checking, setChecking] = useState(false);
+  const press = async () => {
+    if (checking || busy) return;
+    setChecking(true);
+    setAsked((await onCheck()) ? needs : null);
+    setChecking(false);
+  };
+  const time = formatDate(checkedAt, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return (
+    <div className="wizard-check">
+      <Button
+        label={t("setupWizard.agent.check", { agent: agent.label })}
+        variant="secondary"
+        size="sm"
+        icon={<Icon name="retry" size={13} />}
+        aria-busy={checking}
+        onClick={() => void press()}
+      >
+        {checking ? t("setupWizard.checkAgain.busy") : t("setupWizard.checkAgain.label")}
+      </Button>
+      <span className="wizard-check__result" role="status">
+        {checking || !asked || asked !== needs
+          ? null
+          : needs === "install"
+            ? t("setupWizard.agent.stillMissing", { time })
+            : agent.sign_in.state === "signed_out"
+              ? t("setupWizard.agent.stillSignedOut", { time })
+              : t("setupWizard.agent.stillUnknown", { time })}
+      </span>
+    </div>
+  );
+}
+
 function sameSet(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((value) => b.includes(value));
 }
@@ -425,6 +530,9 @@ function AgentsStep(props: StepProps): ReactNode {
               checked={chosen.includes(agent.kind)}
               disabled={saving || !editable}
               onChange={(on) => toggle(agent.kind, on)}
+              checking={rechecking}
+              checkedAt={status.checked_at}
+              onCheck={recheck}
             />
           ))}
         </ul>
@@ -485,13 +593,31 @@ function AgentRow({
   checked,
   disabled,
   onChange,
+  checking,
+  checkedAt,
+  onCheck,
 }: {
   agent: SetupAgent;
   checked: boolean;
   disabled: boolean;
   onChange: (checked: boolean) => void;
+  checking: boolean;
+  checkedAt: string | undefined;
+  onCheck: () => Promise<boolean>;
 }): ReactNode {
   const signIn = agent.sign_in;
+  const needs = agentNeeds(agent);
+  // Once nothing is missing the button goes; focus it held moves to the choice
+  // it opened up.
+  const rowRef = useRef<HTMLLIElement>(null);
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (needs || !pressed.current) return;
+    pressed.current = false;
+    if (document.activeElement === document.body) {
+      rowRef.current?.querySelector<HTMLInputElement>("input")?.focus();
+    }
+  }, [needs]);
   const signInDetail = signIn.detail
     ? serverText(signIn.detail_msg, signIn.detail).replace(/\.$/, "")
     : "";
@@ -502,7 +628,7 @@ function AgentRow({
     />
   );
   return (
-    <li className="wizard-agent" data-chosen={checked}>
+    <li className="wizard-agent" data-chosen={checked} ref={rowRef}>
       <div className="wizard-agent__head">
         <AgentBadge kind={agent.kind} label={agent.label} />
         {agent.path ? (
@@ -571,6 +697,17 @@ function AgentRow({
           )
         ) : null}
       </ul>
+      {needs ? (
+        <AgentCheck
+          agent={agent}
+          busy={checking}
+          checkedAt={checkedAt}
+          onCheck={() => {
+            pressed.current = true;
+            return onCheck();
+          }}
+        />
+      ) : null}
     </li>
   );
 }
@@ -1378,6 +1515,7 @@ function FirstTaskStep(props: StepProps): ReactNode {
         worktree: chosen ? chosen.worktree : false,
       });
       setup.updateSetup({ guideTaskId: task.id, guideHidden: false });
+      toast.clear();
       setup.closeSetup();
       navigate(`/tasks/${encodeURIComponent(task.id)}`);
     } catch (failure) {
@@ -1481,6 +1619,13 @@ function FirstTaskStep(props: StepProps): ReactNode {
               />
             ),
           })}
+          <AgentCheck
+            key={agent.kind}
+            agent={agent}
+            busy={rechecking}
+            checkedAt={status?.checked_at}
+            onCheck={recheck}
+          />
         </Caution>
       ) : null}
       {runtime && !runtime.health.ok ? (

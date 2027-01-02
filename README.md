@@ -13,13 +13,14 @@ in the EU: the agents send prompts, and the files they read, to the model
 provider you choose, and many of those are in the US.
 [Privacy](docs/privacy.md) says what goes where.
 
-> [!WARNING]
-> **This is an alpha.** Expect bugs, missing pieces and changes that break your
-> setup between versions. It runs coding agents that execute commands on your
-> machine, so try it on a project you can restore, keep backups, and do not
-> rely on it for important work yet. It comes without any warranty
-> ([EUPL-1.2](LICENSE)). It is in daily use on Linux; on macOS only the
-> automated tests have run, and WSL 2 is untested.
+> [!NOTE]
+> **This is an early version.** Below 1.0 a minor release may change the
+> configuration, the API or the database; its
+> [upgrade notes](CHANGELOG.md) say so. Agents execute commands on your
+> machine, so start on a project you can restore, and keep backups. It is in
+> daily use on Linux. macOS is covered by automated tests only, WSL 2 is
+> experimental, and Agent chat is a preview. It comes without any warranty
+> ([EUPL-1.2](LICENSE)).
 > [Tell us what breaks](https://github.com/deltaagent-app/delta-agent/issues).
 
 **[Try the demo in your browser](https://demo.deltaagent.app/)**: nothing to
@@ -44,7 +45,7 @@ agent or repository is touched.*
   started once it judges them done and their work is merged, and, with a switch of
   its own, their issues. Pick one model version, or a
   family that always starts on its newest.
-- **Agent chat.** Ask, brainstorm, analyse a file or draft a report in private
+- **Agent chat (preview).** Ask, brainstorm, analyse a file or draft a report in private
   threads, without a project or checkout (on
   [supported Linux hosts](docs/runtime-model.md#private-agent-turns)). Turn a
   reply into issues, a [report](docs/contracts/api.md#reports-from-a-thread) or
@@ -80,9 +81,9 @@ tested with specific versions:
 | [Claude Code](https://code.claude.com/docs/en/setup) | `claude` | 2.1.0 | 2.1.358 | 2.1.358 ✓ |
 | [Codex](https://github.com/openai/codex) | `codex` | 0.170.0 | 0.180.0 | 0.180.0 ✓ |
 | [OpenCode](https://opencode.ai/docs) | `opencode` | 2.0.0 | 2.7.0 | 2.7.0 ✓ |
-| [Antigravity CLI](https://antigravity.google/docs/getting-started) | `agy` | 1.6.0 | 1.6.6 | 1.6.6 ✓ |
+| [Antigravity CLI](https://antigravity.google/docs/getting-started) | `agy` | 1.6.0 | 1.6.7 | 1.6.7 ✓ |
 
-Latest releases as of 2026-12-30; ✓ means Delta Agent was tested with exactly that version.
+Latest releases as of 2027-01-01; ✓ means Delta Agent was tested with exactly that version.
 <!-- agent-versions:end -->
 
 A newer version usually works. `delta-agent doctor`, the panel and the task
@@ -92,51 +93,50 @@ evidence for each version.
 
 Other CLIs can be added as a
 [custom agent](docs/user/concepts/agents.md#custom-agent-kinds), with presets
-for Gemini CLI, Goose, GitHub Copilot CLI, Amp and Aider, or over the Agent
-Client Protocol. They are not tested with specific versions.
+for Gemini CLI, Amp and Aider. Custom agents run through the terminal runtime.
 
 ## Install
 
 ```bash
-curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-alpha.1/install.sh | sh -s -- --version 0.1.0-alpha.1
+curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/latest/download/install.sh | sh
 ```
-
-There is no stable release yet, so the command names the alpha.
 
 The installer
 picks the build for your Linux or macOS machine (amd64 or arm64), checks it
 against the release's `SHA256SUMS` — and that file's
 [Sigstore](https://www.sigstore.dev) signature when `cosign` is installed — and
-puts `delta-agent` in `~/.local/bin`. `--version` picks the version. Once
-installed this way, `delta-agent update --version <version>` moves to another
-alpha; from the first stable release on, `delta-agent update` finds the newest
-one by itself. The server's own opt-in release
+puts `delta-agent` in `~/.local/bin`. When that folder is not on your `PATH`, it
+adds it in your shell's startup file and prints the line to run in the terminal
+you already have open. `sh -s -- --version X.Y.Z` picks another version. Once
+installed this way, `delta-agent update` moves to the newest release. The
+server's own opt-in release
 check is off by default (see
 [Upgrades and downgrades](docs/user/guides/operations.md#upgrades-and-downgrades)).
 
 You need:
 
-- Linux or macOS (on Windows, run inside WSL 2 — see
+- Linux or macOS (on Windows, run inside WSL 2, which is experimental — see
   [Install](docs/user/getting-started/install.md#windows-run-inside-wsl-2))
 - git 2.39+
-- at least one of `claude`, `codex`, `opencode` or `agy` on `PATH`, signed in
+- at least one of `claude`, `codex`, `opencode` or `agy` on `PATH`, signed in;
+  the server starts without one, and its setup helps you install it
   ([herdr](https://herdr.dev) 0.9.0+ is optional; the built-in terminal host
   needs nothing else)
 
-Other ways to install — a release archive, the container image, building from
-source, or Homebrew once there is a stable release — are in [Install](docs/user/getting-started/install.md).
+Other ways to install — a release archive, the container image or building from
+source — are in [Install](docs/user/getting-started/install.md).
 
 ## Your first task
 
 ```bash
-delta-agent doctor     # checks git, the agent CLIs and the runtime, and names any fix
 delta-agent            # serves http://127.0.0.1:8789
+delta-agent doctor     # optional: checks git, the agent CLIs and the runtime, and names any fix
 ```
 
-1. Open <http://127.0.0.1:8789> and follow the one-time sign-in link the first
-   start printed; keep the operator token in a password manager.
-2. With no project, you start in **Agent** and can ask or brainstorm. Choose
-   **Work** for the setup wizard. It checks the CLIs and runtime, then creates a project
+1. The first start opens its one-time sign-in link in your browser, or prints it
+   to open yourself; keep the operator token in a password manager.
+2. The setup wizard follows. It checks the CLIs and runtime, with the command to
+   install or sign in to an agent when you have none yet, then creates a project
    — a folder, a repository URL it clones, or a throwaway sample project.
 3. Brief a task, watch it run, answer any approval or question from the task
    bar, review the changes and checks, then merge and **Mark done**.

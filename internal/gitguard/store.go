@@ -56,8 +56,8 @@ type shared struct {
 	// ConfigWritable means the agent can write the config file and the hooks
 	// folder too, which a container mounts read-only.
 	ConfigWritable bool `json:"config_writable,omitempty"`
-	// Accepted are digests of the configuration that names programs, and of
-	// the hooks, from before the agent could write them.
+	// Accepted are digests of the configuration that names programs, from
+	// before the agent could write it.
 	Accepted []string `json:"accepted,omitempty"`
 
 	store string
@@ -80,7 +80,8 @@ type records struct {
 var registry = records{workspaces: map[string]*workspace{}, shared: map[string]*shared{}}
 
 // Open reads the records in dir, which is made when the first one is written.
-// Records of folders that are gone or were replaced are dropped.
+// Records of folders that are gone or were replaced are dropped, but not when
+// an agent can have done that: it could put the folder back later.
 func Open(dir string) (*Store, error) {
 	s := &Store{dir: dir}
 	taskFolders.Store(realPath(s.tasksDir()), true)
@@ -92,6 +93,7 @@ func Open(dir string) (*Store, error) {
 		return s, fmt.Errorf("git guard: %w", err)
 	}
 	var failed error
+	var replaced []*shared
 	for _, e := range entries {
 		if e.IsDir() || filepath.Ext(e.Name()) != ".json" {
 			continue
@@ -113,8 +115,18 @@ func Open(dir string) (*Store, error) {
 		case rec.Shared != nil && same(rec.Shared.Path, rec.Shared.Inode):
 			rec.Shared.store = dir
 			registry.putShared(rec.Shared)
+		case rec.Shared != nil:
+			rec.Shared.store = dir
+			replaced = append(replaced, rec.Shared)
 		default:
 			_ = os.Remove(path)
+		}
+	}
+	for _, c := range replaced { // now that every workspace is known
+		if registry.agentWrites(filepath.Dir(c.Path)) {
+			registry.putShared(c)
+		} else {
+			_ = os.Remove(c.file())
 		}
 	}
 	return s, failed
@@ -213,14 +225,23 @@ func (s *Store) Forget(path string) {
 	for _, p := range []string{abs, filepath.Join(realPath(filepath.Dir(abs)), filepath.Base(abs))} {
 		if ws := registry.dropWorkspace(p); ws != nil {
 			_ = os.Remove(ws.file())
+			_ = os.RemoveAll(ownFolder(ws.store, ws.repository()))
 		}
 		if c := registry.dropShared(filepath.Join(p, ".git")); c != nil {
 			_ = os.Remove(c.file())
+			_ = os.RemoveAll(commonsOf(c.store, c.Path))
 		}
 	}
 	files.Lock()
 	defer files.Unlock()
-	_ = os.Remove(s.dir) // only when it is empty
+	// Only folders that are empty go.
+	commons := filepath.Join(s.dir, commonsName)
+	entries, _ := os.ReadDir(commons)
+	for _, e := range entries {
+		_ = os.Remove(filepath.Join(commons, e.Name()))
+	}
+	_ = os.Remove(commons)
+	_ = os.Remove(s.dir)
 }
 
 // Options say how an agent is held.
@@ -309,7 +330,7 @@ func (s *Store) isolate(ctx context.Context, dir string, opts Options) (*workspa
 	next := *ws
 	next.Isolated = true
 	if next.Common != "" {
-		if err := s.share(ctx, next.repository(), opts); err != nil {
+		if err := s.share(ctx, next.repository(), opts, false); err != nil {
 			return nil, err
 		}
 	}
@@ -338,9 +359,16 @@ func (r *repository) firstSight(dir string) error {
 
 // share records r's shared Git folder before an isolated agent gets it. What
 // counts as accepted is what was there before an agent could write it.
-func (s *Store) share(ctx context.Context, r *repository, opts Options) error {
-	old := registry.sharedAt(r.common)
+// replaced says that a person put another folder there.
+func (s *Store) share(ctx context.Context, r *repository, opts Options, replaced bool) error {
+	old, err := registry.sharedNow(r.common)
+	if err != nil && !replaced {
+		return err
+	}
 	next := &shared{Path: r.common, Inode: inode(r.common), ConfigWritable: opts.ConfigWritable}
+	if err != nil {
+		next.ConfigWritable = next.ConfigWritable || registry.configWritable(r.common)
+	}
 	if old != nil {
 		next.ConfigWritable = next.ConfigWritable || old.ConfigWritable
 		next.Accepted = old.Accepted
@@ -470,7 +498,7 @@ func (ws *workspace) accepted() *workspace {
 	}
 	s := &Store{dir: ws.store}
 	if next.Isolated && next.Common != "" {
-		if err := s.share(context.Background(), r, Options{}); err != nil {
+		if err := s.share(context.Background(), r, Options{}, true); err != nil {
 			return nil
 		}
 	}
@@ -685,6 +713,31 @@ func (r *records) sharedAt(path string) *shared {
 		return nil
 	}
 	return c
+}
+
+// configWritable is what the record of the Git folder path says, also when
+// another folder is there now.
+func (r *records) configWritable(path string) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	c := r.shared[path]
+	return c != nil && c.ConfigWritable
+}
+
+// sharedNow is sharedAt for a decision about trust: a folder that an agent can
+// have put in the place of the recorded one is an error, not one without a
+// record. The agent may put the recorded one back at any moment.
+func (r *records) sharedNow(path string) (*shared, error) {
+	if c := r.sharedAt(path); c != nil {
+		return c, nil
+	}
+	r.mu.RLock()
+	c := r.shared[path]
+	r.mu.RUnlock()
+	if c != nil && r.agentWrites(filepath.Dir(path)) {
+		return nil, changed(path, "it is not the folder that was there when its task started", c.file())
+	}
+	return nil, nil
 }
 
 // agentWrites reports whether an isolated agent can write at path: in a

@@ -1561,6 +1561,11 @@ summary {
     padding: 20px 16px 64px;
   }
 
+  /* A phone has no keyboard to hint at. */
+  .key-hint {
+    display: none;
+  }
+
   .page__title--display {
     font-size: var(--fs-20);
     line-height: 1.2;

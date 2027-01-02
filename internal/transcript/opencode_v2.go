@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -118,11 +119,43 @@ func (s *opencodeV2Source) Read(ctx context.Context, c Cursor) ([]model.Message,
 		if !done {
 			break
 		}
+		if r.typ == "idle" && len(msgs) > 0 {
+			said, err := s.errorSaid(ctx, r.seq, msgs[0].Content)
+			if err != nil {
+				return nil, c, err
+			}
+			if said {
+				msgs = nil
+			}
+		}
 		s.bg.observe(r.typ, r.data, at)
 		out = append(out, msgs...)
 		next.Offset = r.seq
 	}
 	return out, next, nil
+}
+
+// errorSaid reports whether the error text of the idle row at seq was already
+// read from the assistant row before it: OpenCode writes the error of a reply
+// that broke off in both. A request refused before any reply has only the idle
+// row.
+func (s *opencodeV2Source) errorSaid(ctx context.Context, seq int64, text string) (bool, error) {
+	var typ, data string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT type, data FROM session_message
+		WHERE session_id = ? AND seq < ? AND type IN ('user', 'assistant', 'idle')
+		ORDER BY seq DESC LIMIT 1`, s.sessionID, seq).Scan(&typ, &data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("transcript: query opencode messages: %w", err)
+	}
+	var d opencodeV2Data
+	if typ != "assistant" || json.Unmarshal([]byte(data), &d) != nil {
+		return false, nil
+	}
+	return opencodeTurnError(d.Error) == text, nil
 }
 
 type opencodeV2Row struct {
@@ -249,6 +282,8 @@ type opencodeV2Data struct {
 	Time struct {
 		Completed int64 `json:"completed"`
 	} `json:"time"`
+	// Outcome is how the turn of an idle row ended.
+	Outcome string            `json:"outcome"`
 	Error   json.RawMessage   `json:"error"`
 	Content []json.RawMessage `json:"content"`
 	Files   []json.RawMessage `json:"files"`
@@ -315,21 +350,47 @@ func opencodeV2Messages(id, typ, data string, at time.Time) (msgs []model.Messag
 				}
 			}
 		}
-		if failed && opencodeErrorType(d.Error) != "aborted" {
-			if text := opencodeErrorText(d.Error); text != "" {
-				reason := ""
-				if opencodeUsageLimit(d.Error) {
-					reason = model.ErrorUsageLimit
-				}
-				msgs = append(msgs, newOpenCodeMessage(model.RoleSystem, model.KindError, text, reason, key(len(d.Content), model.KindError), at))
-			}
+		return append(msgs, opencodeErrorMessages(d.Error, key(len(d.Content), model.KindError), at)...), true
+	case "idle":
+		// The end of a turn. One the provider refused before any reply
+		// (an expired sign-in, a model the account does not offer) has its
+		// error here and nowhere else.
+		if d.Outcome != opencodeFailed {
+			return nil, true
 		}
-		return msgs, true
+		return opencodeErrorMessages(d.Error, key(0, model.KindError), at), true
 	default:
 		// system and synthetic rows are instructions OpenCode injects, and
-		// idle/agent-switched/model-switched are bookkeeping.
+		// agent-switched/model-switched are bookkeeping.
 		return nil, true
 	}
+}
+
+// opencodeFailed is the outcome of an idle row whose turn ended in an error;
+// the others are "succeeded" and "interrupted".
+const opencodeFailed = "failed"
+
+// opencodeErrorMessages is the error of a turn as a conversation message, none
+// for a turn that was aborted.
+func opencodeErrorMessages(raw json.RawMessage, key string, at time.Time) []model.Message {
+	text := opencodeTurnError(raw)
+	if text == "" {
+		return nil
+	}
+	reason := ""
+	if opencodeUsageLimit(raw) {
+		reason = model.ErrorUsageLimit
+	}
+	return []model.Message{newOpenCodeMessage(model.RoleSystem, model.KindError, text, reason, key, at)}
+}
+
+// opencodeTurnError is the text of a turn's error, "" when there is none or
+// the turn was aborted.
+func opencodeTurnError(raw json.RawMessage) string {
+	if opencodeErrorType(raw) == "aborted" {
+		return ""
+	}
+	return opencodeErrorText(raw)
 }
 
 // opencodeV2UserText appends the placeholders of a user message's inline image

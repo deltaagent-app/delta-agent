@@ -23,6 +23,7 @@ means updating the translations' `{#id}` too.
 
 ### Agent mode
 
+Not finished yet: parts of it are still being built, so you may run into problems.
 Ask a question or start a brainstorm, report or analysis in a private
 [Agent thread](#agent-thread), without choosing a folder. Replies stream in
 as they are written; you can stop one, retry it or copy it. When Agent asks a
@@ -1164,6 +1165,7 @@ A named value, such as an API token, that an agent reads only inside the
 command that uses it. A project has its own secrets; a shared secret, kept
 under Settings → Secrets, reaches every project or the ones you pick. Values
 are write-only: Delta Agent never shows them again.
+Agents read one without asking you, when the work needs it.
 A secret set to **Always ask** is read only after you approve the agent's
 request, on the page of each task that asks.
 
@@ -1194,8 +1196,17 @@ The guided first run: it checks which [agent platforms](#agent-platform) are
 installed and signed in, picks the [runtime](#runtime), sets access and the
 [permission mode](#permission-mode), chooses [modules](#module), then creates
 the first [project](#project) (or a [sample project](#sample-project)) and a
-first [task](#task) to follow through review. Settings → Run setup opens it
-again.
+first [task](#task) to follow through review. The first setup ends in a
+[tour of Work](#tour-of-work). Settings → Run setup opens setup again, without
+the tour.
+[Docs: Quickstart](user/getting-started/quickstart.md)
+
+### Tour of Work
+
+A walk through [Work](#work-mode) after the first [setup](#setup): the page
+dims, one part of it stays lit, and a card beside it says what it is for.
+Features of a [module](#module) that is off are left out. Skip it at the start
+or end it at any stop; it does not come back.
 [Docs: Quickstart](user/getting-started/quickstart.md)
 
 ### Demo

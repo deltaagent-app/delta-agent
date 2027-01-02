@@ -29,6 +29,9 @@ Built-in host alternative: `delta-agent host status` inspects it and
 
 ## No agent CLI is installed or enabled
 
+The server starts without one: run `delta-agent` and follow the setup in your
+browser. `delta-agent doctor` reports it as a failure because no task can run yet.
+
 Only agent platforms that are installed, signed in and enabled are used.
 Installed is not enough: enable each one in **Settings → Subscriptions**,
 in the setup wizard, or with `[agents] allowed` in `config.toml`.
@@ -261,11 +264,15 @@ reason and a file under `git-guard` in the data directory.
 - You made it yourself, for example with `git init`, `git worktree move` or a new
   filter in `.git/config`: delete the file the message names. Delta Agent then
   takes the folder as it is.
+- The message says that a setting runs something *which an agent can change*:
+  the program is a file in the repository or in a task's folder. Put a copy of it
+  outside those folders and name that one in the setting.
 
 With [container isolation](/docs/user/guides/container-isolation.md) or a
 [separate agent user](/docs/user/guides/agent-user.md), hooks that the agent can
 write do not run when Delta Agent commits, merges or pushes. That includes hooks
-kept in the repository's files, such as Husky's. The server's log names each one.
+kept in the repository's files, such as Husky's. Under the agent user those are
+all hooks but Git LFS's. The server's log names each one.
 They still run for you and for the agent.
 
 ## A task's commits are not on its branch
@@ -400,7 +407,7 @@ the project's sandbox says what is wrong, with a command where there is one.
   custom kind after 1 s. Its terminals keep the size the host started with
   unless a client resizes them, so `delta-agent attach` from a smaller
   terminal shows part of the screen unless given `--resize`; attach has no
-  scrollback or mouse input. Codex has not been run against it live yet.
+  scrollback or mouse input. Codex was last run against it live with 0.179.0.
 - **Remote herdr** (`[herdr] remote`) is experimental: transcript discovery
   and binary checks happen on the Delta Agent host, while the agent may run
   elsewhere.
@@ -419,5 +426,5 @@ the project's sandbox says what is wrong, with a command where there is one.
   typed once more (`prompt.retyped`). See `docs/notes/herdr.md`.
 - **Remote runners** have their own limits; see
   [Remote runners](/docs/user/guides/remote-runners.md).
-- **Windows** is supported only inside WSL 2 or the container image; native
+- **Windows** works only inside WSL 2 (experimental) or the container image; native
   Windows is not supported.

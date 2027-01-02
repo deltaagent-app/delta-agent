@@ -18,6 +18,7 @@ import "./styles/review.css";
 import "./styles/checks.css";
 import "./styles/artifacts.css";
 import "./styles/overlays.css";
+import "./styles/tour.css";
 import "./styles/settings.css";
 import "./styles/projects.css";
 import "./styles/wizard.css";

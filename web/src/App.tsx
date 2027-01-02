@@ -52,7 +52,7 @@ import { AuthGate, AuthSplash, OperatorTokenKeep, type SignInCredential } from "
 import { takeSignInToken } from "./lib/signInLink";
 import { confirmWithPasskey, signInWithPasskey } from "./lib/passkeys";
 import { clearSignInResult, pendingSignInResult, signInErrorText } from "./lib/signInResult";
-import { Rail, TabBar } from "./components/Rail";
+import { PhoneShellContext, Rail, TabBar, type PhoneShell } from "./components/Rail";
 import { EntryBar, EntryRail, TopBar, ViewerBadge } from "./components/TopBar";
 import { UsageLimits } from "./components/UsageLimits";
 import { NewTaskDialog, type NewTaskBranch } from "./components/NewTaskDialog";
@@ -77,6 +77,7 @@ import { currentNewIssueDefaults, type NewIssueDefaults } from "./lib/issues";
 import { ProjectDialog } from "./components/ProjectDialog";
 import { ProjectsDialog } from "./components/ProjectsDialog";
 import { SetupWizard } from "./components/SetupWizard";
+import { WorkTour } from "./components/WorkTour";
 import { SetupProvider } from "./lib/setup";
 import { demoScopedKey } from "./lib/demo";
 import { resolveEntry, readSession, userKey, type ModeSession, type NavigationScope } from "./lib/modes";
@@ -86,6 +87,7 @@ import { AgentHome } from "./pages/AgentHome";
 import { destinationStorageKey, filingStorageKey, resetFilings } from "./pages/agent/proposalStore";
 import { FilesPane } from "./components/FilesPane";
 import { PauseBar } from "./components/PauseControl";
+import { AgentModeNotice } from "./components/AgentModeNotice";
 import { NamedAgentsNotice } from "./components/NamedAgentsNotice";
 import { DemoBar } from "./components/DemoBar";
 import { PauseProvider } from "./lib/pause";
@@ -847,6 +849,7 @@ const ShellBody = memo(function ShellBody({
           <EntryRail />
           <div className="main">
             <EntryBar onShowHelp={showPageHelp} onOpenSearch={openSearch} streamStatus={streamStatus} isMock={isMock} />
+            {route.name === "conversation" ? <AgentModeNotice /> : null}
             {fromAgents !== null ? <NamedAgentsNotice from={fromAgents} /> : null}
             {route.name === "conversation" ? (
               <AgentHome id={route.id} report={route.report} session={session} save={save} pollMs={pollMs} streamStatus={streamStatus} />
@@ -898,8 +901,23 @@ const ShellBody = memo(function ShellBody({
     );
   }
 
+  const phoneShell: PhoneShell = {
+    pathname: location.pathname,
+    dashboard,
+    triage,
+    waitingOnMe,
+    streamStatus,
+    isMock,
+    filesOpen,
+    onToggleFiles: toggleFiles,
+    onShowHelp: showPageHelp,
+    onOpenSearch: openSearch,
+    onNewTask: openBlankTask,
+  };
+
   return (
     <HelpProvider value={showHelp}>
+      <PhoneShellContext.Provider value={phoneShell}>
       <ReportProblemProvider value={reportProblem}>
       <div className="app-shell" data-files={filesOpen ? "open" : "closed"}>
         <a href="#main" className="skip-link">
@@ -929,6 +947,7 @@ const ShellBody = memo(function ShellBody({
               from here, so this wrapper is always rendered. */}
           <div id="shell-notices" className="shell-notices">
             {isMock ? <DemoBar /> : null}
+            <WorkTour />
             <PauseBar />
             <NamedAgentsNotice />
           </div>
@@ -1022,17 +1041,7 @@ const ShellBody = memo(function ShellBody({
           </main>
         </div>
 
-        <TabBar
-          pathname={location.pathname}
-          dashboard={dashboard}
-          triage={triage}
-          waitingOnMe={waitingOnMe}
-          streamStatus={streamStatus}
-          isMock={isMock}
-          filesOpen={filesOpen}
-          onToggleFiles={toggleFiles}
-          onShowHelp={showPageHelp}
-        />
+        <TabBar shell={phoneShell} />
 
         {project ? (
           <FilesPane
@@ -1084,6 +1093,7 @@ const ShellBody = memo(function ShellBody({
         <ToastViewport />
       </div>
       </ReportProblemProvider>
+      </PhoneShellContext.Provider>
     </HelpProvider>
   );
 });

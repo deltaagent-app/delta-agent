@@ -903,9 +903,9 @@ func (o *Orchestrator) recordCheckoutBranch(ctx context.Context, task model.Task
 
 // refreshCheckoutBranch is recordCheckoutBranch for a run whose turn just
 // settled or ended. It loads what it needs, so it can run off the caller's
-// goroutine.
+// goroutine; Close ends it.
 func (o *Orchestrator) refreshCheckoutBranch(taskID, runID string) {
-	ctx, cancel := context.WithTimeout(context.Background(), checkoutBranchTimeout)
+	ctx, cancel := context.WithTimeout(o.schedCtx, checkoutBranchTimeout)
 	defer cancel()
 	task, err := o.st.GetTask(ctx, taskID)
 	if err != nil || task == nil {

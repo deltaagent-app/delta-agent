@@ -19,12 +19,15 @@ import (
 // fakeOpenCode27 is an opencode that answers as OpenCode 2.7 does: a server
 // lists nothing until plugin.list was asked of it three times, so one that
 // lives for one call (--standalone) never lists anything. Mistral's models
-// and default need its variable. With $dir/old it is a release that cannot
-// serve over --stdio and answers one call only once it is loaded.
+// and default need its variable. The background service, which a call that
+// names no server reaches, has every folder loaded and no provider's variable:
+// its default is another provider's model. With $dir/old it is a release that
+// cannot serve over --stdio and answers one call only once it is loaded.
 const fakeOpenCode27 = `#!/bin/sh
 dir=${0%/*}
 echo "$*" >>"$dir/calls"
-loaded() { [ -e "$dir/old" ] || [ "$(grep -c '^api plugin.list --server' "$dir/calls")" -ge 3 ]; }
+service=
+loaded() { [ -n "$service" ] || [ -e "$dir/old" ] || [ "$(grep -c '^api plugin.list --server' "$dir/calls")" -ge 3 ]; }
 case "$1 $2" in
 "serve --stdio")
 	[ ! -e "$dir/old" ] || exit 1
@@ -42,7 +45,7 @@ esac
 case "$*" in
 *" --server http://127.0.0.1:1 "*) [ -n "$OPENCODE_SERVER_PASSWORD" ] || exit 1 ;;
 *" --standalone "*) [ -e "$dir/old" ] || { echo '{"location":{"directory":"/x"},"data":[]}'; exit; } ;;
-*) exit 1 ;;
+*) service=1 MISTRAL_API_KEY= ;;
 esac
 for last; do :; done
 printf '{"location":{"directory":"%s"},"data":' "${last#location\[directory\]=}"
@@ -55,7 +58,9 @@ model.list)
 		echo '[]}'
 	fi ;;
 model.default)
-	if loaded && [ -n "$MISTRAL_API_KEY" ]; then echo '{"id":"mistral-5-nano","providerID":"mistral"}}'; else echo 'null}'; fi ;;
+	if loaded && [ -n "$MISTRAL_API_KEY" ]; then echo '{"id":"mistral-5-nano","providerID":"mistral"}}'
+	elif [ -n "$service" ]; then echo '{"id":"big-pickle","providerID":"opencode"}}'
+	else echo 'null}'; fi ;;
 esac
 `
 
@@ -97,7 +102,11 @@ func TestOpenCodeProviderModelsFromPrivateServer(t *testing.T) {
 		repo := filepath.Join(t.TempDir(), `a b $c`)
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		got, err := o.opencodeProviderModelList(ctx, o.localHost(), "", repo, []string{"MISTRAL_API_KEY=x"})
+		raw, err := o.opencodePrivateAPIOn(ctx, o.localHost(), "", repo, []string{"MISTRAL_API_KEY=x"}, "model.list")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := parseOpenCodeModelList(raw)
 		calls := openCodeCalls(t, dir)
 		if err != nil || len(got) != 1 || got[0].Name != "Mistral 5 Nano" || len(got[0].Variants) != 2 {
 			t.Fatalf("old %v: list = %+v, %v; calls:\n%s", old, got, err, calls)
@@ -108,6 +117,41 @@ func TestOpenCodeProviderModelsFromPrivateServer(t *testing.T) {
 		if n := strings.Count(calls, "serve --stdio"); n != 1 {
 			t.Errorf("old %v: %d servers started, want 1:\n%s", old, n, calls)
 		}
+	}
+}
+
+// On the host the background service answers for the default model, until
+// Delta Agent holds a provider's key: the service does not have it, so a
+// private server that knows the provider answers instead.
+func TestOpenCodeDefaultModelOnHost(t *testing.T) {
+	o, _ := newTestOrchestrator(t)
+	dir, repo := installOpenCode27(t), t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	create := func(want string) string {
+		t.Helper()
+		id, err := o.createOpenCodeSession(ctx, o.localHost(), repo, "", "")
+		calls := openCodeCalls(t, dir)
+		if err != nil || id != "ses_fake" {
+			t.Fatalf("createOpenCodeSession = %q, %v; calls:\n%s", id, err, calls)
+		}
+		if !strings.Contains(calls, want) {
+			t.Errorf("session.create without %s:\n%s", want, calls)
+		}
+		return calls
+	}
+
+	calls := create(`"model":{"id":"big-pickle","providerID":"opencode"}`)
+	if strings.Contains(calls, "serve --stdio") {
+		t.Errorf("a private server started without a held key:\n%s", calls)
+	}
+
+	if _, err := o.SetAgentLogin(ctx, AgentLoginInput{Kind: "opencode", Account: "mistral", Method: model.LoginAPIKey, Value: heldMistralKey}); err != nil {
+		t.Fatal(err)
+	}
+	calls = create(`"model":{"id":"mistral-5-nano","providerID":"mistral"}`)
+	if strings.Contains(calls, heldMistralKey) {
+		t.Errorf("the held key is on a command line:\n%s", calls)
 	}
 }
 

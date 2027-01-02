@@ -41,6 +41,13 @@ type ArtifactFilter struct {
 // CreateArtifact inserts a deliverable. Missing id/version/provenance/timestamps
 // are defaulted.
 func (s *Store) CreateArtifact(ctx context.Context, a model.Artifact) (*model.Artifact, error) {
+	return s.CreateArtifactFrom(ctx, a, nil)
+}
+
+// CreateArtifactFrom is CreateArtifact for a block of an agent's reply, which
+// it marks applied in the same transaction. A block applied before creates
+// nothing and is ErrReplyBlockApplied. A nil from marks nothing.
+func (s *Store) CreateArtifactFrom(ctx context.Context, a model.Artifact, from *ReplyBlock) (*model.Artifact, error) {
 	if a.ID == "" {
 		id, err := newID("art")
 		if err != nil {
@@ -85,6 +92,9 @@ func (s *Store) CreateArtifact(ctx context.Context, a model.Artifact) (*model.Ar
 		return nil, wrapID("create artifact", a.ID, err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := claimReplyBlock(ctx, tx, from); err != nil {
+		return nil, err
+	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO artifact (id, project_id, task_id, run_id, artifact_key, type,
 		                      title, description, html, mime, data, version,
@@ -214,6 +224,12 @@ func (s *Store) ListArtifacts(ctx context.Context, f ArtifactFilter) ([]model.Ar
 // of title, description or type alone updates the current version in place
 // and keeps its recorded author.
 func (s *Store) UpdateArtifact(ctx context.Context, a model.Artifact) (*model.Artifact, error) {
+	return s.UpdateArtifactFrom(ctx, a, nil)
+}
+
+// UpdateArtifactFrom is UpdateArtifact for a block of an agent's reply, which
+// it marks applied in the same transaction, as CreateArtifactFrom does.
+func (s *Store) UpdateArtifactFrom(ctx context.Context, a model.Artifact, from *ReplyBlock) (*model.Artifact, error) {
 	if a.ID == "" {
 		return nil, errors.New("store: update artifact: id is required")
 	}
@@ -231,6 +247,9 @@ func (s *Store) UpdateArtifact(ctx context.Context, a model.Artifact) (*model.Ar
 		return nil, wrapID("update artifact", a.ID, err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := claimReplyBlock(ctx, tx, from); err != nil {
+		return nil, err
+	}
 
 	cur, err := scanArtifact(tx.QueryRowContext(ctx,
 		`SELECT `+artifactColumns+` FROM artifact WHERE id = ?`, a.ID))

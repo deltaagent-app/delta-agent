@@ -1,0 +1,40 @@
+[0m[1m[34m> Start exactly one subagent (type self) and have it create a file notes.txt with the single line hello in[0m
+[0m[1m[34m  this folder using its file writing tool. Do nothing else yourself, do not write the file yourself.[0m
+
+[0m[37m○[0m [0m[37mThought for 2.3s[0m [0m[37m(Task requires spawning a dedicated subagent to handle file creation within the worksp...)[0m
+[0m[32m●[0m [0m[1m[33mSpawned[0m 1 subagent [0m[37m(ctrl+o to expand)[0m
+
+  Started a [0m[94mself[0m subagent (File Creator (00000001)) to create [0m[4m[34mnotes.txt[0m with the single line [0m[94mhello[0m using
+  [0m[94mwrite_file[0m. Waiting for its reply.
+
+[0m[90m────────────────────────────────────────────────────────────[0m
+[0m[1m[34m> Start two subagents (type self) at the same time. Writer creates a.txt with the line one using its file[0m
+[0m[1m[34m  writing tool. Runner runs this exact shell command: printf "alpha beta gamma delta epsilon zeta eta theta[0m
+[0m[1m[34m  iota kappa lambda mu nu xi omicron pi rho sigma tau\n" > /tmp/demo-repo/greek.txt && wc -c[0m
+[0m[1m[34m  /tmp/demo-repo/greek.txt. Do nothing yourself.[0m
+
+[0m[37m○[0m [0m[37mThought for 2.9s[0m [0m[37m(Initial directive requests launching two concurrent subagents for file operations and...)[0m
+[0m[32m●[0m [0m[1m[33mSpawned[0m 2 subagents [0m[37m(ctrl+o to expand)[0m
+
+  Started both [0m[94mself[0m subagents in parallel:
+
+  • Writer (00000001): creating [0m[4m[34ma.txt[0m with the line [0m[94mone[0m via [0m[94mwrite_file[0m.
+  • Runner (00000001): running the requested [0m[94mprintf ... > /tmp/demo-repo/greek.txt && wc -c /tmp/demo-[0m
+  [0m[94mrepo/greek.txt[0m command.
+
+  Waiting for their replies.
+
+ [0m[33m┃[0m [0m[94mself: Runner[0m needs approval for [0m[1m[33mBash[0m
+ [0m[33m┃[0m [0m[90m────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [0m[33m┃[0m
+ [0m[33m┃[0m printf "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma
+ [0m[33m┃[0m tau\n" > /tmp/demo-repo/greek.txt && wc -c /tmp/demo-repo/greek.txt
+ [0m[33m┃[0m
+ [0m[33m┃[0m [0m[1m[33mctrl+k[0m approve · [0m[1m[33malt+j[0m manage
+[0m[90m──────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[0m[94m>[0m
+[0m[90m──────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+  [0m[38;5;220m●[0m Agent(self: Runner)[0m[90m · Gemini Helium[0m  [0m[38;5;214mBlocked[0m · Bash[0m[90m · 59s[0m
+  [0m[38;5;220m●[0m Agent(self: Writer)[0m[90m · Gemini Helium[0m  [0m[37mEditing files[0m[90m · 59s[0m
+[0m[90m──────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[0m[90m? for shortcuts[0m                   [0m[2mGemini Helium · xhigh · 2 subagents · /agents · [0m[33m⚑ 1 needs you[0m[2m · alt+[ agents[0m

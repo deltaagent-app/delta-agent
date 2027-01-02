@@ -371,7 +371,7 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 		env = append(env, "IS_SANDBOX=1")
 	}
 	spec := container.Spec{
-		Name: in.Name, Labels: in.Labels, TTY: true, Workdir: cwd, Home: home,
+		Name: in.Name, Labels: in.Labels, TTY: !in.StdinOnly, Stdin: in.StdinOnly, Workdir: cwd, Home: home,
 		Env: env, Mounts: mounts, Network: specNetwork(in.Policy.Network),
 		UID: os.Getuid(), GID: os.Getgid(), AgentGroups: plan.AgentGroups(),
 	}
@@ -403,12 +403,12 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 		spec.SandboxProfile, out.SandboxProfile = profile, profile
 	}
 	if rt.NeedsPasswd() {
-		passwd, group, err := container.WritePasswd(taskhome.PasswdDir(home, r.containerDir()), home)
+		userFile, groupFile, err := container.WriteUserFiles(taskhome.PasswdDir(home, r.containerDir()), home)
 		if err != nil {
 			writeContainerError(w, err)
 			return
 		}
-		spec.Passwd, spec.Group = passwd, group
+		spec.UserFile, spec.GroupFile = userFile, groupFile
 	}
 	if out.Opts, err = container.RunOptions(rt, spec); err != nil {
 		writeContainerError(w, err)
@@ -625,11 +625,11 @@ func (r *Runner) oneShotSpec(ctx context.Context, rt container.Runtime, p runner
 		spec.Mounts = append(mounts, spec.Mounts...)
 	}
 	if rt.NeedsPasswd() {
-		passwd, group, err := container.WritePasswd(taskhome.PasswdDir(home, r.containerDir()), home)
+		userFile, groupFile, err := container.WriteUserFiles(taskhome.PasswdDir(home, r.containerDir()), home)
 		if err != nil {
 			return container.Spec{}, false, err
 		}
-		spec.Passwd, spec.Group = passwd, group
+		spec.UserFile, spec.GroupFile = userFile, groupFile
 	}
 	switch {
 	case gatewayRun != "":

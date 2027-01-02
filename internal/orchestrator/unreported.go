@@ -32,6 +32,9 @@ import (
 //
 // A question asked later, in the middle of a turn, parks the same way; what
 // counts as one there is decided in open_question.go, with the agent's log.
+//
+// A request of an Antigravity CLI subagent can also be up while herdr reports
+// the main agent working (dialog_subagent.go).
 
 // errUnreportedDialog reports that the initial prompt was not typed because the
 // agent shows a question herdr does not report. The task is parked on it.
@@ -73,7 +76,7 @@ func (o *Orchestrator) unreportedOn(taskID, runID, raw string) (*model.Dialog, s
 	o.mu.Unlock()
 
 	d := prompt.Asking(kind, raw)
-	if d == nil || d.ID == answered || d.ID == reported {
+	if d == nil || d.ID == answered && !d.Subagent || d.ID == reported {
 		return nil, ""
 	}
 	return d, strings.TrimSpace(tail(prompt.Plain(raw), pendingPromptChars))

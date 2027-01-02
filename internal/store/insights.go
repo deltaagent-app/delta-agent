@@ -20,19 +20,21 @@ type insightRange struct {
 	week   model.InsightWeek
 }
 
-// insightWeeks cuts n ISO weeks in loc ending with the week that holds now.
+// insightWeeks cuts n ISO weeks (at most InsightsMaxWeeks) in loc ending with
+// the week that holds now.
 // Weeks start on Monday 00:00 local time; time.Date normalises the day
 // arithmetic, so a week that crosses a DST change is 167 or 169 hours long.
 func insightWeeks(now time.Time, loc *time.Location, n int) []insightRange {
+	n = min(n, model.InsightsMaxWeeks)
 	local := now.In(loc)
 	monday := (int(local.Weekday()) + 6) % 7
 	current := time.Date(local.Year(), local.Month(), local.Day()-monday, 0, 0, 0, 0, loc)
-	out := make([]insightRange, n)
+	out := make([]insightRange, 0, model.InsightsMaxWeeks)
 	for i := range n {
 		start := current.AddDate(0, 0, -7*(n-1-i))
 		end := start.AddDate(0, 0, 7)
 		year, week := start.ISOWeek()
-		out[i] = insightRange{
+		out = append(out, insightRange{
 			lo: start.UnixMilli(),
 			hi: end.UnixMilli(),
 			week: model.InsightWeek{
@@ -40,7 +42,7 @@ func insightWeeks(now time.Time, loc *time.Location, n int) []insightRange {
 				Start: start.UTC(),
 				Date:  start.Format(time.DateOnly),
 			},
-		}
+		})
 	}
 	return out
 }

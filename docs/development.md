@@ -268,9 +268,8 @@ tour (`?demo=1`, Next to the end) at 1440×900 and 390×844.
 Five more switches change what the mock serves. Each sticks for the tab, and
 the `=0` form turns it off:
 
-- `?first-run=1` starts as a new install, with no project, no agent platform
-  enabled and only the starter modules. A fresh browser opens Agent.
-  Choose Work for the wizard, or visit `/work?first-run=1` directly.
+- `?first-run=1` starts as a new install, with no project and no agent platform
+  enabled. It opens the wizard.
   A project created there is kept until the page reloads. The reload
   brings first run back. The wizard's own place (step, the first task's
   guide) is in localStorage `platform.demo.setup` (mock mode keeps its own
@@ -338,6 +337,7 @@ scripts/smoke.sh agy
 scripts/smoke.sh claude imports                   # Claude's external-imports question
 SMOKE_BACKEND=direct scripts/smoke.sh claude      # the same on the built-in terminal host
 SMOKE_MODEL=opencode-go/deepseek-v4.1-flash scripts/smoke.sh opencode  # pin the agent's model
+SMOKE_CODEX_APP_SERVER=1 SMOKE_RESUME=1 scripts/smoke.sh codex  # Codex over structured messages, with a server restart under the live agent
 scripts/smoke.sh claude confined                  # Sandboxed: workspace write only, no network
 SMOKE_CONTAINER_HOME=~/agent-home scripts/smoke.sh codex confined  # the same in a container; agent signed in there
 SMOKE_CONTAINER_HOME=~/agent-home SMOKE_CONTAINER_RUNTIME=podman SMOKE_RESUME=1 scripts/smoke.sh claude  # + stop, container removed, retry resumes, follow-up reply
@@ -357,6 +357,7 @@ make compat                                       # regenerate docs/compatibilit
 make compat-latest                                # the same, after looking up each CLI's latest release for the README (testdata/latest.json)
 make config-docs                                  # regenerate docs/configuration.md from internal/config's schema
 make agent-compat                                 # the scheduled compatibility job with the CLIs on PATH (AGENT_COMPAT_INSTALL=0 keeps them)
+AGENT_USER_LIVE=agent …  # the agent user rewriting a repository while the server and a runner use Git there; needs a second account, so a container: see TestLiveAgentUserGit in internal/orchestrator
 AGENTCHECK_LIVE=1 go test -v -run TestLiveAgentCLIs ./internal/agentcheck  # each installed CLI's version and sign-in, as setup and doctor ask
 TERMHOST_LIVE=codex go test -v -run TestLiveCodexLaunch ./internal/termhost  # the installed Codex in the host, untrusted folder: no idle before the trust question
 ```
@@ -845,7 +846,8 @@ prints the next patch's pre-release with the commit, `1.4.3-dev.3+g1a2b3c4`
    **Upgrade notes**. `scripts/release.sh changes` lists what they must
    cover: the migrations added since the last tag (and the schema versions
    they move between), changes under `internal/config`, changes to
-   `docs/contracts/api.md`, and the merged branches. Commit it.
+   `docs/contracts/api.md`, and the merged pull requests (the commits on main
+   since that tag, one for each). Commit it.
 3. Optionally try the build: `make release RELEASE=v1.4.2` after tagging
    locally, or `make release` before (a try-out named by
    `scripts/version.sh`). It writes `release/`; `sh release/install.sh --from
@@ -895,13 +897,6 @@ curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.
 delta-agent update --version 0.1.0-rc.2     # from one candidate to the next
 ```
 
-Until the first stable release, `…/releases/latest` answers 404, and the release
-check says that no stable release is published. So the README and
-`docs/user/getting-started/install.md` name the alpha in their install command
-(the website's follows its `app.json`), and `deploy/compose*.yaml` and `docs/guides/remote.md` in
-their image: change them with each pre-release. In the first stable release, put
-`…/releases/latest/download/install.sh | sh` and the image's `latest` tag back,
-and remove the alpha notices.
 A pre-release needs a `CHANGELOG.md` section of its own
 (`## 0.1.0-rc.1 - <date>`).
 
@@ -919,8 +914,11 @@ the archive and `SHA256SUMS`, checks the sum, checks the signature when
 `cosign` is installed (and then refuses a release without one), checks that the binary reports the expected
 version, and moves it over `~/.local/bin/delta-agent` (`--dir` or
 `DELTA_AGENT_INSTALL_DIR` picks another folder; `--from` installs from a folder
-or mirror of one release's files). A server that is running keeps its
-version until it is restarted.
+or mirror of one release's files). When that folder is not on `PATH` it adds it,
+once, in the startup file of `$SHELL` (`startup_file`), and only prints the line
+under `sudo`, for a shell it does not know, with `--no-modify-path`
+(`DELTA_AGENT_INSTALL_NO_MODIFY_PATH=1`) and from `delta-agent update`. A server
+that is running keeps its version until it is restarted.
 
 **One-time setup**, in the public GitHub repository unless it says otherwise:
 

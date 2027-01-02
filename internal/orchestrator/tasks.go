@@ -286,18 +286,32 @@ func (o *Orchestrator) taskRepo(ctx context.Context, in CreateTaskInput, project
 	if err != nil {
 		return pl, "", err
 	}
+	allowed := func(repo string) error {
+		// A child task may stay where its parent works, also after a person gave
+		// the project another folder.
+		if ok, err := o.isParentRepo(ctx, in, project, pl, repo); err != nil || ok {
+			return err
+		}
+		return o.checkCallerRepoPath(ctx, in.caller, project, rawRepo, repo)
+	}
 	var repo string
 	switch {
 	case pl.runnerID != "":
-		if repo, err = o.runnerRepo(ctx, pl.runnerID, rawRepo, parentRepo, project); err != nil {
+		if repo, err = o.runnerRepo(ctx, pl.runnerID, rawRepo, parentRepo, project, allowed); err != nil {
 			return pl, "", err
 		}
 	case pl.pool:
 		if repo, err = poolRepo(rawRepo, parentRepo, project); err != nil {
 			return pl, "", err
 		}
+		if err := allowed(repo); err != nil {
+			return pl, "", err
+		}
 	default:
 		repo = config.Expand(rawRepo)
+		if err := allowed(repo); err != nil {
+			return pl, "", err
+		}
 		st, err := os.Stat(repo)
 		if err != nil {
 			return pl, "", fmt.Errorf("%w: repo_path %s: %v", ErrInvalid, repo, err)
@@ -306,12 +320,7 @@ func (o *Orchestrator) taskRepo(ctx context.Context, in CreateTaskInput, project
 			return pl, "", fmt.Errorf("%w: repo_path %s is not a directory", ErrInvalid, repo)
 		}
 	}
-	// A child task may stay where its parent works, also after a person gave the
-	// project another folder.
-	if ok, err := o.isParentRepo(ctx, in, project, pl, repo); err != nil || ok {
-		return pl, repo, err
-	}
-	return pl, repo, o.checkCallerRepoPath(ctx, in.caller, project, rawRepo, repo)
+	return pl, repo, nil
 }
 
 // placedWorktree reports whether a task placed at pl can get a worktree of its

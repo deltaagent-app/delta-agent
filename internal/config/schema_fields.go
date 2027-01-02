@@ -165,6 +165,14 @@ func configSections() []SectionDef {
 						"# Compaction window of every Claude, Codex and OpenCode task that names",
 						"# none: the agent compacts before its context reaches it (100000-300000).",
 					).value(func(c Config) any { return int(c.Agents.CompactionWindow()) }),
+				field("codex_app_server", `false`, "true or false", ApplyRestart,
+					"Pilot: drive Codex tasks over the structured messages of `codex app-server` instead of its terminal app. The task's pane then shows no Codex screen. Runs on a remote runner of an older version keep the terminal app.").
+					withNotes(
+						"# Pilot: drive Codex tasks over the structured messages of",
+						"# `codex app-server` instead of its terminal app. The task's pane then",
+						"# shows no Codex screen. Runs on a remote runner of an older version",
+						"# keep the terminal app.",
+					),
 			},
 		},
 		{
@@ -192,17 +200,17 @@ func configSections() []SectionDef {
 					"Required. The executable to start; validated on task creation."),
 				field("args", `[]`, "list of strings", ApplyRestart,
 					"Arguments passed on every fresh launch."),
-				field("transcripts", `"terminal"`, `"terminal", "native" or "acp"`, ApplyRestart,
+				field("transcripts", `"terminal"`, `"terminal" or "native"`, ApplyRestart,
 					"How Delta Agent reads the agent's conversation; custom kinds without a native parser use terminal.").
-					values("terminal", "native", "acp").withNotes(
+					values("terminal", "native").withNotes(
 					"# Additional agent kinds herdr understands. The configured binary is",
 					"# validated on task creation and may differ from kind; transcripts are",
 					"# always the terminal fallback.",
 				).withAfter("# [[agents.custom]]", `# kind = "aider"`, `# label = "Aider"`, `# binary = "aider"`, `# args = []`, `# transcripts = "terminal"`, `# capabilities = []`),
 				field("capabilities", `[]`, "list of strings", ApplyRestart,
 					"Display metadata for the agent's capabilities."),
-				field("protocol", `"terminal"`, `"terminal" or "acp"`, ApplyRestart,
-					"The agent's transport: terminal or Agent Client Protocol.").values("terminal", "acp"),
+				field("protocol", `"terminal"`, `"terminal"`, ApplyRestart,
+					"The agent's terminal transport.").values("terminal"),
 				field("preset", `""`, "a built-in adapter preset name", ApplyRestart,
 					"Merge a built-in adapter preset into this entry."),
 				field("adapter_file", `""`, "path to a JSON or TOML adapter file", ApplyRestart,
@@ -226,8 +234,8 @@ func configSections() []SectionDef {
 			Description:  "Where a custom agent's native transcript lives and how its records map to messages and usage.",
 			DefaultStyle: "omit",
 			Fields: []FieldDef{
-				field("format", `""`, `"jsonl", "acp" or empty`, ApplyRestart,
-					"The native transcript format.").values("", "jsonl", "acp"),
+				field("format", `""`, `"jsonl" or empty`, ApplyRestart,
+					"The native transcript format.").values("", "jsonl"),
 				field("path_template", `""`, "path template with {{home}}, {{config_dir}}, {{repo_path}}, {{repo_slug}}, {{repo_hash}}, {{session_id}}", ApplyRestart,
 					"Locates a session log file; a leading ~ expands to the agent user's home."),
 				field("session_glob", `""`, "filepath.Glob pattern with the same placeholders", ApplyRestart,
@@ -297,7 +305,7 @@ func configSections() []SectionDef {
 			Description: "Optional feature modules that are switched on globally.",
 			Fields: []FieldDef{
 				field("enabled", `[]`, "list of module keys", ApplyLive,
-					"The modules that are on. Removing the line or section turns every module on; a new install lists the starter set. Settings › Modules switches them live, also per project.").
+					"The modules that are on. Removing the line or section turns every module on; a new install lists them all. Settings › Modules switches them live, also per project.").
 					withNotes(
 						"# Optional parts of Delta Agent. One that is not listed disappears from the rail",
 						"# and the dialogs, its instructions are not sent to agents and it starts no",

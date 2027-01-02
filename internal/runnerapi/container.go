@@ -186,6 +186,9 @@ type ContainerPrepareRequest struct {
 	// TargetBranch is the branch the task's work is merged into, for a recipe
 	// that gives the task a Git folder of its own (FeatureGitTask).
 	TargetBranch string `json:"target_branch,omitempty"`
+	// StdinOnly gives the container no terminal, only its input kept open,
+	// for an agent driven over messages (FeatureCodexBridge).
+	StdinOnly bool `json:"stdin_only,omitempty"`
 }
 
 // ContainerPrepareResponse is what the server writes the wrapper from.

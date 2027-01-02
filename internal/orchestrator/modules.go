@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"deltaagent.app/delta-agent/internal/i18n"
 	"deltaagent.app/delta-agent/internal/model"
@@ -123,6 +124,49 @@ func (o *Orchestrator) heldBlocks(ctx context.Context, taskID, runID string, hel
 			"reason": "module_off", "module": key,
 		})
 		o.appendRunStatus(ctx, taskID, runID, msgBlockHeld, i18n.Args{"module": key, "label": moduleLabel(key)})
+	}
+}
+
+// blockHeldBefore reports whether the run already stored this reply with a
+// block of the kind complete finds, which only a module that was off leaves
+// there. The conversation said then that the block was not filed, so reading
+// the log again (a restart, a runner that reconnects) must not file it, even
+// with the module on by now. A reply stored without the block, or not at all,
+// was not held: its capture runs again, in case the first one was cut short.
+func (o *Orchestrator) blockHeldBefore(ctx context.Context, runID, sourceKey string, complete func(string) bool) bool {
+	stored, err := o.st.MessageBySource(ctx, runID, sourceKey)
+	if err != nil {
+		if ctx.Err() == nil {
+			o.log.Warn("modules: read stored reply", "run", runID, "err", err)
+		}
+		return false
+	}
+	return stored != nil && !stored.Partial && complete(stored.Content)
+}
+
+// replyRef is one reply's place in its run's log: what tells it apart from
+// any other when the log is read again. at is the log's own time for it.
+type replyRef struct {
+	runID     string
+	sourceKey string
+	at        time.Time
+}
+
+// replyCaptured reports whether a reply's blocks of a module were handled
+// when the reply was read before.
+func (o *Orchestrator) replyCaptured(ctx context.Context, reply replyRef, module string) bool {
+	blocks, done, err := o.st.ReplyCaptured(ctx, reply.runID, reply.sourceKey, module, reply.at)
+	if err != nil && ctx.Err() == nil {
+		o.log.Warn("modules: read reply mark", "run", reply.runID, "module", module, "err", err)
+	}
+	return err == nil && (done || blocks > 0)
+}
+
+// markReplyCaptured records that a reply's blocks of a module were handled.
+// A reader that was stopped marks nothing: its writes were refused as well.
+func (o *Orchestrator) markReplyCaptured(ctx context.Context, reply replyRef, module string) {
+	if err := o.st.MarkReplyCaptured(ctx, reply.runID, reply.sourceKey, module); err != nil && ctx.Err() == nil {
+		o.log.Warn("modules: mark reply", "run", reply.runID, "module", module, "err", err)
 	}
 }
 

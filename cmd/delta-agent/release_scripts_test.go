@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -169,7 +170,7 @@ func TestInstallScript(t *testing.T) {
 	bin := filepath.Join(root, "bin")
 	install := func(from string, args ...string) (string, error) {
 		return runScript(t, root, []string{"DELTA_AGENT_INSTALL_RELEASES=", "HOME=" + root},
-			"sh", append([]string{script, "--from", from, "--dir", bin}, args...)...)
+			"sh", append([]string{script, "--from", from, "--dir", bin, "--no-modify-path"}, args...)...)
 	}
 
 	good := filepath.Join(root, "good")
@@ -219,6 +220,95 @@ func TestInstallScript(t *testing.T) {
 	out, err = runScript(t, root, []string{"DELTA_AGENT_INSTALL_RELEASES=", "HOME=" + root}, "sh", script, "--dir", bin)
 	if err == nil || !strings.Contains(out, "names no releases") {
 		t.Errorf("unfilled install.sh without --from: err %v\n%s", err, out)
+	}
+}
+
+// A folder that is not on PATH is added once in the startup file of the
+// person's shell, which then finds delta-agent; where that file is not known to be
+// theirs, the installer only prints the line.
+func TestInstallScriptAddsToPath(t *testing.T) {
+	root := t.TempDir()
+	script := copyReleaseScript(t, root, "install.sh")
+	release := filepath.Join(root, "release")
+	if err := os.MkdirAll(release, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fakeRelease(t, release, "1.4.2", "1.4.2")
+	onMac := runtime.GOOS == "darwin"
+	bashFile := ".bashrc"
+	if onMac {
+		bashFile = ".profile" // the fixture has one, which a new .bash_profile would hide
+	}
+	const posix = `export PATH="$HOME/.local/bin:$PATH"`
+
+	for _, tc := range []struct {
+		name, shell string
+		env, args   []string
+		file, line  string // no file: nothing is written
+	}{
+		{name: "bash", shell: "/bin/bash", file: bashFile, line: posix},
+		{name: "zsh", shell: "/usr/bin/zsh", file: ".zshrc", line: posix},
+		{name: "fish", shell: "/usr/bin/fish", file: ".config/fish/conf.d/delta-agent.fish", line: `set -gx PATH "$HOME/.local/bin" $PATH`},
+		{name: "sh", shell: "/bin/sh", file: ".profile", line: posix},
+		{name: "a relative folder", shell: "/usr/bin/zsh", args: []string{"--dir", "home dir/tools"}, file: ".zshrc", line: `export PATH="$HOME/tools:$PATH"`},
+		{name: "an unknown shell", shell: "/usr/bin/nu"},
+		{name: "no shell"},
+		{name: "sudo", shell: "/bin/bash", env: []string{"SUDO_USER=someone"}},
+		{name: "the option", shell: "/bin/bash", args: []string{"--no-modify-path"}},
+		{name: "the variable", shell: "/bin/bash", env: []string{"DELTA_AGENT_INSTALL_NO_MODIFY_PATH=1"}},
+		{name: "a folder a shell would expand", shell: "/bin/bash", args: []string{"--dir", "home dir/$(id)"}},
+		{name: "already on PATH", shell: "/bin/bash", env: []string{"PATH=@HOME@/.local/bin:" + os.Getenv("PATH")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Physical, as the script's pwd may print it (/var on a Mac).
+			work, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			home := filepath.Join(work, "home dir")
+			before := map[string]string{".bashrc": "alias ll=ls", ".zshrc": "alias ll=ls\n", ".profile": "umask 022\n"}
+			for name, body := range before {
+				writeTestScript(t, home, name, body)
+			}
+			env := []string{"HOME=" + home, "SHELL=" + tc.shell, "SUDO_USER=", "ZDOTDIR=", "XDG_CONFIG_HOME=",
+				"DELTA_AGENT_INSTALL_NO_MODIFY_PATH=", "DELTA_AGENT_INSTALL_DIR="}
+			for _, kv := range tc.env {
+				env = append(env, strings.ReplaceAll(kv, "@HOME@", home))
+			}
+			var out string
+			for range 2 { // the second install must not add it again
+				if out, err = runScript(t, work, env, "sh", append([]string{script, "--from", release}, tc.args...)...); err != nil {
+					t.Fatalf("install: %v\n%s", err, out)
+				}
+			}
+			for name, body := range before {
+				if got := string(mustReadFile(t, filepath.Join(home, name))); name != tc.file && got != body {
+					t.Errorf("%s changed to %q", name, got)
+				}
+			}
+			if tc.file == "" {
+				if strings.Contains(out, "Added ") {
+					t.Errorf("claims to have changed PATH:\n%s", out)
+				}
+				if onPath := tc.name == "already on PATH"; strings.Contains(out, "is not on PATH") == onPath {
+					t.Errorf("already on PATH %v, but the installer says:\n%s", onPath, out)
+				}
+				return
+			}
+			file := filepath.Join(home, tc.file)
+			got := string(mustReadFile(t, file))
+			if want := before[tc.file]; !strings.HasPrefix(got, want+"\n") || strings.Count(got, "\n"+tc.line+"\n") != 1 {
+				t.Errorf("%s = %q, want %q kept and one line %q", tc.file, got, want, tc.line)
+			}
+			if !strings.Contains(out, " to PATH in "+file) || !strings.Contains(out, "In this terminal, run this first:") {
+				t.Errorf("does not say what it changed and what to run now:\n%s", out)
+			}
+			if tc.name != "fish" {
+				if v, err := runScript(t, work, env, "sh", "-c", `. "$1" && delta-agent version`, "sh", file); err != nil || v != "1.4.2" {
+					t.Errorf("with %s read, delta-agent version: %v\n%s", tc.file, err, v)
+				}
+			}
+		})
 	}
 }
 
@@ -290,7 +380,7 @@ func TestInstallScriptFromReleases(t *testing.T) {
 			os.Remove(cosignLog)
 			out, err := runScript(t, root, []string{"DELTA_AGENT_INSTALL_RELEASES=" + tc.releases, "HOME=" + root,
 				"COSIGN_LOG=" + cosignLog, "PATH=" + filepath.Join(root, "stub-bin") + ":" + os.Getenv("PATH")},
-				"sh", append([]string{script, "--dir", bin}, tc.args...)...)
+				"sh", append([]string{script, "--dir", bin, "--no-modify-path"}, tc.args...)...)
 			if tc.want != "" {
 				if err == nil || !strings.Contains(out, tc.want) {
 					t.Fatalf("err %v, want a refusal with %q\n%s", err, tc.want, out)
@@ -658,6 +748,32 @@ func TestChangelogEntriesAreValid(t *testing.T) {
 	}
 }
 
+// The merge queue squashes a pull request into one ordinary commit, so changes
+// lists every first-parent commit since the last tag, not only merge commits.
+func TestReleaseChangesListsSquashedPullRequests(t *testing.T) {
+	f := newReleaseFixture(t)
+	writeTestScript(t, f.root, "internal/store/migrations/0001_init.sql", "SELECT 1;\n")
+	f.git("add", "internal")
+	f.git("commit", "-qm", "Before the release (#1)")
+	f.git("tag", "v1.4.2")
+	f.git("commit", "-q", "--allow-empty", "-m", "First squashed change (#2)", "-m", "Its description.")
+	f.git("checkout", "-q", "-b", "side")
+	f.git("commit", "-q", "--allow-empty", "-m", "A step on a side branch")
+	f.git("checkout", "-q", "-")
+	f.git("merge", "-q", "--no-ff", "-m", "Merge the side branch", "side")
+	f.git("commit", "-q", "--allow-empty", "-m", "Second squashed change (#3)")
+
+	out, err := runScript(t, f.root, nil, "sh", "scripts/release.sh", "changes")
+	if err != nil {
+		t.Fatalf("changes: %v\n%s", err, out)
+	}
+	_, got, found := strings.Cut(out, "\nMerged:\n")
+	want := "  Second squashed change (#3)\n  Merge the side branch\n  First squashed change (#2)"
+	if !found || got != want {
+		t.Errorf("merged =\n%s\nwant\n%s\nin\n%s", got, want, out)
+	}
+}
+
 func writeTestScript(t *testing.T, root, rel, body string) {
 	t.Helper()
 	name := filepath.Join(root, filepath.FromSlash(rel))
@@ -992,5 +1108,25 @@ func TestPublishImageTags(t *testing.T) {
 				t.Fatalf("err %v, want %q\n%s", err, tc.want, out)
 			}
 		})
+	}
+}
+
+// delta-agent update runs the installer without touching the startup file.
+func TestUpdateLeavesStartupFileAlone(t *testing.T) {
+	root := t.TempDir()
+	script := copyReleaseScript(t, root, "install.sh")
+	fakeRelease(t, root, "1.4.2", "1.4.2")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("SHELL", "/bin/zsh")
+	t.Setenv("ZDOTDIR", "")
+	t.Setenv("SUDO_USER", "")
+	var out strings.Builder
+	args := []string{"--from", root, "--dir", filepath.Join(home, "bin")}
+	if err := runUpdateInstaller(t.Context(), script, args, nil, &out, &out); err != nil {
+		t.Fatalf("installer: %v\n%s", err, out.String())
+	}
+	if _, err := os.Stat(filepath.Join(home, ".zshrc")); !os.IsNotExist(err) {
+		t.Errorf("update wrote .zshrc: %v\n%s", err, out.String())
 	}
 }

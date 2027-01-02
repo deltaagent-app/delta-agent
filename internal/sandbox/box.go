@@ -175,7 +175,7 @@ var etcWritten = []string{"passwd", "group", "hosts", "nsswitch.conf"}
 // WriteEtc writes them to dir: the one user, and names that need no DNS,
 // which a box does not have unless it has the machine's network (Box.Network).
 func WriteEtc(dir, home string, network bool) error {
-	if _, _, err := container.WritePasswd(dir, home); err != nil {
+	if _, _, err := container.WriteUserFiles(dir, home); err != nil {
 		return err
 	}
 	hosts := "files"

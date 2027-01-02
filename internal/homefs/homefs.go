@@ -15,6 +15,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"math/rand/v2"
 	"os"
@@ -98,7 +99,18 @@ func in(path string, fn func(r *os.Root, rel string) error) (ok bool, err error)
 
 // Open opens a file or folder for reading. In a task's home anything else (a
 // pipe, a socket, a device) is an error.
-func Open(path string) (*os.File, error) { return Below("").Open(path) }
+func Open(path string) (*os.File, error) {
+	base, rel, ok := split(path)
+	if !ok {
+		return os.Open(path)
+	}
+	r, err := os.OpenRoot(base)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	return openIn(r, rel, path)
+}
 
 // openIn opens rel below r.
 func openIn(r *os.Root, rel, path string) (*os.File, error) {
@@ -119,7 +131,18 @@ func openIn(r *os.Root, rel, path string) (*os.File, error) {
 }
 
 // Stat is os.Stat; a link that leads out of a task's home is an error.
-func Stat(path string) (fs.FileInfo, error) { return Below("").Stat(path) }
+func Stat(path string) (fs.FileInfo, error) {
+	base, rel, ok := split(path)
+	if !ok {
+		return os.Stat(path)
+	}
+	r, err := os.OpenRoot(base)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	return r.Stat(rel)
+}
 
 // Lstat is os.Lstat.
 func Lstat(path string) (info fs.FileInfo, err error) {
@@ -141,10 +164,36 @@ const MaxFile = 16 << 20
 var ErrTooLarge = errors.New("the file is too large")
 
 // ReadFile is os.ReadFile, up to MaxFile in a task's home.
-func ReadFile(path string) ([]byte, error) { return Below("").ReadFile(path) }
+func ReadFile(path string) ([]byte, error) {
+	if !Confined(path) {
+		return os.ReadFile(path)
+	}
+	f, err := Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, MaxFile+1))
+	if err == nil && len(data) > MaxFile {
+		return nil, &fs.PathError{Op: "read", Path: path, Err: ErrTooLarge}
+	}
+	return data, err
+}
 
 // ReadDir is os.ReadDir.
-func ReadDir(path string) ([]fs.DirEntry, error) { return Below("").ReadDir(path) }
+func ReadDir(path string) ([]fs.DirEntry, error) {
+	if !Confined(path) {
+		return os.ReadDir(path)
+	}
+	f, err := Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	entries, err := f.ReadDir(-1)
+	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	return entries, err
+}
 
 // Glob is filepath.Glob. In a task's home it matches below that home only,
 // and the pattern's path up to the home must hold no special characters.
@@ -183,7 +232,15 @@ func WalkDir(root string, fn fs.WalkDirFunc) error {
 
 // EvalSymlinks is filepath.EvalSymlinks. A path in a task's home that can be
 // reached stays as it is, since its links do not leave the home.
-func EvalSymlinks(path string) (string, error) { return Below("").EvalSymlinks(path) }
+func EvalSymlinks(path string) (string, error) {
+	if !Confined(path) {
+		return filepath.EvalSymlinks(path)
+	}
+	if _, err := Stat(path); err != nil {
+		return "", err
+	}
+	return filepath.Clean(path), nil
+}
 
 // MkdirAll is os.MkdirAll.
 func MkdirAll(path string, perm fs.FileMode) error {

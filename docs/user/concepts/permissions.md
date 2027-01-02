@@ -25,7 +25,7 @@ the mode onto each CLI's own flags at launch:
 | --- | --- | --- | --- | --- |
 | **Agent's own settings** (`cli`) | nothing added | nothing added | nothing added | nothing added |
 | **Read only** | `--permission-mode dontAsk`, edits denied | `-s read-only -a never` | edits, shell and web denied | `--mode plan`, file writes, shell, web and MCP denied through `--settings` |
-| **Ask first** | `--permission-mode default` | `-s read-only -a on-request` | edits, shell and web ask | `agentMode` cleared, `toolPermission: request-review` through `--settings` |
+| **Ask first** | `--permission-mode default` | `-s read-only -a on-request` | edits, shell and web ask | no auto mode (`agentMode` cleared), `toolPermission: request-review` and an ask rule for every file write through `--settings` |
 | **Auto-edit** | `--permission-mode acceptEdits` | `-s workspace-write -a on-request` | edits allowed; shell and web ask | `--mode accept-edits`, `toolPermission: request-review` through `--settings` |
 | **Sandboxed** | `--permission-mode dontAsk` with Claude's Bash sandbox on, no network, edits in the folder allowed | `-s workspace-write -a never`, no network | edits allowed; shell and web denied | `--sandbox --mode auto`: edits allowed, commands in its terminal sandbox without network, web and MCP denied through `--settings` |
 | **Full auto** | `--permission-mode bypassPermissions` | `-s danger-full-access -a never` | `--auto`, everything allowed | `--dangerously-skip-permissions --mode auto`, everything allowed through `--settings` |
@@ -34,11 +34,14 @@ the mode onto each CLI's own flags at launch:
 deny rules in each CLI's configuration still apply on top of a mode; Delta Agent
 adds flags and never rewrites that configuration. OpenCode gets its rules
 through `OPENCODE_CONFIG_CONTENT` and is started `--standalone` so its server
-reads them. Antigravity CLI is started with `--mode auto` on every run (before its mode
+reads them. Antigravity CLI is started with `--mode auto` in every mode but Ask
+first, whose promise auto mode would break (before its mode
 flags, so Read only's `--mode plan` and Auto-edit's `--mode accept-edits`
 still follow it, while Sandboxed and Full auto do not repeat `--mode auto`)
-and gets its mode settings as a `--settings` JSON value. Custom agents always
-run with their own settings. In a project that runs its tasks in
+and gets its mode settings as a `--settings` JSON value. A rule list in there
+replaces the same list in Antigravity's own `settings.json`, so Delta Agent
+adds your own rules of that list to it; if that file is there but cannot be
+read, the start fails. Custom agents always run with their own settings. In a project that runs its tasks in
 [Delta Agent's sandbox](#the-sandbox-of-a-project) none of this applies: the
 sandbox holds every agent to its mode, custom agents too.
 
@@ -93,6 +96,15 @@ Limits worth knowing:
   and commands run in its terminal sandbox without network; an action that
   needs the unsandboxed host asks instead of being refused, and if the
   terminal sandbox is unavailable commands ask too.
+- Antigravity CLI asks before commands but not before edits in the workspace,
+  so in Ask first Delta Agent adds the rule `write_file(*)` to its ask list.
+  Antigravity puts ask rules before allow rules: your own allow rules for
+  commands still apply, those for file writes do not.
+- A subagent of Antigravity CLI asks for its own edits and commands, and the
+  task shows each request in turn. The CLI waits **60 seconds** for an answer
+  and then goes on without that action; Delta Agent cannot make it wait longer.
+  A request too long for the agent's screen can only be answered in the
+  terminal, and the task says so.
 - Ask first stops before every edit and every command that could change
   anything (Codex runs commands that only read without asking), so it is a
   poor fit for an automation nobody watches; the dialogs land in **Needs

@@ -1,6 +1,7 @@
 package herdr
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -93,6 +94,24 @@ func (c *Client) AgentRead(ctx context.Context, p AgentReadParams) (*ReadResult,
 	}
 	var res paneReadResult
 	if err := c.call(ctx, "agent.read", p, &res); err != nil {
+		return nil, err
+	}
+	return &res.Read, nil
+}
+
+// PaneRead reads the terminal buffer of a pane whatever runs in it, where
+// agent.read wants an agent herdr knows. p.Target is the pane id.
+func (c *Client) PaneRead(ctx context.Context, p AgentReadParams) (*ReadResult, error) {
+	if p.Target == "" {
+		return nil, fmt.Errorf("herdr: pane.read: pane_id is required")
+	}
+	params := struct {
+		PaneID string `json:"pane_id"`
+		Source string `json:"source"`
+		Lines  int    `json:"lines,omitempty"`
+	}{PaneID: p.Target, Source: cmp.Or(p.Source, "recent_unwrapped"), Lines: p.Lines}
+	var res paneReadResult
+	if err := c.call(ctx, "pane.read", params, &res); err != nil {
 		return nil, err
 	}
 	return &res.Read, nil

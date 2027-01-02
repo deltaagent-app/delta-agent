@@ -93,6 +93,14 @@ func (g *guardedTask) plant(t *testing.T, gitDir string) {
 	}
 }
 
+// plainGit is git as a person runs it, outside the guard.
+func plainGit(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+}
+
 // copyGitDir copies a Git folder whole, so that every command would work in
 // the copy.
 func copyGitDir(t *testing.T, from, to string) {
@@ -300,8 +308,8 @@ func TestGuardedTaskWorksAsBefore(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			runGit(t, g.repo, "config", "filter.up.clean", "tr a-z A-Z")
-			runGit(t, g.repo, "config", "filter.up.smudge", "cat")
+			plainGit(t, g.repo, "config", "filter.up.clean", "tr a-z A-Z")
+			plainGit(t, g.repo, "config", "filter.up.smudge", "cat")
 			writeFile(t, filepath.Join(g.dir, ".gitattributes"), "*.up filter=up\n")
 			writeFile(t, filepath.Join(g.dir, "x.up"), "shout\n")
 

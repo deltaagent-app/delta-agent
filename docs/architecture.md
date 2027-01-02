@@ -137,7 +137,7 @@ Go server ◄──── runner dials out: upgrade + HTTP/2 ──── delta-
 | `internal/agentproposal` | Forgiving parser of the agents a model proposes for a project in Agent mode; turns Autopilot into Manage |
 | `internal/subtasks` | `delta-agent:subtask` delegation block parser |
 | `internal/issues` | `delta-agent:issue` proposal block parser (backlog) |
-| `internal/agentskills` | Read-only scan of the built-in agent CLIs' skill and command folders behind the slash menu (Claude, Codex, OpenCode, Antigravity CLI; its `.agents/skills` and `~/.gemini` folders) |
+| `internal/agentskills` | Read-only scan of the built-in agent CLIs' skill and command folders behind the slash menu (Claude, Codex, OpenCode, Antigravity CLI; its `.agents/skills` and `~/.gemini` folders). For an agent in a container or under the agent user it reads below the checkout and that agent's home only (`Roots.Checkout`, `folder.go`) |
 | `internal/skillrepo` | Parses GitHub addresses, shallow-clones a repository and scans it for `SKILL.md` folders (Library → Load skills from GitHub) |
 | `internal/projectfs` | Read-only listing and reading of a project's files for the file pane, confined to the project root with `os.Root` |
 | `internal/scratchpad` | Conservative Claude session-scratchpad cleanup: `/proc` liveness, bounded project-reference scan, symlink-safe removal and byte accounting; the agent-user side (`CleanAsAgent`, `RunAsAgent`) shared by the server and a runner |
@@ -1261,7 +1261,8 @@ the username or password.
   shared secret revokes the pending and approved requests of tasks in the
   projects it left (`closeUnsharedRequests`). Each task's context lists
   secret names, descriptions and "ask first" flags plus the curl commands to
-  read or request one. The
+  read or request one. It says that the others are read without asking and
+  where a new credential belongs, also when the project has no secret yet. The
   value comes from `GET /api/tasks/{id}/secrets/{name}` as `text/plain`, for a
   task whose agent is at work. An `always_ask` secret needs this task's latest
   `secret_request` to be `approved`; the agent files a request with a reason,
@@ -1585,7 +1586,10 @@ message saying how to attach in herdr, and keeps looking every 5 s.
 
 Adapters normalize into `model.Message` (`role`, `kind`, `content`,
 `tool_name`, `seq`, `source_key`). `source_key` de-duplicates incrementally,
-so a restart or an overlapping window cannot duplicate messages. Usage and cost
+so a restart or an overlapping window cannot duplicate messages. The control
+blocks in a reply are read again with it, and each kind has its own guard: a
+subtask its key, learnings and issues a fingerprint, artifact blocks the
+`reply_capture` marks (see [Persistence](#persistence)). Usage and cost
 come from the native transcript where available. Claude Code writes its own
 cost, but only in the record it appends as it exits; Codex and Antigravity CLI
 write tokens only and OpenCode writes zero on a subscription. Their adapters
@@ -1612,7 +1616,7 @@ it, a description and its start time.
 | Claude | `Bash` `run_in_background` (result's `backgroundTaskId`); `Monitor` (`taskId`, plus its `timeout_ms`); `Agent`/`Task` `run_in_background` (async `agentId`) | a `<task-notification>` whose `<status>` is final, `TaskStop`/`KillShell` on its id, or a Monitor's timeout |
 | Codex | `exec_command` whose output reports a unified-exec `session_id`, including commands run from code mode's `exec` scripts (steps zipped to results) | the session's `item_completed` `CommandExecution` |
 | OpenCode | a `shell` tool part with `metadata.shellID` (legacy `part` table, 2.3 `session_message`, 2.4 `session_part`) | the synthetic part with `source: "shell"` for that id |
-| Antigravity CLI | a backgrounded `run_command`, `schedule` (timer or cron) or `run_workflow` whose `GENERIC` result starts with `Tool is running as a background task with task id:` (`status: "RUNNING"`), or an `invoke_subagent` result (`conversationId`) | a `SYSTEM_MESSAGE` terminal notice (ignoring `Background command is still running`), a timer firing or matching its `TimerCondition` (or reaching its duration), a cron reaching `maxIterations`, a subagent reply, or `manage_task` (`kill`) / `manage_subagents` (`kill`/`kill_all`) |
+| Antigravity CLI | a backgrounded `run_command`, `schedule` (timer or cron) or `run_workflow` whose `GENERIC` result starts with `Tool is running as a background task with task id:` (`status: "RUNNING"`), or an `invoke_subagent` result (`conversationId`) | a `SYSTEM_MESSAGE` terminal notice (ignoring `Background command is still running`), a timer firing or matching its `TimerCondition` (or reaching its duration), a cron reaching `maxIterations`, a subagent reply, or `manage_task` (`kill`) / `manage_subagents` (`kill`/`kill_all`). A subagent whose own log ends at a request the person denied is left out as long as it does: the CLI stops it there and tells the parent only on its next turn (`agy_denied.go`) |
 
 Sidechain (subagent) records and notifications quoted inside other text are
 ignored. The tailer calls `syncBackground` after every read:
@@ -1646,6 +1650,11 @@ slow to redraw may still take them, and Claude's lists wrap, so a repeated
 arrow on the two-option folder-trust dialog lands on "No, exit". The highlight
 must still be on the option one read after it arrived before Enter is pressed.
 Raw `POST .../keys` remains a fallback.
+
+None of this applies to a run with the transport `app-server` (Codex over
+structured messages): its dialog is built from the request Codex sent
+(`codex_dialog.go`), the answer is a reply to that request, and `keys` takes
+only Esc, as an interrupt.
 
 Some questions are not reported: herdr reads Claude's startup question "Allow
 external CLAUDE.md file imports?" as `idle`, and a brief typed into it answers
@@ -1719,6 +1728,23 @@ renders `docs/compatibility.md`.
   each CLI for its version and sign-in, optionally runs the smoke test, and
   fails when something breaks; its report names a release newer than tested.
 
+### A subagent's request (Antigravity CLI)
+
+A subagent of Antigravity CLI asks on a card above the main agent's input box,
+which can only be approved there; the subagent's own view has both options.
+`prompt.Parse` reads the two as one dialog with one id. `answerSubagent`
+(`dialog_subagent.go`) opens the view, checks that it shows the request the
+person saw (the card moves on to the next one when a request expires), chooses,
+waits until the request is gone and goes back with Esc, which it sends only to a
+screen it just read as that view: on the main screen Esc interrupts the agent. A
+request that does not fit on the screen is not read; the task then waits in
+`needs_input` with the terminal's text. While subagents run, `watchSubagents`
+reads the screen every 2 seconds, since herdr has no rule for the card and the
+next request in the queue comes without a status event. herdr keeps reporting
+the main agent as working or idle under the card, so a task parked on it stays
+in `needs_input` through a working status while the request is on screen
+(`subagentHolds`).
+
 ### Auto-answer rules
 
 A permission dialog drawn in a shape `internal/prompt/request.go` knows
@@ -1727,9 +1753,9 @@ MCP Tool use; Codex's run command, make edits and MCP tool; OpenCode's
 `$ command`, `→ Edit path`, `% WebFetch` and `⚙ Call tool`) carries a
 `request`: the command, paths, URL, MCP server and tool (or OpenCode's
 joined `name`, or the `title` Claude shows for the tool), and the allow-once
-option. Antigravity CLI's dialogs are parsed only by the generic parser and
-can be answered by a person; no `request` is read for them yet, so no
-auto-answer rule matches them.
+option. Antigravity CLI's dialogs are parsed by the generic parser, and a
+subagent's request by `agy_subagent.go`; a person can answer them, but no
+`request` is read for them yet, so no auto-answer rule matches them.
 Anything out of place (an extra line, a second `$ ` line, a fetch whose
 header and URL disagree) leaves it unset, and the request is part of the
 dialog's fingerprint, so an answer can never land on a different request.
@@ -1940,7 +1966,7 @@ when the Fleet page and then named agents left Work, so stored choices still
 decide it.
 
 ```
-config.toml [modules] enabled  (nil = all; a fresh file = modules.Starter())
+config.toml [modules] enabled  (nil = all; a fresh file lists them all)
    + setting_override "modules.enabled"          ─► global Set
    + project.modules (JSON {key: bool}, 0057)     ─► effective Set per project
        orchestrator.projectModules(ctx, projectID)
@@ -1966,7 +1992,11 @@ config.toml [modules] enabled  (nil = all; a fresh file = modules.Starter())
   block stays in the stored reply, no capture runs, and `heldBlocks` adds a
   status line and an `<kind>.refused` timeline row. It speaks only
   when `store.InsertMessage` stored the reply for the first time, so a
-  restart that re-reads the log repeats nothing.
+  restart that re-reads the log repeats nothing. Held is final: a re-read
+  after the module was switched on finds the block in the stored reply
+  (`blockHeldBefore`) and files nothing. The other way round, a block handled
+  while its module was on has a mark (`reply_capture`): a re-read with the
+  module off strips it again without a word.
 - **Hidden, not deleted.** The API is unchanged and every row is kept. The SPA
   filters the rail, tab bar, palette, shortcuts and New task dialog with
   `Project.enabled_modules`, and a switched-off page renders `ModuleOff`.
@@ -2141,10 +2171,10 @@ Tables (additive migrations `0001`…`0035`; numbers may skip):
 
 | Area | Tables |
 | --- | --- |
-| Core | `task`, `run`, `message`, `event`, `repo` |
+| Core | `task`, `run`, `message`, `reply_capture` (which control blocks of a reply were handled, migration 0138), `event`, `repo` |
 | Workflow | `template`, `schedule`, `task_trigger`, `task_trigger_fire`; a schedule's and a trigger's `kept_settings` holds the settings kept from a named agent and `paused_reason` why the upgrade switched it off (migration 0118) |
 | Work tracking | `issue`, `issue_project`, `issue_blocker`, `issue_view` |
-| Projects / fleet | `project` (`modules`: its own feature module switches, migration 0057; `protected_branches`: where no agent merges, 0120; `close_merged_tasks` and `close_merged_since`: marking tasks done after their merge, 0123; `sandbox`: new runs start from a sandbox recipe, 0139, which each stores in `run.sandbox`; `sandbox_exception`: why it runs outside the sandbox instead, 0153, copied to `run.sandbox_exception`; `sandbox_settings`: its hosts, limits and network there, 0143, like `task.sandbox_settings` for one task; `sandbox_personal`: with the person's own instructions and skills, 0142), `sandbox_move` (each move of a project into the sandbox, out of it or back, with every value it changed, 0153), `agent_notice` (an agent's one-time warning an admin accepted for the server, by whom and when, 0142), `agent_profile` and `profile_skill` (named agents, all archived by migration 0118; read-only), `skill`, `skill_source` (GitHub repositories skills were loaded from; `skill.source_id`), `skill_file` (their supporting files, written to `.delta-agent-artifacts/skill-files/<skill>/` at run start), `memory` |
+| Projects / fleet | `project` (`modules`: its own feature module switches, migration 0057; `protected_branches`: where no agent merges, 0120; `close_merged_tasks` and `close_merged_since`: marking tasks done after their merge, 0123; `sandbox`: new runs start from a sandbox recipe, 0140, which each stores in `run.sandbox`; `sandbox_exception`: why it runs outside the sandbox instead, 0153, copied to `run.sandbox_exception`; `sandbox_settings`: its hosts, limits and network there, 0143, like `task.sandbox_settings` for one task; `sandbox_personal`: with the person's own instructions and skills, 0142), `sandbox_move` (each move of a project into the sandbox, out of it or back, with every value it changed, 0153), `agent_notice` (an agent's one-time warning an admin accepted for the server, by whom and when, 0142), `agent_profile` and `profile_skill` (named agents, all archived by migration 0118; read-only), `skill`, `skill_source` (GitHub repositories skills were loaded from; `skill.source_id`), `skill_file` (their supporting files, written to `.delta-agent-artifacts/skill-files/<skill>/` at run start), `memory` |
 | Review | `rubric`, `rubric_check`, `learning`, `project_check`, `check_run`, `bake_off` |
 | Deliverables | `artifact`, `artifact_revision`, `image` |
 | Notifications | `webhook_delivery`, `notification_hold` (held for quiet hours or a digest), `push_device` (Web Push subscriptions, with their owner), `push_key` (the VAPID key), `notify_pref` and `task_watch` (each person's choices and watched tasks) |
@@ -2273,6 +2303,23 @@ Key invariants:
   queries, page addresses and outcomes, never page text or titles.
 - `message` is unique on `(run_id, source_key)`; image blocks are stored as
   `[image: TYPE, SIZE]` placeholders, never base64 pixels.
+- `reply_capture` (migration 0138) marks which control blocks of a reply were
+  handled, by `(run_id, source_key, module)`: `blocks` counts them in order,
+  `done` says none is left. `captureArtifacts` writes an artifact and its mark
+  in one transaction (`CreateArtifactFrom`, `UpdateArtifactFrom`), so a re-read
+  log, or a second reader of it, never applies a block twice, and a crash
+  halfway a reply leaves the rest to the next reader. The key is the reply, not
+  its text: v1, v2 and v1 again in three replies are three versions. A block
+  that failed is marked as well, because trying it later could put an old
+  version over newer work; one whose file is on a runner that is away waits for
+  it. A resumed run also honours the marks of earlier runs of its session. A
+  reply without a source key cannot be marked; no built-in adapter makes one.
+  Learnings and issues use only `done`, for the module-off case.
+- `run.captured_until` is set by migration 0138 alone, on the runs that were
+  live then and have no marks: how far into its log the older build had read,
+  from the run's newest stored row of the log, or from a later artifact status
+  line plus 1 s (60 s on a runner, whose clock is its own). A reply up to that
+  time counts as handled, a later one is new.
 - `task.context`, `task.rubric`, `task.artifact_refs` and `task.image_refs`
   are creation-time snapshots, not live references.
 - `run.base_tree` (the shared-checkout snapshot), `run.pr_url` and
@@ -2442,7 +2489,10 @@ Single-page React app, no SSR, served from `internal/api/dist`:
   sign-in and has no token (`ServerConfig.NeedsToken`) makes one before the
   orchestrator exists (`FirstSignIn`): `token_sha256` in config.toml, and a
   `first_link` row in `operator_session`. The printed link holds a one-time
-  code, because server.log keeps it and agents can read that. Redeeming it
+  code, because server.log keeps it and agents can read that. A start from a
+  terminal on a desktop also opens the link (`open_browser.go`): the code is then
+  in the opener's arguments until the browser uses it, so never over SSH, where
+  other people may share the machine. Redeeming it
   gives the browser a session and the person the token; while the row is
   unused nobody has the token, so the next start makes another. Session and
   link rows are keyed by hash and carry the token sealed under themselves,

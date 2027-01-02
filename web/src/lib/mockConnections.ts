@@ -123,6 +123,7 @@ function bodyObject(body: unknown): Record<string, unknown> {
 }
 
 const KEY_PREVIEW = "platform.mock-secrets-key";
+const KEY_PREVIEWS = ["locked", "passwords", "passwords-locked"];
 
 /** `?secretsKey=locked` (kept for the tab), `?secretsKey=0` to end it. */
 function keyPreview(): string | null {
@@ -130,7 +131,8 @@ function keyPreview(): string | null {
   try {
     const runtime = new URLSearchParams(window.location.search).get("secretsKey");
     if (runtime === "0") window.sessionStorage.removeItem(KEY_PREVIEW);
-    else if (runtime) window.sessionStorage.setItem(KEY_PREVIEW, runtime);
+    const preview = KEY_PREVIEWS.find((name) => name === runtime);
+    if (preview) window.sessionStorage.setItem(KEY_PREVIEW, preview);
     return window.sessionStorage.getItem(KEY_PREVIEW);
   } catch {
     return null;

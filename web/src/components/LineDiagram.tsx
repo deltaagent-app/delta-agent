@@ -234,6 +234,7 @@ export function LineDiagram({ data }: { data: Dashboard }): ReactNode {
   return (
     <ol
       className="line"
+      data-tour="line"
       aria-label={t("lineDiagram.aria")}
       data-family-hover={hoverFamily ? "true" : undefined}
       onMouseLeave={() => setHoverFamily(null)}

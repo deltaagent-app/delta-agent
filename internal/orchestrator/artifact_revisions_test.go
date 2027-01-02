@@ -46,7 +46,7 @@ func TestArtifactRevisionsOnEveryUpdatePath(t *testing.T) {
 	block := func(header, body string) string {
 		return "Done.\n\n````delta-agent:artifact\n" + header + "\n---\n" + body + "\n````\n"
 	}
-	o.captureArtifacts(ctx, "tsk_pub", "run_tsk_pub", block("key: plan\ntype: doc\ntitle: Plan", "<p>one</p>"))
+	o.captureArtifacts(ctx, "tsk_pub", replyRef{runID: "run_tsk_pub"}, block("key: plan\ntype: doc\ntitle: Plan", "<p>one</p>"))
 	list, err := o.TaskArtifacts(ctx, "tsk_pub")
 	if err != nil || len(list) != 1 {
 		t.Fatalf("published = %+v, %v", list, err)
@@ -65,7 +65,7 @@ func TestArtifactRevisionsOnEveryUpdatePath(t *testing.T) {
 	}
 
 	// v3: another task's agent publishes by id.
-	o.captureArtifacts(ctx, "tsk_fix", "run_tsk_fix", block("id: "+id, "<p>three</p>"))
+	o.captureArtifacts(ctx, "tsk_fix", replyRef{runID: "run_tsk_fix"}, block("id: "+id, "<p>three</p>"))
 
 	versions, err := o.ListArtifactVersions(ctx, id)
 	if err != nil {
@@ -108,7 +108,7 @@ func TestArtifactRevisionsOnEveryUpdatePath(t *testing.T) {
 	}
 
 	// Republishing the same body is still a no-op: no version, no revision.
-	o.captureArtifacts(ctx, "tsk_fix", "run_tsk_fix", block("id: "+id, "<p>three</p>"))
+	o.captureArtifacts(ctx, "tsk_fix", replyRef{runID: "run_tsk_fix"}, block("id: "+id, "<p>three</p>"))
 	if versions, _ := o.ListArtifactVersions(ctx, id); len(versions) != 3 {
 		t.Fatalf("no-op republish added a version: %+v", versions)
 	}
@@ -320,14 +320,14 @@ func TestImageArtifactHistory(t *testing.T) {
 	block := "````delta-agent:artifact\nkey: home\ntitle: Home\nfile: .delta-agent-artifacts/home.png\n````\n"
 
 	writeTestBytes(t, path, testPNG)
-	o.captureArtifacts(ctx, "tsk_shot", "run_tsk_shot", block)
+	o.captureArtifacts(ctx, "tsk_shot", replyRef{runID: "run_tsk_shot"}, block)
 	list, err := o.TaskArtifacts(ctx, "tsk_shot")
 	if err != nil || len(list) != 1 {
 		t.Fatalf("published = %+v, %v", list, err)
 	}
 	id := list[0].ID
 	writeTestBytes(t, path, testGIF)
-	o.captureArtifacts(ctx, "tsk_shot", "run_tsk_shot", block)
+	o.captureArtifacts(ctx, "tsk_shot", replyRef{runID: "run_tsk_shot"}, block)
 
 	rev, err := o.GetArtifactRevision(ctx, id, 1)
 	if err != nil || !bytes.Equal(rev.Data, testPNG) || rev.MIME != "image/png" || rev.Type != model.ArtifactTypeImage {

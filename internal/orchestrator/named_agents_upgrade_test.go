@@ -206,7 +206,7 @@ type agentRun struct {
 	AutocompactTokens int64    `json:"autocompact_tokens,omitempty"`
 	RubricID          string   `json:"rubric_id,omitempty"`
 	Rubric            []string `json:"rubric,omitempty"`
-	// Context and Core are sections, without the ones subtasks changed; of
+	// Context and Core are sections, without the ones that changed on purpose; of
 	// the texts that are the same for every task only the heading.
 	Context []string `json:"context,omitempty"`
 	Core    []string `json:"core,omitempty"`
@@ -215,7 +215,8 @@ type agentRun struct {
 var markdownSection = regexp.MustCompile(`(?m)^## `)
 
 // contextSections splits a context and leaves out the roster of named agents
-// and the subtask protocol, which changed on purpose.
+// and the subtask protocol, which changed on purpose, and the secrets section,
+// which that build left out of a project without any.
 func contextSections(text string, d agentWorldDirs) []string {
 	text = strings.NewReplacer(d.repo, "{repo}", d.other, "{other}", d.account, "{account}", d.home, "{home}").Replace(text)
 	var out []string
@@ -223,7 +224,7 @@ func contextSections(text string, d agentWorldDirs) []string {
 		section = strings.TrimSpace(section)
 		heading, _, _ := strings.Cut(section, "\n")
 		switch heading {
-		case "", "Project agents", "Subtasks":
+		case "", "Project agents", "Subtasks", "Secrets":
 			continue
 		case "# Delta Agent", "Unattended run", "Learning capture", "Learnings", "Replies":
 			section = heading

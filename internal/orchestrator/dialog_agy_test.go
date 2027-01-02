@@ -43,7 +43,8 @@ type agyFakeDialog struct {
 	keys      [][]string
 	texts     []string
 	submitted bool
-	screen    string // when set, renderLocked returns this raw screen
+	screen    string           // when set, renderLocked returns this raw screen
+	press     func(key string) // when set, takes the keys; f.mu is held
 	conns     map[net.Conn]struct{}
 }
 
@@ -195,6 +196,10 @@ func (f *agyFakeDialog) renderLocked() string {
 }
 
 func (f *agyFakeDialog) pressKeyLocked(key string) {
+	if f.press != nil {
+		f.press(key)
+		return
+	}
 	switch key {
 	case "up":
 		if f.cursor > 0 {

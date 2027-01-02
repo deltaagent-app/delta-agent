@@ -18,17 +18,13 @@ import (
 	"sync"
 )
 
-// Transport/interaction protocols supported by an adapter.
-const (
-	ProtocolTerminal = "terminal"
-	ProtocolACP      = "acp"
-)
+// ProtocolTerminal is the transport supported by custom adapters.
+const ProtocolTerminal = "terminal"
 
 // Declarative transcript formats.
 const (
 	TranscriptFormatNone  = ""
 	TranscriptFormatJSONL = "jsonl"
-	TranscriptFormatACP   = "acp"
 )
 
 // Spec is the declarative descriptor for one agent CLI adapter. It can be
@@ -173,9 +169,6 @@ func (s Spec) Normalize() Spec {
 	out.Transcript.Format = strings.ToLower(strings.TrimSpace(out.Transcript.Format))
 	out.Transcript.PathTemplate = strings.TrimSpace(out.Transcript.PathTemplate)
 	out.Transcript.SessionGlob = strings.TrimSpace(out.Transcript.SessionGlob)
-	if out.Protocol == ProtocolACP && out.Transcript.Format == TranscriptFormatNone {
-		out.Transcript.Format = TranscriptFormatACP
-	}
 	out.Dialog.Layout = strings.ToLower(strings.TrimSpace(out.Dialog.Layout))
 	out.Dialog.AllowLabels = trimSlice(out.Dialog.AllowLabels)
 	out.Launch.SessionIDFlag = strings.TrimSpace(out.Launch.SessionIDFlag)
@@ -245,15 +238,13 @@ func (s Spec) Validate() error {
 	if !kindRE.MatchString(n.Kind) {
 		return fmt.Errorf("agentadapter: kind %q must match [a-z][a-z0-9_-]{0,31}", n.Kind)
 	}
-	switch n.Protocol {
-	case ProtocolTerminal, ProtocolACP:
-	default:
-		return fmt.Errorf("agentadapter[%s]: protocol %q must be %q or %q", n.Kind, n.Protocol, ProtocolTerminal, ProtocolACP)
+	if n.Protocol != ProtocolTerminal {
+		return fmt.Errorf("agentadapter[%s]: protocol %q must be %q", n.Kind, n.Protocol, ProtocolTerminal)
 	}
 	switch n.Transcript.Format {
-	case TranscriptFormatNone, TranscriptFormatJSONL, TranscriptFormatACP:
+	case TranscriptFormatNone, TranscriptFormatJSONL:
 	default:
-		return fmt.Errorf("agentadapter[%s]: transcript.format %q must be %q, %q or empty", n.Kind, n.Transcript.Format, TranscriptFormatJSONL, TranscriptFormatACP)
+		return fmt.Errorf("agentadapter[%s]: transcript.format %q must be %q or empty", n.Kind, n.Transcript.Format, TranscriptFormatJSONL)
 	}
 	if n.Transcript.Format == TranscriptFormatJSONL && n.Transcript.PathTemplate == "" && n.Transcript.SessionGlob == "" {
 		return fmt.Errorf("agentadapter[%s]: transcript.format %q requires path_template or session_glob", n.Kind, n.Transcript.Format)
@@ -269,27 +260,21 @@ func (s Spec) Validate() error {
 	return nil
 }
 
-// IsACP reports whether the adapter speaks the Agent Client Protocol.
-func (s Spec) IsACP() bool {
-	return strings.EqualFold(strings.TrimSpace(s.Protocol), ProtocolACP)
-}
-
-// HasNativeTranscript reports whether the adapter supplies a structured
-// transcript reader (declarative JSONL or ACP).
+// HasNativeTranscript reports whether the adapter supplies a declarative
+// JSONL transcript reader.
 func (s Spec) HasNativeTranscript() bool {
-	f := strings.ToLower(strings.TrimSpace(s.Transcript.Format))
-	return s.IsACP() || f == TranscriptFormatJSONL || f == TranscriptFormatACP
+	return strings.EqualFold(strings.TrimSpace(s.Transcript.Format), TranscriptFormatJSONL)
 }
 
 // HasResume reports whether the adapter can resume a previous session.
 func (s Spec) HasResume() bool {
-	return s.IsACP() || len(s.Launch.ResumeArgs) > 0
+	return len(s.Launch.ResumeArgs) > 0
 }
 
 // HasApprovals reports whether the adapter can recognize and answer approval
-// dialogs (structured via ACP, or declaratively via Dialog.AllowLabels).
+// dialogs using Dialog.AllowLabels.
 func (s Spec) HasApprovals() bool {
-	return s.IsACP() || len(s.Dialog.AllowLabels) > 0
+	return len(s.Dialog.AllowLabels) > 0
 }
 
 // HasModelSelection reports whether the adapter exposes model or effort flags.

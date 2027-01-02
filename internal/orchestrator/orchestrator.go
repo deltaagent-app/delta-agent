@@ -125,7 +125,10 @@ type Orchestrator struct {
 	turns     threadTurns
 	voice     voiceState
 	turnSlots int // under mu, shared with the local queue
-	prices    *pricing.Catalog
+	// personTurns counts the turns in the places kept for messages people send
+	// (maxPersonTurns). Under mu; the queue does not count them.
+	personTurns int
+	prices      *pricing.Catalog
 	// timing holds the prompt-recovery and tailer waits (see timings).
 	timing timings
 	// cfg is the effective configuration: config.toml with the runtime
@@ -217,30 +220,32 @@ type Orchestrator struct {
 	// from putting back a list that changed after it read the row. It is held
 	// over store calls only.
 	protectedBranches sync.Mutex
-	// branchRefreshWG tracks the settle-time checkout branch reads, so a
-	// test can wait for one before changing the checkout under it.
+	// branchRefreshWG tracks the settle-time checkout branch reads, so Close
+	// can wait for them, and a test before it changes the checkout.
 	branchRefreshWG sync.WaitGroup
 	byPane          map[string]string // paneID -> taskID
 	// toolHomes are the homes of their own, by task, that the last sweep of
 	// record folders read on each machine (claude_tool_hook.go).
 	toolHomes map[string]map[string]string
 	// serverWatches is the sweep's view of each live run's agent server
-	// (taskID -> watch), touched only by the sweep goroutine. serverProbe
+	// (taskID -> watch), touched only by a sweep pass. serverProbe
 	// replaces herdr in a test; its zero value asks herdr.
 	serverWatches map[string]*serverWatch
 	serverProbe   serverProbe
 	// agentProcs is the sweep's record of each live local run's agent pid
-	// (taskID -> record), touched only by the sweep goroutine. kernelLog
+	// (taskID -> record), touched only by a sweep pass. kernelLog
 	// replaces journalctl in a test; nil reads the journal (agent_oom.go).
 	agentProcs map[string]*agentProc
 	kernelLog  func(ctx context.Context, since time.Time) ([]byte, error)
 	// memoryWatches is the sweep's view of each live run's memory cgroup
-	// (taskID -> watch, memory_held.go), touched only by the sweep
-	// goroutine.
+	// (taskID -> watch, memory_held.go), touched only by a
+	// sweep pass.
 	memoryWatches map[string]*memoryWatch
+	// sweepMu is held for a whole sweep pass.
+	sweepMu sync.Mutex
 	// sliceWatches is the sweep's view of the task slice on each machine
 	// with live runs (runner id, "" for this one; taskslice.go), touched
-	// only by the sweep goroutine.
+	// only by a sweep pass.
 	sliceWatches map[string]*sliceWatch
 	// pressureFile replaces memoryPressurePath in a test (queue_memory.go).
 	pressureFile atomic.Pointer[string]
@@ -529,6 +534,13 @@ type Orchestrator struct {
 	// sweep re-subscribe racing a run end cannot leave a subscription behind.
 	// Lock order is subMu -> mu; nothing takes subMu while holding mu.
 	subMu sync.Mutex
+	// codexSessions are the live Codex runs driven over app-server, each by
+	// its pane id and by its agent name (codex_session.go). codexMu guards
+	// the map and is a leaf lock.
+	codexMu       sync.Mutex
+	codexSessions map[string]*codexSession
+	// sweepKick has the sweep run now instead of at its next tick.
+	sweepKick chan struct{}
 
 	// checks runs project checks per task (see checks.go). Its lock is a
 	// leaf: it may be taken under o.mu, never the other way round.
@@ -637,8 +649,9 @@ type activeRun struct {
 	// pending, clears it, so each such episode is recorded once.
 	unreadNoted bool
 	// unreported marks dialog as one the agent shows while herdr reports it
-	// idle (see unreported.go). It lets the dialog be answered without herdr's
-	// blocked, and keeps follow-up messages from being typed into it.
+	// idle, or working for a subagent's request (see unreported.go). It lets
+	// the dialog be answered without herdr's blocked, and keeps follow-up
+	// messages from being typed into it.
 	unreported bool
 	// answeredDialog is the id of the dialog last answered through
 	// AnswerDialog. Still drawn after it closed, it is not a new question.
@@ -790,6 +803,7 @@ func New(d Deps) *Orchestrator {
 		skillRepoSem:       make(chan struct{}, 2),
 	}
 	o.router = runtimeRouter{o: o}
+	o.sweepKick = make(chan struct{}, 1)
 	o.usage.src = d.Usage
 	o.h.Store(d.Herdr)
 	// The file is the base; stored overrides are layered on it before any
@@ -1064,7 +1078,10 @@ func (o *Orchestrator) Close() {
 		o.containerRemoveWG.Wait()
 		// and the sweep of ended runs' scopes, which goes on there too.
 		o.leftovers.wg.Wait()
-		// schedCancel also killed any request lookup's CLI.
+		// schedCancel also killed the git of any checkout branch read, which
+		// may go on to start a request lookup.
+		o.branchRefreshWG.Wait()
+		// It killed any request lookup's CLI too.
 		o.prLookupWG.Wait()
 		// and ended the answers rules were sending.
 		o.ruleAnswerWG.Wait()
@@ -1112,6 +1129,7 @@ func (o *Orchestrator) Close() {
 	// Runners keep their agents; the next server process reconciles them
 	// when they connect again.
 	o.closeRunners()
+	o.closeCodexSessions()
 	if c := o.local(); c != nil {
 		_ = c.Close()
 	}
@@ -1205,9 +1223,9 @@ func (o *Orchestrator) transitionIf(taskID string, ts model.TaskStatus, rs model
 			o.cancelChecks(taskID, checksLeftCause(ts))
 		}
 	}
-	// Counted before the lock is free: whoever sees the new status then finds
-	// the work that goes with it.
-	settles := err == nil && !ts.Active() && ts != prev
+	// Counted under o.mu, so Close either waits for the work or none starts, and
+	// whoever sees the new status finds the work that goes with it.
+	settles := err == nil && !ts.Active() && ts != prev && !o.closed
 	if settles {
 		o.branchRefreshWG.Add(1)
 	}
@@ -1412,10 +1430,12 @@ func (o *Orchestrator) StartReconcile(ctx context.Context) error {
 			workspacesByLabel[ws.Label] = append(workspacesByLabel[ws.Label], ws)
 		}
 	}
+	bridges := codexLeftovers(ctx, o.localHost())
 	active, err := o.st.ActiveRuns(ctx)
 	if err != nil {
 		return fmt.Errorf("reconcile: active runs: %w", err)
 	}
+	o.cleanCodexBridges(ctx, o.localHost(), bridges, active)
 	// Only the latest active run per task is authoritative. A crash can leave
 	// more than one non-ended row (for example a start that created a run but
 	// never attached). Treating every row as an independent boot candidate
@@ -1462,6 +1482,12 @@ func (o *Orchestrator) StartReconcile(ctx context.Context) error {
 		paneLive := run.PaneID != "" && found && !foreign
 		inFlightStart := o.startingFor(run.TaskID)
 		attached := o.attachedRunID(run.TaskID) == run.ID
+		if run.Transport == model.TransportAppServer && !foreign && !inFlightStart && !attached && run.PaneID != "" {
+			// What the runtime makes of the bridge's pane says nothing: the
+			// bridge answers for its agent.
+			agent, err = o.attachCodexSession(ctx, run)
+			paneLive = err == nil
+		}
 		switch reconcileActionFor(inFlightStart, attached, paneLive) {
 		case reconcileSkipStarting:
 			// A start attempt in this process owns the run until it attaches:
@@ -2048,6 +2074,10 @@ func (o *Orchestrator) eventLoop(ctx context.Context) {
 					o.log.Warn("decode status event", "err", err)
 					continue
 				}
+				if o.codexSession(d.PaneID) != nil {
+					// Its session reports for it.
+					continue
+				}
 				o.onAgentStatus(ctx, d)
 			}
 		}
@@ -2183,6 +2213,11 @@ func (o *Orchestrator) applyAgentStatus(ctx context.Context, d herdr.AgentStatus
 		if o.codexPromptWaiting(ctx, taskID, runID, target) {
 			return
 		}
+	}
+
+	// A subagent's request stays up while the main agent works.
+	if d.AgentStatus == "working" && o.subagentHolds(ctx, taskID, runID, target) {
+		return
 	}
 
 	if (d.AgentStatus == "idle" || d.AgentStatus == "done" || d.AgentStatus == "working") && prev == model.TaskNeedsInput {

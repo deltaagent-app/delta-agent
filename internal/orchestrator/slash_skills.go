@@ -90,22 +90,17 @@ func (o *Orchestrator) slashCatalog(ctx context.Context, task model.Task, cwd st
 	}
 	home := o.runHome(run)
 	roots := agentskills.Roots{Cwd: cwd, ClaudeDir: o.claudeRunReadDir(run, task.AgentConfigDir), Home: home}
-	if run.Sandbox != nil {
-		// Its agent sees nothing of this machine beside the checkout, and a
-		// link there that leads out is the agent's own work.
-		roots.Checkout = cwd
-		if home != "" {
-			roots.CodexHome = filepath.Join(home, ".codex")
-		}
+	if cfg := o.conf(); run.Sandbox != nil || cfg.AgentUser.Enabled() || cfg.Container.Enabled {
+		// The agent cannot read what the server can, but it can link to it
+		// from its checkout and its home. Clean keeps this set without a cwd.
+		roots.Checkout = filepath.Clean(cwd)
 	}
 	entries := agentskills.Discover(roots)
 	if run.Sandbox.OwnHome() {
 		// The person's own are links out of the home, which are not followed
 		// there: they are read from the copy the links lead to.
 		personal := taskhome.PersonalDir(home)
-		entries = append(entries, agentskills.Discover(agentskills.Roots{
-			ClaudeDir: filepath.Join(personal, ".claude"), CodexHome: filepath.Join(personal, ".codex"), Home: personal,
-		})...)
+		entries = append(entries, agentskills.Discover(agentskills.Roots{Home: personal, Checkout: personal})...)
 	}
 	return skillCatalog(task.AgentKind, entries, library), nil
 }

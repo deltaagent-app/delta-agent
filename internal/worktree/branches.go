@@ -925,5 +925,7 @@ func DeleteBranch(ctx context.Context, dir, branch, base string, force bool) (st
 	if _, err := git(ctx, root, "branch", "-D", branch); err != nil {
 		return "", fmt.Errorf("worktree: delete branch %s: %w", branch, err)
 	}
+	// What stays of its configuration, should this fail, does no harm.
+	_ = gitguard.DropBranchConfig(ctx, root, branch)
 	return head, nil
 }

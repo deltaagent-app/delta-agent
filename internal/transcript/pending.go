@@ -532,7 +532,7 @@ func jsPlainString(s string) (string, string, bool) {
 				if i+6 > len(s) {
 					return "", "", false
 				}
-				n, err := strconv.ParseUint(s[i+2:i+6], 16, 32)
+				n, err := strconv.ParseUint(s[i+2:i+6], 16, 16)
 				if err != nil || (n >= 0xD800 && n <= 0xDFFF) {
 					return "", "", false
 				}

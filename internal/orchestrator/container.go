@@ -482,7 +482,8 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, h *host, task 
 			"dev.platform.run":     run.ID,
 			"dev.platform.agent":   run.AgentKind,
 		},
-		TTY:     true,
+		TTY:     run.Transport == "",
+		Stdin:   run.Transport != "",
 		Workdir: cwd,
 		Home:    home,
 		Env:     containerEnv(rt),
@@ -514,11 +515,11 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, h *host, task 
 		containerLimits(&spec, cfg.TaskScope)
 	}
 	if rt.NeedsPasswd() {
-		passwd, group, err := container.WritePasswd(taskhome.PasswdDir(home, filepath.Join(dataDir, "container")), home)
+		userFile, groupFile, err := container.WriteUserFiles(taskhome.PasswdDir(home, filepath.Join(dataDir, "container")), home)
 		if err != nil {
 			return nil, err
 		}
-		spec.Passwd, spec.Group = passwd, group
+		spec.UserFile, spec.GroupFile = userFile, groupFile
 	}
 	opts, err := container.RunOptions(rt, spec)
 	if err != nil {
@@ -1153,11 +1154,11 @@ func (o *Orchestrator) baseOneShotSpec(ctx context.Context, rt container.Runtime
 		spec.Mounts = append(mounts, spec.Mounts...)
 	}
 	if rt.NeedsPasswd() {
-		passwd, group, err := container.WritePasswd(taskhome.PasswdDir(home, filepath.Join(cfg.Storage.DataDir, "container")), home)
+		userFile, groupFile, err := container.WriteUserFiles(taskhome.PasswdDir(home, filepath.Join(cfg.Storage.DataDir, "container")), home)
 		if err != nil {
 			return container.Spec{}, err
 		}
-		spec.Passwd, spec.Group = passwd, group
+		spec.UserFile, spec.GroupFile = userFile, groupFile
 	}
 	return spec, nil
 }

@@ -487,6 +487,11 @@ func classifyAgy(s screen) verdict {
 			containsAll(whole, "tab amend", "edit command")) {
 		return verdict{state: statusBlocked, rule: "legacy_permission_prompt"}
 	}
+	// A subagent's request leaves the main agent's footer as it is, working
+	// or idle.
+	if prompt.SubagentWaiting("agy", strings.Join(s.lines, "\n")) {
+		return verdict{state: statusBlocked, rule: "subagent_approval"}
+	}
 	if agyWorkingFooterRE.MatchString(joinLower(s.bottom(2))) {
 		return verdict{state: statusWorking, rule: "esc_cancel_footer_working"}
 	}

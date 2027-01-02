@@ -3,8 +3,8 @@
 Delta Agent has two modes, switched at the top of every page (on a phone:
 **More → Switch to Agent**). In Work mode the switch shows how many threads need
 you (on a phone, on **More** too). The browser remembers your mode per account.
-With no project you start in Agent; an installation that already has a
-project starts in Work.
+Without a project an admin starts in the setup wizard and anyone else in Agent; an
+installation that already has a project starts in Work.
 
 - **Agent** is for talking things through: ask a question, brainstorm,
   analyse a file or prepare a report, without choosing a folder or
@@ -16,6 +16,10 @@ An agent can look things up in Work and create issues there, as far as you
 let it. What it creates lands in triage, and nothing there starts on its own. From a
 conversation it can make [a plan](#turn-a-conversation-into-a-plan) that you edit and
 approve.
+
+Agent mode is a preview: parts of it are still being built, so you may run into
+problems. A notice above it says so until you dismiss it, once per
+browser and account.
 
 ## Threads
 
@@ -635,8 +639,11 @@ card that lists what stops. It can also only pause the project, which on **Ask
 first** waits for you.
 
 An agent's reply takes a [place in the queue](/docs/user/concepts/tasks.md) like a
-task does. When running tasks fill every place, the thread refuses your message.
-Use **Stop everything…** in Work then.
+task does. When every place is taken, a message you send while signed in still gets
+through: two more replies can run at once for that, for everyone on the server
+together. When those are taken too, the thread refuses your message. Send it again
+in a moment, or use **Stop everything…** in Work. Automatic replies, reports,
+schedules and messages a script sends with a token have no extra room.
 
 To go on, ask it to resume the project. That is always a card: an agent never
 lifts a pause on its own. Stopped tasks stay stopped until they are started

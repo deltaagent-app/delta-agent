@@ -60,9 +60,10 @@ func runDoctor(args []string) {
 	// Run from a task's pane, PATH starts with that run's wrapper; report
 	// the agents the server finds, as serve does.
 	orchestrator.ScrubTaskScopePath()
+	addAgentInstallDirs(cfg)
 	effective, fromSettings, err := effectiveConfig(context.Background(), cfg)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "WARN  stored settings not applied (%v), suppressing outbound probes\n", err)
+		fmt.Fprintf(os.Stderr, "WARN  %s\n", storedSettingsWarning(context.Background(), cfg, err))
 		effective.Network.Offline = true
 	}
 	if err := effective.CheckNetwork(); err != nil && !*maskMessages && !*fixUsage {
@@ -121,6 +122,7 @@ func runDoctor(args []string) {
 	}
 	counts := out.Summary()
 	fmt.Printf("\nDoctor finished: %s.\n%s", doctorVerdict(counts), out.Verdict())
+	fmt.Print(startAnyway(out.Failing()))
 	if !*e2e {
 		if counts.Fail > 0 {
 			os.Exit(1)
@@ -140,6 +142,21 @@ func runDoctor(args []string) {
 	if counts.Fail > 0 {
 		os.Exit(1)
 	}
+}
+
+// startAnyway says that the server starts, when all that is missing is an
+// agent: its setup is where to add one.
+func startAnyway(failing []health.Check) string {
+	for _, c := range failing {
+		if c.Group != health.GroupAgents {
+			return ""
+		}
+	}
+	if len(failing) == 0 {
+		return ""
+	}
+	return "\nDelta Agent itself is ready to start: run `delta-agent`. Its web page walks you through\n" +
+		"installing an agent and signing it in.\n"
 }
 
 // doctorVerdict sums up a run's counts in words.
@@ -167,11 +184,20 @@ func pluralWord(n int, one, many string) string {
 // on a worktree task needs them, and only the one for the task's provider, so
 // a missing or signed-out CLI is a note or a warning, never a failure. They are
 // asked at the same time: one whose keyring hangs does not hold up the others.
-// hosts are the projects' Git hosts, by provider.
+// hosts are the projects' Git hosts, by provider. az is left out while no
+// project is on Azure DevOps: many people have it for other work, and WSL finds
+// the one of Windows. gh and glab stay, as a self-hosted GitHub or GitLab is not
+// always recognised and issue trackers can use their sign-in.
 func checkForgeCLIs(ctx context.Context, rep health.Reporter, hosts map[worktree.Provider][]string) {
-	checks := make([]health.Check, len(worktree.CLIProviders))
+	var providers []worktree.Provider
+	for _, p := range worktree.CLIProviders {
+		if p != worktree.ProviderAzureDevOps || len(hosts[p]) > 0 {
+			providers = append(providers, p)
+		}
+	}
+	checks := make([]health.Check, len(providers))
 	var wg sync.WaitGroup
-	for i, p := range worktree.CLIProviders {
+	for i, p := range providers {
 		wg.Go(func() { checks[i] = forgeCLICheck(ctx, p, hosts[p]) })
 	}
 	wg.Wait()
@@ -267,6 +293,9 @@ func forgeCLICheck(ctx context.Context, p worktree.Provider, hosts []string) hea
 	path, err := exec.LookPath(name)
 	if err != nil {
 		c.Status = health.Info
+		if p == worktree.ProviderAzureDevOps {
+			c.Status = health.Warn // asked only when a project needs it
+		}
 		args := forgeArgs(p, "")
 		c.Summary, c.SummaryMsg = msgForgeMissing.Say(args)
 		c.Fix = health.NewFix(msgForgeMissingFix, args)

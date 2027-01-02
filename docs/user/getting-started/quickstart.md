@@ -1,14 +1,17 @@
 # Quickstart
 
 ```bash
-delta-agent doctor     # checks git, the agent CLIs and the runtime, and names any fix
 delta-agent            # http://127.0.0.1:8789
+delta-agent doctor     # optional: checks git, the agent CLIs and the runtime, and names any fix
 ```
 
 The first run creates `~/.config/delta-agent/config.toml` and `~/.local/share/delta-agent/delta-agent.db`, and starts what holds the agents' terminals: the built-in terminal host on Linux and macOS, a headless herdr session named `delta-agent` elsewhere.
 
-The first start also makes an **operator token** and prints a link that signs
-your browser in:
+No agent CLI installed yet? Start anyway: setup shows how to install one.
+
+The first start also makes an **operator token** and opens a link that signs
+your browser in. Over SSH, without a desktop or with `--no-open` it only prints
+the link:
 
 ```text
 Delta Agent asks for a sign-in. Open this link to sign your browser in:
@@ -23,7 +26,8 @@ that leaves out its own task token, gets `401` instead of your rights. Lost the
 link or the token? `delta-agent token url` prints another link. See
 [Signing in](/docs/user/concepts/accounts.md#signing-in) for this and for switching it off.
 
-With no active project you start in **Agent**: ask a question, or pick
+With no active project an admin starts in the setup wizard, described below. **Agent**
+is one click away at the top of the page: ask a question, or pick
 **Brainstorm**, **Draft a report** or **Analyse** to start the message for
 you. The first message creates a private thread named after it, and the
 reply streams in. Enter sends, Shift+Enter starts a new line and Esc stops
@@ -51,13 +55,15 @@ use **More → Switch to Agent**. The browser remembers your mode per account.
 An existing project defaults to Work. Opening a link or going Back or
 Forward takes you directly to that page.
 
-The **Work** setup wizard takes you to a reviewed first task without editing
+The setup wizard takes you to a reviewed first task without editing
 config.toml.
 
 1. **Agent CLIs.** Delta Agent finds `claude`, `codex`, `opencode` and `agy`, shows each
    one's version against the range it was verified with and whether it is
    signed in, with the exact command to install or sign in (copyable), and
-   enables the ones you tick. Nothing installed yet? **Look around the demo**
+   enables the ones you tick. Run the command in a second terminal and come
+   back: the page checks again by itself, or choose **Check again** beside the
+   command. Nothing installed yet? **Look around the demo**
    instead (see [Try it without your own code](/docs/user/getting-started/sample-and-demo.md)).
 2. **Where agents run.** It checks the current runtime live, recommends the
    built-in terminal host or herdr, and says what herdr adds and whether yours
@@ -66,7 +72,8 @@ config.toml.
    with a button that turns it on when not, how other devices reach Delta Agent,
    and sets the permission mode for the project and whether tasks get their
    own worktree.
-4. **What to show.** The [modules](/docs/user/concepts/modules.md#modules) to start with.
+4. **What to show.** The [modules](/docs/user/concepts/modules.md#modules). All are on; untick
+   what you do not want.
 5. **Your first project.** A folder on this machine, a repository URL it
    clones for you, or a **sample project** Delta Agent makes for practice.
 6. **Your first task.** A harmless suggested brief ("explain this
@@ -74,6 +81,11 @@ config.toml.
    project one of its practice briefs. A short guide on the task page then
    follows it through running, needs input, review and done, and says what to
    do at each.
+
+When this first setup ends, a **tour of Work** opens over the page. It dims the
+page, lights one part of it at a time and says what that part is for, for every
+feature that is on. Go on with **Next** or the arrow keys. **Skip, start working** or **End tour** closes it for good, and a task you
+started keeps running meanwhile. Running setup again later does not repeat it.
 
 To run Delta Agent on a server instead and use it from a browser or phone, the
 container image does it in one command; see [Remote access](/docs/guides/remote.md).

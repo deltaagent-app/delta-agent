@@ -86,6 +86,7 @@ The default agent platform, platforms tasks may use, optional features and custo
 | `agents.subtasks` | `true` | true or false | restart | Let an agent start subtasks; they start through the queue and end in review. |
 | `agents.platform_core` | `false` | true or false | restart | Give new tasks Delta Agent's replies guide and reply-block protocols as part of the system prompt or instructions (Claude, Codex, OpenCode) or at the head of the brief (custom agents, Antigravity CLI). |
 | `agents.autocompact_tokens` | `280000` | 100000-300000; 0 uses 280000 | restart | The compaction window of every Claude, Codex and OpenCode task that names none. |
+| `agents.codex_app_server` | `false` | true or false | restart | Pilot: drive Codex tasks over the structured messages of `codex app-server` instead of its terminal app. The task's pane then shows no Codex screen. Runs on a remote runner of an older version keep the terminal app. |
 
 ## `[[agents.custom]]`
 
@@ -97,9 +98,9 @@ Additional agent kinds declared as [[agents.custom]] tables. Each must have a ki
 | `agents.custom.label` | `""` | display name; empty uses kind | restart | The label shown for the agent. |
 | `agents.custom.binary` | `""` | executable name or path | restart | Required. The executable to start; validated on task creation. |
 | `agents.custom.args` | `[]` | list of strings | restart | Arguments passed on every fresh launch. |
-| `agents.custom.transcripts` | `"terminal"` | "terminal", "native" or "acp" | restart | How Delta Agent reads the agent's conversation; custom kinds without a native parser use terminal. |
+| `agents.custom.transcripts` | `"terminal"` | "terminal" or "native" | restart | How Delta Agent reads the agent's conversation; custom kinds without a native parser use terminal. |
 | `agents.custom.capabilities` | `[]` | list of strings | restart | Display metadata for the agent's capabilities. |
-| `agents.custom.protocol` | `"terminal"` | "terminal" or "acp" | restart | The agent's transport: terminal or Agent Client Protocol. |
+| `agents.custom.protocol` | `"terminal"` | "terminal" | restart | The agent's terminal transport. |
 | `agents.custom.preset` | `""` | a built-in adapter preset name | restart | Merge a built-in adapter preset into this entry. |
 | `agents.custom.adapter_file` | `""` | path to a JSON or TOML adapter file | restart | Merge an adapter descriptor file into this entry. |
 | `agents.custom.resume_args` | `[]` | list of strings | restart | Static arguments before the session id on resume. |
@@ -115,7 +116,7 @@ Where a custom agent's native transcript lives and how its records map to messag
 
 | Key | Default | Accepted | Applies | Description |
 | --- | --- | --- | --- | --- |
-| `agents.custom.transcript.format` | `""` | "jsonl", "acp" or empty | restart | The native transcript format. |
+| `agents.custom.transcript.format` | `""` | "jsonl" or empty | restart | The native transcript format. |
 | `agents.custom.transcript.path_template` | `""` | path template with {{home}}, {{config_dir}}, {{repo_path}}, {{repo_slug}}, {{repo_hash}}, {{session_id}} | restart | Locates a session log file; a leading ~ expands to the agent user's home. |
 | `agents.custom.transcript.session_glob` | `""` | filepath.Glob pattern with the same placeholders | restart | Pattern scanned by prompt-based session discovery. |
 | `agents.custom.transcript.role_field` | `""` | dot path | restart | Transcript field holding the message role. |
@@ -176,7 +177,7 @@ Optional feature modules that are switched on globally.
 
 | Key | Default | Accepted | Applies | Description |
 | --- | --- | --- | --- | --- |
-| `modules.enabled` | `[]` | list of module keys | live | The modules that are on. Removing the line or section turns every module on; a new install lists the starter set. Settings › Modules switches them live, also per project. |
+| `modules.enabled` | `[]` | list of module keys | live | The modules that are on. Removing the line or section turns every module on; a new install lists them all. Settings › Modules switches them live, also per project. |
 
 ## `[ui]`
 

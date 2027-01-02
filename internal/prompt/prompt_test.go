@@ -693,6 +693,26 @@ func TestParseAgyCommand(t *testing.T) {
 	})
 }
 
+// Ask first makes Antigravity CLI ask before a file edit and a new file.
+func TestParseAgyFileWrites(t *testing.T) {
+	edit := want{
+		title: "/home/user/project/README.md  +1 -1", question: "Accept this file edit?",
+		context: "1  -  hello\n1  +  goodbye",
+		layout:  LayoutList, cursor: 0, cancelable: true,
+		labels: []string{"Yes, accept this change", "No, reject this change"},
+	}
+	create := want{
+		title: "/home/user/project/notes.txt  +1", question: "Allow creation of this file?",
+		context: "1  +  hi",
+		layout:  LayoutList, cursor: 0, cancelable: true,
+		labels: []string{"Yes, allow creation", "No, deny creation"},
+	}
+	check(t, Parse("agy", fixture(t, "agy_166_edit")), edit)
+	check(t, Asking("agy", fixture(t, "agy_166_edit")), edit)
+	check(t, Parse("agy", fixture(t, "agy_166_create")), create)
+	check(t, Asking("agy", fixture(t, "agy_166_create")), create)
+}
+
 func TestParseAgyQuestions(t *testing.T) {
 	single := Parse("agy", fixture(t, "agy_question_single"))
 	check(t, single, want{

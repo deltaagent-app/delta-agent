@@ -12,6 +12,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -339,6 +340,13 @@ func (p *Printer) Summary() Summary {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return Summarize(p.checks)
+}
+
+// Failing are the failed checks printed so far.
+func (p *Printer) Failing() []Check {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.DeleteFunc(slices.Clone(p.checks), func(c Check) bool { return c.Status != Fail })
 }
 
 // Verdict is doctor's last word on the checks printed so far (see Verdict).

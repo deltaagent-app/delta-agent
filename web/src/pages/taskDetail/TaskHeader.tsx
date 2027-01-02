@@ -24,7 +24,7 @@ import { PlainButton } from "../../lib/astryx";
 import { actionCopy, type DetailTab, type HeaderActionKey } from "./actions";
 
 /** Status, queue and spend notes, agent, issue, who started it, bake-off and where it runs. */
-function TaskMetaLine({ task }: { task: Task }): ReactNode {
+export function TaskMetaLine({ task }: { task: Task }): ReactNode {
   return (
     <div className="detail-meta">
       <span className="detail-meta__group">
@@ -147,7 +147,7 @@ function TaskMetaLine({ task }: { task: Task }): ReactNode {
 /**
  * The pinned action bar above the scroller: back, terminal, stop, watch, more
  * and the primary action stay in view while scrolling. Once the header scrolls
- * away it also carries the task title and status.
+ * away it also carries the task title and status. A phone has PhoneBar.tsx.
  */
 export function TaskActionBar({
   task,
@@ -251,13 +251,17 @@ export function TaskActionBar({
   );
 }
 
-/** The header that scrolls away: title, meta and notices. */
+/**
+ * The header that scrolls away: title, meta and notices. On a phone only the
+ * notices: the title stays above the scroller and the meta line is in Details.
+ */
 export function TaskHeader({
   task,
   error,
   onRetry,
   sentinelRef,
   usageLimited,
+  phone,
   onSwitch,
 }: {
   task: Task;
@@ -266,17 +270,21 @@ export function TaskHeader({
   sentinelRef: RefObject<HTMLDivElement | null>;
   /** The task hit a usage limit and has not finished. */
   usageLimited: boolean;
+  phone: boolean;
   /** Open the switch picker; absent for a task that cannot switch yet. */
   onSwitch?: () => void;
 }): ReactNode {
   return (
     <header className="task-header">
       <div className="task-header__inner">
-        <h1 className="task-header__title" tabIndex={-1}>
-          {task.title}
-        </h1>
-
-        <TaskMetaLine task={task} />
+        {phone ? null : (
+          <>
+            <h1 className="task-header__title" tabIndex={-1}>
+              {task.title}
+            </h1>
+            <TaskMetaLine task={task} />
+          </>
+        )}
 
         <CodeQuestionNotice task={task} />
 
@@ -342,6 +350,7 @@ export function TaskBar({
         <PanelTabs
           label={t("taskDetail.tabs.label")}
           className="detail-tabs"
+          data-tour="task-tabs"
           value={tab}
           onChange={(value) => onTabChange(value as DetailTab)}
         >
@@ -384,6 +393,7 @@ export function PrimaryAction({
   rubricSigned,
   rubricTotal,
   checksPending,
+  bar = false,
   onRun,
 }: {
   actionKey: HeaderActionKey;
@@ -396,6 +406,8 @@ export function PrimaryAction({
   rubricTotal: number;
   /** A project check fails or has not finished. */
   checksPending: boolean;
+  /** As an item of the phone's bar: the icon over its short name. */
+  bar?: boolean;
   onRun: () => void;
 }): ReactNode {
   const copy = actionCopy(actionKey);
@@ -412,30 +424,48 @@ export function PrimaryAction({
   // so the button is not lit and asks first.
   const heldStart = actionKey === "start" && Boolean(task.queue_hold);
   const lit = !doneWithOpen && !doneWithChecks && !heldStart;
+  const label = busy
+    ? copy.busy
+    : doneWithOpen
+      ? t("taskDetail.action.done.withOpen", { count: rubricOpen })
+      : heldStart
+        ? t("taskDetail.startAnyway.confirm")
+        : copy.label;
+  const tooltip = doneWithOpen
+    ? t("taskDetail.rubric.signedOff", { signed: rubricSigned, total: rubricTotal })
+    : heldStart && task.queue_hold
+      ? queueHoldDetail(task.queue_hold, holdRunner ? runnerLabel(runners, holdRunner) : undefined)
+      : copy.hint;
+  if (bar) {
+    return (
+      <Button
+        label={label}
+        variant="ghost"
+        className="plain-button tabbar__item task-tabbar__primary"
+        data-lit={lit ? "true" : undefined}
+        onClick={onRun}
+        isDisabled={disabled}
+        tooltip={tooltip}
+      >
+        <span className="tabbar__icon">
+          <Icon name={copy.icon} size={20} />
+        </span>
+        <span className="tabbar__label">{busy ? copy.busy : copy.label}</span>
+      </Button>
+    );
+  }
   return (
     <Button
-      label={
-        busy
-          ? copy.busy
-          : doneWithOpen
-            ? t("taskDetail.action.done.withOpen", { count: rubricOpen })
-            : heldStart
-              ? t("taskDetail.startAnyway.confirm")
-              : copy.label
-      }
+      label={label}
       variant={lit ? "primary" : "secondary"}
       size="sm"
       className="detail-primary"
       icon={<Icon name={copy.icon} size={13} />}
       onClick={onRun}
       isDisabled={disabled}
-      tooltip={
-        doneWithOpen
-          ? t("taskDetail.rubric.signedOff", { signed: rubricSigned, total: rubricTotal })
-          : heldStart && task.queue_hold
-            ? queueHoldDetail(task.queue_hold, holdRunner ? runnerLabel(runners, holdRunner) : undefined)
-            : copy.hint
-      }
-    />
+      tooltip={tooltip}
+    >
+      <span className="detail-primary__label">{label}</span>
+    </Button>
   );
 }

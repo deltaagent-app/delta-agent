@@ -512,7 +512,7 @@ func Decode(w http.ResponseWriter, r *http.Request, v any) bool {
 // recorded (transcript.ClaudePendingTools; the records of calls that ended
 // are removed). It also reads every call without a result
 // (transcript.OpenCalls), which tells whether the agent still waits on a
-// question.
+// question, and how the last turn ended (transcript.LastTurn).
 const PathTranscriptPending = "/v1/transcript/pending"
 
 // What a pending read reads.
@@ -521,6 +521,7 @@ const (
 	PendingTools       = "tools"
 	PendingClaudeTools = "claude_tools"
 	PendingOpenCalls   = "open_calls"
+	PendingLastTurn    = "last_turn"
 )
 
 // CodeNoToolRecords is a Claude run without MCP call records
@@ -543,6 +544,7 @@ type PendingResponse struct {
 	Tools    []transcript.PendingTool   `json:"tools,omitempty"`
 	Claude   transcript.ClaudeToolCalls `json:"claude"`
 	Open     []transcript.OpenCall      `json:"open,omitempty"`
+	Turn     transcript.TurnEnd         `json:"turn,omitzero"`
 }
 
 // PathOpenCodeMCP lists the MCP servers an OpenCode run has configured for

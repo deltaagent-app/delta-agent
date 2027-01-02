@@ -328,7 +328,7 @@ func checkedOutElsewhere(ctx context.Context, st *taskState) (bool, error) {
 			return false, err
 		}
 	}
-	path, err := hostGit(ctx, st.dir(), nil, "for-each-ref", "--format=%(worktreepath)", st.Branch)
+	path, err := hostGit(ctx, st.dir(), nil, "for-each-ref", worktreePathFormat, st.Branch)
 	if err != nil || path == "" {
 		return false, err
 	}

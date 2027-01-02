@@ -34,8 +34,6 @@ import (
 	"sort"
 	"strings"
 	"unicode"
-
-	"deltaagent.app/delta-agent/internal/homefs"
 )
 
 // Agent kinds, matching model.Task.AgentKind.
@@ -141,33 +139,39 @@ type Roots struct {
 	CodexHome string
 	// OpenCodeDir is OpenCode's global config folder, ~/.config/opencode.
 	OpenCodeDir string
-	// Checkout holds Cwd for an agent that is kept away from the rest of the
-	// machine. Project folders are then searched no higher, and a link in
-	// them that leads out of the checkout is not followed.
+	// Checkout is set for an agent that is kept away from the rest of the
+	// machine, to the folder it works in, which holds Cwd. The agent writes
+	// in the checkout and in Home, so it can plant links and plugin paths to
+	// files it cannot read itself. Project folders are then searched no
+	// higher than Checkout and read below it only, every other folder is read
+	// below Home only, and the environment, which is the server's, is unused.
 	Checkout string
 }
 
 // withDefaults fills empty fields from the environment.
 func (r Roots) withDefaults() Roots {
-	if r.Home == "" {
+	getenv := os.Getenv
+	if r.Checkout != "" {
+		getenv = func(string) string { return "" }
+	} else if r.Home == "" {
 		r.Home, _ = os.UserHomeDir()
 	}
 	if r.ClaudeDir == "" {
-		if d := os.Getenv("CLAUDE_CONFIG_DIR"); d != "" {
+		if d := getenv("CLAUDE_CONFIG_DIR"); d != "" {
 			r.ClaudeDir = d
 		} else if r.Home != "" {
 			r.ClaudeDir = filepath.Join(r.Home, ".claude")
 		}
 	}
 	if r.CodexHome == "" {
-		if d := os.Getenv("CODEX_HOME"); d != "" {
+		if d := getenv("CODEX_HOME"); d != "" {
 			r.CodexHome = d
 		} else if r.Home != "" {
 			r.CodexHome = filepath.Join(r.Home, ".codex")
 		}
 	}
 	if r.OpenCodeDir == "" {
-		if d := os.Getenv("XDG_CONFIG_HOME"); d != "" {
+		if d := getenv("XDG_CONFIG_HOME"); d != "" {
 			r.OpenCodeDir = filepath.Join(d, "opencode")
 		} else if r.Home != "" {
 			r.OpenCodeDir = filepath.Join(r.Home, ".config", "opencode")
@@ -183,11 +187,11 @@ func (r Roots) withDefaults() Roots {
 // system folders. Two different files may share a name; callers choose.
 func Discover(roots Roots) []Entry {
 	roots = roots.withDefaults()
-	s := &scanner{home: roots.Home, byReal: map[string]int{}}
+	checkout := folder(roots.Checkout)
+	s := &scanner{home: roots.Home, byReal: map[string]int{}, in: checkout}
 
 	// Project folders, nearest first.
 	dirs := projectDirs(roots.Cwd, roots.Checkout)
-	s.in = homefs.Below(roots.Checkout)
 	for _, dir := range dirs {
 		s.skills(filepath.Join(dir, ".claude", "skills"), Claude, ScopeProject, Claude, OpenCode)
 		s.commands(filepath.Join(dir, ".claude", "commands"), Claude, ScopeProject, Claude)
@@ -201,7 +205,13 @@ func Discover(roots Roots) []Entry {
 		}
 	}
 
-	s.in = ""
+	// The rest lies in the home.
+	if roots.Checkout != "" {
+		if roots.Home == "" {
+			return s.entries
+		}
+		s.in = folder(roots.Home)
+	}
 
 	// Claude Code: the account's config folder and its enabled plugins.
 	// OpenCode reads ~/.claude/skills, not another account's folder.
@@ -212,7 +222,7 @@ func Discover(roots Roots) []Entry {
 	if roots.ClaudeDir != "" {
 		s.skills(filepath.Join(roots.ClaudeDir, "skills"), Claude, ScopeUser, claudeSkillAgents...)
 		s.commands(filepath.Join(roots.ClaudeDir, "commands"), Claude, ScopeUser, Claude)
-		for _, p := range claudePlugins(roots.ClaudeDir, dirs, homefs.Below(roots.Checkout)) {
+		for _, p := range claudePlugins(roots.ClaudeDir, dirs, s.in, checkout) {
 			s.prefix = p.name + ":"
 			s.location = "plugin " + p.name
 			s.skills(filepath.Join(p.path, "skills"), Claude, ScopePlugin, Claude)
@@ -261,25 +271,15 @@ type scanner struct {
 	byReal   map[string]int
 	prefix   string // plugin name prefix, "frontend-design:"
 	location string // overrides the displayed folder
-	in       homefs.Below
-	looked   int // files and folders looked at
+	in       folder // where the scan may read
+	looked   int    // files and folders looked at
 }
 
 func (s *scanner) full() bool { return len(s.entries) >= MaxEntries || s.looked >= maxLooked }
 
-func (s *scanner) isDir(path string) bool {
-	info, err := s.in.Stat(path)
-	return err == nil && info.IsDir()
-}
-
-func (s *scanner) isFile(path string) bool {
-	info, err := s.in.Stat(path)
-	return err == nil && info.Mode().IsRegular()
-}
-
 // skills walks a skills root for folders holding SKILL.md.
 func (s *scanner) skills(root, source, scope string, agents ...string) {
-	if s.full() || !s.isDir(root) {
+	if s.full() || !s.in.isDir(root) {
 		return
 	}
 	location := s.location
@@ -291,7 +291,7 @@ func (s *scanner) skills(root, source, scope string, agents ...string) {
 		if depth > maxSkillDepth || s.full() {
 			return
 		}
-		children, err := s.in.ReadDir(dir)
+		children, err := s.in.readDir(dir)
 		if err != nil {
 			return
 		}
@@ -305,11 +305,11 @@ func (s *scanner) skills(root, source, scope string, agents ...string) {
 				continue
 			}
 			path := filepath.Join(dir, name)
-			if !s.isDir(path) {
+			if !s.in.isDir(path) {
 				continue
 			}
 			file := filepath.Join(path, "SKILL.md")
-			if s.isFile(file) {
+			if s.in.isFile(file) {
 				s.add(file, name, KindSkill, source, scope, location, agents)
 				continue
 			}
@@ -322,7 +322,7 @@ func (s *scanner) skills(root, source, scope string, agents ...string) {
 // commands walks a commands root for Markdown prompts. The command name is
 // the file name; folders only group files.
 func (s *scanner) commands(root, source, scope string, agents ...string) {
-	if s.full() || !s.isDir(root) {
+	if s.full() || !s.in.isDir(root) {
 		return
 	}
 	location := s.location
@@ -334,7 +334,7 @@ func (s *scanner) commands(root, source, scope string, agents ...string) {
 		if depth > maxCommandDepth || s.full() {
 			return
 		}
-		children, err := s.in.ReadDir(dir)
+		children, err := s.in.readDir(dir)
 		if err != nil {
 			return
 		}
@@ -347,11 +347,11 @@ func (s *scanner) commands(root, source, scope string, agents ...string) {
 				continue
 			}
 			path := filepath.Join(dir, name)
-			if s.isDir(path) {
+			if s.in.isDir(path) {
 				walk(path, depth+1)
 				continue
 			}
-			if !strings.HasSuffix(name, ".md") || !s.isFile(path) {
+			if !strings.HasSuffix(name, ".md") || !s.in.isFile(path) {
 				continue
 			}
 			s.add(path, strings.TrimSuffix(name, ".md"), KindCommand, source, scope, location, agents)
@@ -361,7 +361,7 @@ func (s *scanner) commands(root, source, scope string, agents ...string) {
 }
 
 func (s *scanner) add(file, fallback, kind, source, scope, location string, agents []string) {
-	real, err := s.in.EvalSymlinks(file)
+	real, err := filepath.EvalSymlinks(file)
 	if err != nil {
 		return
 	}
@@ -446,12 +446,11 @@ type plugin struct {
 }
 
 // claudePlugins lists the installed plugins Claude Code would load in the
-// project folders dirs, read through in: a user-scope install, or a
-// project/local install for this checkout, enabled in the user, project or
-// local settings. The agent writes the list in a task's own home, so there a
-// plugin counts only when it lies in that home too.
-func claudePlugins(configDir string, dirs []string, in homefs.Below) []plugin {
-	raw, err := homefs.ReadFile(filepath.Join(configDir, "plugins", "installed_plugins.json"))
+// project folders dirs: a user-scope install, or a project/local install for
+// this checkout, enabled in the user, project or local settings. The list and
+// the plugins are read in home, the project's settings in checkout.
+func claudePlugins(configDir string, dirs []string, home, checkout folder) []plugin {
+	raw, err := home.readFile(filepath.Join(configDir, "plugins", "installed_plugins.json"))
 	if err != nil {
 		return nil
 	}
@@ -469,10 +468,10 @@ func claudePlugins(configDir string, dirs []string, in homefs.Below) []plugin {
 	// checkout over its parents, any project over the user's settings.
 	enabled := map[string]bool{}
 	for _, dir := range dirs {
-		mergeEnabled(in, enabled, filepath.Join(dir, ".claude", "settings.local.json"))
-		mergeEnabled(in, enabled, filepath.Join(dir, ".claude", "settings.json"))
+		mergeEnabled(checkout, enabled, filepath.Join(dir, ".claude", "settings.local.json"))
+		mergeEnabled(checkout, enabled, filepath.Join(dir, ".claude", "settings.json"))
 	}
-	mergeEnabled("", enabled, filepath.Join(configDir, "settings.json"))
+	mergeEnabled(home, enabled, filepath.Join(configDir, "settings.json"))
 
 	keys := make([]string, 0, len(installed.Plugins))
 	for key := range installed.Plugins {
@@ -490,7 +489,7 @@ func claudePlugins(configDir string, dirs []string, in homefs.Below) []plugin {
 		}
 		for _, inst := range installed.Plugins[key] {
 			path := strings.TrimSpace(inst.InstallPath)
-			if path == "" || homefs.Confined(configDir) && !homefs.SameHome(configDir, path) || !isDir(path) {
+			if path == "" || !home.isDir(path) {
 				continue
 			}
 			switch inst.Scope {
@@ -509,8 +508,8 @@ func claudePlugins(configDir string, dirs []string, in homefs.Below) []plugin {
 
 // mergeEnabled reads one settings file's enabledPlugins. Keys an earlier,
 // nearer file already set are kept.
-func mergeEnabled(in homefs.Below, into map[string]bool, path string) {
-	raw, err := in.ReadFile(path)
+func mergeEnabled(in folder, into map[string]bool, path string) {
+	raw, err := in.readFile(path)
 	if err != nil {
 		return
 	}
@@ -563,8 +562,8 @@ func IsNameChar(r rune) bool {
 }
 
 // readHead reads the start of a file, enough for its frontmatter.
-func readHead(in homefs.Below, path string) string {
-	f, err := in.Open(path)
+func readHead(in folder, path string) string {
+	f, err := in.open(path)
 	if err != nil {
 		return ""
 	}
@@ -721,19 +720,14 @@ func samePath(a, b string) bool {
 	if filepath.Clean(a) == filepath.Clean(b) {
 		return true
 	}
-	ra, errA := homefs.EvalSymlinks(a)
-	rb, errB := homefs.EvalSymlinks(b)
+	ra, errA := filepath.EvalSymlinks(a)
+	rb, errB := filepath.EvalSymlinks(b)
 	return errA == nil && errB == nil && ra == rb
 }
 
 func exists(path string) bool {
-	_, err := homefs.Stat(path)
+	_, err := os.Stat(path)
 	return err == nil || !errors.Is(err, fs.ErrNotExist)
-}
-
-func isDir(path string) bool {
-	info, err := homefs.Stat(path)
-	return err == nil && info.IsDir()
 }
 
 // ParseFrontmatter returns the top-level scalar keys of a Markdown file's

@@ -37,6 +37,11 @@
 #   that the new run resumed the same session, sends a follow-up asking the
 #   agent to repeat its previous reply, and checks that reply too.
 #
+#   SMOKE_CODEX_APP_SERVER=1 drives Codex over the structured messages of
+#   `codex app-server` (agents.codex_app_server) instead of its terminal app.
+#   The run must say so, and after the reply the server is restarted: the same
+#   agent must then answer a follow-up.
+#
 #   basic    (default) the brief asks for "OK"; the agent's reply must say it.
 #   confined the brief has the agent run one shell command that writes a file
 #            in its workspace, then tries to write into $HOME and to reach the
@@ -154,6 +159,8 @@ PERMISSION="${PERMISSION:-${SMOKE_PERMISSION:-}}"
 CONTAINER_HOME="${SMOKE_CONTAINER_HOME:-}"
 CONTAINER_RUNTIME="${SMOKE_CONTAINER_RUNTIME:-}"
 RESUME="${SMOKE_RESUME:-}"
+APP_SERVER="${SMOKE_CODEX_APP_SERVER:-}"
+[[ -z "${APP_SERVER}" || "${AGENT}" == "codex" ]] || fail "SMOKE_CODEX_APP_SERVER needs codex, not ${AGENT}"
 case "${CONTAINER_RUNTIME}" in
   ""|docker|podman) ;;
   *) fail "SMOKE_CONTAINER_RUNTIME ${CONTAINER_RUNTIME}: want docker or podman" ;;
@@ -250,6 +257,7 @@ protocol = 22
 [agents]
 default = "${AGENT}"
 allowed = ["claude", "codex", "opencode", "agy"]
+codex_app_server = $([[ -n "${APP_SERVER}" ]] && echo true || echo false)
 
 [runtime]
 backend = "${BACKEND}"
@@ -298,23 +306,30 @@ if json.load(sys.stdin).get("host_socket") != sys.argv[1]:
   fi
 }
 
-say "starting delta-agent on ${BASE} (${BACKEND})"
-"${ROOT}/bin/delta-agent" serve --config "${TMP}/config.toml" --log-level debug >"${TMP}/server.log" 2>&1 &
-SERVER_PID=$!
-
+# start_server starts this run's server and waits until it answers.
 HEALTH=""
-for i in $(seq 1 60); do
-  if ! kill -0 "${SERVER_PID}" 2>/dev/null; then
-    tail -40 "${TMP}/server.log"; fail "server exited during startup (port ${PORT} taken?)"
-  fi
-  rc=0
-  HEALTH="$(own_health)" || rc=$?
-  [[ "${rc}" -eq 0 ]] && break
-  [[ "${rc}" -eq 2 ]] && fail "${BASE} is served by another delta-agent (not this run's ${BACKEND} runtime)"
+start_server() {
+  say "starting delta-agent on ${BASE} (${BACKEND})"
+  "${ROOT}/bin/delta-agent" serve --config "${TMP}/config.toml" --log-level debug >>"${TMP}/server.log" 2>&1 &
+  SERVER_PID=$!
+
   HEALTH=""
-  sleep 0.5
-done
-[[ -n "${HEALTH}" ]] || { tail -40 "${TMP}/server.log"; fail "server did not answer ${BASE}/api/health"; }
+  local rc
+  for i in $(seq 1 60); do
+    if ! kill -0 "${SERVER_PID}" 2>/dev/null; then
+      tail -40 "${TMP}/server.log"; fail "server exited during startup (port ${PORT} taken?)"
+    fi
+    rc=0
+    HEALTH="$(own_health)" || rc=$?
+    [[ "${rc}" -eq 0 ]] && break
+    [[ "${rc}" -eq 2 ]] && fail "${BASE} is served by another delta-agent (not this run's ${BACKEND} runtime)"
+    HEALTH=""
+    sleep 0.5
+  done
+  [[ -n "${HEALTH}" ]] || { tail -40 "${TMP}/server.log"; fail "server did not answer ${BASE}/api/health"; }
+}
+
+start_server
 printf '%s\n' "${HEALTH}" | tee "${TMP}/health.json"
 grep -q '"ok":true' <<<"${HEALTH}" || fail "herdr not healthy"
 
@@ -403,13 +418,33 @@ CONV='{"messages":[]}'
 fetch_conv() { CONV=$(curl -fsS "${BASE}/api/tasks/${TASK_ID}/conversation?after_seq=${1:-0}&limit=200"); }
 has_reply() { python3 -c "${REPLY_CHECK}" <<<"${CONV}"; }
 
+# turn_error prints the last error in CONV that ended a turn, such as a request
+# the model provider refused. Errors of tool calls have the role tool.
+turn_error() {
+  python3 -c '
+import json, sys
+errors = [m["content"] for m in json.load(sys.stdin)["messages"] if m["role"] == "system" and m["kind"] == "error"]
+print(" ".join((errors[-1] if errors else "").split())[:300])
+' <<<"${CONV}"
+}
+
+# need_reply WHAT fails without a reply in CONV, saying why: the error the turn
+# ended in, else WHAT.
+need_reply() {
+  has_reply && return 0
+  local error
+  error="$(turn_error)"
+  [[ -z "${error}" ]] || fail "no reply from the agent: its turn ended in an error: ${error}"
+  fail "$1"
+}
+
 # wait_turn [AFTER_SEQ] polls the task until its turn settles, answering every
 # dialog on the way, and sets TASK and STATUS. A turn can settle into review
 # before the brief got through: once a startup dialog is answered, Delta Agent
 # may settle the turn before it resends a brief that waited behind the
 # dialog, or before Claude shows its external imports question. So review
-# ends the wait only with a reply after AFTER_SEQ, or once it has held for 30
-# polls without one, which also gives the transcript tailer time to catch up.
+# ends the wait only with a reply or a turn's error after AFTER_SEQ, or once it
+# has held for 30 polls without one, which also gives the transcript tailer time to catch up.
 STATUS=""
 wait_turn() {
   local polls=0
@@ -421,6 +456,7 @@ wait_turn() {
       review)
         fetch_conv "${1:-0}"
         has_reply && return 0
+        [[ -n "$(turn_error)" ]] && return 0
         polls=$((polls + 1))
         [[ "${polls}" -ge 30 ]] && return 0
         ;;
@@ -502,7 +538,7 @@ if [[ "${STATUS}" != "review" ]]; then
 fi
 
 say "checks"
-has_reply || fail "no reply from the agent: the brief never reached it"
+need_reply "no reply from the agent: the brief never reached it"
 reply_says "${EXPECT}" || fail "the reply does not say ${EXPECT}"
 if [[ "${CASE}" == "imports" ]]; then
   # timeline_has TYPE [ANSWER_PREFIX]: an event of TYPE about the external
@@ -594,6 +630,31 @@ if c and c["calls"] > 0 and 0 < c["start_tokens"] <= c["peak_tokens"] and 0 <= c
 check_context
 echo "ok"
 
+if [[ -n "${APP_SERVER}" ]]; then
+  say "restarting the server under the live agent"
+  RUN_ID=$(python3 -c '
+import json, sys
+r = json.load(sys.stdin).get("run") or {}
+print(r.get("id", ""))
+sys.exit(0 if r.get("transport") == "app-server" else 1)
+' <<<"${TASK}") || fail "the run does not use app-server"
+  kill "${SERVER_PID}"; wait "${SERVER_PID}" || true
+  start_server
+  LAST_SEQ=$(curl -fsS "${BASE}/api/tasks/${TASK_ID}/conversation?limit=1000" \
+    | python3 -c 'import json,sys; print(max([m["seq"] for m in json.load(sys.stdin)["messages"]] or [0]))')
+  python3 -c 'import json; print(json.dumps({"text": "Repeat your previous reply exactly, and nothing else."}))' \
+    | curl -fsS -o /dev/null -X POST "${BASE}/api/tasks/${TASK_ID}/messages" -H 'content-type: application/json' -d @-
+  wait_turn "${LAST_SEQ}"
+  need_reply "no reply to the follow-up after the restart"
+  reply_says "${EXPECT}" || fail "the reply after the restart does not say ${EXPECT}"
+  python3 -c '
+import json, sys
+r = json.load(sys.stdin).get("run") or {}
+print("run %s transport=%s" % (r.get("id"), r.get("transport")))
+sys.exit(0 if r.get("id") == sys.argv[1] else 1)
+' "${RUN_ID}" <<<"${TASK}" || fail "the restart started another run"
+fi
+
 say "dashboard"
 curl -fsS "${BASE}/api/dashboard" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps({"counts":d["counts"],"active":len(d["active"]),"needs_input":len(d["needs_input"]),"herdr":d["herdr"]}, indent=1))'
 
@@ -643,7 +704,7 @@ sys.exit(0 if r.get("agent_session_id") == sys.argv[1] else 1)
   wait_turn "${LAST_SEQ}"
   echo "status: ${STATUS}"
   [[ "${STATUS}" == "review" ]] || { tail -60 "${TMP}/server.log"; fail "after the follow-up the task is ${STATUS}, want review"; }
-  has_reply || fail "no reply to the follow-up in the resumed session"
+  need_reply "no reply to the follow-up in the resumed session"
   reply_says "${EXPECT}" || fail "the resumed agent's reply does not say ${EXPECT}: it lost the session"
 
   check_context

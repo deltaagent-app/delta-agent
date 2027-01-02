@@ -1,0 +1,40 @@
+  [0m[94mmain › self: Writer[0m
+  [0m[38;5;220m●[0m running · Gemini Helium (XHigh) · 43s · 3 steps
+  [0m[90mID: 00000000-0000-4000-8000-000000000001[0m
+  [0m[90m────────────────────────────────────────────────────────────[0m
+
+  [0m[1mPrompt[0m
+  [0m[37mCreate the file /tmp/demo-repo/a.txt containing the single line `one` using your write_file tool. Do[0m
+  [0m[37mnothing else, then reply confirming the file was created.[0m
+  [0m[90m────────────────────────────────────────────────────────────[0m
+
+  [0m[1mTools[0m
+    [0m[37mCreate[0m
+  [0m[90m────────────────────────────────────────────────────────────[0m
+
+  [0m[1m[38;5;220m⚠ Approval Required[0m
+    [0m[94m> Create[0m
+      Write: /tmp/demo-repo/a.txt
+      [0m[94m> 1. Yes, approve[0m
+        2. No, deny
+
+  [0m[90m────────────────────────────────────────────────────────────[0m
+
+  [0m[1mTrajectory — self: Writer (3 steps)[0m
+
+  [0m[37m▸ Thought for 1s, 224 tokens[0m
+  [0m[37m  Request specifies writing a specific text file and then confirming completion via the messaging mecha...[0m
+  [0m[33m●[0m [0m[1m[33mCreate[0m[37m(/tmp/demo-repo/a.txt)[0m [0m[37m(ctrl+o to expand)[0m
+
+
+
+
+
+
+
+
+
+
+
+  [0m[1m[94m↑/↓[0m[90m navigate · [0m[1m[94m1/2[0m[90m select · [0m[1m[94menter[0m[90m confirm · [0m[1m[94mesc[0m[90m cancel[0m
+                                  [0m[2mGemini Helium · xhigh · 2 subagents · /agents · [0m[33m⚑ 1 needs you[0m[2m · alt+[ agents[0m

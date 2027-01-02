@@ -10,8 +10,11 @@
 //     ErrChanged, never followed.
 //   - Where a container or a separate user holds the agent (an isolated
 //     workspace), Git is told which repository to use instead of looking for
-//     it, and configuration or hooks the agent could have written count only
-//     when they name nothing to run or were there before it (audit.go).
+//     it, and configuration the agent could have written counts only when it
+//     names nothing to run or was there before it. Of the hooks it could have
+//     written only Git LFS's run (audit.go). Git reads the configuration that
+//     was audited from a folder of the server's own, never from the one the
+//     agent can write (common.go).
 //   - No command enters a nested repository (rewrite.go). This one holds for
 //     every folder.
 //
@@ -24,6 +27,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -53,6 +57,18 @@ func Command(ctx context.Context, dir string, args ...string) (*exec.Cmd, error)
 	p, err := resolve(ctx, dir, sub >= 0 && args[sub] == "init")
 	if err != nil {
 		return nil, err
+	}
+	if p.repo != nil && writesConfig(args, sub) {
+		return nil, fmt.Errorf("git %s in %s: what this writes to the configuration would be lost", args[sub], dir)
+	}
+	if p.repo != nil && asksForPaths(args, sub) {
+		p.env = append(p.repo.env(p.repo.common), "GIT_NO_LAZY_FETCH=1")
+	}
+	if p.repo != nil && makesWorktree(args, sub) {
+		// The first one: git does not make the folder that a link leads to.
+		if err := os.Mkdir(filepath.Join(p.repo.common, "worktrees"), 0o777); err != nil && !errors.Is(err, fs.ErrExist) {
+			return nil, err
+		}
 	}
 	full := append([]string{"-C", dir}, alwaysConfig...)
 	for _, c := range p.config {
@@ -118,6 +134,20 @@ func Belongs(dir, path string) bool {
 	return got == common && (c.bare || c.top == realPath(path))
 }
 
+// AgentWrites reports whether address, a remote's as seen from dir, is a
+// folder on this machine that an isolated agent can write in.
+func AgentWrites(dir, address string) bool {
+	path, isFile := strings.CutPrefix(address, "file://")
+	if !isFile && networkURL(address) {
+		return false
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(realPath(dir), path)
+	}
+	// Git tries the name with .git behind it too.
+	return registry.agentWrites(realPath(path)) || registry.agentWrites(realPath(filepath.Clean(path)+".git"))
+}
+
 // plan is how one command reaches its repository.
 type plan struct {
 	// pinned means env names the repository; worktree that it names the work
@@ -128,6 +158,10 @@ type plan struct {
 	config []string
 	// store is the folder of the records the plan follows from.
 	store string
+	// repo is the repository env names, nil when that is none at all.
+	repo *repository
+	// settings is repo's audited configuration.
+	settings []setting
 }
 
 // noRepository is a Git folder that cannot exist.
@@ -230,22 +264,28 @@ func pinFound(ctx context.Context, r *repository) (plan, error) {
 // pin is the plan for r, with its configuration audited: all of it when full,
 // else what the agent could have written.
 func pin(ctx context.Context, r *repository, full bool) (plan, error) {
-	p := plan{pinned: true, worktree: !r.bare, store: registry.storeFor(r)}
-	p.env = []string{"GIT_DIR=" + r.gitDir, "GIT_COMMON_DIR=" + r.common}
-	if !r.bare {
-		p.env = append(p.env, "GIT_WORK_TREE="+r.top)
-	}
-	hooks, err := audit(ctx, r, p.env, full)
+	p := plan{pinned: true, worktree: !r.bare, store: registry.storeFor(r), repo: r}
+	a, err := audit(ctx, r, full)
 	if err != nil {
 		return plan{}, err
 	}
-	dir, err := wrapHooks(p.store, hooks)
+	p.settings = a.settings
+	common, err := commonFolder(p.store, r, a.settings)
+	if err != nil {
+		return plan{}, fmt.Errorf("git: prepare configuration: %w", err)
+	}
+	p.env = r.env(common)
+	dir, err := wrapHooks(p.store, a.hooks)
 	if err != nil {
 		return plan{}, fmt.Errorf("git: prepare hooks: %w", err)
 	}
 	// A monitor only saves time, and its value may name a script of the work
-	// tree.
-	p.config = []string{"core.fsmonitor=false", "core.hooksPath=" + dir}
+	// tree. Cleaning up would go on after the command; the git of the agent
+	// and of the person does it.
+	p.config = []string{"core.fsmonitor=false", "core.hooksPath=" + dir, "gc.auto=0", "maintenance.auto=false"}
+	for _, name := range a.skip {
+		p.config = append(p.config, "hook."+name+".enabled=false")
+	}
 	return p, nil
 }
 

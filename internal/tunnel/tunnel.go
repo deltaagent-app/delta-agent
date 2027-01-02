@@ -484,10 +484,22 @@ func (p *Peer) Close() error {
 	return err
 }
 
+// StreamError is the runner's refusal of a stream: it answered, with a
+// status other than 200.
+type StreamError struct {
+	Status  int
+	Message string
+}
+
+func (e *StreamError) Error() string {
+	return fmt.Sprintf("runner refused the stream (%d): %s", e.Status, e.Message)
+}
+
 // Stream opens a full-duplex stream to path on the runner and returns it as
 // a connection: what is written reaches the runner's handler as the request
 // body, and its response body is what is read. The stream lives until it is
-// closed or the tunnel ends; ctx bounds only the opening.
+// closed or the tunnel ends; ctx bounds only the opening. A runner that
+// refuses it gives a *StreamError.
 func (p *Peer) Stream(ctx context.Context, path string) (net.Conn, error) {
 	select {
 	case <-p.conn.done:
@@ -523,7 +535,7 @@ func (p *Peer) Stream(ctx context.Context, path string) (net.Conn, error) {
 			_ = r.resp.Body.Close()
 			scancel()
 			_ = pw.Close()
-			return nil, fmt.Errorf("runner refused the stream (%d): %s", r.resp.StatusCode, strings.TrimSpace(string(msg)))
+			return nil, &StreamError{Status: r.resp.StatusCode, Message: strings.TrimSpace(string(msg))}
 		}
 		return &streamConn{w: pw, r: r.resp.Body, cancel: scancel}, nil
 	case <-ctx.Done():

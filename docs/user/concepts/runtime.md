@@ -207,15 +207,12 @@ them in herdr or the terminal drawer) and do not advertise `resume` or
 CLI a native conversation view, usage accounting, resume, status rules, model
 flags or approvals without changing Delta Agent, add one of:
 
-- `preset = "gemini" | "goose" | "copilot" | "amp" | "aider"` to use a
+- `preset = "gemini" | "amp" | "aider"` to use a
   built-in community adapter descriptor (and optionally override individual
   fields).
 - `adapter_file = "/path/to/adapter.json"` (or `.toml`) pointing to a
   declarative adapter spec with `launch`, `transcript` (`format = "jsonl"`),
   `status` regexes and `dialog` allow labels.
-- `protocol = "acp"` for any Agent Client Protocol CLI (JSON-RPC 2.0 over
-  stdio), which reports structured messages, thinking, tool calls, usage and
-  permission requests without screen scraping.
 
 When herdr does not understand the kind, the start
 fails with the herdr error and the task records a normal failed start.

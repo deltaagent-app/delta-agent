@@ -513,7 +513,6 @@ interface ModuleInfo {
   label: string;                // "Connections & secrets"
   description: string;          // what the module adds, one sentence
   agents?: string;              // what agents are taught or given while it is on; absent = nothing
-  starter?: boolean;            // in the set a new install's config.toml starts with
 }
 
 interface ProfileStats {
@@ -933,6 +932,7 @@ interface Run {
   agent_model?: string;
   agent_model_choice?: string;  // the family agent_model was resolved from ("claude-opus,newest"); absent for a task that names the model
   agent_session_id?: string; transcript_path?: string;
+  transport?: "app-server";     // Codex driven over structured messages: no terminal app, so POST /keys takes only esc; absent for the agent's terminal app
   status: "starting"|"running"|"needs_input"|"ended";
   started_at: string; ended_at?: string; exit_reason?: string;
   last_activity_at: string;
@@ -1576,10 +1576,10 @@ interface PermissionModes {
 // (mistral/*) and Google's (google/*) while Delta Agent holds OpenCode's key for
 // that provider, OpenAI's (openai/*) where OpenCode is signed in to it
 // (ChatGPT), and Claude Agent's (claude-agent/*, efforts low to max) where it
-// has a Claude Agent connection: OpenCode's background service lists them
-// when it is signed in to a provider itself, else a private `opencode serve`
-// with the provider's variable (MISTRAL_API_KEY,
-// GOOGLE_GENERATIVE_AI_API_KEY) set to a placeholder does.
+// has a Claude Agent connection. OpenCode's background service lists them;
+// in a container, and while Delta Agent holds a provider key, a private
+// `opencode serve` does, with the provider's variable (MISTRAL_API_KEY,
+// GOOGLE_GENERATIVE_AI_API_KEY) set to a placeholder.
 // agy lists models from `agy models` TSV (`id<TAB>label`), grouping effort
 // variants whose id and label end with the same agy effort level
 // (none|low|medium|high|xhigh|max) by base model id with each model's efforts
@@ -2783,7 +2783,9 @@ Validation and lifecycle semantics:
   document is refused with a hint. Up to three blocks per reply. Reusing a `key` within the task revises the
   same row; `id:` revises an existing artifact of the same project, from any
   task, and a block with `id:` and no document changes metadata only. An
-  unchanged revision is a no-op. The block is stripped from the visible
+  unchanged revision is a no-op. Each block is applied once, also when the
+  agent's log is read again after a restart; the same block in a later reply is
+  a new publication. The block is stripped from the visible
   transcript, and `artifact.created`/`artifact.updated` are emitted. Invalid,
   oversized, foreign or unreadable blocks are ignored with a visible status
   line. While the Artifacts module is off the block stays in the reply and
@@ -3265,7 +3267,7 @@ How each agent receives them at launch:
 | codex | `-m <m>` | `-c model_reasoning_effort="<e>"` |
 | agy | `--model <m>` | `--effort <e>` |
 | claude or codex, `opencode-go/<m>` | claude: `--model <m>` with OpenCode Go's Anthropic endpoint and the held key in its environment (`ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_DEFAULT_*_MODEL` and `CLAUDE_CODE_SUBAGENT_MODEL` = `<m>`; `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_API_KEY` blank; `apiKeyHelper: ""` in `--settings`). codex: `-c model_provider="platform-opencode-go" -c model_providers.platform-opencode-go={name, base_url, env_key="DELTA_AGENT_OPENCODE_GO_KEY", wire_api="responses"} -m <m>`, plus `-c model_context_window=<n>` from Go's list. Without a held key the start fails (`sign-in: …`). | as above |
-| opencode | The TUI has no model flag. Delta Agent creates the session first through `opencode api session.create` with `{model: {providerID, id, variant}, location}`, then starts the TUI with `--session <id>`. Without a model the session gets `opencode api model.default` for the task's directory, named as `location[directory]` (`opencode api` ignores its working directory and would answer for its service's default location), so the project's `opencode.json` decides; an answer or session for another location is refused. The model menu (`GET /api/agents/opencode/models?project=<id>`) uses the project's directory for its default model and the agents' home for suggestions. | variant |
+| opencode | The TUI has no model flag. Delta Agent creates the session first through `opencode api session.create` with `{model: {providerID, id, variant}, location}`, then starts the TUI with `--session <id>`. Without a model the session gets `opencode api model.default` for the task's directory, named as `location[directory]` (`opencode api` ignores its working directory and would answer for its service's default location), so the project's `opencode.json` decides; while Delta Agent holds a provider key for OpenCode, a private server with that provider's variable set to a placeholder answers instead of the background service, which does not have the key; an answer or session for another location is refused. The model menu (`GET /api/agents/opencode/models?project=<id>`) uses the project's directory for its default model and the agents' home for suggestions. | variant |
 
 A resumed claude/codex/agy run repeats the flags; a resumed opencode run
 reopens its session, which keeps its model. If the opencode session cannot be
@@ -3462,13 +3464,16 @@ Claude Code uses `--permission-mode` (with its Bash sandbox in Sandboxed),
 Codex uses `-s`/`-a` (no network in Sandboxed), OpenCode uses permission
 rules in `OPENCODE_CONFIG_CONTENT`, and Antigravity CLI uses `--mode` with a
 `--settings <json>` object — Read only: `--mode plan` plus deny rules for
-file writes, commands, web and MCP; Ask first: empty `agentMode` and
-`toolPermission: "request-review"`; Auto-edit: `--mode accept-edits` and
+file writes, commands, web and MCP; Ask first: empty `agentMode`,
+`toolPermission: "request-review"` and the ask rule `write_file(*)`; Auto-edit: `--mode accept-edits` and
 `request-review`; Sandboxed: `--sandbox --mode auto`, `enableTerminalSandbox`,
 `toolPermission: "proceed-in-sandbox"`, and web/MCP deny rules; Full auto:
 `--dangerously-skip-permissions --mode auto`, `enableTerminalSandbox: false`
-and `toolPermission: "always-proceed"`. Delta Agent starts every Antigravity CLI
-run with `--mode auto` in `launchArgs` (before the mode flags;
+and `toolPermission: "always-proceed"`. The CLI takes a rule list in
+`--settings` in place of the same list in its `settings.json`, so a start adds
+the person's own rules of that list (`keepAgyRules`; the catalogue shows the
+mode's alone). Delta Agent starts every Antigravity CLI run except one in Ask
+first with `--mode auto` in `launchArgs` (before the mode flags;
 `runPermissionLaunch` drops the duplicate `--mode auto` for Sandboxed and Full
 auto, while Read only's `--mode plan` and Auto-edit's `--mode accept-edits`
 still follow it). The `container` sandbox options
@@ -5173,6 +5178,10 @@ cancelled attempt with a fresh ID. Repeating cancellation is safe.
 A different message for the same key, stopping a completed or failed
 turn, overlapping sends, archived threads, global pause and exhausted
 local slots return 409. Archiving permits an existing turn to settle.
+When tasks and turns fill every slot (`[queue] max_concurrent`), a message sent
+from a person's signed-in session can still start: the server keeps two places
+for those, which do not count in the queue. With both taken it returns
+`409 queue_full`, as a message sent with a token does once the slots are full.
 A missing opener returns 404. Submitting assistant text or a client
 completion or failure returns 400.
 
@@ -9253,8 +9262,8 @@ not modules and are always on. The catalogue is fixed and served on
 - **Where the setting lives.** `modules.enabled` is the global list
   (config.toml `[modules] enabled`, live-editable like `agents.allowed`). A
   config.toml without `[modules]` turns every module on, so an upgrade
-  changes nothing. A new install's generated config.toml starts with the
-  catalogue's `starter` modules. Each project can switch a module on or off
+  changes nothing. A new install's generated config.toml lists every
+  module. Each project can switch a module on or off
   for itself (`Project.modules`); `enabled_modules` is the result.
 - **Off hides, never deletes.** Data a module owns stays in the database and
   every endpoint still answers; switching the module back on shows it again.
@@ -9270,8 +9279,9 @@ not modules and are always on. The catalogue is fixed and served on
   block stays in the reply above.` (`Artifact not published`, `Learning not
   proposed` for the others), and the timeline `issue.refused`,
   `artifact.refused` or `learning.refused` with `{reason: "module_off",
-  module}`. A restart that reads the log again adds neither. Other blocks in
-  the same reply are handled as usual.
+  module}`. A restart that reads the log again adds neither, and files nothing
+  even when the module was switched on since: the block stays held. Other
+  blocks in the same reply are handled as usual.
 - **Automation tasks that left work stay in review while Issues is off.**
   A task a schedule or trigger started closes itself and files
   what it left for a person as a triage issue (see `done` under [Endpoints](#endpoints)).
@@ -9601,10 +9611,13 @@ interface SecretDecision {
   secret's name, description and "ask first" flag (its owner's personal
   secrets that reach the project, then its project's own, then the shared
   ones that reach it, each only where an earlier one does not use the name),
-  and the commands below. Like the rest of the context it is a snapshot taken at
-  creation. `GET /api/tasks/{id}/secrets` and the read and request routes
-  resolve a name the same way. A task filed under no project gets the shared
-  secrets with scope `"all"`.
+  and the commands below. It says that only an "ask first" secret needs the
+  human's consent, and that a new credential belongs here, not in a project
+  file; a project's task without any secret gets that part too. Like the rest
+  of the context it is a snapshot taken at creation.
+  `GET /api/tasks/{id}/secrets` and the read and request routes resolve a name
+  the same way. A task filed under no project gets the shared secrets with scope
+  `"all"`.
 - `scope` and `projects` follow the connection rules under **Sharing**.
   Narrowing a shared secret so it no longer reaches a project revokes that
   project's pending and approved requests for it (`secret.revoked` on each

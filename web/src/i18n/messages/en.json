@@ -5692,6 +5692,22 @@
     "defaultMessage": "stored {when}",
     "description": "{when} is a relative time (2d ago)."
   },
+  "agentModeNotice.body": {
+    "defaultMessage": "Parts of it are still being built, so you may run into problems.",
+    "description": "Follows the title. “It” is Agent mode."
+  },
+  "agentModeNotice.dismiss": {
+    "defaultMessage": "Dismiss",
+    "description": "Button."
+  },
+  "agentModeNotice.label": {
+    "defaultMessage": "About Agent mode",
+    "description": "Accessible name of the notice above Agent mode."
+  },
+  "agentModeNotice.title": {
+    "defaultMessage": "Agent mode is a preview.",
+    "description": "First sentence of the notice above Agent mode, in bold."
+  },
   "agentModelFields.effort.claudeDefault": {
     "defaultMessage": "Default lets Claude Code choose the model’s own level.",
     "description": "Hint under the effort picker."
@@ -9355,6 +9371,10 @@
   "autopilotRules.title": {
     "defaultMessage": "What it may finish by itself",
     "description": "Heading under the agent level Autopilot, where a person switches it on."
+  },
+  "backgroundJobs.button": {
+    "defaultMessage": "Jobs",
+    "description": "Short label under the lamp and count of background jobs in the phone's task bar."
   },
   "backgroundJobs.command.label": {
     "defaultMessage": "Command",
@@ -29362,6 +29382,10 @@
     "defaultMessage": "Delta Agent trimmed {size} from the middle of this output {days, plural, one {# day} other {# days}} after the task finished.",
     "description": "Note on a tool result in a task's conversation; the first and last kilobyte of the output are kept. {size} is a size such as 340 KB."
   },
+  "server.permissions.agy.ask": {
+    "defaultMessage": "Antigravity asks before commands but not before edits in the workspace, so Delta Agent adds a rule that every file write asks. It goes before your own allow rules for file writes.",
+    "description": "How Antigravity CLI enforces the Ask first permission mode."
+  },
   "server.permissions.agy.readOnly": {
     "defaultMessage": "Plan mode is an instruction to the agent, so Delta Agent also denies file writes, shell commands, web access and MCP tools.",
     "description": "How Antigravity CLI enforces the Read only permission mode."
@@ -29621,6 +29645,10 @@
   "server.status.answeredQuestion": {
     "defaultMessage": "Answered “{question}”: {answer}",
     "description": "Status line in a task's conversation. {question} is the agent's question, as the agent wrote it; {answer} the option chosen or the text typed."
+  },
+  "server.status.appServerRunner": {
+    "defaultMessage": "Codex runs in its terminal app: this runner's version of Delta Agent is too old to drive it over structured messages. Update the runner to change that.",
+    "description": "Status line in a task's conversation when a run starts on a remote runner of an older version while the setting agents.codex_app_server is on."
   },
   "server.status.artifactBlockIgnored": {
     "defaultMessage": "Artifact block ignored: {problems}.",
@@ -30700,6 +30728,10 @@
     "defaultMessage": "Your first task",
     "description": "Heading of the setup wizard's first-task step."
   },
+  "setupWizard.agent.check": {
+    "defaultMessage": "Check again: {agent}",
+    "description": "Setup: accessible name of the Check again button beside one agent's install or sign-in command. Keep the words of setupWizard.checkAgain.label in it. {agent} is the agent's name."
+  },
   "setupWizard.agent.copyInstall": {
     "defaultMessage": "Copy {agent} install command",
     "description": "Accessible name of the copy button beside an agent CLI's install command. {agent} is its name."
@@ -30743,6 +30775,18 @@
   "setupWizard.agent.signedOutDetail": {
     "defaultMessage": "Not signed in. {detail}. Sign in from a terminal: {command}",
     "description": "An agent CLI is not signed in. {detail} is the CLI's own explanation, without a final full stop; {command} is its sign-in command with a copy button."
+  },
+  "setupWizard.agent.stillMissing": {
+    "defaultMessage": "Checked at {time}: still not found.",
+    "description": "Setup: what Check again found for one agent CLI that is not installed. {time} is a clock time with seconds."
+  },
+  "setupWizard.agent.stillSignedOut": {
+    "defaultMessage": "Checked at {time}: still not signed in.",
+    "description": "Setup: what Check again found for one agent CLI that is not signed in. {time} is a clock time with seconds."
+  },
+  "setupWizard.agent.stillUnknown": {
+    "defaultMessage": "Checked at {time}: still could not tell.",
+    "description": "Setup: Check again could not tell whether one agent CLI is signed in. {time} is a clock time with seconds."
   },
   "setupWizard.agent.use": {
     "defaultMessage": "Use {agent}",
@@ -30797,7 +30841,7 @@
     "description": "Warning title in the agents step when no CLI is ticked."
   },
   "setupWizard.agents.noneInstalled.body": {
-    "defaultMessage": "Install one with the command shown above, then press Check again. If you installed one after Delta Agent started, restart the server so it picks up the new PATH.",
+    "defaultMessage": "Install one with a command above. This page checks again when you come back to it, or press Check again. If a CLI you installed is still not found, restart the server so it picks up the new PATH.",
     "description": "Warning body in the agents step. Check again is the button's label; PATH is the environment variable."
   },
   "setupWizard.agents.noneInstalled.title": {
@@ -30853,11 +30897,11 @@
     "description": "Note when the server offers no module choice."
   },
   "setupWizard.modules.lede": {
-    "defaultMessage": "Tasks, approvals and the review of each turn are always there. Tick what else you want; the rest stays out of the rail, the dialogs and what agents are told. Settings › Modules changes this any time, also per project.",
+    "defaultMessage": "Tasks, approvals and the review of each turn are always there. Everything else is on too. Untick what you do not want: it stays out of the rail, the dialogs and what agents are told. Settings › Modules changes this any time, also per project.",
     "description": "Introduction of the setup wizard's modules step."
   },
   "setupWizard.modules.list": {
-    "defaultMessage": "Start with",
+    "defaultMessage": "Modules",
     "description": "Accessible name of the list of modules to switch on."
   },
   "setupWizard.progress": {
@@ -32401,6 +32445,18 @@
   "startIssueDialog.worktree.on": {
     "defaultMessage": "A fresh branch outside your checkout."
   },
+  "stepRun.calls": {
+    "defaultMessage": "{count, plural, one {# tool call} other {# tool calls}}",
+    "description": "Folded row on a phone: how many tools the agent used between two texts."
+  },
+  "stepRun.failed": {
+    "defaultMessage": "{count, plural, one {# error} other {# errors}}",
+    "description": "Beside the number of tool calls: how many of them failed."
+  },
+  "stepRun.steps": {
+    "defaultMessage": "{count, plural, one {# step} other {# steps}}",
+    "description": "Folded row on a phone with no tool calls in it, only the agent's thinking or output."
+  },
   "subscriptions.advanced.hint": {
     "defaultMessage": "Other models, extra accounts and config folders, API keys, billing and app versions",
     "description": "What the collapsed Advanced part of Settings › Subscriptions holds."
@@ -33688,6 +33744,21 @@
   "taskDetail.meta.warningLabel": {
     "defaultMessage": "Warning: {warning}",
     "description": "Accessible name of the task's warning badge. {warning} is the warning, already worded."
+  },
+  "taskDetail.phoneBar.app": {
+    "defaultMessage": "Go to",
+    "description": "Row of the phone's task menu that opens the app's own menu: its pages, search, New task, theme and Help."
+  },
+  "taskDetail.phoneBar.appHint": {
+    "defaultMessage": "Other pages, search and a new task"
+  },
+  "taskDetail.phoneBar.chat": {
+    "defaultMessage": "Chat",
+    "description": "Short name of the Conversation tab in the phone's task bar. A noun."
+  },
+  "taskDetail.phoneBar.label": {
+    "defaultMessage": "Task controls",
+    "description": "Accessible name of the phone's bottom bar on a task page."
   },
   "taskDetail.pr.description": {
     "defaultMessage": "Pushes the task's branch to its remote, then runs {command}. Nothing is forced.",
@@ -37651,5 +37722,221 @@
   "workSources.used.usageUnavailable": {
     "defaultMessage": "{name}: cost could not be read.",
     "description": "Agent chat, Work sources: flag under a reply."
+  },
+  "workTour.artifacts.body": {
+    "defaultMessage": "Agents also deliver pages, documents, slides and images. They come together here, with every version.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.artifacts.title": {
+    "defaultMessage": "Results you can open",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.automations.body": {
+    "defaultMessage": "Repeat a brief every day or week, or let another program start one, such as a failed CI run.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.automations.title": {
+    "defaultMessage": "Work that starts itself",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.bakeOffs.body": {
+    "defaultMessage": "Send one brief to two or three agents at once with Bake-off in New task. Here you put the results side by side and keep the best.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.bakeOffs.title": {
+    "defaultMessage": "Compare agents",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.branches.body": {
+    "defaultMessage": "In a Git project, a task can work on a branch in its own folder. Merge it here, open a pull request or clean it up.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.branches.title": {
+    "defaultMessage": "Bring work together",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.brief.body": {
+    "defaultMessage": "Say what should be done and how you will check it, then start. The agent works on it in the background.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.brief.title": {
+    "defaultMessage": "Give an agent work",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.connections.body": {
+    "defaultMessage": "Give agents access to other services and APIs. Stored keys are never shown again.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.connections.title": {
+    "defaultMessage": "Tools for your agents",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.count": {
+    "defaultMessage": "{step} of {total}",
+    "description": "Work tour after setup: which stop this is, beside the buttons. {step} and {total} are numbers."
+  },
+  "workTour.end": {
+    "defaultMessage": "End tour",
+    "description": "Work tour after setup: button that stops the tour at any stop."
+  },
+  "workTour.finish": {
+    "defaultMessage": "Start working",
+    "description": "Work tour after setup: button on the last stop that closes the tour."
+  },
+  "workTour.finish.body": {
+    "defaultMessage": "The ? button explains the page you are on, whenever you need it.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.finish.title": {
+    "defaultMessage": "You are ready",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.insights.body": {
+    "defaultMessage": "What your agents cost, how long work waited for you and what came of it. It fills up as you work.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.insights.title": {
+    "defaultMessage": "See how it is going",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.issues.body": {
+    "defaultMessage": "Issues are your backlog: write work down now and start a task from it later. What agents propose waits under Triage until you accept it.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.issues.title": {
+    "defaultMessage": "Plan before you start",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.library.body": {
+    "defaultMessage": "Write down once how you work: skills, memories and rubrics go along with your tasks. Learnings are what agents propose to add.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.library.title": {
+    "defaultMessage": "What your agents know",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.line.body": {
+    "defaultMessage": "Every task moves along this line, from the queue to done. A lit lamp shows where work is now, and a click opens those tasks.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.line.title": {
+    "defaultMessage": "All your work on one line",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.needsYou.body": {
+    "defaultMessage": "An agent that has a question or needs permission waits here for you. Finished turns wait here too, until you have reviewed them.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.needsYou.title": {
+    "defaultMessage": "Look here first",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.newTask.body": {
+    "defaultMessage": "New task also lets you choose the agent, its model and what it may do without asking.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.newTask.title": {
+    "defaultMessage": "Start a task from any page",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.next": {
+    "defaultMessage": "Next",
+    "description": "Work tour after setup: button to the next stop."
+  },
+  "workTour.pause.body": {
+    "defaultMessage": "Pause keeps new work from starting. Agents that are running finish their turn.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.pause.title": {
+    "defaultMessage": "Hold everything",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.project.body": {
+    "defaultMessage": "Each project has its own tasks, issues and library. Switch here, or add another one.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.project.title": {
+    "defaultMessage": "Switch projects",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.pullRequests.body": {
+    "defaultMessage": "The pull and merge requests of this project, with their comments and CI, and which ones wait.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.pullRequests.title": {
+    "defaultMessage": "Follow the review",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.reply.body": {
+    "defaultMessage": "Answer its questions here, allow or refuse what it asks for, or send it back to work with a reply.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.reply.title": {
+    "defaultMessage": "Talk with the agent",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.review.body": {
+    "defaultMessage": "Changes shows what the agent did to your files. Mark the task done when you are satisfied: only you decide that.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.review.title": {
+    "defaultMessage": "Check the result",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.search.body": {
+    "defaultMessage": "Search tasks, issues and pages from here. On a keyboard, ? lists every shortcut.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.search.title": {
+    "defaultMessage": "Go anywhere",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.settings.body": {
+    "defaultMessage": "Everything you chose during setup can be changed here, along with your agents’ accounts, notifications and modules.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.settings.title": {
+    "defaultMessage": "Make it yours",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.skip": {
+    "defaultMessage": "Skip, start working",
+    "description": "Work tour after setup: button that declines the tour before it starts."
+  },
+  "workTour.start": {
+    "defaultMessage": "Start the tour",
+    "description": "Work tour after setup: button that goes to the first page."
+  },
+  "workTour.subtasks.body": {
+    "defaultMessage": "Ask for it in the brief, such as “do the parts as subtasks”. The agent then hands out parts, and you follow each one under its parent.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.subtasks.title": {
+    "defaultMessage": "Split a large task",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.tasks.body": {
+    "defaultMessage": "Every task is here, also the finished ones. Pick a status to see only what runs, waits or is done.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.tasks.title": {
+    "defaultMessage": "Find any task",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.waiting.body": {
+    "defaultMessage": "With user accounts on, this page holds only what waits on you, oldest first.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences."
+  },
+  "workTour.waiting.title": {
+    "defaultMessage": "Your own list",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
+  },
+  "workTour.welcome.body": {
+    "defaultMessage": "See where everything is in {count} short stops. A task you started keeps running meanwhile, and you can end the tour at any moment.",
+    "description": "Work tour after setup: what the lit area is for, in one or two short sentences. {count} is the number of stops."
+  },
+  "workTour.welcome.title": {
+    "defaultMessage": "Your setup is done",
+    "description": "Work tour after setup: title of the card beside a lit area of the page."
   }
 }

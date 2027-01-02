@@ -30,7 +30,7 @@ import (
 //	cli        (nothing)                            (nothing)                               (nothing)                              (nothing)
 //	read_only  --permission-mode dontAsk,           -s read-only -a never                   edit, shell, network deny              --mode plan, deny writes/shell/web/MCP
 //	           deny Edit
-//	ask        --permission-mode default            -s read-only -a on-request              edit, shell, network ask               agentMode "", request-review
+//	ask        --permission-mode default            -s read-only -a on-request              edit, shell, network ask               agentMode "", request-review, writes ask
 //	edit       --permission-mode acceptEdits        -s workspace-write -a on-request        edit allow; shell, network ask         accept-edits, request-review
 //	sandbox    --permission-mode dontAsk, sandbox   -s workspace-write -a never, no network edit allow; shell, network deny        --sandbox --mode auto, proceed-in-sandbox
 //	           on (no network), edits in ./ allowed
@@ -141,10 +141,12 @@ func agySettings(s string) []string { return []string{"--settings", s} }
 // The Antigravity CLI permission settings. Plan mode and accept-edits are
 // agent modes; toolPermission decides whether a tool needs approval. Deny
 // rules always apply, so read_only refuses writes, commands, web and MCP
-// regardless of what the agent tries.
+// regardless of what the agent tries. ask needs its write_file rule: with
+// request-review alone, CLI 1.6.6 asks before a command but edits and creates
+// workspace files without asking.
 const (
 	agyReadOnlySettings = `{"toolPermission":"always-proceed","permissions":{"deny":["write_file(*)","command(*)","read_url(*)","execute_url(*)","mcp(*)"]}}`
-	agyAskSettings      = `{"agentMode":"","toolPermission":"request-review"}`
+	agyAskSettings      = `{"agentMode":"","toolPermission":"request-review","permissions":{"ask":["write_file(*)"]}}`
 	agyEditSettings     = `{"toolPermission":"request-review"}`
 	agySandboxSettings  = `{"enableTerminalSandbox":true,"toolPermission":"proceed-in-sandbox","permissions":{"deny":["read_url(*)","execute_url(*)","mcp(*)"]}}`
 	agyFullSettings     = `{"agentMode":"auto","enableTerminalSandbox":false,"toolPermission":"always-proceed"}`
@@ -200,6 +202,10 @@ var (
 	msgNoteAgyReadOnly = i18n.Define("server.permissions.agy.readOnly",
 		"Plan mode is an instruction to the agent, so Delta Agent also denies file writes, shell commands, web access and MCP tools.",
 		"How Antigravity CLI enforces the Read only permission mode.")
+	msgNoteAgyAsk = i18n.Define("server.permissions.agy.ask",
+		"Antigravity asks before commands but not before edits in the workspace, so Delta Agent adds a rule that every file write asks. "+
+			"It goes before your own allow rules for file writes.",
+		"How Antigravity CLI enforces the Ask first permission mode.")
 	msgNoteAgySandbox = i18n.Define("server.permissions.agy.sandbox",
 		"Workspace edits are approved automatically and commands run in Antigravity's terminal sandbox without network. "+
 			"Actions that need the unsandboxed host ask instead of being refused, and if the terminal sandbox is unavailable, commands ask too.",
@@ -336,7 +342,9 @@ const opencodeAutoFlag = "--auto"
 // OPENCODE_CONFIG_CONTENT needs it.
 const opencodeStandaloneFlag = "--standalone"
 
-// agyModeFlag and agyAutoMode start every Antigravity CLI run in auto mode.
+// agyModeFlag and agyAutoMode start an Antigravity CLI run in auto mode:
+// every run but one in Ask first, whose promise auto mode breaks (it approves
+// edits and commands it considers safe).
 const (
 	agyModeFlag = "--mode"
 	agyAutoMode = "auto"
@@ -416,7 +424,7 @@ func agyPermissionLaunch(mode string) permissionLaunch {
 			Args: append([]string{"--mode", "plan"}, agySettings(agyReadOnlySettings)...),
 		}.noted(msgNoteAgyReadOnly)
 	case model.PermissionAsk:
-		return permissionLaunch{Args: agySettings(agyAskSettings)}
+		return permissionLaunch{Args: agySettings(agyAskSettings)}.noted(msgNoteAgyAsk)
 	case model.PermissionEdit:
 		return permissionLaunch{Args: append([]string{"--mode", "accept-edits"}, agySettings(agyEditSettings)...)}
 	case model.PermissionSandbox:
@@ -890,9 +898,8 @@ func permissionModeOf(task model.Task) string {
 
 // runPermissionLaunch is what the run's mode adds to its launch, or the one
 // start every mode has in the sandbox (uncheckedLaunch). OpenCode's
-// --standalone and Antigravity CLI's --mode auto are added by launchArgs for
-// every run, so they are not repeated. A custom agent takes no permission
-// flags.
+// --standalone and Antigravity CLI's --mode auto are added by launchArgs, so
+// they are not repeated. A custom agent takes no permission flags.
 func (o *Orchestrator) runPermissionLaunch(run model.Run) permissionLaunch {
 	if _, custom := o.conf().CustomAgent(run.AgentKind); custom {
 		return permissionLaunch{}

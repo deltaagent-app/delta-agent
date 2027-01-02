@@ -1809,6 +1809,13 @@
 }
 
 @media (max-width: 720px) {
+  .page--settings .page__header .page__subtitle {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+
   .settings-index {
     margin: -4px -16px 0;
     padding: 8px 16px;

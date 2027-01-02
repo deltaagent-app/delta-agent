@@ -6,7 +6,7 @@ import { t } from "../i18n";
 import { Icon, type IconName } from "./Icon";
 import { MemoryDialog } from "./MemoryDialog";
 import { SkillDialog } from "./SkillDialog";
-import { DropdownMenu, type DropdownMenuItemData, type DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
+import { DropdownMenu, type DropdownMenuItemData, type DropdownMenuOption, type DropdownMenuTriggerProps } from "@astryxdesign/core/DropdownMenu";
 import { MoreMenu as AstryxMoreMenu } from "@astryxdesign/core/MoreMenu";
 
 type SaveKind = "memory" | "skill";
@@ -59,15 +59,25 @@ export function MoreMenu({
 /**
  * The task header's overflow: secondary run controls first, then "save this
  * run as" targets. Arrow keys move between items; Esc returns to the trigger.
+ *
+ * `sheet` is the phone's form: a bottom sheet behind a trigger of the bar's
+ * own, with more rows after these. Its `bar` gets the menu and draws the bar
+ * around it, so the dialogs stay outside the bar and its navy scope.
  */
 export function SaveAsMenu({
   task,
   messages,
   actions = [],
+  sheet,
 }: {
   task: Task;
   messages: Message[];
   actions?: MenuAction[];
+  sheet?: {
+    trigger: (props: DropdownMenuTriggerProps) => ReactNode;
+    more: DropdownMenuOption[];
+    bar: (menu: ReactNode) => ReactNode;
+  };
 }): ReactNode {
   const operates = canOperate(useViewer().role);
   const [open, setOpen] = useState(false);
@@ -130,30 +140,42 @@ export function SaveAsMenu({
         },
       ],
     } satisfies DropdownMenuOption] : []),
+    ...(sheet?.more.length ? [{ type: "divider" } as const, ...sheet.more] : []),
   ];
 
-  if (!items.length) return null;
+  if (!items.length) return sheet ? sheet.bar(null) : null;
 
   return (
     <>
-      <DropdownMenu
-        isMenuOpen={open}
-        onOpenChange={setOpen}
-        alignment="end"
-        menuWidth={320}
-        menuMaxHeight={480}
-        hasChevron={false}
-        button={{
-          label: t("saveAsMenu.button.label"),
-          variant: "ghost",
-          size: "sm",
-          className: "detail-action",
-          icon: <Icon name="kebab" size={14} />,
-          children: <span className="detail-action__label">{t("saveAsMenu.button.label")}</span>,
-          tooltip: t("saveAsMenu.button.tooltip"),
-        }}
-        items={items}
-      />
+      {sheet ? sheet.bar(
+        <DropdownMenu
+          aria-label={t("saveAsMenu.button.label")}
+          isMenuOpen={open}
+          onOpenChange={setOpen}
+          presentation="bottom-sheet"
+          renderTrigger={sheet.trigger}
+          items={items}
+        />,
+      ) : (
+        <DropdownMenu
+          isMenuOpen={open}
+          onOpenChange={setOpen}
+          alignment="end"
+          menuWidth={320}
+          menuMaxHeight={480}
+          hasChevron={false}
+          button={{
+            label: t("saveAsMenu.button.label"),
+            variant: "ghost",
+            size: "sm",
+            className: "detail-action",
+            icon: <Icon name="kebab" size={14} />,
+            children: <span className="detail-action__label">{t("saveAsMenu.button.label")}</span>,
+            tooltip: t("saveAsMenu.button.tooltip"),
+          }}
+          items={items}
+        />
+      )}
 
       {dialog === "memory" ? (
         <MemoryDialog

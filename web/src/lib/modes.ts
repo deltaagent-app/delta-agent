@@ -9,7 +9,7 @@ export function threadHref(id: string): string {
 
 export type NavigationScope = Mode | "setup";
 
-/** Only an unqualified launch chooses a default. Replace it once so
+/** Only an unqualified launch chooses where to start. Replace it once so
  * refresh and history never consult a later preference. */
 export function resolveEntry(
   route: Route,
@@ -25,6 +25,10 @@ export function resolveEntry(
   if (route.name === "moved") return { scope: "agent", replace: route.to };
   if (route.name === "launch") {
     if (demo) return { scope: "setup", replace: "/work" };
+    // Setup comes first until there is a project, also in a browser that
+    // remembers a mode: it may be from an earlier installation.
+    if (admin && projects === "loading") return { scope: "setup" };
+    if (admin && projects === "empty") return { scope: "setup", replace: "/work/setup" };
     if (preferred === "agent" || preferred === "work") {
       return { scope: "setup", replace: session[preferred] };
     }

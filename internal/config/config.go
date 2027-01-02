@@ -778,7 +778,7 @@ func (s StorageConfig) KeepManualBackups() int {
 
 // CustomAgent declares an agent kind the platform has no built-in descriptor
 // for. A minimal entry supplies only kind/binary/args (terminal-only). Optional
-// preset, adapter_file, protocol ("acp"), resume/model flags, transcript,
+// preset, adapter_file, resume/model flags, transcript,
 // status, and dialog fields turn it into a pluggable adapter with a native
 // conversation view, resume, and approvals without modifying Delta Agent.
 type CustomAgent struct {
@@ -874,6 +874,11 @@ type AgentsConfig struct {
 	// DefaultAutocompactTokens; otherwise MinAutocompactTokens to
 	// MaxAutocompactTokens.
 	AutocompactTokens int64 `toml:"autocompact_tokens"`
+	// CodexAppServer drives Codex tasks over the messages of
+	// `codex app-server` instead of typing into its terminal app and reading
+	// the screen. A pilot: unset means off. A run on a runner too old for
+	// it keeps the terminal app.
+	CodexAppServer bool `toml:"codex_app_server"`
 }
 
 // Compaction window bounds. Claude Code takes --autocompact from 100k tokens.
@@ -921,7 +926,7 @@ func (c AgentsConfig) SubtasksEnabled() bool {
 type ModulesConfig struct {
 	// Enabled lists the modules that are on. Nil (no [modules] section, as in
 	// every config.toml written before modules existed) means all of them, so
-	// an upgrade changes nothing; a new install's file lists the starter set.
+	// an upgrade changes nothing; a new install's file lists every module.
 	Enabled *[]string `toml:"enabled"`
 }
 
@@ -1363,10 +1368,6 @@ func loadWithAnnotations(path string, create bool, annotate bool) (Config, error
 	}
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		// A new install starts simple: the starter modules only. A file
-		// without [modules] (an install from before modules) keeps them all.
-		starter := modules.Starter()
-		def.Modules.Enabled = &starter
 		def.Runtime.Backend = FreshBackend()
 		def.Server.Auth = AuthOn
 		resolved := def
@@ -2082,7 +2083,7 @@ func validateCustomAgents(c *Config) error {
 		if ca.Preset != "" {
 			preset, ok := agentadapter.Preset(ca.Preset)
 			if !ok {
-				return fmt.Errorf("config: agents.custom: unknown preset %q", ca.Preset)
+				return fmt.Errorf("config: agents.custom[%s]: unknown preset %q", strings.TrimSpace(ca.Kind), ca.Preset)
 			}
 			merged := agentadapter.MergeSpec(ca.rawAdapterSpec(), preset)
 			ca.applyAdapterSpec(merged)
@@ -2125,14 +2126,14 @@ func validateCustomAgents(c *Config) error {
 		if ca.Binary == "" {
 			return fmt.Errorf("config: agents.custom[%s]: binary is required", ca.Kind)
 		}
-		if ca.Transcripts != "terminal" && !hasNative {
-			return fmt.Errorf("config: agents.custom[%s]: transcripts must be \"terminal\" (no native parser for custom kinds)", ca.Kind)
-		}
-		if ca.Transcripts != "terminal" && ca.Transcripts != "native" && ca.Transcripts != "acp" {
-			return fmt.Errorf("config: agents.custom[%s]: transcripts must be \"terminal\", \"native\" or \"acp\"", ca.Kind)
-		}
 		if err := spec.Validate(); err != nil {
 			return fmt.Errorf("config: %w", err)
+		}
+		if ca.Transcripts != "terminal" && ca.Transcripts != "native" {
+			return fmt.Errorf("config: agents.custom[%s]: transcripts must be %q or %q, got %q", ca.Kind, "terminal", "native", ca.Transcripts)
+		}
+		if ca.Transcripts != "terminal" && !hasNative {
+			return fmt.Errorf("config: agents.custom[%s]: transcripts must be \"terminal\" (no native parser for custom kinds)", ca.Kind)
 		}
 		// Args are passed verbatim to agent.start; capabilities are display
 		// metadata and drop blanks.

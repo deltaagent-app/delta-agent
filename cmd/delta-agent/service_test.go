@@ -100,6 +100,7 @@ type serviceWorld struct {
 	terminated []int
 	clock      time.Time
 	shown      [][]string
+	opened     []string
 	env        map[string]string
 }
 
@@ -134,7 +135,8 @@ func (w *serviceWorld) cli() serviceCLI {
 
 func (w *serviceWorld) cliWith(mgr serviceManager) serviceCLI {
 	return serviceCLI{
-		out: &w.out, errOut: &w.errOut, getenv: func(k string) string { return w.env[k] },
+		openLink: func(_ context.Context, link string) bool { w.opened = append(w.opened, link); return true },
+		out:      &w.out, errOut: &w.errOut, getenv: func(k string) string { return w.env[k] },
 		mgr: mgr, goos: "linux",
 		loadConfig: func(path string) (config.Config, error) {
 			cfg := w.cfg
@@ -626,6 +628,9 @@ func TestServiceShowsFirstSignInLink(t *testing.T) {
 	if !strings.Contains(out, "Open this link once to sign your browser in:\n  "+first+"\n") ||
 		strings.Contains(out, "pll_old") {
 		t.Fatalf("install said:\n%s", out)
+	}
+	if !slices.Equal(w.opened, []string{first}) {
+		t.Fatalf("opened %q, want the new link once", w.opened)
 	}
 
 	// A restart whose server made no new link says nothing of signing in.

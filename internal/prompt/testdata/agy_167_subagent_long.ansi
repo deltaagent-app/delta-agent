@@ -1,0 +1,40 @@
+ [0m[33m┃[0m the terminal" >> out-12.log
+ [0m[33m┃[0m   echo "step 13 of the demo build for $f, which writes a fairly long line of text so that it wraps in
+ [0m[33m┃[0m the terminal" >> out-13.log
+ [0m[33m┃[0m   echo "step 14 of the demo build for $f, which writes a fairly long line of text so that it wraps in
+ [0m[33m┃[0m the terminal" >> out-14.log
+ [0m[33m┃[0m   echo "step 15 of the demo build for $f, which writes a fairly long line of text so that it wraps in
+ [0m[33m┃[0m the terminal" >> out-15.log
+ [0m[33m┃[0m   echo "step 16 of the demo build for $f, which writes a fairly long line of text so that it wraps in
+ [0m[33m┃[0m the terminal" >> out-16.log
+ [0m[33m┃[0m   echo "step 17 of the demo build for $f, which writes a fairly long line of text so that it wraps in
+ [0m[33m┃[0m the terminal" >> out-17.log
+ [0m[33m┃[0m   echo "step 18 of the demo build for $f, which writes a fairly long line of text so that it wraps in
+ [0m[33m┃[0m the terminal" >> out-18.log
+ [0m[33m┃[0m   echo "step 19 of the demo build for $f, which writes a fairly long line of text so that it wraps in
+ [0m[33m┃[0m the terminal" >> out-19.log
+ [0m[33m┃[0m   echo "step 20 of the demo build for $f, which writes a fairly long line of text so that it wraps in
+ [0m[33m┃[0m the terminal" >> out-20.log
+ [0m[33m┃[0m   echo "step 21 of the demo build for $f, which writes a fairly long line of text so that it wraps in
+ [0m[33m┃[0m the terminal" >> out-21.log
+ [0m[33m┃[0m   echo "step 22 of the demo build for $f, which writes a fairly long line of text so that it wraps in
+ [0m[33m┃[0m the terminal" >> out-22.log
+ [0m[33m┃[0m   echo "step 23 of the demo build for $f, which writes a fairly long line of text so that it wraps in
+ [0m[33m┃[0m the terminal" >> out-23.log
+ [0m[33m┃[0m   echo "step 24 of the demo build for $f, which writes a fairly long line of text so that it wraps in
+ [0m[33m┃[0m the terminal" >> out-24.log
+ [0m[33m┃[0m   echo "step 25 of the demo build for $f, which writes a fairly long line of text so that it wraps in
+ [0m[33m┃[0m the terminal" >> out-25.log
+ [0m[33m┃[0m   echo "step 26 of the demo build for $f, which writes a fairly long line of text so that it wraps in
+ [0m[33m┃[0m the terminal" >> out-26.log
+ [0m[33m┃[0m   echo "step 27 of the demo build for $f, which writes a fairly long line of text so that it wraps in
+ [0m[33m┃[0m the terminal" >> out-27.log
+ [0m[33m┃[0m done
+ [0m[33m┃[0m
+ [0m[33m┃[0m [0m[1m[33mctrl+k[0m approve · [0m[1m[33malt+j[0m manage
+[0m[90m──────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[0m[94m>[0m
+[0m[90m──────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+  [0m[38;5;220m●[0m Agent(self: Long Runner)[0m[90m · Gemini Helium[0m  [0m[38;5;214mBlocked[0m · Bash[0m[90m · 10s[0m
+[0m[90m──────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[0m[90m? for shortcuts[0m                    [0m[2mGemini Helium · xhigh · 1 subagent · /agents · [0m[33m⚑ 1 needs you[0m[2m · alt+[ agents[0m

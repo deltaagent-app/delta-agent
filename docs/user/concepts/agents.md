@@ -158,14 +158,11 @@ because their TUI behaviour is unknown. To get a native conversation view,
 usage accounting, resume, status rules, model flags or approvals for a
 non-built-in CLI, add one of:
 
-- `preset = "gemini" | "goose" | "copilot" | "amp" | "aider"` for a built-in
-  community adapter descriptor (individual fields may still be overridden);
+- `preset = "gemini" | "amp" | "aider"` for a built-in
+  community adapter descriptor (individual fields may still be overridden).
 - `adapter_file = "/path/to/adapter.json"` (or `.toml`) with `launch`,
   `transcript` (`format = "jsonl"`), `status` regexes and `dialog` allow
-  labels;
-- `protocol = "acp"` for an Agent Client Protocol CLI (JSON-RPC 2.0 over
-  stdio), which reports structured messages, thinking, tool calls, usage and
-  permission requests.
+  labels.
 
 When herdr does not understand the kind, the start fails with herdr's error
 and the task records a normal failed start. Custom kinds load API

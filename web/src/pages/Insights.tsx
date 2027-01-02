@@ -222,7 +222,7 @@ function SpendSection({
           });
 
   return (
-    <section className="section insights-section" aria-labelledby="insights-spend">
+    <section className="section insights-section" aria-labelledby="insights-spend" data-tour="spend">
       <div className="section__head insights-section__head">
         <h2 className="section__title" id="insights-spend">
           {t("insights.spend.title")}

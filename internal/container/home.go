@@ -71,10 +71,10 @@ func EnsureHome(home string) error {
 	return nil
 }
 
-// WritePasswd writes into dir the passwd and group files a rootful Docker
-// container mounts (Spec.Passwd, Spec.Group), naming the operator's uid and
+// WriteUserFiles writes into dir the passwd and group files a rootful Docker
+// container mounts (Spec.UserFile, Spec.GroupFile), naming the operator's uid and
 // gid with home as its home directory.
-func WritePasswd(dir, home string) (passwd, group string, err error) {
+func WriteUserFiles(dir, home string) (userFile, groupFile string, err error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", "", err
 	}
@@ -100,8 +100,8 @@ func WritePasswd(dir, home string) (passwd, group string, err error) {
 	if gid != 0 {
 		gr += fmt.Sprintf("%s:x:%d:\n", gname, gid)
 	}
-	passwd, group = filepath.Join(dir, "passwd"), filepath.Join(dir, "group")
-	for path, body := range map[string]string{passwd: pw, group: gr} {
+	userFile, groupFile = filepath.Join(dir, "passwd"), filepath.Join(dir, "group")
+	for path, body := range map[string]string{userFile: pw, groupFile: gr} {
 		if cur, err := os.ReadFile(path); err == nil && string(cur) == body {
 			continue
 		}
@@ -114,7 +114,7 @@ func WritePasswd(dir, home string) (passwd, group string, err error) {
 			return "", "", err
 		}
 	}
-	return passwd, group, nil
+	return userFile, groupFile, nil
 }
 
 // passwdNameOK keeps a name a passwd line can hold.

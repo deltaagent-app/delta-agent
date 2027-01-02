@@ -149,6 +149,9 @@ func MoveCheckout(ctx context.Context, m CheckoutMove) error {
 	if !validBranchName(into) {
 		return fmt.Errorf("%w: %q", ErrBranchMissing, into)
 	}
+	if !validObjectName(m.To) {
+		return fmt.Errorf("%w: %q is not a commit", ErrMoved, m.To)
+	}
 	if branch == into && head == m.To {
 		return nil
 	}

@@ -12580,10 +12580,6 @@
           },
           "label": {
             "type": "string"
-          },
-          "starter": {
-            "description": "Starter marks the modules a new install starts with.",
-            "type": "boolean"
           }
         },
         "required": [
@@ -15602,6 +15598,10 @@
             "type": "string"
           },
           "transcript_path": {
+            "type": "string"
+          },
+          "transport": {
+            "description": "Transport is how Delta Agent drives the run's agent, fixed when the run\nis created: empty is its terminal app, TransportAppServer the messages\nof `codex app-server`.",
             "type": "string"
           },
           "usage": {

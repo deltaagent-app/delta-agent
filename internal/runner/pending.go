@@ -42,6 +42,8 @@ func (r *Runner) transcriptPending(w http.ResponseWriter, req *http.Request) {
 		out.Tools, err = transcript.PendingTools(ctx, in.Kind, in.Path, in.Session)
 	case runnerapi.PendingOpenCalls:
 		out.Open, err = transcript.OpenCalls(ctx, in.Kind, in.Path, in.Session)
+	case runnerapi.PendingLastTurn:
+		out.Turn, err = transcript.LastTurn(ctx, in.Kind, in.Path, in.Session)
 	case runnerapi.PendingClaudeTools:
 		if in.Records == "" || !filepath.IsAbs(in.Records) {
 			runnerapi.WriteError(w, http.StatusNotFound, runnerapi.CodeNoToolRecords, "no record folder")
@@ -55,7 +57,7 @@ func (r *Runner) transcriptPending(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 	default:
-		runnerapi.WriteError(w, http.StatusBadRequest, runnerapi.CodeInvalid, "what must be commands, tools, claude_tools or open_calls")
+		runnerapi.WriteError(w, http.StatusBadRequest, runnerapi.CodeInvalid, "what must be commands, tools, claude_tools, open_calls or last_turn")
 		return
 	}
 	switch {

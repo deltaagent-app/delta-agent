@@ -1,16 +1,17 @@
 # Install
 
-> **Delta Agent is in alpha.** Expect bugs and changes that break your setup
-> between versions. Agents execute commands on your machine: try it on a
-> project you can restore, and keep backups. There is no stable release yet, so
-> the commands below name the alpha version.
+> **This is an early version.** Below 1.0 a minor release may change the
+> configuration, the API or the database, and its upgrade notes say so. Agents
+> execute commands on your machine: start on a project you can restore, and
+> keep backups.
 
 ## Requirements
 
 - Linux or macOS, amd64 or arm64
 - The built-in terminal host is included. [herdr](https://herdr.dev) 0.9.0 or
   later is optional (see [Where agents run](/docs/user/concepts/runtime.md#where-agents-run))
-- At least one of `claude`, `codex`, `opencode`, `agy` on `PATH`, signed in
+- At least one of `claude`, `codex`, `opencode`, `agy` on `PATH`, signed in. The
+  server starts without one, and its setup helps you install it
 - git 2.39+
 - Only to build from source: Go 1.27+ and Node 24+ / npm 11+
 
@@ -22,7 +23,7 @@ image; native Windows is not supported.
 ## Install
 
 ```bash
-curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/download/v0.1.0-alpha.1/install.sh | sh -s -- --version 0.1.0-alpha.1
+curl -fsSL https://github.com/deltaagent-app/delta-agent/releases/latest/download/install.sh | sh
 ```
 
 The installer picks the build for your machine, checks it against the release's
@@ -32,19 +33,28 @@ a given version, `--dir /usr/local/bin` another folder (with `sudo` when you
 cannot write to it). It never picks a pre-release by itself: name one with
 `--version 1.5.0-rc.1`.
 
+When the folder is not on your `PATH`, the installer adds it in your shell's
+startup file (`~/.bashrc`, `~/.zshrc`, fish's `conf.d`), so new terminals find
+`delta-agent`. It cannot change the terminal you already have open: run the
+`export PATH=…` line it prints there, or open a new one. `--no-modify-path`
+leaves the file alone. With `sudo`, or in a shell it does not know, it only
+prints the line. If you still get `delta-agent: command not found`, run:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
+
 Once installed this way, `delta-agent update` upgrades in one step: it reads
 the public release manifest, runs the release's installer for the newest
 stable version and prints the restart reminder. `--check` reports without
-installing, `--version X.Y.Z` pins a version, `--dir` picks another folder,
+installing, `--version X.Y.Z` pins a newer version, `--dir` picks another folder,
 `--from` uses a local release folder or mirror, and `--manifest URL|PATH`
-overrides the manifest URL or reads a local file. A Homebrew or `go install`
+overrides the manifest URL or reads a local file. A `go install`
 binary prints the command to run instead. Offline mode refuses every network
 request. See [Upgrades and downgrades](/docs/user/guides/operations.md#upgrades-and-downgrades).
 
 Other ways in:
 
-- **Homebrew**, from the first stable release on: `brew install
-  deltaagent-app/delta-agent/delta-agent`, then `brew upgrade` as usual.
 - **By hand**: download `delta-agent_<version>_<os>_<arch>.tar.gz` and
   `SHA256SUMS` from the release, check with `sha256sum --check
   --ignore-missing SHA256SUMS`, and put the `delta-agent` binary on `PATH`.
@@ -133,6 +143,9 @@ start it again after a crash.
 
 ## Windows: run inside WSL 2
 
+**WSL 2 is experimental:** it has been installed and tried by hand, but is not in daily use.
+[Tell us](https://github.com/deltaagent-app/delta-agent/issues) how yours goes.
+
 Delta Agent's server does not run on native Windows: it needs Unix file locks,
 PTYs and signals. On Windows, run it inside **WSL 2** (Windows' Linux
 subsystem; use WSL 2, not WSL 1), or use the
@@ -142,8 +155,8 @@ fails the operating system check.
 
 Install the requirements above and Delta Agent itself inside the WSL 2
 distribution, with the same install command as on Linux, and start `delta-agent`
-from a WSL terminal. Open
-http://127.0.0.1:8789 in your Windows browser: WSL 2 forwards listeners on
+from a WSL terminal. The first start opens your Windows browser; later, open
+http://127.0.0.1:8789 there: WSL 2 forwards listeners on
 loopback to Windows. If that does not work, browse to the distribution's IP
 address (shown by `hostname -I`) with the same port.
 

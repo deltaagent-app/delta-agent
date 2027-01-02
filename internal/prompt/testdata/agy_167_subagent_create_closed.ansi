@@ -1,0 +1,40 @@
+  [0m[94mmain › self: Noter[0m
+  [0m[38;5;220m●[0m running · Gemini Helium (XHigh) · 44s · 3 steps
+  [0m[90mID: 00000000-0000-4000-8000-000000000001[0m
+  [0m[90m────────────────────────────────────────────────────────────[0m
+
+  [0m[1mPrompt[0m
+  [0m[37m1. Background rule number 1: this is made-up context for the demo that does not matter for the work.[0m
+  [0m[37m2. Background rule number 2: this is made-up context for the demo that does not matter for the work.[0m
+  [0m[37m3. Background rule number 3: this is made-up context for the demo that does not matter for the work.[0m
+  [0m[37m4. Background rule number 4: this is made-up context for the demo that does not matter for the work.[0m
+  [0m[37m5. Background rule number 5: this is made-up context for the demo that does not matter for the work.[0m
+  [0m[37m6. Background rule number 6: this is made-up context for the demo that does not matter for the work.[0m
+  [0m[37m7. Background rule number 7: this is made-up context for the demo that does not matter for the work.[0m
+  [0m[37m8. Background rule number 8: this is made-up context for the demo that does not matter for the work.[0m
+  [0m[37m9. Background rule number 9: this is made-up context for the demo that does not matter for the work.[0m
+  [0m[37m10. Background rule number 10: this is made-up context for the demo that does not matter for the work.[0m
+  [0m[90m... (truncated)[0m
+  [0m[90m────────────────────────────────────────────────────────────[0m
+
+  [0m[1mTools[0m
+    [0m[37mCreate[0m
+  [0m[90m────────────────────────────────────────────────────────────[0m
+
+  [0m[1m[38;5;220m⚠ Approval Required[0m
+    [0m[1m[33mCreate[0m
+      Write: /tmp/demo-repo/notes.txt
+  [0m[90m────────────────────────────────────────────────────────────[0m
+
+  [0m[1mTrajectory — self: Noter (3 steps)[0m
+
+  [0m[33m●[0m [0m[1m[33mCreate[0m[37m(/tmp/demo-repo/notes.txt)[0m [0m[37m(ctrl+o to expand)[0m
+
+
+
+
+
+
+
+  [0m[1m[94m↑/↓[0m[90m scroll · [0m[1m[94mpgup/pgdown[0m[90m page · [0m[1m[94mctrl+end[0m[90m bottom · [0m[1m[94mctrl+home[0m[90m top · [0m[1m[94mctrl+o[0m[90m expand · [0m[1m[94ma[0m[90m respond · [0m[1m[94mshift+k[0m[90m kill · [0m[1m[94mesc[0m[90m back[0m
+[0m[90mesc to cancel[0m                                [0m[2mGemini Helium · xhigh · 1 subagent · /agents · [0m[33m⚑ 1 needs you[0m[2m · alt+[ agents[0m

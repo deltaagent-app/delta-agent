@@ -67,19 +67,39 @@ func TestForgeCLIChecksAreOptional(t *testing.T) {
 				}
 				t.Setenv("PATH", dir)
 				out := captureStdout(t, func() { (&health.Printer{W: os.Stdout}).Check(forgeCLICheck(context.Background(), p, nil)) })
+				if p == worktree.ProviderAzureDevOps && tc.name == "missing" {
+					tc.want = "WARN  %s (optional) not found"
+				}
 				if want := fmt.Sprintf(tc.want, p.CLI()); !strings.HasPrefix(out, want) {
 					t.Fatalf("forgeCLICheck printed %q, want prefix %q", out, want)
 				}
 			})
 		}
 	}
-	// Every CLI is reported, each on its own line.
-	t.Setenv("PATH", t.TempDir())
-	out := captureStdout(t, func() { checkForgeCLIs(context.Background(), &health.Printer{W: os.Stdout}, nil) })
-	if !strings.Contains(out, "gh (optional)") || !strings.Contains(out, "glab (optional)") ||
-		!strings.Contains(out, "az (optional)") || !strings.Contains(out, "GitLab merge requests") ||
-		!strings.Contains(out, "Azure DevOps pull requests") {
-		t.Fatalf("checkForgeCLIs printed %q", out)
+}
+
+// az is reported only for a project on Azure DevOps, whether it is missing or
+// installed without its extension; gh and glab always are.
+func TestAzureCLIIsReportedOnlyForAProjectThatNeedsIt(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	run := func(hosts map[worktree.Provider][]string) string {
+		return captureStdout(t, func() { checkForgeCLIs(context.Background(), &health.Printer{W: os.Stdout}, hosts) })
+	}
+	azure := map[worktree.Provider][]string{worktree.ProviderAzureDevOps: {"dev.azure.com"}}
+	for _, installed := range []bool{false, true} {
+		if installed {
+			if err := os.WriteFile(filepath.Join(dir, "az"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out := run(map[worktree.Provider][]string{worktree.ProviderGitHub: {"github.com"}})
+		if !strings.Contains(out, "gh (optional)") || !strings.Contains(out, "GitLab merge requests") || strings.Contains(out, "az") {
+			t.Errorf("installed %v, no Azure DevOps project: %q", installed, out)
+		}
+		if out := run(azure); !strings.Contains(out, "WARN  az (optional)") || !strings.Contains(out, "Azure DevOps pull requests") {
+			t.Errorf("installed %v, an Azure DevOps project: %q", installed, out)
+		}
 	}
 }
 

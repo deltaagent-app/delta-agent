@@ -1235,6 +1235,12 @@
     padding-top: 18px;
   }
 
+  /* A section's count stays beside its title; the breakdown goes under it. */
+  .board__section > .section__head {
+    flex-wrap: wrap;
+    gap: 2px 16px;
+  }
+
   .board-head {
     gap: 12px;
     margin-bottom: 14px;

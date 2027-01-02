@@ -22,7 +22,7 @@ func spec() Spec {
 		Env:     []string{"TERM", "X=1"},
 		Mounts:  []Mount{{Source: "/work"}, {Source: "/repo/.git/hooks", ReadOnly: true}},
 		UID:     1000, GID: 1000,
-		Passwd: "/data/container/passwd", Group: "/data/container/group",
+		UserFile: "/data/container/passwd", GroupFile: "/data/container/group",
 		Memory: "6G", MemoryReservation: "4G", MemorySwap: "7516192768",
 		CPUs: "2",
 	}
@@ -45,6 +45,20 @@ func TestRunOptionsRootfulDocker(t *testing.T) {
 		"--mount type=bind,source=/data/container/group,target=/etc/group,readonly"
 	if strings.Join(got, " ") != want {
 		t.Errorf("options =\n%s\nwant\n%s", strings.Join(got, " "), want)
+	}
+}
+
+// An agent driven over pipes keeps its stdin open without asking for a
+// terminal: an engine refuses -t where stdin is none.
+func TestRunOptionsStdinWithoutTerminal(t *testing.T) {
+	s := spec()
+	s.TTY, s.Stdin = false, true
+	got, err := RunOptions(Runtime{Name: Docker, Binary: "/usr/bin/docker"}, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if line := strings.Join(got, " "); !strings.Contains(line, "--init -i --name") {
+		t.Errorf("options = %s, want -i and no -t", line)
 	}
 }
 
@@ -267,14 +281,14 @@ func TestSignedIn(t *testing.T) {
 
 // The passwd and group files name the operator's ids with the container
 // home, and are rewritten only when they change.
-func TestWritePasswd(t *testing.T) {
+func TestWriteUserFiles(t *testing.T) {
 	dir := t.TempDir()
-	passwd, group, err := WritePasswd(filepath.Join(dir, "container"), "/data/container-home")
+	userFile, groupFile, err := WriteUserFiles(filepath.Join(dir, "container"), "/data/container-home")
 	if err != nil {
 		t.Fatal(err)
 	}
-	pw, _ := os.ReadFile(passwd)
-	gr, _ := os.ReadFile(group)
+	pw, _ := os.ReadFile(userFile)
+	gr, _ := os.ReadFile(groupFile)
 	if !strings.HasPrefix(string(pw), "root:x:0:0:") || (os.Getuid() != 0 && !strings.Contains(string(pw), ":/data/container-home:/bin/sh\n")) {
 		t.Errorf("passwd =\n%s", pw)
 	}

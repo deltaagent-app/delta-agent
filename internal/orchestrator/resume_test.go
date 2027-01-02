@@ -106,6 +106,10 @@ type resumeFakeHerdr struct {
 	// pane.process_info, pane.send_input and agent.start in order.
 	shell     string
 	paneCalls []string
+	// onLine, when set, gets every line typed into the pane with
+	// pane.send_input, and onClose runs when a workspace is closed.
+	onLine  func(line string)
+	onClose func()
 	// trustOnPrompt makes the next agent.prompt meet a UI that is not up
 	// yet: the text waits behind the trust dialog and then the question.
 	trustOnPrompt bool
@@ -248,6 +252,8 @@ func (f *resumeFakeHerdr) serve(conn net.Conn) {
 
 func (f *resumeFakeHerdr) handle(method string, params json.RawMessage) (any, map[string]any) {
 	switch method {
+	case "ping":
+		return map[string]any{"type": "pong", "version": "0.9.5", "protocol": 22}, nil
 	case "session.snapshot":
 		f.mu.Lock()
 		snap := f.snapshot
@@ -276,7 +282,11 @@ func (f *resumeFakeHerdr) handle(method string, params json.RawMessage) (any, ma
 		_ = json.Unmarshal(params, &p)
 		f.mu.Lock()
 		f.closed = append(f.closed, p.WorkspaceID)
+		onClose := f.onClose
 		f.mu.Unlock()
+		if onClose != nil {
+			onClose()
+		}
 		return map[string]any{"type": "workspace_closed"}, nil
 	case "pane.process_info":
 		f.mu.Lock()
@@ -298,7 +308,11 @@ func (f *resumeFakeHerdr) handle(method string, params json.RawMessage) (any, ma
 		_ = json.Unmarshal(params, &p)
 		f.mu.Lock()
 		f.paneCalls = append(f.paneCalls, "pane.send_input "+p.Text+" "+strings.Join(p.Keys, ","))
+		onLine := f.onLine
 		f.mu.Unlock()
+		if onLine != nil {
+			onLine(p.Text)
+		}
 		return map[string]any{"type": "ok"}, nil
 	case "pane.send_text":
 		var p struct {

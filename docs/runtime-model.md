@@ -102,6 +102,47 @@ keeps the short invariants; this is the full text they summarise.
   artifact workspace → task-scope wrapper + `workspace.create` → `agent.start`
   → deliver composed context + brief via `agent.prompt` → tail the native
   transcript (Claude, Codex, OpenCode and Antigravity CLI).
+- **Codex over structured messages** (pilot, `[agents] codex_app_server`, off
+  by default). A run's `transport` is fixed when it starts: empty is the
+  terminal app, `app-server` is `codex app-server` behind a bridge
+  (`internal/codexbridge`) in the run's pane. The pane outlives the server, so
+  a restarted server connects to the bridge's socket again
+  (`<data dir>/bridge/<run id>.sock`) and finds the turn and an open request
+  where they were. Resume starts a new bridge with `thread/resume`.
+  - `agentRoute` (`agent_route.go`) is what differs: start, status, send,
+    dialog, answer, interrupt. Everything before it is shared, so `pausedFor`,
+    the wrapper and run isolation are the same and fail closed the same way.
+    In a project with the sandbox the bridge stays outside and Codex runs in
+    there, with its own sandbox and approvals off as on the other route.
+    The router refuses to read or type into the screen of such a run
+    (`errNoScreen`); only the terminal view reads its pane.
+  - A thread always starts `read-only`, and each turn carries the run's own
+    sandbox and approval policy: a thread started with write access makes Codex
+    record the folder as trusted in the user's configuration.
+  - `approvalsReviewer` is always `user` and the start fails unless Codex
+    answers with it. Codex's own default in a trusted folder is `auto_review`,
+    which approves without asking anyone. An unknown launch argument, a sandbox
+    that differs from the one asked for, and the user's setting
+    `default_permissions` without a permission mode also fail the start.
+  - No second client may use the session. Any client's `turn/start` can set the
+    policy of the whole thread, so a terminal app attached with
+    `codex resume --remote` could lift the run's limits unseen. The bridge is
+    app-server's only client, over pipes. Its socket is private to the user and
+    on Linux it checks the caller's uid, and refuses processes of the run itself
+    where it can tell.
+  - Requests become `model.Dialog`. What the card cannot show is refused, not
+    guessed; an MCP form can only be declined. A message that starts with `/`
+    goes to the model as text. A message during a turn gets `409`.
+  - If Codex or its bridge dies, the run fails at once and retry resumes the
+    conversation; an open request is lost with it.
+  - On a remote runner the bridge, its start file and its socket are there, and
+    the server reaches the socket through the runner's connection
+    (`runnerapi.PathCodexBridge`, feature `codex-bridge-1`). While the
+    connection is away the run keeps its last known state and an action on it is
+    refused; on reconnect the server joins the same bridge. Only `410 Gone` (the
+    runner has no such bridge) or the bridge's exit file ends the run. Any other
+    failure says nothing about the agent, so the run is left alone. A runner too
+    old for the feature keeps the terminal app, and the conversation says so.
 - **Task memory scope.** Each run gets a private PATH wrapper
   (`<data dir>/task-scope/<task>/bin/<agent>`) that execs
   `systemd-run --user --scope` for `delta-agent-task-<task>-<run>.scope` under
@@ -672,12 +713,23 @@ keeps the short invariants; this is the full text they summarise.
   `<data dir>/git-guard`; a folder whose `.git` leads elsewhere is refused
   (`ErrRepositoryChanged`, API code `repository_changed`), for git and for the
   next run. In a folder an isolated agent had, git is told the repository
-  instead of looking for it, runs no fsmonitor, and runs hooks through
-  wrappers in `git-guard/hooks`. Configuration the agent could write counts
-  only when it names nothing to run (`harmlessKeys`) or was there before the
-  agent; a hook it could write is left out with a warning in the log, unless
-  it was there before or is Git LFS's own. That covers every file for the
-  agent user, and what no mount protects for a container. Deleting the record
+  instead of looking for it, runs no fsmonitor and no automatic cleanup, and
+  runs hooks through wrappers in `git-guard/hooks`. Configuration the agent
+  could write counts only when it names nothing to run (`harmlessKeys`), or was
+  there before the agent and names no file the agent can change (`agentFile`);
+  a hook it could write is left out with a warning in the log, unless it is Git
+  LFS's own, which runs from the checked text. That covers every file for the
+  agent user, and what no mount protects for a container.
+  The agent can change a file between the check and git reading it, so git
+  never opens the repository's own `config`: `GIT_COMMON_DIR` names a folder in
+  `git-guard/common` with the checked settings as its `config` and links to the
+  repository's data (`common.go`). A command that is there to write
+  configuration is refused, because that copy would take the change;
+  `DropBranchConfig` and `InheritConfig` do by hand what `branch -D` and
+  `worktree add` do besides their work. A program the person configured
+  themselves still runs, whatever files of the work tree it goes on to run.
+  A `.git` that is not the recorded one is refused wherever an agent could have
+  put it there, also while a run or the server starts. Deleting the record
   named in the error accepts the folder as it is. Nowhere does git enter a
   nested repository: a submodule on another commit counts as a change,
   uncommitted files inside one do not, and `TreeState` calls no checkout with
@@ -1122,7 +1174,13 @@ background work of the old session ends. The suggestion says so beforehand.
 
 A person with write access can send a message through
 [the thread API](contracts/api.md#private-agent-threads) before adding any
-project. One local queue slot covers the turn. Global pause blocks new
+project. One local queue slot covers the turn. When every slot is in use, a
+message a person sends from their own signed-in session (`SourceReader.SignedIn`)
+takes one of two places kept for that (`maxPersonTurns`, for the whole server), so
+they can still say "stop everything". The queue does not count those places. With
+both taken the message is refused (`queue_full`). A message sent with a token,
+automatic turns, reports, proposals of agents and schedules only use the shared
+slots. Global pause blocks new
 turns, global stop also cancels active ones, and project pauses have no
 effect. The usage hold of the plan [the turn runs on](#what-a-chat-runs-on)
 applies. Usage lives on the private opener. The owner can stop, retry or answer a clarification without

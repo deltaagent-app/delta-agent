@@ -1287,6 +1287,24 @@
   border-radius: var(--radius-sm);
 }
 
+/* A phone's palette closes on a cross: there is no Esc to press. */
+.search-palette__x {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .search-palette__close {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    color: var(--muted);
+  }
+
+  .search-palette__x {
+    display: block;
+  }
+}
+
 .search-palette__close:hover .key-hint {
   border-color: var(--border-strong);
   color: var(--text);

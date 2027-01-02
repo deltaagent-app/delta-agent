@@ -13,6 +13,10 @@ import (
 // the folder it starts in.
 var sandboxLauncherDir string
 
+// launcherHome is where Go keeps its modules. A test can have another HOME by
+// the time it builds the launcher.
+var launcherHome = os.Getenv("HOME")
+
 var sandboxLauncher = sync.OnceValues(func() (string, error) {
 	dir, err := os.MkdirTemp("", "launcher")
 	if err != nil {
@@ -21,7 +25,7 @@ var sandboxLauncher = sync.OnceValues(func() (string, error) {
 	sandboxLauncherDir = dir
 	bin := filepath.Join(dir, "delta-agent")
 	cmd := exec.Command("go", "build", "-o", bin, "../sandbox/testdata/launcher")
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "HOME="+launcherHome)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return "", &exec.Error{Name: string(out), Err: err}
 	}

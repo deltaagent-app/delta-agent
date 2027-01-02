@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -28,13 +29,9 @@ binary = "gemini"
 preset = "gemini"
 
 [[agents.custom]]
-kind = "goose"
-binary = "goose"
-protocol = "acp"
-
-[[agents.custom]]
 kind = "mycli"
 binary = "mycli"
+protocol = "terminal"
 adapter_file = "` + filepath.ToSlash(adapterPath) + `"
 `
 	cfgPath := filepath.Join(dir, "config.toml")
@@ -54,20 +51,81 @@ adapter_file = "` + filepath.ToSlash(adapterPath) + `"
 		t.Fatalf("unexpected gemini config: %+v", gem)
 	}
 
-	goose, ok := cfg.CustomAgent("goose")
-	if !ok {
-		t.Fatal("missing goose custom agent")
-	}
-	if !goose.AdapterSpec().IsACP() || !goose.AdapterSpec().HasResume() || !goose.AdapterSpec().HasApprovals() {
-		t.Fatalf("unexpected goose config: %+v", goose)
-	}
-
 	mycli, ok := cfg.CustomAgent("mycli")
 	if !ok {
 		t.Fatal("missing mycli custom agent")
 	}
 	if mycli.Transcripts != "native" || mycli.ModelFlag != "--model" || mycli.Label != "My CLI" {
 		t.Fatalf("unexpected mycli config: %+v", mycli)
+	}
+}
+
+func TestCustomAgentRejectsACP(t *testing.T) {
+	tests := []struct {
+		name        string
+		settings    string
+		adapterFile string
+		adapter     string
+		want        string
+	}{
+		{
+			name:     "protocol",
+			settings: `protocol = " ACP "`,
+			want:     `protocol "acp" must be "terminal"`,
+		},
+		{
+			name:     "transcripts",
+			settings: `transcripts = "acp"`,
+			want:     `transcripts must be "terminal" or "native", got "acp"`,
+		},
+		{
+			name:     "transcript format",
+			settings: `transcript = {format = "acp"}`,
+			want:     `transcript.format "acp" must be "jsonl" or empty`,
+		},
+		{
+			name:     "goose preset",
+			settings: `preset = "goose"`,
+			want:     `unknown preset "goose"`,
+		},
+		{
+			name:     "copilot preset",
+			settings: `preset = "copilot"`,
+			want:     `unknown preset "copilot"`,
+		},
+		{
+			name:        "JSON adapter",
+			adapterFile: "adapter.json",
+			adapter:     `{"kind":"mycli","protocol":"acp"}`,
+			want:        `protocol "acp" must be "terminal"`,
+		},
+		{
+			name:        "TOML adapter",
+			adapterFile: "adapter.toml",
+			adapter:     "kind = \"mycli\"\nprotocol = \"acp\"\n",
+			want:        `protocol "acp" must be "terminal"`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			settings := tc.settings
+			if tc.adapterFile != "" {
+				adapterPath := filepath.Join(dir, tc.adapterFile)
+				if err := os.WriteFile(adapterPath, []byte(tc.adapter), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				settings = `adapter_file = "` + filepath.ToSlash(adapterPath) + `"`
+			}
+			cfgPath := filepath.Join(dir, "config.toml")
+			raw := "[[agents.custom]]\nkind = \"mycli\"\nbinary = \"mycli\"\n" + settings + "\n"
+			if err := os.WriteFile(cfgPath, []byte(raw), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Load(cfgPath); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Load error = %v, want %q", err, tc.want)
+			}
+		})
 	}
 }
 

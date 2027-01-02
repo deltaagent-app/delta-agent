@@ -72,6 +72,7 @@ const (
 	bulletRunes        = "•●⏺■✗⎿✻→"
 	spinnerRune        = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏⠁⠂⠄⠈⠐⠠⡀⢀"
 	agyFileAccessTitle = "File access"
+	agyEditHint        = "shift+tab to auto-approve file edits"
 
 	// Claude Code 2.1.358 heads a question "Ask · <header>", and the tabs of
 	// several in one call with "Ask". Its page to hand the answers in has no
@@ -87,6 +88,11 @@ const (
 // only adjusts where the dialog's text is taken to begin.
 func Parse(agent, capture string) *model.Dialog {
 	p := newParser(agent, capture)
+	if agent == "agy" {
+		if d, ok := p.agySubagent(); ok {
+			return d
+		}
+	}
 	return p.build(p.locate())
 }
 
@@ -100,8 +106,13 @@ func Parse(agent, capture string) *model.Dialog {
 // such a hint (Claude's plan approval) is missed, which errs towards typing.
 func Asking(agent, capture string) *model.Dialog {
 	p := newParser(agent, capture)
+	if agent == "agy" {
+		if d, ok := p.agySubagent(); ok {
+			return d
+		}
+	}
 	b := p.locate()
-	if b == nil || !p.hinted(b) {
+	if b == nil || !p.hinted(b) || agent == "agy" && p.agyInputBelow(b.last) {
 		return nil
 	}
 	return p.build(b)
@@ -680,6 +691,8 @@ func (p *parser) describe(out *model.Dialog, first int) {
 		case t == "" || isRule(t):
 			flush()
 		case strings.HasPrefix(t, "Tip:"):
+		case p.agent == "agy" && t == agyEditHint:
+			// A key hint drawn right above the question of a file edit.
 		case p.agent == "codex" && codexFieldRE.MatchString(t):
 			// Form progress, not the question. Its wording changes as the
 			// cursor moves, which would also change the dialog's id.

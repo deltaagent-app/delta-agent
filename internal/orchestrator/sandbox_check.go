@@ -98,11 +98,11 @@ func (o *Orchestrator) sandboxShotSpec(ctx context.Context, rt container.Runtime
 	recipeLimits(&spec, run.Sandbox)
 	if rt.NeedsPasswd() {
 		shared := filepath.Join(o.conf().Storage.DataDir, "container")
-		passwd, group, err := container.WritePasswd(taskhome.PasswdDir(home, shared), home)
+		userFile, groupFile, err := container.WriteUserFiles(taskhome.PasswdDir(home, shared), home)
 		if err != nil {
 			return container.Spec{}, err
 		}
-		spec.Passwd, spec.Group = passwd, group
+		spec.UserFile, spec.GroupFile = userFile, groupFile
 	}
 	return spec, nil
 }

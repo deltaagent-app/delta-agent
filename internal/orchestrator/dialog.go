@@ -108,6 +108,8 @@ type liveAgent struct {
 	// unreported is set for a dialog herdr reports idle: it is read with
 	// prompt.Asking and only the screen shows when it closes.
 	unreported bool
+	// transport is the run's, which says how the answer gets there.
+	transport string
 	// logged is set for an unreported question only the agent's log proves:
 	// it is read with prompt.Parse while the log holds it open.
 	logged bool
@@ -144,7 +146,7 @@ func (o *Orchestrator) claimAnswer(taskID string) (liveAgent, error) {
 	return liveAgent{
 		taskID: taskID, runID: ar.run.ID, target: target,
 		paneID: ar.run.PaneID, kind: ar.run.AgentKind, unreported: ar.unreported,
-		logged: ar.unreported && ar.loggedQuestion,
+		logged: ar.unreported && ar.loggedQuestion, transport: ar.run.Transport,
 	}, nil
 }
 
@@ -218,7 +220,7 @@ func (o *Orchestrator) answerClaimed(ctx context.Context, la liveAgent, ans Dial
 	}
 
 	request := o.requestOpen(taskID, la.runID, d.ID)
-	summary, last, err := o.performAnswer(ctx, la, d, ans)
+	summary, last, err := o.routeOf(la.transport).answer(ctx, la, d, ans)
 	if err != nil {
 		o.log.Info("dialog: answer not sent", "task", taskID, "dialog", d.ID, "cursor", d.Cursor, "err", err)
 		o.capturePending(ctx, taskID, la.runID, la.target)
@@ -277,6 +279,11 @@ func (o *Orchestrator) answerClaimed(ctx context.Context, la liveAgent, ans Dial
 	if last != nil {
 		same[last.ID] = true
 	}
+	if d.Subagent {
+		// Its view showed the request gone: the same one on screen now is
+		// another subagent's.
+		same = nil
+	}
 	if err := o.confirmAnswer(ctx, la, d, same, summary); err != nil {
 		return err
 	}
@@ -316,6 +323,9 @@ func (o *Orchestrator) performAnswer(ctx context.Context, la liveAgent, d *model
 		return "", nil, fmt.Errorf("%w: option %d does not exist", ErrInvalid, idx)
 	}
 	opt := d.Options[idx]
+	if d.Subagent {
+		return opt.Label, nil, o.answerSubagent(ctx, la, d, idx)
+	}
 	if d.Multi {
 		if opt.Submit {
 			return o.answerMulti(ctx, la, d, checkedIndexes(d), ans.Text)
@@ -914,7 +924,7 @@ func (o *Orchestrator) recordAnswer(ctx context.Context, la liveAgent, d *model.
 	if cur, ok := o.active[la.taskID]; ok && cur.run.ID == la.runID {
 		cur.answeredDialog, cur.answeredAt = d.ID, time.Now()
 		cur.asked = askedOnce{}
-		if d.Request != nil {
+		if d.Request != nil || d.Subagent {
 			// A permission request comes from a running turn: the agent
 			// took its brief, so no startup dialog is left for it to wait
 			// behind and afterDialog has nothing to send or type again.
@@ -1077,10 +1087,16 @@ func (o *Orchestrator) readScreen(ctx context.Context, target string) (string, e
 	return r.Text, nil
 }
 
-// readDialog parses the dialog on the agent's screen. It returns the plain
-// dialog text as well, for the dashboard and as a fallback when no options
-// can be recognised. An unreported dialog is read the way it was found.
+// readDialog is what the agent asks, over the route its run uses. It returns
+// the plain dialog text as well, for the dashboard and as a fallback when no
+// options can be recognised.
 func (o *Orchestrator) readDialog(ctx context.Context, la liveAgent) (*model.Dialog, string, error) {
+	return o.routeTo(la.target).dialog(ctx, la)
+}
+
+// readScreenDialog parses the dialog on the agent's screen. An unreported
+// dialog is read the way it was found.
+func (o *Orchestrator) readScreenDialog(ctx context.Context, la liveAgent) (*model.Dialog, string, error) {
 	raw, err := o.readScreen(ctx, la.target)
 	if err != nil {
 		return nil, "", err

@@ -100,6 +100,9 @@ type serviceCLI struct {
 	now       func() time.Time
 	// show runs a command attached to this terminal (the log's tail).
 	show func(argv []string) error
+	// openLink opens a sign-in link in the person's browser and reports
+	// whether it did.
+	openLink func(ctx context.Context, link string) bool
 }
 
 func defaultServiceCLI() serviceCLI {
@@ -120,6 +123,10 @@ func defaultServiceCLI() serviceCLI {
 		sleep:      time.Sleep,
 		now:        time.Now,
 		show:       showCommand,
+		openLink: func(ctx context.Context, link string) bool {
+			argv := thisDesktop(ctx).opener(link)
+			return argv != nil && startOpener(argv) == nil
+		},
 	}
 }
 
@@ -645,7 +652,9 @@ func (c serviceCLI) waitUp(ctx context.Context, info serviceInfo, cfg config.Con
 				pid = st.PID
 			}
 			c.printf("Delta Agent runs at %s (pid %d).\n", url, pid)
-			c.printSignInLink(info.Def, from)
+			if link := c.printSignInLink(info.Def, from); link != "" && cfg.Server.PublicURL == "" && c.openLink(ctx, link) {
+				c.printf("%s", openedNote)
+			}
 			return 0
 		}
 		waited := c.now().Sub(start)
@@ -683,32 +692,35 @@ func logSize(def serviceDef) int64 {
 // printSignInLink repeats the one-time sign-in link the server wrote to its
 // log after offset from. The first start makes the operator token and prints
 // that link, and a service has no terminal to print it on. The link is worth
-// nothing once used; the journal (systemd before 240) is not read.
-func (c serviceCLI) printSignInLink(def serviceDef, from int64) {
+// nothing once used; the journal (systemd before 240) is not read. It returns
+// the link, "" without one.
+func (c serviceCLI) printSignInLink(def serviceDef, from int64) string {
 	if from < 0 {
-		return
+		return ""
 	}
 	f, err := os.Open(def.Log)
 	if err != nil {
-		return
+		return ""
 	}
 	defer f.Close()
 	if fi, err := f.Stat(); err != nil || fi.Size() < from {
 		from = 0 // the log was rotated or cut meanwhile
 	}
 	if _, err := f.Seek(from, io.SeekStart); err != nil {
-		return
+		return ""
 	}
 	data, err := io.ReadAll(io.LimitReader(f, 1<<20))
 	if err != nil {
-		return
+		return ""
 	}
 	links := signInLinkRE.FindAll(data, -1)
 	if len(links) == 0 {
-		return
+		return ""
 	}
+	link := string(links[len(links)-1])
 	c.printf("\nDelta Agent asks for a sign-in. Open this link once to sign your browser in:\n  %s\n"+
-		"`delta-agent token url` prints another.\n", links[len(links)-1])
+		"`delta-agent token url` prints another.\n", link)
+	return link
 }
 
 func detailText(d string) string {

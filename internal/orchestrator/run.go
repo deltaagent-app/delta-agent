@@ -97,6 +97,9 @@ type timings struct {
 	// or the native log, and transcriptSlowPoll the cadence once the log is
 	// overdue.
 	transcriptPoll, transcriptSlowPoll time.Duration
+	// turnEndWait bounds the wait for a settled turn's end in the agent's log,
+	// read every turnEndPoll.
+	turnEndWait, turnEndPoll time.Duration
 }
 
 // newTimings gives a new orchestrator its waits. A variable so the test binary
@@ -129,6 +132,8 @@ func defaultTimings() timings {
 		turnStartPoll:       200 * time.Millisecond,
 		transcriptPoll:      500 * time.Millisecond,
 		transcriptSlowPoll:  5 * time.Second,
+		turnEndWait:         2 * time.Second,
+		turnEndPoll:         250 * time.Millisecond,
 	}
 }
 
@@ -745,6 +750,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		if run.PermissionMode != "" {
 			event["permission"] = run.PermissionMode
 		}
+		if run.Transport != "" {
+			event["transport"] = run.Transport
+		}
 		o.timeline(ctx, taskID, run.ID, "run.starting", event)
 		if run.Handoff != "" {
 			// The conversation shows the latest run only: say on this one
@@ -865,7 +873,14 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		// The permission mode maps onto the CLI's own flags (and, for
 		// OpenCode, an inline config). A resumed Claude session is passed its
 		// mode again; it would otherwise restore the one it ended in.
-		perm := agyToolsLaunch(o.runPermissionLaunch(run), run)
+		perm := o.runPermissionLaunch(run)
+		if perm.Args, err = o.keepAgyRules(actx, mh, run, perm.Args); err != nil {
+			if o.startCheck(taskID, att) != startIntentNone || actx.Err() != nil {
+				return o.cancelStart(ctx, taskID, "")
+			}
+			return o.failStart(ctx, task, run, att, "agent settings: "+err.Error(), fmt.Errorf("agent settings: %w", err))
+		}
+		perm = agyToolsLaunch(perm, run)
 		args = append(args, perm.Args...)
 		// Claude's MCP approvals name no tool: a hook records each MCP call
 		// so that a rule for some of a server's tools can answer them
@@ -889,6 +904,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			if hook := o.claudeToolHookArgsOn(actx, mh, run, settings); len(hook) > 0 {
 				args, settings = append(args, hook...), nil
 			}
+		}
+		if run.RunnerID != "" && run.Transport == "" && o.wantsAppServer(run.AgentKind) {
+			o.appendRunStatus(ctx, taskID, run.ID, msgAppServerRunner, nil)
 		}
 		if line, ok := runPermissionStatus(run); ok {
 			o.appendStatusLine(ctx, taskID, run.ID, line)
@@ -1059,7 +1077,17 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		if binary := o.agentStartBinary(run.AgentKind, scope); binary != run.AgentKind {
 			startParams.Binary = binary
 		}
-		agent, err := o.startAgent(actx, startParams)
+		agent, err := o.routeOf(run.Transport).start(actx, agentLaunch{
+			task: launch, run: run, host: mh, scope: scope, params: startParams,
+		})
+		if err != nil && run.Transport != "" && o.startCheck(taskID, att) == startIntentNone && actx.Err() == nil {
+			// The reason is in the error, not on a screen that closes.
+			why := o.maskerForTask(ctx, taskID).Mask(err.Error())
+			o.timeline(ctx, taskID, run.ID, "agent.start_exited", map[string]any{
+				"agent": run.AgentKind, "resumed": run.Resumed, "screen": why,
+			})
+			o.appendStatusLine(ctx, taskID, run.ID, startExitedStatus(run.Resumed, why))
+		}
 		if err == nil {
 			if agent != nil {
 				if sid := sessionID(*agent); sid != "" {
@@ -1370,6 +1398,7 @@ func (o *Orchestrator) newStartRun(task model.Task, attempt int, previous, resum
 		StartedAt:      now,
 		LastActivityAt: now,
 		PermissionMode: permissionModeOf(task),
+		Transport:      o.runTransport(task, agentKind),
 
 		AgentModel:       agentModel,
 		AgentModelChoice: modelChoice,
@@ -2108,6 +2137,8 @@ func (o *Orchestrator) closeWorkspace(ctx context.Context, workspaceID string) {
 	if workspaceID == "" || o.client() == nil {
 		return
 	}
+	// First, or a session would take the end of its pane for a crash.
+	o.dropCodexSessions(func(s *codexSession) bool { return s.workspaceID == workspaceID })
 	if err := o.client().WorkspaceClose(ctx, workspaceID); err != nil {
 		o.log.Warn("close workspace", "workspace", workspaceID, "err", err)
 	}
@@ -2557,7 +2588,7 @@ func (o *Orchestrator) deliverPromptAs(ctx context.Context, taskID, text string,
 	if target == "" {
 		target = ar.run.PaneID
 	}
-	runID, kind := ar.run.ID, ar.run.AgentKind
+	runID, kind, transport := ar.run.ID, ar.run.AgentKind, ar.run.Transport
 	o.mu.Unlock()
 
 	if initial {
@@ -2683,7 +2714,10 @@ func (o *Orchestrator) deliverPromptAs(ctx context.Context, taskID, text string,
 		seq, err = o.st.AppendMessage(ctx, msg)
 		if err == nil {
 			current.initialPrompt = ""
-			current.initialTyped = text
+			if current.run.Transport == "" {
+				// Nothing was typed that a dialog could swallow.
+				current.initialTyped = text
+			}
 			current.run.PromptDeliveryID = initialDeliveryMarker(seq)
 		}
 		o.mu.Unlock()
@@ -2703,14 +2737,7 @@ func (o *Orchestrator) deliverPromptAs(ctx context.Context, taskID, text string,
 	o.markDelivering(taskID, runID, turn, text)
 	go func() {
 		defer o.endDelivering(taskID, runID, turn)
-		err := o.promptWhenNamed(context.Background(), herdr.AgentPromptParams{
-			Target: target,
-			Text:   text,
-			Wait: &herdr.PromptWait{
-				Until:     []string{"idle", "done", "blocked"},
-				TimeoutMS: int(turnTimeout / time.Millisecond),
-			},
-		})
+		err := o.routeOf(transport).send(context.Background(), target, text)
 		if err == nil && o.promptLeftInInput(taskID, runID, target, text, turn) {
 			err = errPromptLeftInInput
 		}
@@ -3205,7 +3232,8 @@ func (o *Orchestrator) settleTurn(ctx context.Context, taskID string, turn int64
 	}
 	settle := func(ts model.TaskStatus, rs model.RunStatus) bool {
 		err := o.transitionIf(taskID, ts, rs, "", func(ar *activeRun) bool {
-			return ar.run.ID == runID && ar.turnID == turn && ar.statusSeq == seq
+			return ar.run.ID == runID && ar.turnID == turn && ar.statusSeq == seq &&
+				(ts != model.TaskRunning || !ar.spend.paused)
 		})
 		return !errors.Is(err, errStaleStatus)
 	}
@@ -3214,8 +3242,13 @@ func (o *Orchestrator) settleTurn(ctx context.Context, taskID string, turn int64
 	case "blocked":
 		settled = settle(model.TaskNeedsInput, model.RunNeedsInput)
 	case "working":
-		// A stray event settled us early; leave the run as working.
-		settled = settle(model.TaskRunning, model.RunRunning)
+		// A stray event settled us early; leave the run as working. Not when
+		// the task was paused at its spend limit since the status was read:
+		// it waits for a person, and the interrupted agent's idle settles it.
+		// Nor while it is parked on a subagent's request.
+		if !o.spendPaused(taskID, runID) && !o.subagentHolds(ctx, taskID, runID, target) {
+			settled = settle(model.TaskRunning, model.RunRunning)
+		}
 	default:
 		held, dialogSeen := o.dialogOwnsSettle(taskID, runID, turn)
 		if held {
@@ -3263,7 +3296,12 @@ func (o *Orchestrator) settleTurn(ctx context.Context, taskID string, turn int64
 	if !settled {
 		return true
 	}
-	o.timeline(ctx, taskID, runID, "turn.settled", map[string]any{"agent_status": status, "error": errString(promptErr)})
+	cause := errString(promptErr)
+	if promptErr == nil && (status == "idle" || status == "done") {
+		cause = o.turnError(ctx, taskID, runID, turn)
+	}
+	// The read above may have used up ctx.
+	o.timeline(context.WithoutCancel(ctx), taskID, runID, "turn.settled", map[string]any{"agent_status": status, "error": cause})
 	return false
 }
 
@@ -3348,7 +3386,7 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 	var lastTouch time.Time
 	var lastUsage usageReport
 	var haveUsage bool
-	var usageAt time.Time
+	var usageAt, subagentsAt time.Time
 	maskWait := false
 	// Runs before src.Close, whichever way the loop below returns.
 	defer func() { o.recordExitUsage(ar, taskID, runID, src, lastUsage, haveUsage) }()
@@ -3418,36 +3456,48 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 			// A block whose module is off in the project is not control data:
 			// it stays in the reply, nothing is filed, and heldBlocks says so
 			// under it.
+			// That is final: when the log is read again after the module was
+			// switched on, a block the stored reply still shows stays there.
+			// The other way round, a block handled while its module was on is
+			// stripped again without a word.
 			// The answer to a question carries none: a block in it is text.
 			isAgentReply := m.Role == model.RoleAssistant && !taskSnap.IsQuestion()
+			reply := replyRef{runID: runID, sourceKey: m.SourceKey, at: m.CreatedAt}
 			var held []string
-			artifactText := ""
-			if isAgentReply && !m.Partial && artifacts.Complete(m.Content) {
-				if moduleOff(modules.Artifacts) {
-					held = append(held, modules.Artifacts)
-				} else {
-					clean, _ := artifacts.Extract(m.Content)
-					artifactText = m.Content
-					m.Content = clean
+			stripped := false
+			// takeBlocks strips the module's blocks from m and returns the
+			// text to capture them from, "" when there is nothing to capture.
+			takeBlocks := func(module string, complete func(string) bool, strip func(string) string) string {
+				if !isAgentReply || m.Partial || !complete(m.Content) || o.blockHeldBefore(ctx, runID, m.SourceKey, complete) {
+					return ""
 				}
-			}
-			learningText := ""
-			if isAgentReply && !m.Partial && learnings.Complete(m.Content) {
-				if moduleOff(modules.Library) {
-					held = append(held, modules.Library)
-				} else {
-					clean, _ := learnings.Extract(m.Content)
-					learningText = m.Content
-					m.Content = clean
+				off := moduleOff(module)
+				if off && !o.replyCaptured(ctx, reply, module) {
+					held = append(held, module)
+					return ""
 				}
+				text := m.Content
+				m.Content, stripped = strip(text), true
+				if off {
+					return ""
+				}
+				return text
 			}
+			artifactText := takeBlocks(modules.Artifacts, artifacts.Complete, func(s string) string {
+				clean, _ := artifacts.Extract(s)
+				return clean
+			})
+			learningText := takeBlocks(modules.Library, learnings.Complete, func(s string) string {
+				clean, _ := learnings.Extract(s)
+				return clean
+			})
 			// A roster proposal is only control data in a project-setup task;
 			// anywhere else the block stays part of the reply.
 			setupText := ""
 			if isAgentReply && !m.Partial && agentsetup.Complete(m.Content) && o.isAgentSetupTask(ctx, taskID) {
 				clean, _, _ := agentsetup.Extract(m.Content)
 				setupText = m.Content
-				m.Content = clean
+				m.Content, stripped = clean, true
 			}
 			// Subtask blocks are control data only while delegation is on;
 			// with it off the block stays part of the visible reply.
@@ -3455,25 +3505,20 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 			if isAgentReply && !m.Partial && o.conf().Agents.SubtasksEnabled() && subtasks.Complete(m.Content) {
 				clean, _ := subtasks.Extract(m.Content)
 				subtaskText = m.Content
-				m.Content = clean
+				m.Content, stripped = clean, true
 			}
 			// Issue blocks file follow-up work in the project backlog.
-			issueText := ""
-			if isAgentReply && !m.Partial && issuespkg.Complete(m.Content) {
-				if moduleOff(modules.Issues) {
-					held = append(held, modules.Issues)
-				} else {
-					clean, _ := issuespkg.Extract(m.Content)
-					issueText = m.Content
-					m.Content = clean
-				}
-			}
-			if strings.TrimSpace(m.Content) == "" && (artifactText != "" || learningText != "" || setupText != "" || subtaskText != "" || issueText != "") {
+			issueText := takeBlocks(modules.Issues, issuespkg.Complete, func(s string) string {
+				clean, _ := issuespkg.Extract(s)
+				return clean
+			})
+			capture := func() {
 				if artifactText != "" {
-					o.captureArtifacts(ctx, taskID, runID, artifactText)
+					o.captureArtifacts(ctx, taskID, reply, artifactText)
 				}
 				if learningText != "" {
 					o.captureLearnings(ctx, taskID, runID, learningText)
+					o.markReplyCaptured(ctx, reply, modules.Library)
 				}
 				if setupText != "" {
 					o.captureAgentSetup(ctx, taskID, runID, m.SourceKey, setupText)
@@ -3483,7 +3528,11 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 				}
 				if issueText != "" {
 					o.captureIssues(ctx, taskID, runID, issueText)
+					o.markReplyCaptured(ctx, reply, modules.Issues)
 				}
+			}
+			if stripped && strings.TrimSpace(m.Content) == "" {
+				capture()
 				continue
 			}
 			m.RunID = runID
@@ -3499,25 +3548,10 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 			}
 			if inserted {
 				// Only a reply read for the first time: a restart reads the
-				// log again, and a block held then, or captured while its
-				// module was still on, needs no second word.
+				// log again, and a block held then needs no second word.
 				o.heldBlocks(ctx, taskID, runID, held)
 			}
-			if artifactText != "" {
-				o.captureArtifacts(ctx, taskID, runID, artifactText)
-			}
-			if learningText != "" {
-				o.captureLearnings(ctx, taskID, runID, learningText)
-			}
-			if setupText != "" {
-				o.captureAgentSetup(ctx, taskID, runID, m.SourceKey, setupText)
-			}
-			if subtaskText != "" {
-				o.captureSubtasksFrom(ctx, taskID, runID, m.SourceKey, subtaskText)
-			}
-			if issueText != "" {
-				o.captureIssues(ctx, taskID, runID, issueText)
-			}
+			capture()
 			// Keep run.last_activity_at moving during a turn. Throttled, and
 			// persisted outside o.mu with a narrow UPDATE so a concurrent
 			// transition cannot be clobbered.
@@ -3536,6 +3570,7 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 		o.recordUsage(ctx, taskID, runID, src, &lastUsage, &haveUsage, &usageAt)
 		// So is the background work: it decides review versus waiting.
 		o.syncBackground(ctx, taskID, runID, src)
+		o.watchSubagents(ctx, taskID, runID, &subagentsAt)
 		if slices.ContainsFunc(msgs, func(m model.Message) bool {
 			return m.Kind == model.KindToolUse && transcript.AsksPerson(runSnap.AgentKind, m.ToolName)
 		}) {
@@ -3627,7 +3662,7 @@ func (o *Orchestrator) openTranscript(ctx context.Context, task model.Task, run 
 			o.appendStatusLine(ctx, taskID, runID, o.missingTranscriptNotice(taskID, ref.AgentKind))
 		}
 		if o.client() != nil && ref.PaneID != "" {
-			if a, err := o.client().AgentGet(ctx, ref.PaneID); err == nil {
+			if a, err := o.routeOf(run.Transport).status(ctx, ref.PaneID); err == nil {
 				if sid := sessionID(*a); sid != "" && sid != ref.AgentSessionID {
 					ref.AgentSessionID = sid
 					o.log.Info("agent session id changed", "task", taskID, "session", sid)

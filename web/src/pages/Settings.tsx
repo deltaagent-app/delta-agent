@@ -340,7 +340,7 @@ export function Settings({
 
       <div className="settings-layout" data-indexed={sections.length > 1}>
         {sections.length > 1 ? (
-          <nav className="settings-index" aria-label={t("settings.sections.label")}>
+          <nav className="settings-index" data-tour="settings" aria-label={t("settings.sections.label")}>
             <ul className="settings-index__list">
               {sections.map((section) => (
                 <li key={section.id}>

@@ -141,15 +141,22 @@ the Connections page lists the shared secrets a project gets below its own.
 A **personal secret** is kept by one person under **Settings → Your account**
 once [user accounts](/docs/user/concepts/accounts.md#user-accounts-and-roles) exist; see
 [Personal secrets](/docs/user/concepts/accounts.md#personal-secrets). Every task gets a `## Secrets` context
-section listing the names and descriptions of the secrets it can read, so the
-agent decides when one is needed and reads it inside the command that uses
-it:
+section listing the names and descriptions of the secrets it can read. The
+agent decides when one is needed and reads it, without asking you, inside the
+command that uses it:
 
 ```bash
 curl -s -H "Authorization: Bearer $DELTA_AGENT_TOKEN" \
   "$DELTA_AGENT_URL/api/tasks/$DELTA_AGENT_TASK_ID/secrets/NPM_TOKEN"
 ```
 
+- **New credentials**: when the work needs a credential that is not stored, or
+  sets one up, the agent is told to ask you to add it here, with a name and a
+  description, and never to suggest a project file such as `.env`. It can read
+  the secret as soon as you save it, also in a task that is already running.
+- **Your agent's own approvals still apply**: in a permission mode that asks
+  before commands, the command that reads a secret can stop for approval like
+  any other, and **Sandboxed** has no network to read one over.
 - **Always ask**: such a secret is refused (`403 consent_required`) until the
   agent files a request with a reason and you approve it in the task view.
   The agent ends its turn while it waits and is told in the conversation when

@@ -43,7 +43,8 @@ func main() {
 	case len(args) > 0 && callsAsTask(args[0]):
 	case len(args) == 0:
 		clearTaskEnv()
-	case args[0] == "token" || args[0] == "pause" || args[0] == "resume" || args[0] == "stop-all" || args[0] == "runner":
+	case args[0] == "token" || args[0] == "pause" || args[0] == "resume" || args[0] == "stop-all" || args[0] == "runner" ||
+		args[0] == codexBridgeCommand:
 	default:
 		clearTaskEnv()
 	}
@@ -129,6 +130,9 @@ func main() {
 			return
 		case "uninstall":
 			runUninstall(args[1:])
+			return
+		case codexBridgeCommand:
+			runCodexBridge(args[1:])
 			return
 		case scratchpadCleanCommand:
 			runScratchpadClean(args[1:])
@@ -259,6 +263,7 @@ Flags:
   --addr ADDR        override the listen address (default 127.0.0.1:8789)
   --log-level LVL    debug|info|warn|error (default info)
   --log-format FMT   text|json (default text, or [logs] format)
+  --no-open          do not open the first start's sign-in link in a browser
 `)
 }
 
@@ -327,6 +332,7 @@ func runServe(args []string) int {
 	addr := fs.String("addr", "", "listen address override")
 	level := fs.String("log-level", "info", "log level")
 	logFormat := fs.String("log-format", "", "log format: text|json")
+	noOpen := fs.Bool("no-open", false, "do not open the first start's sign-in link in a browser")
 	_ = fs.Parse(args)
 	// A misspelt command must not start a server: `platform servce` would
 	// otherwise serve.
@@ -365,6 +371,7 @@ func runServe(args []string) int {
 	if dropped := orchestrator.ScrubTaskScopePath(); len(dropped) > 0 {
 		logger.Warn("dropped task-scope wrapper directories from PATH", "dirs", dropped)
 	}
+	addAgentInstallDirs(cfg)
 	if err := keepMemoryPrivate(); err != nil {
 		logger.Warn("could not make the server's memory private; other processes of this user may read the opened secrets key", "err", err)
 	}
@@ -617,6 +624,11 @@ func runServe(args []string) int {
 			"version", version, "build", build.ID, "auth", cfg.Server.AuthConfigured(),
 			"public_url", cfg.Server.PublicURL, "log_format", format)
 		announceSignIn(os.Stderr, logger, format, cfg, firstCode, signInOpen(rootCtx, st, cfg))
+		if firstCode != "" && !*noOpen && format != "json" && cfg.Server.PublicURL == "" {
+			if argv := thisDesktop(rootCtx).opener(signInLink(cfg, firstCode)); argv != nil {
+				go openSignIn(rootCtx, os.Stderr, cfg, argv)
+			}
+		}
 		serveOne(srv, "http server", srv.ListenAndServe)
 	}()
 	if tlsSetup != nil {

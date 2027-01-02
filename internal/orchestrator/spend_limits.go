@@ -448,6 +448,14 @@ func (o *Orchestrator) pauseForSpend(ctx context.Context, a spendAlert) {
 	}()
 }
 
+// spendPaused reports whether runID is paused at its task limit.
+func (o *Orchestrator) spendPaused(taskID, runID string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	ar, ok := o.active[taskID]
+	return ok && ar.run.ID == runID && ar.spend.paused
+}
+
 func (o *Orchestrator) endSpendAction(taskID, runID string) {
 	o.mu.Lock()
 	if ar, ok := o.active[taskID]; ok && ar.run.ID == runID {
@@ -492,23 +500,18 @@ func (o *Orchestrator) notePause(ctx context.Context, a spendAlert) {
 // its run is still paused. An agent that is idle or in a dialog spends
 // nothing, and Esc would close or answer its dialog.
 func (o *Orchestrator) interruptAgent(ctx context.Context, taskID, runID, target, kind string) {
-	c := o.client()
-	if c == nil || target == "" {
+	if o.client() == nil || target == "" {
 		return
 	}
 	if status, err := o.agentStatus(ctx, target); err != nil || status != "working" {
 		return
 	}
-	o.mu.Lock()
-	ar, ok := o.active[taskID]
-	paused := ok && ar.run.ID == runID && ar.spend.paused
-	o.mu.Unlock()
-	if !paused {
+	if !o.spendPaused(taskID, runID) {
 		return
 	}
 	keyCtx, cancel := context.WithTimeout(ctx, agentStatusReadTimeout)
 	defer cancel()
-	if err := c.AgentSendKeys(keyCtx, target, interruptKeys(kind)); err != nil {
+	if err := o.routeTo(target).interrupt(keyCtx, target, kind); err != nil {
 		o.log.Warn("spend limit: interrupt agent", "task", taskID, "err", err)
 	}
 }

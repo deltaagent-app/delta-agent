@@ -70,8 +70,8 @@ always runs tasks in the folder itself.
   the target repository; the push remote selects the source. GitHub and GitLab
   receive an explicit target repository for fork requests.
   Nothing is force-pushed. The link is shown in the rail and recorded on the
-  timeline. `delta-agent doctor` reports `gh`, `glab` and `az` as optional
-  checks.
+  timeline. `delta-agent doctor` reports `gh` and `glab` as optional
+  checks, and `az` when a project's remote is on Azure DevOps.
 - **Merge without a worktree**: a task in the shared checkout records the
   branch that checkout has checked out, at start and whenever a turn settles.
   When that branch is not the repository's default branch (`origin/HEAD`, else

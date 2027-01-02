@@ -60,11 +60,11 @@ func (r *Runner) sandboxShotSpec(ctx context.Context, rt container.Runtime, p ru
 	}
 	policyLimits(&spec, p)
 	if rt.NeedsPasswd() {
-		passwd, group, err := container.WritePasswd(taskhome.PasswdDir(home, r.containerDir()), home)
+		userFile, groupFile, err := container.WriteUserFiles(taskhome.PasswdDir(home, r.containerDir()), home)
 		if err != nil {
 			return container.Spec{}, err
 		}
-		spec.Passwd, spec.Group = passwd, group
+		spec.UserFile, spec.GroupFile = userFile, groupFile
 	}
 	return spec, nil
 }

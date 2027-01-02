@@ -405,7 +405,7 @@ func TestCheckMessages(t *testing.T) {
 	later.Storage.DataDir = filepath.Join(closed, "b")
 	checkStorage(ctx, checkEnv{cfg: later}, &c)
 	// The forge CLIs: missing, signed out, signed in; az's extension and token.
-	checkForgeCLIs(ctx, &c, nil)
+	checkForgeCLIs(ctx, &c, map[worktree.Provider][]string{worktree.ProviderAzureDevOps: {"dev.azure.com"}})
 	for _, p := range worktree.CLIProviders {
 		stub(p.CLI(), "#!/bin/sh\nexit 1\n")
 		c.Check(forgeCLICheck(ctx, p, nil))

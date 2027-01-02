@@ -3,6 +3,7 @@ package egress
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -11,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -378,6 +380,16 @@ func TestListenTCP(t *testing.T) {
 		if s, err := ListenTCP(addr, &Gateway{}); err == nil {
 			s.Close()
 			t.Errorf("ListenTCP(%q) listened", addr)
+		}
+	}
+}
+
+// A port past 65535 is refused, not cut to the 16 bits a dial takes.
+func TestDialAllowedRefusesAPortOutOfRange(t *testing.T) {
+	g := &Gateway{}
+	for _, port := range []string{"65616", "-1", "http"} {
+		if c, err := g.dialAllowed(t.Context(), "tcp", net.JoinHostPort("example.com", port)); !errors.Is(err, strconv.ErrRange) && !errors.Is(err, strconv.ErrSyntax) {
+			t.Errorf("port %s = %v, %v", port, c, err)
 		}
 	}
 }

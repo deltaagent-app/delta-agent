@@ -15,6 +15,7 @@ read. This folder holds the long version.
 | Follow project rules and patterns | [conventions.md](conventions.md) |
 | Change or consume the HTTP API | [contracts/api.md](contracts/api.md) |
 | Touch the herdr client | [notes/herdr.md](notes/herdr.md) |
+| Decide how agents are driven: terminal or structured messages | [notes/structured-agent-transport.md](notes/structured-agent-transport.md) |
 | Expose the UI beyond localhost | [guides/remote.md](guides/remote.md) |
 | Translate the UI, extract a page's strings, locale formats | [guides/translations.md](guides/translations.md) |
 | Understand product intent / visual system | [../PRODUCT.md](../PRODUCT.md), [../DESIGN.md](../DESIGN.md) |

@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/events"
 	"deltaagent.app/delta-agent/internal/herdr"
+	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/tunnel"
 )
@@ -292,6 +294,10 @@ func (o *Orchestrator) runnerEvents(rc *runnerConn) {
 		}
 		d.PaneID = runnerScoped(rc.id, d.PaneID)
 		d.WorkspaceID = runnerScoped(rc.id, d.WorkspaceID)
+		if o.codexSession(d.PaneID) != nil {
+			// Its session reports for it.
+			continue
+		}
 		o.onAgentStatus(rc.ctx, d)
 	}
 }
@@ -338,11 +344,17 @@ func (o *Orchestrator) reconcileRunner(rc *runnerConn) {
 		o.log.Warn("runner reconcile: snapshot", "runner", rc.id, "err", err)
 		return
 	}
+	h := &host{o: o, rc: rc}
+	var bridges []string
+	if runnerBridges(rc) {
+		bridges = codexLeftovers(ctx, h)
+	}
 	active, err := o.st.ActiveRunnerRuns(ctx, rc.id)
 	if err != nil {
 		o.log.Warn("runner reconcile: active runs", "runner", rc.id, "err", err)
 		return
 	}
+	o.cleanCodexBridges(ctx, h, bridges, active)
 	groups, taskIDs := groupActiveRuns(active)
 	owned := workspaceOwnership{
 		ids:    make(map[string]bool, len(active)),
@@ -364,6 +376,17 @@ func (o *Orchestrator) reconcileRunner(rc *runnerConn) {
 			// by the sweep below.
 			owned.own(run)
 			continue
+		}
+		if run.Transport == model.TransportAppServer && run.PaneID != "" {
+			// The bridge answers for its agent, not the runtime.
+			agent, err = o.attachCodexSession(ctx, run)
+			live = err == nil
+			if errors.Is(err, errBridgeUnreached) {
+				// That says nothing of the agent. The next connection tries
+				// again.
+				owned.own(run)
+				continue
+			}
 		}
 		if !live {
 			o.endLostRun(ctx, run, fmt.Sprintf("the agent's pane on runner %s was gone when it connected again",
@@ -394,6 +417,7 @@ func (o *Orchestrator) reconcileRunner(rc *runnerConn) {
 		}
 	}
 	o.log.Info("runner reconcile complete", "runner", rc.id, "active_runs", len(active), "attached", attached, "live_agents", len(agents))
+	o.rejoinCodexSessions(ctx, rc.id)
 	// Attached runs lost their subscription with the old connection.
 	o.sweep(rc.ctx)
 	o.kickQueue()

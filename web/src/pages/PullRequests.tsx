@@ -310,7 +310,7 @@ export function PullRequests(): ReactNode {
           }
         />
       ) : (
-        <ul className="pr-list">
+        <ul className="pr-list" data-tour="pull-requests">
           {shown.map((entry) => (
             <RequestRow
               key={entry.url}

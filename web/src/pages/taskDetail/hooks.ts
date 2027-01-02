@@ -14,6 +14,7 @@ import {
 } from "../../lib/api";
 import { useApi } from "../../hooks/useApi";
 import { useEventRefresh } from "../../hooks/useEventRefresh";
+import { unfold } from "../../components/StepRun";
 import {
   belongsToTask,
   isArtifactEvent,
@@ -241,6 +242,7 @@ export function useMessageAnchor(
       const element = document.getElementById(target);
       if (!element) return;
       scrolledHashRef.current = hash;
+      unfold(element);
       element.scrollIntoView({ block: "center" });
       element.classList.add("message-anchor--flash");
       window.setTimeout(() => element.classList.remove("message-anchor--flash"), 1800);

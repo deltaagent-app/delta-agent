@@ -291,7 +291,7 @@ func (m *Manager) create(ctx context.Context, repo, taskID, branch, existingBase
 		if !reattaching {
 			return nil, fmt.Errorf("%w: %s", ErrBranchMissing, branch)
 		}
-		out, err := git(ctx, root, "merge-base", existingBase, "refs/heads/"+branch)
+		out, err := git(ctx, root, "merge-base", "--", existingBase, "refs/heads/"+branch)
 		if err != nil || strings.TrimSpace(out) == "" {
 			// Unrelated histories: the diff starts at the branch's own head.
 			out, err = git(ctx, root, "rev-parse", "--verify", "refs/heads/"+branch+"^{commit}")
@@ -360,7 +360,11 @@ func (m *Manager) create(ctx context.Context, repo, taskID, branch, existingBase
 		return nil, addErr
 	}
 	// Nothing has worked in the checkout yet, so what .git says is git's own.
-	if err := m.Guard.Created(path); err != nil {
+	err = m.Guard.Created(path)
+	if err == nil {
+		err = gitguard.InheritConfig(ctx, root, path)
+	}
+	if err != nil {
 		if _, rmErr := git(ctx, root, "worktree", "remove", "--force", path); rmErr != nil {
 			return nil, errors.Join(err, rmErr)
 		}

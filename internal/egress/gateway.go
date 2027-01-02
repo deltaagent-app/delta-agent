@@ -306,10 +306,11 @@ func (g *Gateway) dialAllowed(ctx context.Context, network, addr string) (net.Co
 	if err != nil {
 		return nil, err
 	}
-	port, err := strconv.Atoi(portStr)
+	n, err := strconv.ParseUint(portStr, 10, 16)
 	if err != nil {
 		return nil, err
 	}
+	port := int(n)
 	addrs, _, reason := g.check(ctx, host, port)
 	if reason != "" {
 		return nil, errors.New(reason)

@@ -22,7 +22,9 @@ delta-agent version              # print the version
 ```
 
 Global flags for the server: `--config PATH`, `--addr ADDR`,
-`--log-level debug|info|warn|error`, `--log-format text|json`. `doctor` also
+`--log-level debug|info|warn|error`, `--log-format text|json`, `--no-open` (the
+first start, from a terminal on your own desktop, otherwise opens its sign-in
+link in your browser). `doctor` also
 accepts `--config`, and `doctor --fix-usage` takes `--dry-run`.
 
 ```bash
@@ -59,7 +61,7 @@ delta-agent update [--check] [--version X.Y.Z] [--from SOURCE] [--manifest URL|P
 `update` upgrades an install-script install in one step: it reads the public
 release manifest, runs the release's installer for the newest stable version
 and prints the restart reminder. `--check` only reports whether a newer release
-exists; `--version X.Y.Z` pins a version; `--from` uses a local release folder
+exists; `--version X.Y.Z` pins a newer version; `--from` uses a local release folder
 or mirror; `--manifest` overrides the release manifest URL or reads a local
 file; `--dir` picks another install folder. It recognises an install-script
 install by the `.delta-agent.sha256` stamp `install.sh` writes beside the

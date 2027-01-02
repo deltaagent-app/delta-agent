@@ -370,7 +370,7 @@ export function Branches({
         repos.map((repo) => {
           const rows = visible(repo);
           return (
-            <section className="section branch-repo" key={repoKey(repo)}>
+            <section className="section branch-repo" data-tour="branches" key={repoKey(repo)}>
               <header className="section__head">
                 <h2 className="section__title">
                   <Icon name="folder" size={13} />

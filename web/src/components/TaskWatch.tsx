@@ -18,12 +18,17 @@ function audience(data: TaskWatchers): string {
   return t("taskWatch.reach.nobody");
 }
 
-/**
- * Watch on a task's header: the signed-in person's needs-input
- * and review alerts for it, beside the person who briefed it. Hidden
- * without an account, where every alert reaches everyone.
- */
-export function TaskWatch({ taskId }: { taskId: string }): ReactNode {
+/** The signed-in person's watch on a task, as a button or a menu row shows it. */
+export interface TaskWatchState {
+  label: string;
+  hint: string;
+  watching: boolean;
+  disabled: boolean;
+  toggle: () => void;
+}
+
+/** Null without an account, where every alert reaches everyone. */
+export function useTaskWatch(taskId: string): TaskWatchState | null {
   const { user } = useViewer();
   const api = useApi((signal) => getTaskWatchers(taskId, signal), [taskId, user?.id], {
     enabled: Boolean(user),
@@ -55,19 +60,30 @@ export function TaskWatch({ taskId }: { taskId: string }): ReactNode {
     }
   };
 
+  return { label, hint, watching: data.watching, disabled: busy || briefed, toggle: () => void toggle() };
+}
+
+/**
+ * Watch on a task's header: the signed-in person's needs-input
+ * and review alerts for it, beside the person who briefed it. Hidden
+ * without an account. On a phone it is a row of the More menu.
+ */
+export function TaskWatch({ taskId }: { taskId: string }): ReactNode {
+  const watch = useTaskWatch(taskId);
+  if (!watch) return null;
   return (
     <Button
-      label={label}
+      label={watch.label}
       variant="ghost"
       size="sm"
       className="detail-action"
       icon={<Icon name="bell" size={14} />}
-      onClick={() => void toggle()}
-      isDisabled={busy || briefed}
-      aria-pressed={data.watching}
-      tooltip={hint}
+      onClick={watch.toggle}
+      isDisabled={watch.disabled}
+      aria-pressed={watch.watching}
+      tooltip={watch.hint}
     >
-      <span className="detail-action__label">{label}</span>
+      <span className="detail-action__label">{watch.label}</span>
     </Button>
   );
 }

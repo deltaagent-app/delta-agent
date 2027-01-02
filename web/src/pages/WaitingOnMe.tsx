@@ -163,7 +163,7 @@ function Section({
   children: ReactNode;
 }): ReactNode {
   return (
-    <section className="section board__section" aria-labelledby={id}>
+    <section className="section board__section" aria-labelledby={id} data-tour="waiting">
       <div className="section__head">
         <h2 className="section__title" id={id}>
           <span className="lamp section__lamp" data-status={status} data-lit={count > 0} aria-hidden="true" />

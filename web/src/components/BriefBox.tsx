@@ -71,6 +71,7 @@ export function BriefBox({
   return (
     <form
       className="brief"
+      data-tour="brief"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();

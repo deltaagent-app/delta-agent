@@ -20,8 +20,9 @@ import (
 //
 //   - The screen. A dialog with a key hint under it (prompt.Asking) counts by
 //     itself when it is a question in the exact form its agent draws them, or
-//     any dialog of Antigravity CLI. A reply that only looks like one must not
-//     hold a finished turn, so anything else needs the log to agree.
+//     any dialog of Antigravity CLI, its subagents' requests among them
+//     (dialog_subagent.go). A reply that only looks like one must not hold a
+//     finished turn, so anything else needs the log to agree.
 //   - The agent's own log (transcript.OpenCalls). A call without a result
 //     means the turn is not over, and an open question call that the agent
 //     waits for the person, also when a new version draws the question in a
@@ -73,8 +74,14 @@ func (o *Orchestrator) askingOn(ctx context.Context, taskID, runID, raw string) 
 	kind := run.AgentKind
 	text := strings.TrimSpace(tail(prompt.Plain(raw), pendingPromptChars))
 	seen := prompt.Asking(kind, raw)
-	if seen != nil && seen.ID == answered {
+	if seen != nil && seen.ID == answered && !seen.Subagent {
+		// Not so for a subagent's request: answering it waits until it is
+		// gone, so this is the same one asked again.
 		seen = nil
+	}
+	if seen == nil && prompt.SubagentWaiting(kind, raw) {
+		// Too much of the request is off screen to answer it from here.
+		return &idleQuestion{text: text}
 	}
 	if seen != nil && prompt.Question(kind, seen) != nil {
 		return &idleQuestion{dialog: seen, text: text}

@@ -383,7 +383,7 @@ func (s *Store) scrubRewrite(ctx context.Context, t ScrubTable, rows []ScrubRow,
 			}
 		}
 		for _, r := range rows {
-			args := make([]any, 0, 2*len(r.Fields)+1)
+			args := make([]any, 0, 2*len(spec.columns)+1)
 			for _, f := range r.Fields {
 				args = append(args, f)
 			}

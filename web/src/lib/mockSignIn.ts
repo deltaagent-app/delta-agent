@@ -30,6 +30,7 @@ import type {
   User,
 } from "./api";
 import type { MockResponse } from "./mock";
+import { BASE64URL, randomText } from "./mockRandom";
 
 export interface SignInMockDeps {
   minutesAgo(minutes: number): string;
@@ -101,12 +102,7 @@ function strings(value: unknown): string[] {
 
 /** Random-looking base64url, as a challenge or an id. */
 function randomId(bytes = 32): string {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-  let out = "";
-  for (let index = 0; index < Math.ceil((bytes * 4) / 3); index += 1) {
-    out += alphabet[Math.floor(Math.random() * alphabet.length)];
-  }
-  return out;
+  return randomText(BASE64URL, Math.ceil((bytes * 4) / 3));
 }
 
 function hostOf(issuer: string): string {

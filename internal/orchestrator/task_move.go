@@ -194,11 +194,10 @@ func (o *Orchestrator) moveTaskAs(ctx context.Context, c Caller, taskID string, 
 	if err != nil {
 		return "", err
 	}
-	repo, err := o.moveTargetRepo(ctx, *task, project, target, in.RepoPath)
+	repo, err := o.moveTargetRepo(ctx, *task, project, target, in.RepoPath, func(repo string) error {
+		return o.checkCallerRepoPath(ctx, c, project, in.RepoPath, repo)
+	})
 	if err != nil {
-		return "", err
-	}
-	if err := o.checkCallerRepoPath(ctx, c, project, in.RepoPath, repo); err != nil {
 		return "", err
 	}
 	moved := *task
@@ -392,8 +391,8 @@ func (o *Orchestrator) machineName(ctx context.Context, runnerID string) string 
 
 // moveTargetRepo resolves the task's folder on the machine it moves to: the
 // one asked for, else the project's folder there, else the task's folder
-// by the same path.
-func (o *Orchestrator) moveTargetRepo(ctx context.Context, task model.Task, project *model.Project, target, raw string) (string, error) {
+// by the same path. allowed is runnerRepo's.
+func (o *Orchestrator) moveTargetRepo(ctx context.Context, task model.Task, project *model.Project, target, raw string, allowed func(repo string) error) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		raw = task.RepoPath
@@ -402,11 +401,14 @@ func (o *Orchestrator) moveTargetRepo(ctx context.Context, task model.Task, proj
 		}
 	}
 	if target != "" {
-		return o.runnerRepo(ctx, target, raw, "", project)
+		return o.runnerRepo(ctx, target, raw, "", project, allowed)
 	}
 	repo := config.Expand(raw)
 	if !filepath.IsAbs(repo) {
 		return "", fmt.Errorf("%w: repo_path %s must be an absolute path", ErrInvalid, raw)
+	}
+	if err := allowed(repo); err != nil {
+		return "", err
 	}
 	st, err := os.Stat(repo)
 	if err != nil {

@@ -159,6 +159,8 @@ func TestLaunchWithTheChecksOff(t *testing.T) {
 				}
 				if starts := l.fake.startArgs(); len(starts) != 1 || !hasArgs(starts[0], permissionLaunchFor(kind, model.PermissionFull).Args) {
 					t.Errorf("arguments %q", starts)
+				} else if auto := hasArgs(starts[0], []string{agyModeFlag, agyAutoMode}); auto != (kind == "agy") {
+					t.Errorf("auto mode %v in %q", auto, starts[0])
 				}
 				if strings.Contains(l.wrapper, "seccomp=") || strings.Contains(l.wrapper, "systempaths") {
 					t.Errorf("the container is loosened for a sandbox inside it:\n%s", l.wrapper)

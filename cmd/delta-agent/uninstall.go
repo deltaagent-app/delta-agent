@@ -27,7 +27,8 @@ import (
 )
 
 // delta-agent uninstall removes this machine's Delta Agent installation: the login
-// service, the built-in terminal host, Delta Agent's systemd scopes and slices,
+// service, a server started in a terminal, the built-in terminal host, Delta
+// Agent's systemd scopes and slices,
 // agent-user ACLs, task worktrees and their branches, .delta-agent-artifacts folders,
 // runtime files, the data directory and config.toml. It never stops
 // herdr; the manual steps it prints say how.
@@ -43,8 +44,8 @@ const uninstallUsage = `Usage:
 Removes Delta Agent from this machine: the login service, the built-in terminal
 host, Delta Agent's systemd scopes and empty slices, agent-user ACLs, task
 worktrees and their branches, .delta-agent-artifacts folders, runtime files,
-the data directory and config.toml. It refuses while a task is starting,
-running, waiting or needs input.
+the data directory and config.toml. A server started in a terminal is stopped
+first. It refuses while a task is starting, running, waiting or needs input.
 
   --yes          remove without asking (required when stdin is not a terminal)
   --keep-data    keep the database, backups, secrets key, worktrees, task-scope,
@@ -80,6 +81,10 @@ type uninstallCLI struct {
 	// systemctl runs this account's systemctl command; args omit --user.
 	systemctl func(ctx context.Context, args ...string) (string, error)
 	hostPID   func(socket string) int
+	// serverPID is the server that runs on cfg's database, 0 without one or
+	// when its pid is unknown; dbLocked reports whether one holds that database.
+	serverPID func(context.Context, config.Config) int
+	dbLocked  func(config.Config) bool
 	terminate func(pid int) error
 	sleep     func(time.Duration)
 	now       func() time.Time
@@ -116,6 +121,8 @@ func defaultUninstallCLI() uninstallCLI {
 			return execService(ctx, "systemctl", append([]string{"--user"}, args...)...)
 		},
 		hostPID:          termhost.PID,
+		serverPID:        runningServer,
+		dbLocked:         heldDatabase,
 		terminate:        terminate,
 		sleep:            time.Sleep,
 		now:              time.Now,
@@ -167,6 +174,12 @@ func (c *uninstallCLI) fillDefaults() {
 	}
 	if c.hostPID == nil {
 		c.hostPID = termhost.PID
+	}
+	if c.serverPID == nil {
+		c.serverPID = runningServer
+	}
+	if c.dbLocked == nil {
+		c.dbLocked = heldDatabase
 	}
 	if c.terminate == nil {
 		c.terminate = terminate
@@ -352,7 +365,9 @@ type uninstallPlan struct {
 	configFileExists bool
 	configDirExists  bool
 
-	services   []uninstallService
+	services []uninstallService
+	// serverPID is a server running outside the services, 0 without one.
+	serverPID  int
 	hostPID    int
 	hostSocket string
 
@@ -373,7 +388,7 @@ type uninstallPlan struct {
 }
 
 func (p *uninstallPlan) empty() bool {
-	if p.configFileExists || p.configDirExists || p.hostPID > 0 || len(p.services) > 0 ||
+	if p.configFileExists || p.configDirExists || p.serverPID > 0 || p.hostPID > 0 || len(p.services) > 0 ||
 		len(p.scopes) > 0 || len(p.artifactDirs) > 0 || len(p.aclPaths) > 0 ||
 		len(p.runtimeTargets) > 0 || len(p.dataTargets) > 0 {
 		return false
@@ -394,6 +409,9 @@ func (p *uninstallPlan) printInventory(w io.Writer) {
 	}
 	for _, s := range p.services {
 		fmt.Fprintf(w, "  service        %s (%s)\n", s.Desc, s.File)
+	}
+	if p.serverPID > 0 {
+		fmt.Fprintf(w, "  server         pid %d, started outside a service (stopped first)\n", p.serverPID)
 	}
 	if p.hostPID > 0 {
 		fmt.Fprintf(w, "  terminal host  pid %d at %s\n", p.hostPID, p.hostSocket)
@@ -490,6 +508,9 @@ func (c uninstallCLI) buildPlan(ctx context.Context, cfg config.Config, cfgPath 
 		return nil, err
 	}
 	p.services = services
+	if p.serverPID, err = c.outsideServer(ctx, cfg, services); err != nil {
+		return nil, err
+	}
 
 	projects, taskIDs, scopes, scopeListed, err := c.inspectDatabase(ctx, cfg)
 	if err != nil {
@@ -549,6 +570,50 @@ func (c uninstallCLI) buildPlan(ctx context.Context, cfg config.Config, cfgPath 
 		}
 	}
 	return p, nil
+}
+
+// outsideServer is the pid of a server on cfg's database that none of the
+// services runs, or 0. One without a known pid cannot be stopped, and removing
+// its files would only make it write them again, so that is an error.
+func (c uninstallCLI) outsideServer(ctx context.Context, cfg config.Config, services []uninstallService) (int, error) {
+	pid := c.serverPID(ctx, cfg)
+	if pid <= 0 && !c.dbLocked(cfg) {
+		return 0, nil
+	}
+	for _, svc := range services {
+		// A state that cannot be read leaves the server listed; removing the
+		// service still ends it.
+		if st, err := c.mgr.State(ctx, svc.Name); err == nil && st.Running && (pid <= 0 || st.PID == pid) {
+			return 0, nil
+		}
+	}
+	if pid <= 0 {
+		return 0, fmt.Errorf("a Delta Agent server still uses %s, but its pid is not known; stop it first", cfg.Server.DB)
+	}
+	return pid, nil
+}
+
+// runningServer is the pid of the server on cfg's database: the one that
+// answers on cfg's address for it, also after its files were deleted under
+// it, else the holder of the database lock.
+func runningServer(ctx context.Context, cfg config.Config) int {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if db, pid := platformHealth(ctx, cfg.Server.Addr); db != "" && pid > 0 && sameFile(db, cfg.Server.DB) {
+		return pid
+	}
+	if !heldDatabase(cfg) {
+		return 0
+	}
+	return databaseLockHolder(cfg)
+}
+
+// heldDatabase is databaseLocked without creating the lock file.
+func heldDatabase(cfg config.Config) bool {
+	if _, err := os.Lstat(cfg.Server.DB + ".lock"); err != nil {
+		return false
+	}
+	return databaseLocked(cfg)
 }
 
 // scanServices finds every Platform-written definition in the manager's dir.
@@ -950,7 +1015,11 @@ func (c uninstallCLI) apply(ctx context.Context, p *uninstallPlan) error {
 	if err := c.removeServices(ctx, p); err != nil {
 		return err
 	}
-	if p.hostPID > 0 {
+	if err := c.stopServer(ctx, p); err != nil {
+		return err
+	}
+	// Read again: the server may have started a host since the inventory.
+	if p.hostSocket != "" {
 		if err := c.stopTerminalHost(p.hostSocket); err != nil {
 			return err
 		}
@@ -1043,6 +1112,31 @@ func (c uninstallCLI) removeServices(ctx context.Context, p *uninstallPlan) erro
 		if usable {
 			c.mgr.Forget(ctx, svc.Name)
 		}
+	}
+	return nil
+}
+
+// stopServer ends the server started outside a service and waits until none
+// uses the database, so that nothing writes the files uninstall removes. It
+// drains like any stop.
+func (c uninstallCLI) stopServer(ctx context.Context, p *uninstallPlan) error {
+	running := func() bool { return c.dbLocked(p.cfg) || c.serverPID(ctx, p.cfg) > 0 }
+	if !running() {
+		return nil
+	}
+	// The pid of the inventory only while it is still that server's.
+	if p.serverPID > 0 && c.serverPID(ctx, p.cfg) == p.serverPID {
+		fmt.Fprintf(c.out, "Stopping the server (pid %d)...\n", p.serverPID)
+		if err := c.terminate(p.serverPID); err != nil && running() {
+			return fmt.Errorf("stop the server (pid %d): %w; stop it yourself, then run uninstall again", p.serverPID, err)
+		}
+	}
+	deadline := c.now().Add(serviceStopTimeout)
+	for running() {
+		if !c.now().Before(deadline) {
+			return fmt.Errorf("a server still uses %s after %s; stop it, then run uninstall again", p.cfg.Server.DB, serviceStopTimeout)
+		}
+		c.sleep(200 * time.Millisecond)
 	}
 	return nil
 }

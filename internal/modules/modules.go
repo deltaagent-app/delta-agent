@@ -48,8 +48,6 @@ type Module struct {
 	// Agents says what switching it off changes for agents; empty when it
 	// changes nothing they are taught or given.
 	Agents string `json:"agents,omitempty"`
-	// Starter marks the modules a new install starts with.
-	Starter bool `json:"starter,omitempty"`
 }
 
 var catalog = []Module{
@@ -97,7 +95,6 @@ var catalog = []Module{
 		Key:         GitReview,
 		Label:       "Git review",
 		Description: "The Branches and Pull requests pages, and opening a pull or merge request from a task.",
-		Starter:     true,
 	},
 	{
 		Key:         Insights,
@@ -128,17 +125,6 @@ func Known(key string) bool {
 		}
 	}
 	return false
-}
-
-// Starter returns the modules a new install starts with, in display order.
-func Starter() []string {
-	var out []string
-	for _, m := range catalog {
-		if m.Starter {
-			out = append(out, m.Key)
-		}
-	}
-	return out
 }
 
 // Normalize trims, deduplicates and orders keys by the catalogue. The first

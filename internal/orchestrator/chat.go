@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -220,19 +221,27 @@ func (o *Orchestrator) SendKeys(ctx context.Context, taskID string, keys []strin
 	}
 	o.mu.Lock()
 	ar, ok := o.active[taskID]
-	var target, runID string
+	var target, runID, kind, transport string
 	if ok {
 		target = ar.run.AgentName
 		if target == "" {
 			target = ar.run.PaneID
 		}
-		runID = ar.run.ID
+		runID, kind, transport = ar.run.ID, ar.run.AgentKind, ar.run.Transport
 	}
 	o.mu.Unlock()
 	if !ok {
 		return conflict("task %s has no live agent", taskID)
 	}
-	if err := o.client().AgentSendKeys(ctx, target, keys); err != nil {
+	if transport != "" {
+		// The one key that means something without a terminal app.
+		if slices.ContainsFunc(keys, func(k string) bool { return k != "esc" }) {
+			return errNoScreen
+		}
+		if err := o.routeOf(transport).interrupt(ctx, target, kind); err != nil {
+			return err
+		}
+	} else if err := o.client().AgentSendKeys(ctx, target, keys); err != nil {
 		return err
 	}
 	// The keys can have answered what it asked: the same again is a new request.
@@ -261,13 +270,13 @@ func (o *Orchestrator) Terminal(ctx context.Context, taskID string, lines int) (
 	if lines <= 0 || lines > 2000 {
 		lines = 200
 	}
-	r, err := o.client().AgentRead(ctx, herdr.AgentReadParams{
+	r, err := o.client().readPane(ctx, herdr.AgentReadParams{
 		Target: run.PaneID, Source: "recent_unwrapped", Lines: lines,
 	})
 	if herdr.IsCode(err, "agent_not_idle") {
 		// A blocked full-screen agent's history cannot be scrolled; the
 		// screen itself, with the dialog on it, still can be read.
-		r, err = o.client().AgentRead(ctx, herdr.AgentReadParams{
+		r, err = o.client().readPane(ctx, herdr.AgentReadParams{
 			Target: run.PaneID, Source: "visible",
 		})
 	}

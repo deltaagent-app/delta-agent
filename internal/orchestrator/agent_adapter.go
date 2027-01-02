@@ -43,7 +43,7 @@ func buildBuiltinAdapters() map[string]AgentAdapter {
 }
 
 // adapterFor returns the AgentAdapter for kind: a built-in adapter, or a
-// custom declarative/ACP adapter declared in config.
+// custom declarative adapter declared in config.
 func (o *Orchestrator) adapterFor(kind string) (AgentAdapter, bool) {
 	if a, ok := builtinAdapters[kind]; ok {
 		return a, true
@@ -58,7 +58,7 @@ func (o *Orchestrator) adapterFor(kind string) (AgentAdapter, bool) {
 }
 
 // registerCustomAdapters registers every configured custom agent that declares
-// a native transcript, ACP protocol, status regexes, launch/resume flags, or
+// a native transcript, status regexes, launch/resume flags, or
 // dialog rules into transcript.Registry and agentadapter's runtime registry.
 func (o *Orchestrator) registerCustomAdapters() {
 	if o == nil {
@@ -153,7 +153,7 @@ func (a *builtinAdapter) Capabilities(tr *transcript.Registry) (string, []string
 
 // customAdapter wraps a [[agents.custom]] entry behind AgentAdapter.
 // Terminal-only entries keep the exact historical behavior (no resume, no
-// approvals, no model selection). Entries declaring a native/ACP transcript,
+// approvals, no model selection). Entries declaring a native transcript,
 // resume_args, model/effort flags, or dialog rules advertise and implement
 // those capabilities.
 type customAdapter struct {

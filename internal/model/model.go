@@ -512,7 +512,15 @@ type Run struct {
 	// SandboxException is the project's exception the run started under, and
 	// so outside the sandbox.
 	SandboxException *SandboxException `json:"sandbox_exception,omitempty"`
+	// Transport is how Delta Agent drives the run's agent, fixed when the run
+	// is created: empty is its terminal app, TransportAppServer the messages
+	// of `codex app-server`.
+	Transport string `json:"transport,omitempty"`
 }
+
+// TransportAppServer is the Run.Transport of a Codex run that is driven over
+// `codex app-server`; its pane has no screen to read or type into.
+const TransportAppServer = "app-server"
 
 // Where an agent CLI's version falls in the range Delta Agent was tested with
 // (internal/agentcheck's Compatibility).
@@ -2352,6 +2360,12 @@ type Dialog struct {
 	// Notes the text in it. Whoever opened it is typing there.
 	NotesOpen bool   `json:"-"`
 	Notes     string `json:"-"`
+	// Subagent marks a request of a subagent of Antigravity CLI, which is
+	// answered in a view of its own. OpenKey opens the options there and is
+	// empty once they are on screen; Body is the request's text as drawn.
+	Subagent bool     `json:"-"`
+	OpenKey  string   `json:"-"`
+	Body     []string `json:"-"`
 }
 
 // Dialog request kinds.

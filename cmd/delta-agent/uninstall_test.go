@@ -29,6 +29,9 @@ type fakeUninstallManager struct {
 	usableErr     error
 	unregisterErr error
 	calls         []string
+	state         serviceState
+	// onUnregister runs when a service is stopped.
+	onUnregister func()
 }
 
 func (m *fakeUninstallManager) Kind() string            { return "systemd" }
@@ -58,13 +61,16 @@ func (m *fakeUninstallManager) Stop(context.Context, string) error     { return 
 func (m *fakeUninstallManager) Restart(context.Context, string) error  { return nil }
 func (m *fakeUninstallManager) Unregister(_ context.Context, name string) error {
 	m.calls = append(m.calls, "unregister:"+name)
+	if m.onUnregister != nil {
+		m.onUnregister()
+	}
 	return m.unregisterErr
 }
 func (m *fakeUninstallManager) Forget(_ context.Context, name string) {
 	m.calls = append(m.calls, "forget:"+name)
 }
 func (m *fakeUninstallManager) State(context.Context, string) (serviceState, error) {
-	return serviceState{}, nil
+	return m.state, nil
 }
 func (m *fakeUninstallManager) JournalCommand(string, int, bool) []string { return nil }
 
@@ -91,6 +97,12 @@ type uninstallWorld struct {
 	stopRemovesOnErr map[string]bool
 	showErr          map[string]error
 	systemctlCalls   []string
+
+	serverPIDValue int
+	// serverLocked holds the database without a known pid.
+	serverLocked bool
+	// onTerminate runs on every terminate, before the host dies.
+	onTerminate func(pid int)
 
 	hostPIDValue        int
 	hostSockets         []string
@@ -194,8 +206,13 @@ func (w *uninstallWorld) cli() uninstallCLI {
 			}
 			return w.hostPIDValue
 		},
+		serverPID: func(context.Context, config.Config) int { return w.serverPIDValue },
+		dbLocked:  func(config.Config) bool { return w.serverLocked || w.serverPIDValue > 0 },
 		terminate: func(pid int) error {
 			w.terminated = append(w.terminated, pid)
+			if w.onTerminate != nil {
+				w.onTerminate(pid)
+			}
 			if w.hostDiesOnTerminate {
 				w.hostPIDValue = 0
 			}
@@ -1548,6 +1565,133 @@ func TestUninstallServiceUnregisterErrorAborts(t *testing.T) {
 	requireExists(t, w.cfgPath)
 	if got := strings.Join(w.mgr.calls, ","); got != "unregister:platform" {
 		t.Errorf("manager calls = %q", got)
+	}
+}
+
+// A server started in a terminal kept running and wrote the data directory
+// again after uninstall had reported success.
+func TestUninstallRunningServer(t *testing.T) {
+	world := func(t *testing.T) *uninstallWorld {
+		w := newUninstallWorld(t)
+		w.goos = "darwin"
+		w.cfgPath = w.writeConfigFile()
+		w.writeFile(filepath.Join(w.dataDir, "server.log"), "log\n")
+		return w
+	}
+	t.Run("is stopped before anything is removed", func(t *testing.T) {
+		w := world(t)
+		w.serverPIDValue, w.hostPIDValue = 41, 42
+		w.onTerminate = func(pid int) {
+			requireExists(t, w.dataDir)
+			if pid == 41 {
+				w.serverPIDValue = 0
+			} else {
+				w.hostPIDValue = 0
+			}
+		}
+		if code := w.run("--yes"); code != 0 {
+			t.Fatalf("uninstall = %d:\n%s\n%s", code, w.out.String(), w.errOut.String())
+		}
+		if fmt.Sprint(w.terminated) != "[41 42]" {
+			t.Errorf("terminated = %v, want the server, then its host", w.terminated)
+		}
+		if !strings.Contains(w.out.String(), "server         pid 41") {
+			t.Errorf("inventory does not list the server:\n%s", w.out.String())
+		}
+		requireGone(t, w.dataDir)
+		requireGone(t, w.cfgPath)
+	})
+	t.Run("a host it started after the inventory goes too", func(t *testing.T) {
+		w := world(t)
+		w.serverPIDValue = 41
+		w.onTerminate = func(pid int) {
+			w.serverPIDValue, w.hostPIDValue = 0, 42
+			if pid == 42 {
+				w.hostPIDValue = 0
+			}
+		}
+		if code := w.run("--yes"); code != 0 || fmt.Sprint(w.terminated) != "[41 42]" {
+			t.Errorf("uninstall = %d, terminated %v:\n%s", code, w.terminated, w.errOut.String())
+		}
+	})
+	t.Run("left over without files is still found", func(t *testing.T) {
+		w := newUninstallWorld(t)
+		w.goos = "darwin"
+		w.serverPIDValue = 41
+		w.onTerminate = func(int) { w.serverPIDValue = 0 }
+		if code := w.run("--yes"); code != 0 || len(w.terminated) != 1 {
+			t.Errorf("uninstall = %d, terminated %v:\n%s", code, w.terminated, w.errOut.String())
+		}
+	})
+	t.Run("declining leaves it running", func(t *testing.T) {
+		w := world(t)
+		w.serverPIDValue = 41
+		w.confirm = func(string) (bool, error) { return false, nil }
+		if code := w.run(); code != 1 || len(w.terminated) != 0 {
+			t.Errorf("uninstall = %d, terminated %v", code, w.terminated)
+		}
+		requireExists(t, w.dataDir)
+	})
+	t.Run("nothing is removed when it does not stop", func(t *testing.T) {
+		w := world(t)
+		w.serverPIDValue = 41
+		if code := w.run("--yes"); code != 1 || !strings.Contains(w.errOut.String(), "a server still uses") {
+			t.Errorf("uninstall = %d: %s", code, w.errOut.String())
+		}
+		requireExists(t, w.dataDir)
+		requireExists(t, w.cfgPath)
+	})
+	t.Run("nothing is removed when it may not be stopped", func(t *testing.T) {
+		w := world(t)
+		w.serverPIDValue = 41
+		w.terminateErr = errors.New("not permitted")
+		if code := w.run("--yes"); code != 1 || !strings.Contains(w.errOut.String(), "stop the server (pid 41)") {
+			t.Errorf("uninstall = %d: %s", code, w.errOut.String())
+		}
+		requireExists(t, w.dataDir)
+	})
+	t.Run("one without a known pid is refused", func(t *testing.T) {
+		w := world(t)
+		w.serverLocked = true
+		if code := w.run("--yes"); code != 1 || !strings.Contains(w.errOut.String(), "its pid is not known") {
+			t.Errorf("uninstall = %d: %s", code, w.errOut.String())
+		}
+		requireExists(t, w.dataDir)
+	})
+	t.Run("the service's own server is left to the service", func(t *testing.T) {
+		w := world(t)
+		w.writeServiceFile("platform", true)
+		w.serverPIDValue = 41
+		w.mgr.state = serviceState{Running: true, PID: 41}
+		w.mgr.onUnregister = func() { w.serverPIDValue = 0 }
+		if code := w.run("--yes"); code != 0 || len(w.terminated) != 0 {
+			t.Errorf("uninstall = %d, terminated %v:\n%s", code, w.terminated, w.errOut.String())
+		}
+		if strings.Contains(w.out.String(), "started outside a service") {
+			t.Errorf("inventory lists the service's server:\n%s", w.out.String())
+		}
+		requireGone(t, w.dataDir)
+	})
+}
+
+func TestUninstallFindsTheLockHolder(t *testing.T) {
+	w := newUninstallWorld(t)
+	// Nothing listens here.
+	w.cfg.Server.Addr = "127.0.0.1:1"
+	if heldDatabase(w.cfg) || runningServer(context.Background(), w.cfg) != 0 {
+		t.Error("a server without an installation")
+	}
+	requireGone(t, w.dataDir)
+	lock, err := instancelock.AcquireDatabase(w.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !heldDatabase(w.cfg) {
+		t.Error("the held database counts as free")
+	}
+	lock.Release()
+	if heldDatabase(w.cfg) {
+		t.Error("the released database counts as held")
 	}
 }
 

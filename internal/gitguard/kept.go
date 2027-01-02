@@ -431,7 +431,7 @@ func keptRefusal(ctx context.Context, st *taskState, tip string) (reason, by str
 			return KeptNoBranch, "", err
 		}
 	}
-	path, err := hostGit(ctx, dir, nil, "for-each-ref", "--format=%(worktreepath)", st.Branch)
+	path, err := hostGit(ctx, dir, nil, "for-each-ref", worktreePathFormat, st.Branch)
 	if err != nil || path == "" {
 		return "", "", err
 	}

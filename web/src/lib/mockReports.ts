@@ -14,6 +14,7 @@ import { reportOfKey } from "./agentProposals";
 import { REPORT_SECTIONS, orderedSections, reportMarkdown } from "./agentReports";
 import { sentHistory } from "./agentChat";
 import type { MockMethod, MockResponse } from "./mock";
+import { HEX, randomText } from "./mockRandom";
 
 /*
  * A thread's private reports in demo mode (/api/threads/{id}/reports), in
@@ -62,9 +63,7 @@ const bytes = (value: string) => new TextEncoder().encode(value).length;
 
 /** The server's report id: rpt_ and 24 hex digits. */
 function reportId(): string {
-  let hex = "";
-  for (let i = 0; i < 24; i++) hex += Math.floor(Math.random() * 16).toString(16);
-  return `rpt_${hex}`;
+  return `rpt_${randomText(HEX, 24)}`;
 }
 
 function words(text: string, size = 6): string[] {

@@ -18,11 +18,19 @@ const session = {
 const entry = (name, projects, preference = null, admin = true) =>
   resolveEntry({ name }, session, preference, projects, admin, false);
 
-test("only launch uses the last mode or waits to choose a default", () => {
+test("only launch opens setup, the last mode or a default", () => {
   assert.equal(entry("launch", "loading").replace, undefined);
-  assert.equal(entry("launch", "empty").replace, "/agent");
+  assert.equal(entry("launch", "empty").replace, "/work/setup");
+  assert.equal(entry("launch", "empty", null, false).replace, "/agent");
+  // A browser may remember a mode from an earlier installation.
+  for (const mode of ["agent", "work"]) assert.equal(entry("launch", "empty", mode).replace, "/work/setup");
+  assert.equal(entry("launch", "empty", "agent", false).replace, session.agent);
+  assert.equal(entry("launch", "error", "agent").replace, session.agent);
+  assert.equal(entry("launch", "error").replace, "/agent");
   assert.equal(entry("launch", "available").replace, "/work");
-  assert.equal(entry("launch", "loading", "agent").replace, session.agent);
+  assert.equal(entry("launch", "loading", "agent").replace, undefined);
+  assert.equal(entry("launch", "loading", "agent", false).replace, session.agent);
+  assert.equal(entry("launch", "available", "agent").replace, session.agent);
   assert.equal(entry("launch", "available", "work").replace, session.work);
   assert.deepEqual(entry("conversation", "loading", "work"), { scope: "agent" });
   assert.deepEqual(entry("conversation", "empty", "work"), { scope: "agent" });
