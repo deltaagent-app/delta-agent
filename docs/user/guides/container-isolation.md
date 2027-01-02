@@ -517,6 +517,9 @@ The check's tools must be in the image, as the agent's are: the built-in one
 has git, make, Node and Python but no Go or Rust toolchain, so a `make test`
 that needs `go` fails there until the project's devcontainer or its own image
 provides it ([Project images](/docs/user/guides/container-isolation.md#project-images-devcontainers)).
+A check of a task in a project's sandbox gets that task's hosts, limits and access
+instead, and a home folder without sign-ins; see
+[The sandbox of a project](/docs/user/concepts/permissions.md#the-sandbox-of-a-project).
 
 **Permission modes in a container.** The container is not a substitute for
 the agents' own sandboxes: on the `full` network it still reaches the

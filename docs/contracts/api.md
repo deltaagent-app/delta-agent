@@ -1619,7 +1619,8 @@ interface AgentModels {
   models: AgentModelOption[];
   families: AgentModelFamily[]; // the families among models, in their order
   efforts: string[];            // offer these when no listed model is chosen
-  default_model?: string;       // what the CLI uses when agent_model is empty
+  default_model?: string;       // what the CLI uses when agent_model is empty; absent for
+                                // opencode in a project with the sandbox on
   // One level the CLI uses for every model when agent_effort is empty (codex
   // model_reasoning_effort). It wins over a model's default_effort. Never set
   // for claude: Claude Code ignores the top-level effortLevel.

@@ -219,12 +219,6 @@ func TestHomesInBubblewrap(t *testing.T) {
 					t.Errorf("sign-in of %s, want %v %s: %q", agent, want, tc.flag, spec.Args)
 				}
 			}
-			// A command beside the task, such as its checks, has its home and no
-			// sign-in.
-			row := model.CheckRun{TaskID: l.task.ID, RunID: l.run.ID, Dir: l.repo}
-			if got, err := l.o.checkHome(context.Background(), l.o.localHost(), row); err != nil || got != home {
-				t.Errorf("checks have %s, %v", got, err)
-			}
 		})
 	}
 	l := launchInProject(t, true, "codex", model.PermissionAsk, containersOff)
@@ -336,7 +330,7 @@ func TestCheckOfABubblewrapRun(t *testing.T) {
 	if _, err := os.Stat(marker); err == nil {
 		t.Error("the check wrote outside its checkout")
 	}
-	// The repository is the task's no more: the check reads it and no more.
+	// The task's Git folder is the check's to read only.
 	git := row
 	git.Command = "git log -1 --format=tformat:read && ! git commit -q --allow-empty -m check && ! git config core.fsmonitor /bin/false"
 	if res := l.o.runCheckHere(context.Background(), git, 30*time.Second); res.status != model.CheckPassed || !strings.Contains(res.output, "read") {

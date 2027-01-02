@@ -10,6 +10,7 @@
 //	task-homes/<task>/home       the task's $HOME
 //	task-homes/<task>/etc        its passwd and group files
 //	task-homes/<task>/personal   the person's instructions and skills
+//	task-homes/<task>/checks/home   the $HOME of the task's checks (checkhome.go)
 //	agent-signins/<agent>/default   one agent's sign-in, nothing else
 //	sandbox-homes/<agent>/home   the $HOME that one agent's tasks share
 //	sandbox-homes/<agent>/etc    its passwd and group files

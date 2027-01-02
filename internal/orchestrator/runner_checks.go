@@ -64,6 +64,15 @@ func (o *Orchestrator) runRunnerCheck(ctx context.Context, runnerID string, row 
 	}
 	name := func() string { return o.runnerName(context.Background(), runnerID) }
 	where, never := o.checkIsolation()
+	run, err := o.sandboxedCheckRun(ctx, row)
+	switch {
+	case ctx.Err() != nil:
+		return checkResult{status: model.CheckCancelled}
+	case err != nil:
+		return checkResult{status: model.CheckError, reason: err.Error()}
+	case run != nil:
+		where, never = sandboxCheckWhere, sandboxCheckNever
+	}
 	cannot := func(why any) checkResult {
 		return checkResult{status: model.CheckError, duration: time.Since(start),
 			reason: fmt.Sprintf("cannot start %s on runner %s: %v (%s)", where, name(), why, never)}
@@ -89,8 +98,8 @@ func (o *Orchestrator) runRunnerCheck(ctx context.Context, runnerID string, row 
 	if h != nil {
 		var err error
 		switch {
-		case o.containerEnabled():
-			err = o.runnerContainerCheck(ctx, h, row, &req)
+		case run != nil || o.containerEnabled():
+			err = o.runnerContainerCheck(ctx, h, row, run, &req)
 			// The runner prepares the container before the check's timer.
 			limit += runnerContainerPrepareTimeout
 		case o.conf().AgentUser.Enabled():
@@ -153,7 +162,7 @@ func (o *Orchestrator) runnerScopeCheck(ctx context.Context, h *host, row model.
 		// the variable: hostTaskScopeRunner found its user manager there.
 		unset = []string{checkScopeRuntimeVar}
 	}
-	scope := o.checkScopeOn(ctx, h, row, unset)
+	scope := o.checkScopeOn(ctx, h, row, unset, nil)
 	if scope == nil {
 		return
 	}
@@ -227,8 +236,18 @@ func probeRunnerAgentCheck(ctx context.Context, h *host, id *agentIdentity, dir 
 // of the task's project from its checkout there, made available first (a
 // build or pull is on the task's timeline), the policy's network and
 // limits, the terminal and locale variables by name, never the run's own.
-// The runner prepares the container and removes it once the check ends.
-func (o *Orchestrator) runnerContainerCheck(ctx context.Context, h *host, row model.CheckRun, req *runnerapi.CheckRunRequest) error {
+// The runner prepares the container and removes it once the check ends. run is
+// set when that has a sandbox recipe, which the check then gets.
+func (o *Orchestrator) runnerContainerCheck(ctx context.Context, h *host, row model.CheckRun, run *model.Run, req *runnerapi.CheckRunRequest) error {
+	policy := o.runnerContainerPolicy(h)
+	var shot *runnerapi.SandboxShot
+	if run != nil {
+		var err error
+		if shot, err = o.runnerSandboxShot(ctx, h, *run); err != nil {
+			return err
+		}
+		policy = o.runnerRecipePolicy(h, run.Sandbox)
+	}
 	if !runnerContainers(h) {
 		return runnerUnsupported("container isolation on a runner of an older build: update the runner")
 	}
@@ -251,16 +270,8 @@ func (o *Orchestrator) runnerContainerCheck(ctx context.Context, h *host, row mo
 			return err
 		}
 	}
-	policy := o.runnerContainerPolicy(h)
-	home, err := o.checkHome(ctx, h, row)
-	if err != nil {
-		return err
-	}
-	if home != "" {
-		policy.Home = home
-	}
 	req.Container = &runnerapi.CheckContainer{
-		Policy: policy, Image: img, Logins: logins, Name: checkContainerName(row.ID),
+		Policy: policy, Image: img, Logins: logins, Name: checkContainerName(row.ID), Sandbox: shot,
 		Labels: map[string]string{
 			containerLabelInstance:   policy.Instance,
 			"dev.platform.task":      row.TaskID,

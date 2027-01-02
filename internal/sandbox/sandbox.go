@@ -5,6 +5,7 @@
 package sandbox
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -190,7 +191,8 @@ func ReadOnlyGit(tree []container.Mount, cwd string) []container.Mount {
 	for i := range out {
 		out[i].ReadOnly = out[i].ReadOnly || out[i].Source != cwd
 	}
-	if info, err := os.Lstat(git); err == nil && info.IsDir() {
+	mounted := slices.ContainsFunc(out, func(m container.Mount) bool { return cmp.Or(m.Target, m.Source) == git })
+	if info, err := os.Lstat(git); !mounted && err == nil && info.IsDir() {
 		// Right behind the workspace: what is mounted inside it stays on top.
 		at := slices.IndexFunc(out, func(m container.Mount) bool { return m.Source == cwd })
 		out = slices.Insert(out, at+1, container.Mount{Source: git, ReadOnly: true})

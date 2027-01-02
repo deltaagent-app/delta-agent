@@ -146,42 +146,6 @@ func TestSandboxWithoutASignInFailsTheStart(t *testing.T) {
 	}
 }
 
-// A check runs the agent's code, so it never gets the home every container
-// shares either: not without a run named, and not after a run that had it.
-func TestChecksOfASandboxedTaskKeepApart(t *testing.T) {
-	l := launchInProject(t, true, "claude", model.PermissionAsk, nil)
-	if l.task.Status == model.TaskFailed {
-		t.Fatalf("start failed: %s", l.task.Error)
-	}
-	ctx, want := context.Background(), taskhome.AgentDir(l.dataDir, "claude")
-	home := func(o *Orchestrator, row model.CheckRun) string {
-		t.Helper()
-		got, err := o.checkHome(ctx, o.localHost(), row)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return got
-	}
-	if got := home(l.o, model.CheckRun{TaskID: l.task.ID}); got != want {
-		t.Errorf("without a run: %s, want %s", got, want)
-	}
-	now := time.Now().UTC()
-	for id, recipe := range map[string]*model.SandboxRecipe{
-		"run_before": {Mounts: []model.SandboxMount{{Part: model.SandboxHome, Access: model.SandboxWrite, Shared: model.SandboxSharedTasks}}},
-		"run_plain":  nil,
-	} {
-		createTestTask(t, l.st, "tsk_"+id, model.TaskDone)
-		createEndedRun(t, l.st, model.Run{ID: id, TaskID: "tsk_" + id, Attempt: 1, AgentKind: "claude", StartedAt: now, EndedAt: &now, Sandbox: recipe})
-		want := want
-		if recipe == nil {
-			want = ""
-		}
-		if got := home(l.o, model.CheckRun{TaskID: "tsk_" + id, RunID: id}); got != want {
-			t.Errorf("%s: %q, want %q", id, got, want)
-		}
-	}
-}
-
 // A retry finds its home as the last run left it and resumes; when the task
 // has another home by then it starts fresh, and says so.
 func TestRetryKeepsTheTasksHome(t *testing.T) {
