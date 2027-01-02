@@ -352,7 +352,8 @@ make compat                                       # regenerate docs/compatibilit
 make compat-latest                                # the same, after looking up each CLI's latest release for the README (testdata/latest.json)
 make config-docs                                  # regenerate docs/configuration.md from internal/config's schema
 make agent-compat                                 # the scheduled compatibility job with the CLIs on PATH (AGENT_COMPAT_INSTALL=0 keeps them)
-AGENT_USER_LIVE=agent …  # the agent user rewriting a repository while the server and a runner use Git there; needs a second account, so a container: see TestLiveAgentUserGit in internal/orchestrator
+AGENT_USER_LIVE=agent …  # the agent user rewriting a repository, and putting links in it, while the server and a runner use Git there; needs a second account, so a container: see TestLiveAgentUserGit in internal/orchestrator
+GIT_CONTAINER_LIVE="podman debian:stable-slim" go test -run TestLinksLeadNoWriteOutside ./internal/gitguard  # links that a real container puts in a Git folder; the image has to be there
 AGENTCHECK_LIVE=1 go test -v -run TestLiveAgentCLIs ./internal/agentcheck  # each installed CLI's version and sign-in, as setup and doctor ask
 TERMHOST_LIVE=codex go test -v -run TestLiveCodexLaunch ./internal/termhost  # the installed Codex in the host, untrusted folder: no idle before the trust question
 ```

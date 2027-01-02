@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"deltaagent.app/delta-agent/internal/confine"
 	"deltaagent.app/delta-agent/internal/gitguard"
 )
 
@@ -49,6 +50,12 @@ func newGuardedTask(t *testing.T, linked bool, config ...string) *guardedTask {
 	}
 	g := &guardedTask{m: &Manager{Root: filepath.Dir(wt), Guard: store}, repo: repo, dir: wt, branch: branch,
 		remote: bare, marker: filepath.Join(t.TempDir(), "ran")}
+	// What git starts could not leave the mark otherwise.
+	marks, err := filepath.EvalSymlinks(filepath.Dir(g.marker))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(confine.AllowForTest(marks))
 	if !linked {
 		runGit(t, repo, "worktree", "remove", "--force", wt)
 		runGit(t, repo, "switch", branch)
@@ -140,7 +147,12 @@ func (g *guardedTask) operations() []struct {
 			return err
 		}},
 		{"commit", func(ctx context.Context) error {
-			return InitRepository(ctx, g.dir, "more", Author{Name: "A", Email: "a@example.com"})
+			if err := addAll(ctx, g.dir, nil, nil); err != nil {
+				return err
+			}
+			_, err := git(ctx, g.dir, "-c", "user.name=A", "-c", "user.email=a@example.com",
+				"commit", "--quiet", "--no-verify", "--allow-empty", "-m", "more")
+			return err
 		}},
 		{"push", func(ctx context.Context) error {
 			_, err := g.m.OpenPullRequest(ctx, PullRequestInput{Repo: g.repo, Worktree: g.dir, Branch: g.branch,
@@ -220,7 +232,7 @@ func TestNestedRepositoryInTheIndexRunsNothing(t *testing.T) {
 				g.m.Guard.Forget(g.dir)
 			}
 			nested := filepath.Join(g.dir, "nested")
-			runGit(t, g.dir, "init", nested)
+			plainGit(t, g.dir, "init", nested)
 			writeFile(t, filepath.Join(nested, "f"), "1\n")
 			for _, args := range [][]string{{"add", "f"}, {"-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "-m", "n"}} {
 				cmd := exec.Command("git", append([]string{"-C", nested}, args...)...)
@@ -302,7 +314,7 @@ func TestGuardedTaskWorksWithoutHooks(t *testing.T) {
 		name := map[bool]string{true: "worktree", false: "plain folder"}[linked]
 		t.Run(name, func(t *testing.T) {
 			g := newGuardedTask(t, linked, "filter.up.clean", "tr a-z A-Z", "filter.up.smudge", "cat")
-			hookLog := filepath.Join(t.TempDir(), "hooks.log")
+			hookLog := filepath.Join(filepath.Dir(g.marker), "hooks.log")
 			writeFile(t, filepath.Join(g.dir, "test.sh"), "echo ran >> '"+hookLog+"'\n")
 			for _, h := range []string{"pre-push", "post-merge"} {
 				if err := os.WriteFile(filepath.Join(g.repo, ".git", "hooks", h), []byte("#!/bin/sh\nexec sh ./test.sh\n"), 0o755); err != nil {

@@ -1,9 +1,10 @@
 // Package gitguard builds the host's Git commands for folders a task's agent
-// writes in, so that what the agent put there is never run by them.
+// writes in, so that what the agent put there is never run by them,
+// and leads them nowhere else.
 //
 // Git takes the names of programs to run from the repository it finds: its
 // config (drivers, filters, monitors, hooks) and its hooks folder. Which
-// repository that is, it reads from the folder itself. Three rules follow:
+// repository that is, it reads from the folder itself. Four rules follow:
 //
 //   - The repository of a task's workspace is recorded when the task starts
 //     (Store). A workspace whose .git no longer leads there is refused with
@@ -15,6 +16,8 @@
 //     (audit.go). Git reads the configuration that was audited from a folder of
 //     the server's own, never from the one the agent can write (common.go). A
 //     container's read-only mounts change none of this: see Repo.Mounts.
+//   - Git changes files only in the repository and the checkout it was told to
+//     use, whatever a link there leads to (limits.go).
 //   - No command enters a nested repository (rewrite.go). This one holds for
 //     every folder.
 //
@@ -67,9 +70,13 @@ func Command(ctx context.Context, dir string, args ...string) (*exec.Cmd, error)
 	for _, c := range p.config {
 		full = append(full, "-c", c)
 	}
-	cmd := exec.CommandContext(ctx, "git", append(full, rewrite(args, sub)...)...)
+	rewritten := rewrite(args, sub)
+	cmd := exec.CommandContext(ctx, "git", append(full, rewritten...)...)
 	if len(p.env) > 0 {
 		cmd.Env = append(os.Environ(), p.env...)
+	}
+	if err := p.confine(cmd, rewritten, sub); err != nil {
+		return nil, err
 	}
 	return cmd, nil
 }
@@ -103,7 +110,7 @@ func PrepareCLI(ctx context.Context, cmd *exec.Cmd, dir string) error {
 		key, value, _ := strings.Cut(c, "=")
 		cmd.Env = append(cmd.Env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", n+i, key), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", n+i, value))
 	}
-	return nil
+	return p.confineCLI(cmd)
 }
 
 // Belongs reports whether the checkout at path, which the repository that
@@ -155,6 +162,8 @@ type plan struct {
 	repo *repository
 	// settings is repo's audited configuration.
 	settings []setting
+	// initIn is the isolated workspace that git init makes a repository in.
+	initIn string
 }
 
 // noRepository is a Git folder that cannot exist.
@@ -216,7 +225,7 @@ func resolve(ctx context.Context, dir string, init bool) (plan, error) {
 		return pinFound(ctx, r)
 	}
 	if init {
-		return plan{}, nil
+		return plan{initIn: ws.Path, store: ws.store}, nil
 	}
 	return plan{pinned: true, env: []string{"GIT_DIR=" + noRepository}, store: ws.store}, nil
 }

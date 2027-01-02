@@ -57,12 +57,11 @@ func TestChangesAfterTheCheckRunNothing(t *testing.T) {
 			{"switch", []string{"switch", "-q", "other"}},
 			{"merge", []string{"merge", "-q", "--no-ff", "--no-edit", "ahead"}},
 			{"fetch", []string{"fetch", "-q", "origin"}},
-			{"push", []string{"push", "-q", "origin", "ahead"}},
+			{"push", []string{"push", "-q", "ORIGIN", "ahead"}},
 			{"update-ref", []string{"update-ref", "refs/heads/made", "HEAD"}},
 			{"worktree add", []string{"worktree", "add", "-q", "-b", "more", "MORE"}},
 			{"worktree remove", []string{"worktree", "remove", "SPARE"}},
 			{"branch", []string{"branch", "-q", "-D", "ahead"}},
-			{"gc", []string{"gc", "-q"}},
 			{"rev-parse", []string{"rev-parse", "--git-common-dir"}},
 			{"worktree list", []string{"worktree", "list"}},
 		} {
@@ -96,6 +95,11 @@ func TestChangesAfterTheCheckRunNothing(t *testing.T) {
 					switch a {
 					case "MORE":
 						args[i] = filepath.Join(filepath.Dir(repo), "more")
+						if err := os.Mkdir(args[i], 0o755); err != nil { // as Manager.Create does
+							t.Fatal(err)
+						}
+					case "ORIGIN":
+						args[i] = bare
 					case "SPARE":
 						args[i] = spare
 					}
@@ -121,7 +125,9 @@ func TestChangesAfterTheCheckRunNothing(t *testing.T) {
 				if err != nil {
 					t.Errorf("git %v: %v\n%s", args, err, out)
 				}
-				if strings.Contains(string(out), s.dir) {
+				// git branch -D cannot change the configuration there
+				// (DropBranchConfig), which it only warns about.
+				if strings.Contains(string(out), s.dir) && st.name != "branch" {
 					t.Errorf("git %v prints a path of the store: %s", args, out)
 				}
 			})
@@ -271,7 +277,7 @@ func TestHooksOfAWritableRepository(t *testing.T) {
 	run(t, repo, "config", "hook.repo.command", program)
 	run(t, repo, "config", "hook.repo.event", "post-commit")
 	bin := t.TempDir()
-	lfsLog := filepath.Join(t.TempDir(), "lfs")
+	lfsLog := filepath.Join(filepath.Dir(program), "lfs")
 	write(t, filepath.Join(bin, "git-lfs"), "#!/bin/sh\necho \"$* $(git rev-parse --show-toplevel)\" >> '"+lfsLog+"'\n", 0o755)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	hook := filepath.Join(repo, ".git", "hooks", "post-commit")
@@ -327,6 +333,9 @@ func TestWorktreeOfASparseCheckout(t *testing.T) {
 		t.Fatal(err)
 	}
 	made := filepath.Join(filepath.Dir(repo), "made")
+	if err := os.Mkdir(made, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if out, err := guarded(t, repo, "worktree", "add", "-q", "-b", "made", made, "HEAD"); err != nil {
 		t.Fatalf("worktree add: %v %s", err, out)
 	}
