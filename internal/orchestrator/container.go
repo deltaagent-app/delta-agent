@@ -16,7 +16,6 @@ import (
 
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/container"
-	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/i18n"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
@@ -616,7 +615,7 @@ func (o *Orchestrator) containerMounts(ctx context.Context, cwd string) ([]conta
 	}
 	gctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	repo, err := o.guard.Isolate(gctx, cwd, gitguard.Options{})
+	repo, err := o.guard.Isolate(gctx, cwd)
 	if err != nil {
 		return nil, err
 	}

@@ -58,8 +58,8 @@ func listConfig(ctx context.Context, r *repository) ([]setting, error) {
 	return all, nil
 }
 
-// hook is a program Git may start, by the name Git knows it under. text is set
-// for one that is run from a copy of it.
+// hook is a program Git may start, by the name Git knows it under. text is
+// what was read from it.
 type hook struct {
 	name, path, text string
 }
@@ -74,10 +74,10 @@ type audited struct {
 }
 
 // audit refuses configuration that an isolated agent could have written and
-// that names something to run. With full every file of the repository counts
-// as the agent's.
-func audit(ctx context.Context, r *repository, full bool) (audited, error) {
-	a, err := auditOnce(ctx, r, full)
+// that names something to run. Every file of the repository counts as the
+// agent's, also what a container mounts read-only (Repo.Mounts).
+func audit(ctx context.Context, r *repository) (audited, error) {
+	a, err := auditOnce(ctx, r)
 	if !errors.Is(err, ErrChanged) {
 		return a, err
 	}
@@ -90,7 +90,7 @@ func audit(ctx context.Context, r *repository, full bool) (audited, error) {
 		return audited{}, err
 	}
 	next := *c
-	now, baseErr := baseline(ctx, r, nil)
+	now, baseErr := baseline(ctx, r)
 	if baseErr != nil {
 		return audited{}, baseErr
 	}
@@ -99,10 +99,10 @@ func audit(ctx context.Context, r *repository, full bool) (audited, error) {
 		return audited{}, writeErr
 	}
 	registry.putShared(&next)
-	return auditOnce(ctx, r, full)
+	return auditOnce(ctx, r)
 }
 
-func auditOnce(ctx context.Context, r *repository, full bool) (audited, error) {
+func auditOnce(ctx context.Context, r *repository) (audited, error) {
 	// Looked up once: the agent can replace the folder in between.
 	c, err := registry.sharedNow(r.common)
 	if err != nil {
@@ -114,21 +114,11 @@ func auditOnce(ctx context.Context, r *repository, full bool) (audited, error) {
 	}
 	var accepted []string
 	record := ""
-	if c == nil {
-		full = true // nothing says that the agent cannot write it
-	} else {
+	if c != nil {
 		accepted, record = c.Accepted, c.file()
-		full = full || c.ConfigWritable || registry.inOtherWorkspace(r.common)
-	}
-	// What a container mounts read-only is the operator's, wherever it lies.
-	protected := func(path string) bool {
-		return !full && (path == filepath.Join(r.common, "config") || within(path, filepath.Join(r.common, "hooks")))
-	}
-	byAgent := func(path string) bool {
-		return !protected(path) && (registry.agentWrites(path) || full && within(path, r.common))
 	}
 	for _, s := range settings {
-		if s.file == "" || !byAgent(s.file) || harmless(s.key, s.value) || namesRemote(s, settings) {
+		if s.file == "" || !registry.agentWrites(s.file) && !within(s.file, r.common) || harmless(s.key, s.value) || namesRemote(s, settings) {
 			continue
 		}
 		if !slices.Contains(accepted, s.digest()) {
@@ -145,26 +135,21 @@ func auditOnce(ctx context.Context, r *repository, full bool) (audited, error) {
 	}
 	a := audited{settings: settings}
 	for _, h := range all {
-		// Where the agent can write the whole Git folder no hook runs but Git
-		// LFS's, whose command is always the same: most hooks run files of the
-		// work tree, and the git that one starts looks for the repository
-		// itself. Elsewhere that goes for the hooks the agent can write.
-		if full || byAgent(realPath(h.path)) {
-			b, err := os.ReadFile(h.path)
-			if err != nil || !lfsHook(h.name, string(b)) {
-				warnSkipped(h.path)
-				continue
-			}
-			h.text = string(b)
+		// No hook runs but Git LFS's, whose command is always the same: most
+		// hooks run files of the work tree, and the git that one starts looks
+		// for the repository itself.
+		b, err := os.ReadFile(h.path)
+		if err != nil || !lfsHook(h.name, string(b)) {
+			warnSkipped(h.path)
+			continue
 		}
+		h.text = string(b)
 		a.hooks = append(a.hooks, h)
 	}
-	if full {
-		for _, s := range settings {
-			if name, ok := strings.CutPrefix(s.key, "hook."); ok && strings.HasSuffix(name, ".command") {
-				a.skip = append(a.skip, strings.TrimSuffix(name, ".command"))
-				warnSkipped(s.key)
-			}
+	for _, s := range settings {
+		if name, ok := strings.CutPrefix(s.key, "hook."); ok && strings.HasSuffix(name, ".command") {
+			a.skip = append(a.skip, strings.TrimSuffix(name, ".command"))
+			warnSkipped(s.key)
 		}
 	}
 	return a, nil
@@ -214,13 +199,12 @@ var skipped sync.Map
 // warnSkipped says once per process that a hook was left out.
 func warnSkipped(path string) {
 	if _, seen := skipped.LoadOrStore(path, true); !seen {
-		slog.Warn("git guard: a hook that an isolated agent can write is not run", "hook", path)
+		slog.Warn("git guard: a hook is not run where an isolated agent works", "hook", path)
 	}
 }
 
-// baseline are the digests of what names a program in r now. With old set
-// only what old does not let an agent write, or had accepted, is taken.
-func baseline(ctx context.Context, r *repository, old *shared) ([]string, error) {
+// baseline are the digests of what names a program in r now.
+func baseline(ctx context.Context, r *repository) ([]string, error) {
 	settings, err := listConfig(ctx, r)
 	if err != nil {
 		return nil, err
@@ -228,10 +212,6 @@ func baseline(ctx context.Context, r *repository, old *shared) ([]string, error)
 	var out []string
 	for _, s := range settings {
 		if s.file == "" || harmless(s.key, s.value) || namesRemote(s, settings) {
-			continue
-		}
-		if old != nil && registry.agentWrites(s.file) && !slices.Contains(old.Accepted, s.digest()) &&
-			s.file != filepath.Join(r.common, "config") {
 			continue
 		}
 		out = append(out, s.digest())
@@ -296,21 +276,8 @@ func activeHooks(r *repository, settings []setting) ([]hook, error) {
 	return out, nil
 }
 
-// hookStart begins the wrapper of a hook that no agent can change. The variables that pin the repository would
-// otherwise reach the hook: one that runs tests making repositories of their
-// own would then work on this one. Of the configuration on the command line
-// only the hooks folder is taken out; the rest may be what the hook needs,
-// such as the address of a push.
-const hookStart = `#!/bin/sh
-unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE
-if [ -n "$GIT_CONFIG_PARAMETERS" ]; then
-	GIT_CONFIG_PARAMETERS=$(printf '%s' "$GIT_CONFIG_PARAMETERS" |
-		sed -e "s/'core\\.hooks[Pp]ath'='[^']*' *//g" -e "s/'core\\.hooks[Pp]ath=[^']*' *//g")
-	export GIT_CONFIG_PARAMETERS
-fi
-`
-
-// wrapHooks returns a hooks folder in store that starts hooks.
+// wrapHooks returns a hooks folder in store with copies of hooks, as the files
+// may have changed since they were read.
 func wrapHooks(store string, hooks []hook) (string, error) {
 	if len(hooks) == 0 {
 		return os.DevNull, nil
@@ -321,17 +288,11 @@ func wrapHooks(store string, hooks []hook) (string, error) {
 	}
 	dir := filepath.Join(store, "hooks", digest(id...)[:16])
 	for _, h := range hooks {
-		script := hookStart + "exec '" + strings.ReplaceAll(h.path, "'", `'\''`) + "' \"$@\"\n"
-		if h.text != "" {
-			// The file may have changed since it was read. git-lfs keeps the
-			// variables: it has to work on the repository this git does.
-			script = h.text
-		}
 		path := filepath.Join(dir, h.name)
-		if b, err := os.ReadFile(path); err == nil && string(b) == script {
+		if b, err := os.ReadFile(path); err == nil && string(b) == h.text {
 			continue
 		}
-		if err := writeFile(path, []byte(script), 0o700); err != nil {
+		if err := writeFile(path, []byte(h.text), 0o700); err != nil {
 			return "", err
 		}
 	}

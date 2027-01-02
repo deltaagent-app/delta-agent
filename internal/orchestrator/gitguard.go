@@ -38,11 +38,10 @@ func (o *Orchestrator) openGuard(ctx context.Context) {
 	}
 	o.wt.Guard = guard
 	isolated := o.containerEnabled() || o.conf().AgentUser.Enabled()
-	opts := gitguard.Options{ConfigWritable: o.conf().AgentUser.Enabled()}
 	isolate := func(path string) {
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		if _, err := guard.Isolate(ctx, path, opts); err != nil {
+		if _, err := guard.Isolate(ctx, path); err != nil {
 			o.log.Warn("repository not recorded", "err", err)
 		}
 	}
@@ -90,7 +89,7 @@ func (o *Orchestrator) openGuard(ctx context.Context) {
 // changed since. It returns the git directory to grant, "" outside one.
 func (o *Orchestrator) guardAgentRepository(ctx context.Context, h *host, cwd string) (string, error) {
 	if !h.remote() {
-		repo, err := o.guard.Isolate(ctx, cwd, gitguard.Options{ConfigWritable: true})
+		repo, err := o.guard.Isolate(ctx, cwd)
 		if err != nil {
 			return "", err
 		}

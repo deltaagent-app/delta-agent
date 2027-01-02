@@ -102,19 +102,21 @@ keeps the short invariants; this is the full text they summarise.
   artifact workspace → task-scope wrapper + `workspace.create` → `agent.start`
   → deliver composed context + brief via `agent.prompt` → tail the native
   transcript (Claude, Codex, OpenCode and Antigravity CLI).
-- **Codex over structured messages** (pilot, `[agents] codex_app_server`, off
-  by default). A run's `transport` is fixed when it starts: empty is the
-  terminal app, `app-server` is `codex app-server` behind a bridge
-  (`internal/codexbridge`) in the run's pane. The pane outlives the server, so
-  a restarted server connects to the bridge's socket again
-  (`<data dir>/bridge/<run id>.sock`) and finds the turn and an open request
-  where they were. Resume starts a new bridge with `thread/resume`.
+- **Codex and Claude Code over structured messages** (pilots, `[agents]
+  codex_app_server` and `claude_stream_json`, off by default). A run's
+  `transport` is fixed when its agent starts: empty is the terminal app,
+  `app-server` is `codex app-server` and `stream-json` is `claude --print`,
+  each behind a bridge (`internal/agentbridge`) in the run's pane. The pane
+  outlives the server, so a restarted server connects to the bridge's socket
+  again (`<data dir>/bridge/<run id>.sock`) and finds the turn and an open
+  request where they were. Resume starts a new bridge on the conversation, and
+  a retry may use the other route: both read the same conversation.
   - `agentRoute` (`agent_route.go`) is what differs: start, status, send,
     dialog, answer, interrupt. Everything before it is shared, so `pausedFor`,
     the wrapper and run isolation are the same and fail closed the same way.
     The router refuses to read or type into the screen of such a run
     (`errNoScreen`); only the terminal view reads its pane.
-  - A thread always starts `read-only`, and each turn carries the run's own
+  - Codex: a thread always starts `read-only`, and each turn carries the run's own
     sandbox and approval policy: a thread started with write access makes Codex
     record the folder as trusted in the user's configuration.
   - `approvalsReviewer` is always `user` and the start fails unless Codex
@@ -122,6 +124,19 @@ keeps the short invariants; this is the full text they summarise.
     which approves without asking anyone. An unknown launch argument, a sandbox
     that differs from the one asked for, and the user's setting
     `default_permissions` without a permission mode also fail the start.
+  - Claude Code takes the arguments of its terminal app, plus the two stream
+    formats and `--permission-prompt-tool stdio`. The start fails unless it
+    confirms the permission mode it was given.
+  - Claude Code's terminal app asks whether the person trusts the folder and its
+    repository's MCP servers. With `--print` it asks nothing and runs the
+    repository's hooks and those servers at once. So a run keeps the terminal
+    app, and the conversation says why, unless Claude's own configuration
+    already holds the answer to both (`claudeAsksFirst`; anything unreadable
+    counts as not answered). Delta Agent never writes that answer. Trust counts
+    for the main checkout and the worktrees Git itself lists for it. A
+    `.claude/settings.local.json` that Git tracks approves nothing.
+  - Imports in a CLAUDE.md from outside the folder that the person never
+    approved are left out without a word; the terminal app would ask.
   - No second client may use the session. Any client's `turn/start` can set the
     policy of the whole thread, so a terminal app attached with
     `codex resume --remote` could lift the run's limits unseen. The bridge is
@@ -130,12 +145,15 @@ keeps the short invariants; this is the full text they summarise.
     where it can tell.
   - Requests become `model.Dialog`. What the card cannot show is refused, not
     guessed; an MCP form can only be declined. A message that starts with `/`
-    goes to the model as text. A message during a turn gets `409`.
-  - If Codex or its bridge dies, the run fails at once and retry resumes the
+    goes to Codex's model as text, while Claude Code runs the commands it has
+    without a terminal (`/clear`, `/context`, skills). A message during a turn
+    gets `409`.
+  - If the agent or its bridge dies, the run fails at once and retry resumes the
     conversation; an open request is lost with it.
   - On a remote runner the bridge, its start file and its socket are there, and
     the server reaches the socket through the runner's connection
-    (`runnerapi.PathCodexBridge`, feature `codex-bridge-1`). While the
+    (`runnerapi.PathCodexBridge`, feature `codex-bridge-1`, for Claude Code
+    also `claude-bridge-1`). While the
     connection is away the run keeps its last known state and an action on it is
     refused; on reconnect the server joins the same bridge. Only `410 Gone` (the
     runner has no such bridge) or the bridge's exit file ends the run. Any other
@@ -259,7 +277,8 @@ keeps the short invariants; this is the full text they summarise.
   probes isolation, the gateway and the allowlist from inside a container.
   A Claude account whose sign-in Delta Agent holds needs no container login.
 - **Claude plan usage** comes only from Claude Code: a run's status line
-  (`claude_run_usage.go`), an Agent chat's stream, or Claude Code's own
+  (`claude_run_usage.go`), the stream of an Agent chat or of a run over
+  structured messages (`claudeBridged.noted`), or Claude Code's own
   `/usage` once a run that reported nothing rests (`claude_usage_ask.go`). Never
   send Anthropic a usage, profile or reset request, name Claude Code's user
   agent, or read its session token for one ([why](notes/claude-sign-in-policy.md);
@@ -393,12 +412,15 @@ keeps the short invariants; this is the full text they summarise.
   (`ErrRepositoryChanged`, API code `repository_changed`), for git and for the
   next run. In a folder an isolated agent had, git is told the repository
   instead of looking for it, runs no fsmonitor and no automatic cleanup, and
-  runs hooks through wrappers in `git-guard/hooks`. Configuration the agent
-  could write counts only when it names nothing to run (`harmlessKeys`), or was
-  there before the agent and names no file the agent can change (`agentFile`);
-  a hook it could write is left out with a warning in the log, unless it is Git
-  LFS's own, which runs from the checked text. That covers every file for the
-  agent user, and what no mount protects for a container.
+  runs no hook but Git LFS's own, from a copy of the checked text in
+  `git-guard/hooks`; any other is left out with a warning in the log. The
+  repository's configuration counts only when it names nothing to run
+  (`harmlessKeys`), or was there before the first agent and names no file an
+  agent can change (`agentFile`). A container gets the same rules as the agent
+  user. Its read-only mount of `config` is no boundary: `git config` or
+  `git push -u` on the host renames a new file over it, the kernel then drops
+  the mount, and the container can write the file. So a start accepts nothing
+  that was added since the first one.
   The agent can change a file between the check and git reading it, so git
   never opens the repository's own `config`: `GIT_COMMON_DIR` names a folder in
   `git-guard/common` with the checked settings as its `config` and links to the
@@ -761,9 +783,27 @@ group of models and the choice is outside that group. With nothing left the
 options say why, and which subscription resets first.
 
 **Nothing switches by itself.** The person switches through `SwitchTaskAs` as in
-Work. No agent's session moves to another account, so a switch always starts a
-new one with the conversation as its brief. The folder or worktree stays, and
+Work. It starts a new session with the conversation as its brief, unless the
+person keeps the session (`keep_session`), which only works between accounts of
+Claude Code (`task_switch_session.go`). The folder or worktree stays, and
 background work of the old session ends. The suggestion says so beforehand.
+
+A kept session goes on as a copy with an id of its own. Its log is first copied
+to the other account's config folder; an agent user, a container or a runner
+with one folder has it in place. Three rules hold:
+
+- **The person consents.** Everything in the session reaches the other account,
+  so the dialog and the suggestion say so. Claude Code asks too when the log
+  names another owner: the task waits in `needs_input`, and no rule, agent or
+  Delta Agent answers. The owner record is never changed or left out.
+- **A session that cannot go on costs no switch.** No log, a failed copy or a
+  refused resume starts a new session with the conversation as its brief. So
+  does **Retry** after the person declined, and after a switch whose start was
+  refused (`ranElsewhere`): a retry never takes a session to another account.
+- **A subscription card of an Agent-mode agent** always starts a new session.
+
+What was tested, and why Codex starts a new session:
+[Can a session go on under another account](notes/session-across-accounts.md).
 
 ## Private Agent turns
 

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"deltaagent.app/delta-agent/internal/container"
+	"deltaagent.app/delta-agent/internal/container/containertest"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/worktree"
 )
@@ -116,6 +117,64 @@ func TestAgentUserCannotConfigureTheServersGit(t *testing.T) {
 		t.Errorf("status = %v, want ErrRepositoryChanged", err)
 	}
 	noneRan(t, marker)
+}
+
+// TestLiveConfigAfterHostChange changes the repository's config on the host
+// while a task's container runs. The read-only mount then drops off and the
+// container can write the file; the server's Git runs nothing it names, also
+// after the next start and a restart of the server. The engine needs a small
+// image with a shell, which is not pulled:
+//
+//	CONTAINER_LIVE=docker CONTAINER_LIVE_IMAGE=alpine:3.20 go test -run TestLiveConfigAfterHostChange ./internal/orchestrator
+func TestLiveConfigAfterHostChange(t *testing.T) {
+	rt, _ := containertest.Engine(t)
+	stubContainerRuntime(t, rt, nil)
+	o, _, repo, _ := checkContainerSetup(t, nil)
+	ctx := context.Background()
+	tree, err := worktree.Snapshot(ctx, repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := o.st.SetRunBaseTree(ctx, "run_cc", tree); err != nil {
+		t.Fatal(err)
+	}
+	gitIn := func(args ...string) string {
+		out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	branch := gitIn("branch", "--show-current")
+	gitIn("branch", "other")
+	o.wt = worktree.New(t.TempDir())
+	o.openGuard(ctx)
+	mounts, err := o.containerMounts(ctx, repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(repo, "ran")
+	containertest.Start(t, repo, mounts).TakeConfig(filepath.Join(repo, ".git", "config"), marker, func() {
+		gitIn("config", "user.name", "Someone")
+	})
+	for _, next := range []func(){
+		func() { _, _ = o.containerMounts(ctx, repo) },
+		func() { o.openGuard(ctx) },
+		func() {},
+	} {
+		for name, run := range map[string]func() error{
+			"diff":     func() error { _, err := o.TaskDiff(ctx, "tsk_cc"); return err },
+			"status":   func() error { _, err := worktree.Status(ctx, repo); return err },
+			"snapshot": func() error { _, err := worktree.Snapshot(ctx, repo); return err },
+			"merge":    func() error { _, err := worktree.MergeInto(ctx, repo, "other", branch, nil); return err },
+		} {
+			if err := run(); !errors.Is(err, worktree.ErrRepositoryChanged) {
+				t.Errorf("%s = %v, want ErrRepositoryChanged", name, err)
+			}
+			noneRan(t, marker)
+		}
+		next()
+	}
 }
 
 // The worktrees and project folders of tasks from before there were records

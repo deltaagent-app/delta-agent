@@ -523,11 +523,11 @@ type Orchestrator struct {
 	// sweep re-subscribe racing a run end cannot leave a subscription behind.
 	// Lock order is subMu -> mu; nothing takes subMu while holding mu.
 	subMu sync.Mutex
-	// codexSessions are the live Codex runs driven over app-server, each by
-	// its pane id and by its agent name (codex_session.go). codexMu guards
+	// bridgeSessions are the live runs driven over structured messages, each by
+	// its pane id and by its agent name (bridge_session.go). bridgeMu guards
 	// the map and is a leaf lock.
-	codexMu       sync.Mutex
-	codexSessions map[string]*codexSession
+	bridgeMu       sync.Mutex
+	bridgeSessions map[string]*bridgeSession
 	// sweepKick has the sweep run now instead of at its next tick.
 	sweepKick chan struct{}
 
@@ -1113,7 +1113,7 @@ func (o *Orchestrator) Close() {
 	// Runners keep their agents; the next server process reconciles them
 	// when they connect again.
 	o.closeRunners()
-	o.closeCodexSessions()
+	o.closeBridgeSessions()
 	if c := o.local(); c != nil {
 		_ = c.Close()
 	}
@@ -1398,12 +1398,12 @@ func (o *Orchestrator) StartReconcile(ctx context.Context) error {
 			workspacesByLabel[ws.Label] = append(workspacesByLabel[ws.Label], ws)
 		}
 	}
-	bridges := codexLeftovers(ctx, o.localHost())
+	bridges := bridgeLeftovers(ctx, o.localHost())
 	active, err := o.st.ActiveRuns(ctx)
 	if err != nil {
 		return fmt.Errorf("reconcile: active runs: %w", err)
 	}
-	o.cleanCodexBridges(ctx, o.localHost(), bridges, active)
+	o.cleanBridges(ctx, o.localHost(), bridges, active)
 	// Only the latest active run per task is authoritative. A crash can leave
 	// more than one non-ended row (for example a start that created a run but
 	// never attached). Treating every row as an independent boot candidate
@@ -1450,10 +1450,10 @@ func (o *Orchestrator) StartReconcile(ctx context.Context) error {
 		paneLive := run.PaneID != "" && found && !foreign
 		inFlightStart := o.startingFor(run.TaskID)
 		attached := o.attachedRunID(run.TaskID) == run.ID
-		if run.Transport == model.TransportAppServer && !foreign && !inFlightStart && !attached && run.PaneID != "" {
+		if run.Transport != "" && !foreign && !inFlightStart && !attached && run.PaneID != "" {
 			// What the runtime makes of the bridge's pane says nothing: the
 			// bridge answers for its agent.
-			agent, err = o.attachCodexSession(ctx, run)
+			agent, err = o.attachBridgeSession(ctx, run)
 			paneLive = err == nil
 		}
 		switch reconcileActionFor(inFlightStart, attached, paneLive) {
@@ -2042,7 +2042,7 @@ func (o *Orchestrator) eventLoop(ctx context.Context) {
 					o.log.Warn("decode status event", "err", err)
 					continue
 				}
-				if o.codexSession(d.PaneID) != nil {
+				if o.bridgeSession(d.PaneID) != nil {
 					// Its session reports for it.
 					continue
 				}

@@ -15045,7 +15045,7 @@
             "type": "string"
           },
           "transport": {
-            "description": "Transport is how Delta Agent drives the run's agent, fixed when the run\nis created: empty is its terminal app, TransportAppServer the messages\nof `codex app-server`.",
+            "description": "Transport is how Delta Agent drives the run's agent, fixed when the run\nis created: empty is its terminal app, TransportAppServer the messages\nof `codex app-server`, TransportStreamJSON those of `claude --print`.",
             "type": "string"
           },
           "usage": {
@@ -17289,6 +17289,10 @@
           "current": {
             "type": "boolean"
           },
+          "keeps_session": {
+            "description": "A switch there can keep the agent's session\n(SwitchTaskInput.keep_session).",
+            "type": "boolean"
+          },
           "kind": {
             "type": "string"
           },
@@ -17344,6 +17348,10 @@
           },
           "agent_model": {
             "type": "string"
+          },
+          "keep_session": {
+            "description": "KeepSession lets the agent's session go on under the other account,\nwhich shares all of it with that account, the files the agent read\nincluded. Unset starts a new session with the conversation as its\nbrief, and so does a session that cannot go on.",
+            "type": "boolean"
           }
         },
         "type": "object"

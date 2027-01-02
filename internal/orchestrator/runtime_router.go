@@ -215,7 +215,7 @@ func (r *runtimeRouter) AgentStart(ctx context.Context, p herdr.AgentStartParams
 }
 
 func (r *runtimeRouter) AgentPrompt(ctx context.Context, p herdr.AgentPromptParams) error {
-	if r.o.codexSession(p.Target) != nil {
+	if r.o.bridgeSession(p.Target) != nil {
 		return errNoScreen
 	}
 	h, _, local, err := r.route(p.Target)
@@ -227,7 +227,7 @@ func (r *runtimeRouter) AgentPrompt(ctx context.Context, p herdr.AgentPromptPara
 }
 
 func (r *runtimeRouter) AgentGet(ctx context.Context, target string) (*herdr.Agent, error) {
-	if s := r.o.codexSession(target); s != nil {
+	if s := r.o.bridgeSession(target); s != nil {
 		return s.agent()
 	}
 	h, runnerID, local, err := r.route(target)
@@ -241,7 +241,7 @@ func (r *runtimeRouter) AgentGet(ctx context.Context, target string) (*herdr.Age
 // AgentRead reads an agent's screen. A structured run has none: what its
 // pane shows is for a person only (readPane).
 func (r *runtimeRouter) AgentRead(ctx context.Context, p herdr.AgentReadParams) (*herdr.ReadResult, error) {
-	if r.o.codexSession(p.Target) != nil {
+	if r.o.bridgeSession(p.Target) != nil {
 		return nil, errNoScreen
 	}
 	return r.readPane(ctx, p)
@@ -253,7 +253,7 @@ func (r *runtimeRouter) readPane(ctx context.Context, p herdr.AgentReadParams) (
 	if err != nil {
 		return nil, err
 	}
-	structured := r.o.codexSession(p.Target) != nil
+	structured := r.o.bridgeSession(p.Target) != nil
 	p.Target = local
 	read := h.AgentRead
 	if structured {
@@ -270,7 +270,7 @@ func (r *runtimeRouter) readPane(ctx context.Context, p herdr.AgentReadParams) (
 }
 
 func (r *runtimeRouter) AgentSendKeys(ctx context.Context, target string, keys []string) error {
-	if r.o.codexSession(target) != nil {
+	if r.o.bridgeSession(target) != nil {
 		return errNoScreen
 	}
 	h, _, local, err := r.route(target)
@@ -281,7 +281,7 @@ func (r *runtimeRouter) AgentSendKeys(ctx context.Context, target string, keys [
 }
 
 func (r *runtimeRouter) AgentWait(ctx context.Context, p herdr.AgentWaitParams) (*herdr.Agent, error) {
-	if r.o.codexSession(p.Target) != nil {
+	if r.o.bridgeSession(p.Target) != nil {
 		return nil, errNoScreen
 	}
 	h, runnerID, local, err := r.route(p.Target)
@@ -294,7 +294,7 @@ func (r *runtimeRouter) AgentWait(ctx context.Context, p herdr.AgentWaitParams) 
 }
 
 func (r *runtimeRouter) PaneSendText(ctx context.Context, paneID, text string) error {
-	if r.o.codexSession(paneID) != nil {
+	if r.o.bridgeSession(paneID) != nil {
 		return errNoScreen
 	}
 	h, _, local, err := r.route(paneID)
@@ -336,7 +336,7 @@ func (r *runtimeRouter) PaneSetSize(ctx context.Context, paneID string, size her
 // run's status comes from its session instead.
 func (r *runtimeRouter) Subscribe(ctx context.Context, subs []herdr.Subscription) error {
 	subs = slices.DeleteFunc(slices.Clone(subs), func(sub herdr.Subscription) bool {
-		s := r.o.codexSession(sub.PaneID)
+		s := r.o.bridgeSession(sub.PaneID)
 		if s != nil {
 			s.startWatch()
 		}
@@ -350,10 +350,10 @@ func (r *runtimeRouter) Subscribe(ctx context.Context, subs []herdr.Subscription
 // Unsubscribe removes subscriptions from the runtime each pane belongs to.
 func (r *runtimeRouter) Unsubscribe(ctx context.Context, subs []herdr.Subscription) error {
 	subs = slices.DeleteFunc(slices.Clone(subs), func(sub herdr.Subscription) bool {
-		if r.o.codexSession(sub.PaneID) == nil {
+		if r.o.bridgeSession(sub.PaneID) == nil {
 			return false
 		}
-		r.o.dropCodexSessions(func(s *codexSession) bool { return s.paneID == sub.PaneID })
+		r.o.dropBridgeSessions(func(s *bridgeSession) bool { return s.paneID == sub.PaneID })
 		return true
 	})
 	return r.eachRuntime(subs, func(h *herdr.Client, local []herdr.Subscription) error {

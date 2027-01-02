@@ -362,7 +362,9 @@ the marker/hold/timeline rows and `task.switched`, resets task spend, and starts
 a fresh run with `Force` and a switch handoff. The handoff carries the
 conversation so far with the switch wording, the new run gets a
 `server.status.switchedStart` status line, and `run.starting` carries
-`switched`, `from` and `to`. Switching is a human gate and is refused while
+`switched`, `from` and `to`. Between Claude Code accounts the person can keep the
+session: its log is copied to the other account's folder and the new run resumes
+a copy of it (`task_switch_session.go`). Switching is a human gate and is refused while
 starting, admitted, moving, cleaning up or already switching. A new-run start
 failure returns `SwitchStartError` after the task has switched; old-run
 markers are suppressed while the switch is in flight.
@@ -1310,7 +1312,7 @@ the username or password.
   flowchart LR
     T[Run in a terminal] -- status line input --> F[run folder]
     F -- 20 s sweep --> S[(claude_run_usage)]
-    C[Agent chat] -- rate_limit_event --> S
+    C[Agent chat, run over structured messages] -- rate_limit_event --> S
     N[Run that reported nothing] -- "claude -p /usage, at rest" --> S
     S --> L[ClaudeUsageRows] --> Q[usage bar, queue, choice]
   ```
@@ -1649,9 +1651,9 @@ arrow on the two-option folder-trust dialog lands on "No, exit". The highlight
 must still be on the option one read after it arrived before Enter is pressed.
 Raw `POST .../keys` remains a fallback.
 
-None of this applies to a run with the transport `app-server` (Codex over
-structured messages): its dialog is built from the request Codex sent
-(`codex_dialog.go`), the answer is a reply to that request, and `keys` takes
+None of this applies to a run with a `transport` (Codex or Claude Code over
+structured messages): its dialog is built from the request the agent sent
+(`codex_dialog.go`, `claude_dialog.go`), the answer is a reply to that request, and `keys` takes
 only Esc, as an interrupt.
 
 Some questions are not reported: herdr reads Claude's startup question "Allow
@@ -2743,7 +2745,8 @@ Single-page React app, no SSR, served from `internal/api/dist`:
   podman, else docker, and treats Podman's `docker` shim as podman (the shim
   would exec a process named podman). Mounts are the workspace and the git
   common dir read/write at their own paths, that dir's `hooks` (created first)
-  and `config` read-only so nothing the agent writes runs in host git, and the
+  and `config` read-only (a first line only: `internal/gitguard` trusts neither,
+  as the mount of `config` drops off when the host's git replaces the file), and the
   container home (`[container] home`) at its own path as `$HOME`;
   `refuseStateExposure` refuses a tree holding the data dir, database or key.
   Every path inside the container is the host path, so `config.AgentReadHome`

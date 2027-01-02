@@ -232,6 +232,7 @@ interface SwitchSubscription {
   windows?: LimitWindow[];     // all of the plan's, from the latest reading, even when usage is unknown
   billing?: "api_key"|"extra_usage"; // work there costs money by use: on an API key, or past its reached limit where the project allows that
   not_allowed?: boolean;       // the project does not allow work billed to an API key
+  keeps_session?: boolean;     // a switch there can keep the agent's session (SwitchTaskInput.keep_session)
 }
 interface SwitchOptions {
   subscriptions: SwitchSubscription[];
@@ -270,6 +271,7 @@ interface SwitchTaskInput {
   agent_account?: string;      // claude only; ""/"default" = Default, named id = that account
   agent_model?: string;
   agent_effort?: string;
+  keep_session?: boolean;      // claude to claude only: the session goes on there, and all of it is shared with that account
 }
 
 interface TaskStats {
@@ -917,7 +919,7 @@ interface Run {
   agent_model?: string;
   agent_model_choice?: string;  // the family agent_model was resolved from ("claude-opus,newest"); absent for a task that names the model
   agent_session_id?: string; transcript_path?: string;
-  transport?: "app-server";     // Codex driven over structured messages: no terminal app, so POST /keys takes only esc; absent for the agent's terminal app
+  transport?: "app-server" | "stream-json"; // Codex or Claude Code driven over structured messages: no terminal app, so POST /keys takes only esc; absent for the agent's terminal app
   status: "starting"|"running"|"needs_input"|"ended";
   started_at: string; ended_at?: string; exit_reason?: string;
   last_activity_at: string;
@@ -7572,7 +7574,8 @@ gate (`403 human_gate` for an agent caller) and answers the new full
   for any other kind; `agent_model` and `agent_effort` are validated for the
   selected kind as at creation, and empty values leave them to the CLI's
   default. Violations are `400 invalid_input`. A kind not enabled in settings
-  is `400 invalid_input` too.
+  is `400 invalid_input` too, and so is `keep_session` unless the task runs on
+  Claude Code and stays on it.
 - A project policy that forbids the chosen kind or Claude account answers
   `409 project_agent_restricted`; a pause covering the project answers
   `409 paused`.
@@ -7615,6 +7618,17 @@ On success the switch:
   subscription and model), and the fresh run adds its full work on top. The
   task spend meter resets as before, while list rows, dashboard cards and
   profile stats keep the combined cost.
+
+With `keep_session: true` (`task.switched` then has it too) the new run is
+`resumed` instead: it goes on with a copy of the session under a new
+`agent_session_id`, its status line is `server.status.switchedKept`, and
+`run.starting` has no `handoff`. The agent is sent a short message to go on, not
+the brief. Claude Code can first ask the person whether the other account may
+have the session (`needs_input`); the message follows the answer. When the
+session cannot go on, a fresh run starts as above with the status line
+`server.status.sessionNotKept`. A log that could not be copied is on the
+timeline as `session.not_kept` `{error}`; a refused resume ends its run with
+`resume_failed`.
 
 Choosing the task's current subscription is allowed and starts a fresh session
 on it. If the new run fails to start after the switch is persisted, the

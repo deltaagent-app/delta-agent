@@ -279,6 +279,23 @@ func (s *Store) SetRunPromptDeliveryID(ctx context.Context, id, marker string) e
 	return nil
 }
 
+// SetRunTransport records another route for a run that has not started its
+// agent yet. It is a narrow UPDATE, as SetRunWorktree is.
+func (s *Store) SetRunTransport(ctx context.Context, runID, transport string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE run SET transport = ? WHERE id = ?`, transport, runID)
+	if err != nil {
+		return wrapID("set run transport", runID, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return wrapID("set run transport", runID, err)
+	}
+	if n == 0 {
+		return wrapID("set run transport", runID, ErrNotFound)
+	}
+	return nil
+}
+
 // SetRunWorktree records the git worktree of a run. It is a narrow UPDATE so a
 // concurrent status/activity write is never rolled back when the worktree is
 // created after the run row.

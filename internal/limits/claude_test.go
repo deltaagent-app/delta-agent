@@ -43,6 +43,20 @@ func TestParseClaudeRateLimitEvent(t *testing.T) {
 	}
 }
 
+func TestParseClaudeRateLimit(t *testing.T) {
+	windows, ok := ParseClaudeRateLimit([]byte(`{"status":"rejected","unifiedWindows":{
+		"five_hour":{"status":"rejected","utilization":1,"resetsAt":1767400000},
+		"seven_day":{"status":"allowed","utilization":0.423,"resetsAt":1767900000},"later":{"utilization":0.5}}}`))
+	if !ok || len(windows) != 2 || windows[0].Percent != 100 || !windows[0].Limited || windows[1].Percent != 42.3 || windows[1].Limited {
+		t.Fatalf("windows = %+v, %v", windows, ok)
+	}
+	for _, raw := range []string{``, `null`, `{"status":"allowed"}`, `{"unifiedWindows":{"five_hour":{"resetsAt":1}}}`} {
+		if windows, ok := ParseClaudeRateLimit([]byte(raw)); ok {
+			t.Errorf("%s gave %+v", raw, windows)
+		}
+	}
+}
+
 func TestParseClaudeUsageReport(t *testing.T) {
 	stream := `{"type":"system","subtype":"init"}
 {"type":"assistant","usage_report":{"rate_limits":{"limits":[` +

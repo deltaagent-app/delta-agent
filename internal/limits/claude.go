@@ -12,11 +12,11 @@ import (
 // no session token read for one (docs/notes/claude-sign-in-policy.md, guarded
 // by TestNoDirectClaudeUsageRequests). Claude Code reports it in three ways,
 // which the orchestrator collects (claude_run_usage.go, claude_usage_ask.go,
-// thread_claude.go) and hands over as ClaudeAccount.Report:
+// claude_session.go, thread_claude.go) and hands over as ClaudeAccount.Report:
 //
 //   - the input of a session's status line command (ParseClaudeStatusLine),
 //   - the report of its own /usage command (ParseClaudeUsageReport),
-//   - the events of a --print stream (ParseClaudeRateLimitEvent).
+//   - the events of a --print stream (ParseClaudeRateLimitEvent, ParseClaudeRateLimit).
 
 // ClaudeReport is plan usage Claude Code reported for an account.
 type ClaudeReport struct {
@@ -132,20 +132,30 @@ func ParseClaudeStatusLine(raw []byte) (windows []Window, apiMS float64, ok bool
 // ParseClaudeRateLimitEvent reads a line of a --print stream that reports plan
 // usage: a rate_limit_event. ok is false for any other line.
 func ParseClaudeRateLimitEvent(line []byte) (windows []Window, ok bool) {
+	var in struct {
+		Type string          `json:"type"`
+		Info json.RawMessage `json:"rate_limit_info"`
+	}
+	if json.Unmarshal(line, &in) != nil || in.Type != "rate_limit_event" {
+		return nil, false
+	}
+	return ParseClaudeRateLimit(in.Info)
+}
+
+// ParseClaudeRateLimit reads the rate_limit_info of such an event. ok is false
+// without usage.
+func ParseClaudeRateLimit(raw []byte) (windows []Window, ok bool) {
 	type window struct {
 		Used     *float64 `json:"utilization"` // 0 to 1
 		ResetsAt float64  `json:"resetsAt"`
 	}
 	var in struct {
-		Type string `json:"type"`
-		Info struct {
-			Windows struct {
-				FiveHour *window `json:"five_hour"`
-				SevenDay *window `json:"seven_day"`
-			} `json:"unifiedWindows"`
-		} `json:"rate_limit_info"`
+		Windows struct {
+			FiveHour *window `json:"five_hour"`
+			SevenDay *window `json:"seven_day"`
+		} `json:"unifiedWindows"`
 	}
-	if json.Unmarshal(line, &in) != nil || in.Type != "rate_limit_event" {
+	if json.Unmarshal(raw, &in) != nil {
 		return nil, false
 	}
 	add := func(key, label string, w *window) {
@@ -153,8 +163,8 @@ func ParseClaudeRateLimitEvent(line []byte) (windows []Window, ok bool) {
 			windows = append(windows, claudeWindow(key, label, *w.Used*100, secondsTime(int64(w.ResetsAt))))
 		}
 	}
-	add("session", "5-hour", in.Info.Windows.FiveHour)
-	add("weekly", "Weekly", in.Info.Windows.SevenDay)
+	add("session", "5-hour", in.Windows.FiveHour)
+	add("weekly", "Weekly", in.Windows.SevenDay)
 	return windows, len(windows) > 0
 }
 

@@ -41,6 +41,9 @@ type SwitchSubscription struct {
 	// it. NotAllowed: the project does not allow work billed by API key.
 	Billing    string `json:"billing,omitempty"`
 	NotAllowed bool   `json:"not_allowed,omitempty"`
+	// KeepsSession: a switch there can keep the agent's session
+	// (SwitchTaskInput.KeepSession).
+	KeepsSession bool `json:"keeps_session,omitempty"`
 }
 
 // SwitchOptions is the payload of GET /api/tasks/{id}/switch-options.
@@ -61,6 +64,11 @@ type SwitchTaskInput struct {
 	AgentAccount string `json:"agent_account"`
 	AgentModel   string `json:"agent_model"`
 	AgentEffort  string `json:"agent_effort"`
+	// KeepSession lets the agent's session go on under the other account,
+	// which shares all of it with that account, the files the agent read
+	// included. Unset starts a new session with the conversation as its
+	// brief, and so does a session that cannot go on.
+	KeepSession bool `json:"keep_session"`
 	// still refuses a switch of a task that is no longer as it was shown. It is
 	// asked once nothing else can start, move or switch the task, and before
 	// anything stops.
@@ -124,6 +132,11 @@ func (o *Orchestrator) TaskSwitchOptionsAs(ctx context.Context, c Caller, taskID
 		}
 	}
 	curKind, curAccount := usageAccount(*task)
+	runs, err := o.st.ListRuns(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	keeps := o.canKeepSession(*task, runs)
 	out := &SwitchOptions{Subscriptions: []SwitchSubscription{}}
 	for _, kind := range config.BuiltinAgentKinds() {
 		if !o.conf().AllowedAgent(kind) {
@@ -164,6 +177,7 @@ func (o *Orchestrator) TaskSwitchOptionsAs(ctx context.Context, c Caller, taskID
 				}
 				sub := o.switchSubscription(snap, now, kind, kindLabel, account, acct.Label, mdl)
 				sub.Current = kind == curKind && account == curAccount
+				sub.KeepsSession = keeps
 				costs(&sub, mdl)
 				out.Subscriptions = append(out.Subscriptions, sub)
 			}
@@ -181,9 +195,9 @@ func (o *Orchestrator) TaskSwitchOptionsAs(ctx context.Context, c Caller, taskID
 		costs(&sub, mdl)
 		out.Subscriptions = append(out.Subscriptions, sub)
 	}
-	run, err := o.st.LatestRun(ctx, taskID)
-	if err != nil {
-		return nil, err
+	var run *model.Run
+	if len(runs) > 0 {
+		run = &runs[len(runs)-1]
 	}
 	if out.LimitStop = o.limitStop(ctx, *task, run); out.LimitStop != nil {
 		if err := o.recommendSwitch(ctx, c, *task, run, out.LimitStop, out); err != nil {
@@ -390,6 +404,9 @@ func (o *Orchestrator) SwitchTaskAs(ctx context.Context, c Caller, taskID string
 	if hold := switchPolicyHold(policy, kind, canonicalAccount, now); hold != nil {
 		return nil, &ProjectCostError{Hold: *hold}
 	}
+	if in.KeepSession && (kind != task.AgentKind || kind != transcript.AgentClaude) {
+		return nil, fmt.Errorf("%w: keep_session is only for a switch between two Claude Code accounts", ErrInvalid)
+	}
 	if err := o.pauseRefusal(ctx, task.ProjectID); err != nil {
 		return nil, err
 	}
@@ -574,13 +591,31 @@ func (o *Orchestrator) SwitchTaskAs(ctx context.Context, c Caller, taskID string
 	if modelcatalog.IsFamily(mdl) {
 		payload["to_model_choice"] = mdl
 	}
+	if in.KeepSession {
+		payload["keep_session"] = true
+	}
 	o.timeline(ctx, taskID, "", "task.switched", payload)
 	o.publish(events.TaskUpdated, taskID, "", 0)
 	// A person switching gives the task one more task limit, as a retry does.
 	o.resetTaskSpend(ctx, taskID)
 
+	// The session is where the agent works, so whatever keeps it from going on
+	// costs the person no switch: a new one starts.
+	keep := in.KeepSession && o.canKeepSession(*cur, runs)
+	if keep {
+		to := *cur
+		to.AgentAccount, to.AgentConfigDir, to.AgentModel = storedAccount, configDir, mdl
+		if err := o.shareClaudeSession(ctx, *cur, to, runs[len(runs)-1].AgentSessionID); err != nil {
+			o.log.Warn("switch: keep the session", "task", taskID, "err", err)
+			o.timeline(ctx, taskID, "", "session.not_kept", map[string]any{"error": err.Error()})
+			keep = false
+		}
+	}
+
 	view, err := o.startTask(ctx, taskID, startOptions{
 		Force:       true,
+		Resume:      keep,
+		keepSession: in.KeepSession,
 		Handoff:     handoff,
 		SwitchFrom:  fromLabel,
 		SwitchTo:    toLabel,

@@ -30,7 +30,8 @@ import (
 // sweep reads the file and keeps the newest reading per machine and sign-in in
 // the store; ClaudeUsageRows shows it. It costs no model call and no request.
 //
-// Agent chat reports from its reply's stream (chatUsageTap), and a run whose
+// Agent chat reports from its reply's stream (chatUsageTap), a run over
+// structured messages from its events (claudeBridged.noted), and a run whose
 // status line says nothing has Claude Code asked once it rests
 // (claude_usage_ask.go).
 //
@@ -239,6 +240,17 @@ func (o *Orchestrator) collectClaudeRunUsage(ctx context.Context, h *host, dir s
 		o.runUsage.mu.Unlock()
 		return
 	}
+}
+
+// claudeRunReported notes that a run without a status line gave a reading, so
+// Claude Code is not asked for it (claude_usage_ask.go).
+func (o *Orchestrator) claudeRunReported(runID string) {
+	o.runUsage.mu.Lock()
+	defer o.runUsage.mu.Unlock()
+	if o.runUsage.runs == nil {
+		o.runUsage.runs = map[string]claudeRunUsageSeen{}
+	}
+	o.runUsage.runs[runID] = claudeRunUsageSeen{reported: true}
 }
 
 // saveClaudeUsage stores what Claude Code reported on h for account: with the
