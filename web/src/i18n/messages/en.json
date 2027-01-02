@@ -24409,7 +24409,7 @@
     "defaultMessage": "Name"
   },
   "runners.intro": {
-    "defaultMessage": "A runner is another machine, such as a workstation or a GPU box, that runs agents for this Delta Agent server. It runs <code>delta-agent runner</code>, connects out to this server with its own token, and keeps its own terminal host, worktrees and agent logs. Choose a runner for a project, or for one task when you start it; the board, conversation, approvals and diffs work as they do here. Merging, pull requests, checks, containers and the files pane stay on this machine for now.",
+    "defaultMessage": "A runner is another machine, such as a workstation or a GPU box, that runs agents for this Delta Agent server. It runs <code>delta-agent runner</code>, connects out to this server with its own token, and keeps its own terminal host, worktrees and agent logs. Choose a runner for a project, or for one task when you start it; the board, conversation, approvals and diffs work as they do here. So do merging, pull requests, checks, containers and the files pane.",
     "description": "delta-agent runner is a command; keep it as it is."
   },
   "runners.new": {

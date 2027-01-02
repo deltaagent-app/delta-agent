@@ -119,8 +119,9 @@ Settings › Runners names the engine, or the reason the sandbox cannot start
 there, and Settings › Health lists it too. Delta Agent asks again at every start
 and refuses a task the runner cannot isolate before anything is made there. A
 pool passes over such a runner. The task never runs without the sandbox, and
-never on the server instead. A runner from before this
-report is refused as well: update it. `delta-agent doctor` on the command line
+never on the server instead. A runner from before the
+sandbox is refused: update it. One that has the sandbox but cannot report yet
+fails the start while it makes the container. `delta-agent doctor` on the command line
 reports on this machine only.
 
 A runner started from an older Delta Agent refuses what it cannot do with a

@@ -92,6 +92,29 @@ func TestStartOnARunnerThatCannotIsolate(t *testing.T) {
 	}
 }
 
+// A runner that cannot switch Antigravity CLI's web search off is refused
+// before anything is staged, in the two modes that need it.
+func TestRunnerWithoutSearchSwitchIsRefusedFirst(t *testing.T) {
+	o, _, _ := newPhase3Test(t, func(c *config.Config) { c.Container.Enabled = true })
+	fm, _ := reportingRunner(t, o, "rnr_search", reports(runnerapi.SandboxReport{Engine: "docker"}), sandboxRunnerFeatures...)
+	ctx := context.Background()
+	p, err := o.st.CreateProject(ctx, model.Project{Name: "remote", Path: t.TempDir(), RunnerID: fm.id})
+	if err == nil {
+		err = o.st.SetProjectSandbox(ctx, p.ID, true)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	for mode, refused := range map[model.PermissionMode]bool{model.PermissionReadOnly: true, model.PermissionSandbox: true, model.PermissionAsk: false, model.PermissionFull: false} {
+		for _, kind := range []string{"agy", "claude"} {
+			err := o.refuseRunnerStart(ctx, model.Task{ID: "tsk_s", ProjectID: p.ID, RunnerID: fm.id, AgentKind: kind, PermissionMode: mode})
+			if got := errors.Is(err, errSandboxSearchOldRunner); got != (refused && kind == "agy") {
+				t.Errorf("%s in %s: %v", kind, mode, err)
+			}
+		}
+	}
+}
+
 // What the app shows follows the last report, and is asked for once while it
 // is fresh.
 func TestRunnerSandboxView(t *testing.T) {
