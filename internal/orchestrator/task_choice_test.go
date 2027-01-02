@@ -274,8 +274,8 @@ func TestChoiceOnARunner(t *testing.T) {
 	repo := home + "/repo"
 	r := mustRunner(t, o.st, "box", 2)
 	api := &fakeRunnerAPI{folders: map[string]bool{repo: true}}
-	api.setUsage(claudeUsage("default", sessionAt(100)), claudeUsage(work, sessionAt(60)))
 	connectFakeRunnerAPI(t, o, r.ID, home, api)
+	setRunnerClaudeUsage(t, o, r.ID, claudeUsage("default", sessionAt(100)), claudeUsage(work, sessionAt(60)))
 	in := chooseInput(project, model.DifficultyHard)
 	in.RunnerID, in.RepoPath = &r.ID, repo
 	in.Choose.Named.Model = "claude-opus"

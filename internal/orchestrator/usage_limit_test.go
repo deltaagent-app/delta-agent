@@ -255,7 +255,7 @@ func TestUsageLimitLazySnapshotMarking(t *testing.T) {
 			t.Fatalf("task %s wrote %d usage_limited events", id, got)
 		}
 	}
-	stale := claudeUsage("default", fullWindow(resets))
+	stale := claudeUsage("default", limits.Window{Key: "session", Percent: 95, ResetsAt: &resets})
 	old := now.Add(-time.Hour)
 	stale.UpdatedAt = &old
 	markWithout("tsk_snap_stale", stale)

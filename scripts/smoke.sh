@@ -42,6 +42,12 @@
 #   The run must say so, and after the reply the server is restarted: the same
 #   agent must then answer a follow-up.
 #
+#   SMOKE_CLAUDE_STREAM_JSON=1 turns on agents.claude_stream_json and implies
+#   SMOKE_RESUME=1. Claude does not know the throwaway folder, so the first
+#   run must use the terminal app, where the script says it trusts the folder.
+#   The resumed run must then go on in the same conversation over structured
+#   messages, and its agent must outlive a restart of the server.
+#
 #   basic    (default) the brief asks for "OK"; the agent's reply must say it.
 #   confined the brief has the agent run one shell command that writes a file
 #            in its workspace, then tries to write into $HOME and to reach the
@@ -160,6 +166,9 @@ CONTAINER_HOME="${SMOKE_CONTAINER_HOME:-}"
 CONTAINER_RUNTIME="${SMOKE_CONTAINER_RUNTIME:-}"
 RESUME="${SMOKE_RESUME:-}"
 APP_SERVER="${SMOKE_CODEX_APP_SERVER:-}"
+STREAM_JSON="${SMOKE_CLAUDE_STREAM_JSON:-}"
+[[ -z "${STREAM_JSON}" || "${AGENT}" == "claude" ]] || fail "SMOKE_CLAUDE_STREAM_JSON needs claude, not ${AGENT}"
+[[ -z "${STREAM_JSON}" ]] || RESUME=1
 [[ -z "${APP_SERVER}" || "${AGENT}" == "codex" ]] || fail "SMOKE_CODEX_APP_SERVER needs codex, not ${AGENT}"
 case "${CONTAINER_RUNTIME}" in
   ""|docker|podman) ;;
@@ -258,6 +267,7 @@ protocol = 22
 default = "${AGENT}"
 allowed = ["claude", "codex", "opencode", "agy"]
 codex_app_server = $([[ -n "${APP_SERVER}" ]] && echo true || echo false)
+claude_stream_json = $([[ -n "${STREAM_JSON}" ]] && echo true || echo false)
 
 [runtime]
 backend = "${BACKEND}"
@@ -494,6 +504,33 @@ stop_task() {
   fail "the task's container is still there 45 s after stop: ${left}"
 }
 
+# restart_under_agent TRANSPORT: the run uses that structured route, and its
+# agent answers a follow-up after a restart of the server.
+restart_under_agent() {
+  say "restarting the server under the live agent"
+  RUN_ID=$(python3 -c '
+import json, sys
+r = json.load(sys.stdin).get("run") or {}
+print(r.get("id", ""))
+sys.exit(0 if r.get("transport") == sys.argv[1] else 1)
+' "$1" <<<"${TASK}") || fail "the run does not use $1"
+  kill "${SERVER_PID}"; wait "${SERVER_PID}" || true
+  start_server
+  LAST_SEQ=$(curl -fsS "${BASE}/api/tasks/${TASK_ID}/conversation?limit=1000" \
+    | python3 -c 'import json,sys; print(max([m["seq"] for m in json.load(sys.stdin)["messages"]] or [0]))')
+  python3 -c 'import json; print(json.dumps({"text": "Repeat your previous reply exactly, and nothing else."}))' \
+    | curl -fsS -o /dev/null -X POST "${BASE}/api/tasks/${TASK_ID}/messages" -H 'content-type: application/json' -d @-
+  wait_turn "${LAST_SEQ}"
+  need_reply "no reply to the follow-up after the restart"
+  reply_says "${EXPECT}" || fail "the reply after the restart does not say ${EXPECT}"
+  python3 -c '
+import json, sys
+r = json.load(sys.stdin).get("run") or {}
+print("run %s transport=%s" % (r.get("id"), r.get("transport")))
+sys.exit(0 if r.get("id") == sys.argv[1] else 1)
+' "${RUN_ID}" <<<"${TASK}" || fail "the restart started another run"
+}
+
 say "waiting for the turn to settle"
 wait_turn 0
 echo "status: ${STATUS}"
@@ -628,32 +665,15 @@ if c and c["calls"] > 0 and 0 < c["start_tokens"] <= c["peak_tokens"] and 0 <= c
   fi
 }
 check_context
-echo "ok"
-
-if [[ -n "${APP_SERVER}" ]]; then
-  say "restarting the server under the live agent"
-  RUN_ID=$(python3 -c '
-import json, sys
-r = json.load(sys.stdin).get("run") or {}
-print(r.get("id", ""))
-sys.exit(0 if r.get("transport") == "app-server" else 1)
-' <<<"${TASK}") || fail "the run does not use app-server"
-  kill "${SERVER_PID}"; wait "${SERVER_PID}" || true
-  start_server
-  LAST_SEQ=$(curl -fsS "${BASE}/api/tasks/${TASK_ID}/conversation?limit=1000" \
-    | python3 -c 'import json,sys; print(max([m["seq"] for m in json.load(sys.stdin)["messages"]] or [0]))')
-  python3 -c 'import json; print(json.dumps({"text": "Repeat your previous reply exactly, and nothing else."}))' \
-    | curl -fsS -o /dev/null -X POST "${BASE}/api/tasks/${TASK_ID}/messages" -H 'content-type: application/json' -d @-
-  wait_turn "${LAST_SEQ}"
-  need_reply "no reply to the follow-up after the restart"
-  reply_says "${EXPECT}" || fail "the reply after the restart does not say ${EXPECT}"
+if [[ -n "${STREAM_JSON}" ]]; then
   python3 -c '
 import json, sys
-r = json.load(sys.stdin).get("run") or {}
-print("run %s transport=%s" % (r.get("id"), r.get("transport")))
-sys.exit(0 if r.get("id") == sys.argv[1] else 1)
-' "${RUN_ID}" <<<"${TASK}" || fail "the restart started another run"
+sys.exit(1 if (json.load(sys.stdin).get("run") or {}).get("transport") else 0)
+' <<<"${TASK}" || fail "the first run left out the terminal app in a folder Claude was not told to trust"
 fi
+echo "ok"
+
+[[ -z "${APP_SERVER}" ]] || restart_under_agent app-server
 
 say "dashboard"
 curl -fsS "${BASE}/api/dashboard" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps({"counts":d["counts"],"active":len(d["active"]),"needs_input":len(d["needs_input"]),"herdr":d["herdr"]}, indent=1))'
@@ -708,6 +728,7 @@ sys.exit(0 if r.get("agent_session_id") == sys.argv[1] else 1)
   reply_says "${EXPECT}" || fail "the resumed agent's reply does not say ${EXPECT}: it lost the session"
 
   check_context
+  [[ -z "${STREAM_JSON}" ]] || restart_under_agent stream-json
 
   say "stopping task again"
   stop_task

@@ -22,16 +22,16 @@ type UsageSource interface {
 
 const (
 	// usageCacheTTL is how long the queue reuses one usage snapshot. The
-	// collector keeps its own, longer per-provider windows (Claude is read at
-	// most every five minutes); this keeps the 2 s queue tick from even
+	// collector keeps its own per-provider windows; this keeps the 2 s queue tick from even
 	// asking it more than once a minute.
 	usageCacheTTL = time.Minute
 	// usageReadTimeout bounds one snapshot read from the queue or a manual
 	// start. A read that times out fails open.
 	usageReadTimeout = 10 * time.Second
-	// usageStaleAfter is the oldest provider reading the queue trusts. An
-	// older one (a Claude account in 429 back-off, the Codex transcript
-	// fallback) never holds a task.
+	// usageStaleAfter is the oldest provider reading the queue trusts as
+	// current. An older one (a Claude account without a run since, the Codex
+	// transcript fallback) never holds a task, with one exception
+	// (trustedProvider).
 	usageStaleAfter = 15 * time.Minute
 )
 
@@ -170,13 +170,29 @@ func claudeAccountID(task model.Task) string {
 
 // trustedProvider finds the provider for kind/account and reports whether
 // its reading may hold a task: available and fresh. Anything else fails open.
+//
+// Claude's reading is as old as the account's last run in Delta Agent. Use
+// only grows until a window resets, so an older reading still proves one thing:
+// a window that was used up and has not reset yet. Such a reading is trusted
+// with those windows alone; what it says of the others is no longer known.
+// "Start anyway" covers a reset the person used in Claude since.
 func trustedProvider(snap limits.Snapshot, kind, account string, now time.Time) (limits.Provider, bool) {
 	for _, p := range snap.Providers {
 		if p.Kind != kind || p.Account != account {
 			continue
 		}
-		if p.Status != limits.StatusOK || p.UpdatedAt == nil || now.Sub(*p.UpdatedAt) > usageStaleAfter {
+		if p.Status != limits.StatusOK || p.UpdatedAt == nil {
 			return p, false
+		}
+		if now.Sub(*p.UpdatedAt) > usageStaleAfter {
+			if kind != limits.KindClaude {
+				return p, false
+			}
+			full := limits.StillFull(p.Windows, now)
+			if len(full) == 0 {
+				return p, false
+			}
+			p.Windows = full
 		}
 		return p, true
 	}

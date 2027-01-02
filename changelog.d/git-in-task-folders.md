@@ -12,6 +12,11 @@
   one of your files. That Git can now change files only in the repository and the
   task's folder. This needs Linux 5.19 or later; on macOS and older kernels Delta
   Agent looks for such links before each Git command instead.
+- **Your own Git beside a container.** A task now warns when its container can
+  write `.git/config` because Git on your machine replaced the file, and when the
+  repository's configuration got a setting that may run a program. Delta Agent
+  itself no longer replaces the file when it deletes a branch. See
+  [Git on your machine](docs/user/guides/container-isolation.md#git-on-your-machine).
 
 ### Changed
 

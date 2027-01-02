@@ -12,41 +12,14 @@ that is installed but not added is never read, and with no platform added the
 cluster is hidden.
 Click the cluster
 for every window, plan and scheduled reset time. The same view lists one-time
-resets reported by Claude and Codex, including their expiry when available.
-Select **Use reset** and confirm to redeem one and refresh that account's usage.
+resets reported by Codex, including their expiry when available. Select **Use
+reset** and confirm to redeem one and refresh that account's usage. Use a
+Claude reset in Claude: type `/usage` in Claude Code, or open **Settings >
+Usage** on claude.ai.
 
-A later version will read Claude's usage only from what Claude Code itself
-reports during a run, and leave Claude's resets to Claude. The text below
-describes this version.
-
-- **Claude** uses Claude Code's OAuth usage endpoint for the 5-hour and
-  weekly windows. A sign-in Delta Agent holds for the account (the token
-  from `claude setup-token` or an API key, see
-  [Sign-ins Delta Agent holds](sign-ins.md)) is authoritative: a stored token
-  is sent to Anthropic directly, even when the config directory has no
-  sign-in or another account's, and a stored API key shows no plan usage
-  (it uses no plan). A stored token that cannot be opened says so instead of
-  reading another sign-in. Anthropic does not let a token from
-  `claude setup-token` read plan usage (it can only run Claude): the row then
-  reads usage with Claude Code's own sign-in in the account's config
-  directory, but only when that directory is signed in to the organization
-  Anthropic names for the token, and it does not ask with the token again for
-  6 hours. Without such a sign-in the row says how to get one, or why the
-  directory's sign-in is not used (for example, the stored token belongs to
-  another account), until the account's next Claude Code run: every run on a
-  stored token reports the 5-hour and weekly usage Anthropic sends with each
-  answer, and the row shows the newest report when nothing more current can be
-  read. Those rows say so, and have no model limits or resets; use outside
-  Delta Agent shows after the next run. Without a stored sign-in, on macOS Delta Agent
-  asks the login Keychain for the selected account. If the item is missing,
-  it reads `.credentials.json` in that account's folder, as on Linux. If
-  macOS denies access, check Keychain permissions and refresh usage.
-  Additional Claude accounts added in Settings → Subscriptions are reported
-  in their own rows; several accounts can share one config directory, each
-  reporting the plan of its own stored token. An account added with a stored
-  sign-in only has no config directory: its stored token is used directly, a
-  stored API key shows no plan usage, and with no stored sign-in its row is
-  unavailable with a reason and never reads `~/.claude`.
+- **Claude** shows what Claude Code itself reported in the account's last run.
+  Delta Agent never asks Anthropic for it
+  ([Claude usage](#claude-usage) has the details).
 - **Codex** reads live account limits through the local Codex app server. It
   falls back to the last `token_count` reading in a recent rollout when the
   live read fails.
@@ -60,34 +33,36 @@ describes this version.
   wait on the right group.
 
 The snapshot is exposed as `GET /api/limits`. Codex, OpenCode and Antigravity
-CLI are re-read every minute. Anthropic rate limits its usage endpoint, so
-every Claude account is asked at most every 5 minutes. After a 429 an account
-backs off for 10 minutes, then longer, up to an hour or the server's
-`Retry-After`. It keeps
-showing its last reading, with a note, until a read succeeds. **Refresh**
-re-reads everything but never asks a Claude account twice within 30 seconds or
-during a back-off. Claude reset support depends on the account and the
-installed Claude Code version.
-Claude Code's access token lasts about 8 hours. When an idle account's token
-has expired but its refresh token has not, Delta Agent runs
-`claude auth status` with that account's `CLAUDE_CONFIG_DIR` (at most once per
-15 minutes per account); Claude Code refreshes the sign-in itself, and Delta Agent
-never writes the credential. If that does not help, the row keeps its last
-reading with a note naming the config directory to open Claude Code with.
-This local refresh applies only to an account with a config directory and
-without a stored sign-in, or whose stored token cannot read usage: a stored
-token is used as it is, never refreshed from Claude Code's files, and
-Anthropic rejecting it gives a reason naming the stored token. Recent Claude
-Code versions may not refresh on `claude auth status`; an expired local
-sign-in then needs Claude Code opened in that directory, unless the account
-has a stored token, whose runs report usage themselves. To do that, Delta
-Agent sets the run's Claude Code status line to a command that saves the
-reading and then shows the status line you or the project configured. It
-reports nothing on Windows, when your settings turn off all hooks
-(`disableAllHooks`), and for OpenCode's Claude Agent runs. An account with no config directory is never
-refreshed locally and never reads `~/.claude`.
-A signed-out agent, an expired token or a stopped OpenCode service shows a
-one-line reason in its details.
+CLI are re-read every minute and with **Refresh**. A signed-out agent or a
+stopped OpenCode service shows a one-line reason in its details.
+
+### Claude usage
+
+Anthropic sends the account's 5-hour and weekly usage with each answer, and
+Claude Code passes it on. Delta Agent keeps the newest figures of each account:
+
+| The run | Where the figures come from |
+| --- | --- |
+| Claude Code in a terminal | Claude Code's status line. Delta Agent sets a command that saves the figures, then shows the status line you or the project configured |
+| A chat in Agent mode, or a task over structured messages (`claude_stream_json`) | The reply itself |
+| A run that reported nothing: your settings turn hooks off (`disableAllHooks`), Windows, or OpenCode's Claude Agent | Claude Code's own `/usage`, asked once the run rests. It uses no model and no plan usage, and runs at most every 15 minutes for each account |
+
+What to know:
+
+- **A figure is as old as the account's last run.** Use outside Delta Agent
+  shows after the next run. An older figure says when it was made, and a window
+  that reset since shows 0%. Before the first run the row says that there is no
+  plan usage yet.
+- **There are two windows**, 5-hour and weekly. A weekly limit for one line of
+  models shows only when `/usage` was asked and that limit has been used.
+- **The account must be the same.** After you sign the account's folder in to
+  another Claude account, the old figures no longer show. An API key has no
+  plan, so no plan usage.
+- **A stored token from `claude setup-token`** may not ask for `/usage`. Its
+  runs report in the other two ways only, so in the last row of the table
+  such an account shows no usage.
+- **On a remote runner**, each run's figures count for the sign-in it used
+  there. Delta Agent sends no Claude sign-in to a runner to read usage.
 
 ### Limit-aware queue
 
@@ -108,7 +83,8 @@ timeline records one *held* and one *released* entry.
   its Gemini windows and its Claude and GPT models only on its third-party
   windows; a task without a model uses the CLI's configured default model.
 - A Claude plan can have a weekly limit for one line of models beside its
-  5-hour and weekly limits. When **Weekly · Opus** is full, only Opus tasks
+  5-hour and weekly limits, which Delta Agent does not always
+  [see](#claude-usage). When it knows that **Weekly · Opus** is full, only Opus tasks
   wait; Sonnet and Haiku tasks still start. A full 5-hour or weekly limit
   holds every Claude task, and a task without a model, or on a model Delta
   Agent does not know, waits for any full limit. The task page names the
@@ -116,7 +92,11 @@ timeline records one *held* and one *released* entry.
 - Usage is read through a one-minute cache, and only while a task is waiting
   to start.
 - Unknown, unavailable or stale usage (older than 15 minutes) never holds a
-  task.
+  task. One thing an older Claude figure still proves: a window that was at
+  100% stays used up until it resets, so it holds tasks until then. While it
+  does, Delta Agent has Claude Code checked every 15 minutes, so a reset you
+  used in Claude frees the tasks; **Start anyway** does so at once. With a
+  stored token only **Start anyway** does.
 - **Extra usage.** To keep a project working past a plan's limits on paid
   credits, go to **All projects → Project cost controls**, pick the project and
   tick the plan (such as OpenCode Go) under **Use extra usage**. Its tasks on
@@ -159,6 +139,8 @@ timeline records one *held* and one *released* entry.
   stops the current run, keeps the checkout, records `task.usage_limited`
   cleared and `task.switched` on the timeline, resets the task's spend limit,
   and starts a new agent session whose brief carries the conversation so far.
+  Between accounts of Claude Code you can [keep the
+  session](#keep-the-session-on-another-claude-code-account) instead.
   Only a person can switch; a task in `done`, `starting`, being admitted, moved
   or switched is refused (`409`). The queue no longer switches accounts
   automatically, and the old **Switch account when out of usage** option and
@@ -201,6 +183,30 @@ timeline records one *held* and one *released* entry.
   mismatch warning is skipped (the log is still read from where it is).
   `delta-agent doctor` notes when `claude` is a shell function or alias.
 
+### Keep the session on another Claude Code account
+
+When you switch a task from one Claude Code account to another, **Switch
+subscription…** asks what happens to the session:
+
+| Choice | What the agent knows afterwards |
+| --- | --- |
+| **Keep the session** | Everything it read, ran and said. It picks the work up where it stopped |
+| **Start a new session** | A brief with the conversation so far; a long one is shortened |
+
+Before you keep it:
+
+- **It is shared.** Everything in the session, also what the agent read from files,
+  goes to the other account. Who manages that account may be able to read it.
+- **Claude Code can ask you to confirm.** The task then waits for you with "This
+  session belongs to another account". Choose **Copy to … and continue**, then
+  **Continue**. If you would rather not, choose **Exit Claude Code**; **Retry** then
+  starts a new session.
+- **Background work ends.** Commands and subagents that still ran stop, as with any
+  switch. The agent is told to check where the work stands.
+
+When the session cannot go on, a new one starts by itself and the conversation says
+so. Other agents, and a switch to another agent, always start a new session.
+
 ## Subscriptions and models you prefer or block
 
 Under **Settings → Subscriptions → Your order and blocks** you say which
@@ -208,7 +214,8 @@ subscriptions and model families you like best, in order, and which must never b
 work. The settings are yours alone: other people in a project keep their own.
 
 Each subscription shows how much of it is used. **Usage unknown** means there
-is no reading, or only an old one: it says nothing about what is left.
+is no reading, or only an old one: it says nothing about what is left, unless
+the limit was used up and has not reset yet.
 
 **Settings for** picks what you are setting:
 

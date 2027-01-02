@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Folder is the name of a store's folder in a data directory.
@@ -63,6 +64,7 @@ type shared struct {
 type record struct {
 	Workspace *workspace `json:"workspace,omitempty"`
 	Shared    *shared    `json:"shared,omitempty"`
+	Mounted   *mounted   `json:"mounted,omitempty"`
 }
 
 // records holds every open store's records. The values are never changed in
@@ -113,6 +115,8 @@ func Open(dir string) (*Store, error) {
 		case rec.Shared != nil:
 			rec.Shared.store = dir
 			replaced = append(replaced, rec.Shared)
+		case rec.Mounted != nil && time.Since(rec.Mounted.At) < mountedFor:
+			// Read when the run is looked at (watch.go).
 		default:
 			_ = os.Remove(path)
 		}
@@ -251,7 +255,8 @@ type Repo struct {
 	// a container, in order, on top of the workspace and CommonDir. They are
 	// for the Git a person runs there. Nothing here relies on them: the mount
 	// of a file drops off when the host replaces the file, as git config does,
-	// and the container can then write it.
+	// and the container can then write it. Look notices that; only the engine
+	// could mount the file again, in a new container.
 	Mounts []Mount
 }
 

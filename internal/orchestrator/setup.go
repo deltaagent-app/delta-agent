@@ -181,13 +181,13 @@ func (o *Orchestrator) SetupStatus(ctx context.Context, refresh bool) SetupStatu
 	probes, at := o.setupAgentProbes(ctx, *cfg, refresh)
 	wg.Wait()
 	out.CheckedAt = at
-	held := o.HeldClaudeLogins()
+	held := o.heldClaudeMethods(ctx)
 	for _, kind := range config.BuiltinAgentKinds() {
 		a := o.setupAgent(*cfg, kind, probes[kind])
 		// A sign-in Delta Agent holds for the default account signs its runs in
 		// wherever they run, whatever the runtime's own files say.
-		if login, ok := held[DefaultClaudeAccountID]; kind == transcript.AgentClaude && ok && login.Method != "" {
-			a.SignIn = heldSignIn(login.Method)
+		if method := held[DefaultClaudeAccountID]; kind == transcript.AgentClaude && method != "" {
+			a.SignIn = heldSignIn(method)
 		}
 		out.Agents = append(out.Agents, a)
 	}

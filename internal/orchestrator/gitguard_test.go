@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"deltaagent.app/delta-agent/internal/confine"
 	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/container/containertest"
+	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/worktree"
 )
@@ -159,8 +161,25 @@ func TestLiveConfigAfterHostChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	gitIn("config", "branch.gone.description", "x")
+	o.noteGitMounts(ctx, o.localHost(), model.Run{ID: "run_cc"}, repo)
 	marker := filepath.Join(repo, "ran")
-	containertest.Start(t, repo, mounts).TakeConfig(filepath.Join(repo, ".git", "config"), marker, func() {
+	box := containertest.Start(t, repo, mounts)
+	// Delta Agent's own change leaves the mount: TakeConfig fails otherwise.
+	if err := gitguard.DropBranchConfig(ctx, repo, "gone"); err != nil || gitIn("config", "--default", "", "branch.gone.description") != "" {
+		t.Fatalf("drop a branch's settings: %v", err)
+	}
+	if l, err := o.guard.Look(ctx, "run_cc", repo); err != nil || len(l.Replaced) != 0 {
+		t.Errorf("look before the host's git replaced config = %+v, %v", l, err)
+	}
+	defer func() {
+		l, err := o.guard.Look(ctx, "run_cc", repo)
+		if err != nil || len(l.Replaced) != 1 || !slices.Contains(l.Programs, "core.fsmonitor") {
+			t.Errorf("look afterwards = %+v, %v", l, err)
+		}
+		noneRan(t, marker)
+	}()
+	box.TakeConfig(filepath.Join(repo, ".git", "config"), marker, func() {
 		gitIn("config", "user.name", "Someone")
 	})
 	for _, next := range []func(){

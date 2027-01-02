@@ -1,4 +1,4 @@
-package codexbridge
+package agentbridge
 
 import (
 	"errors"

@@ -288,6 +288,13 @@ func (o *Orchestrator) claudeChat(ctx context.Context, step chatStep, history []
 	if err != nil {
 		return err
 	}
-	err = read(j.stdout, mask)
+	usage := &chatUsageTap{}
+	account := firstNonEmpty(run.account.ID, DefaultClaudeAccountID)
+	held := o.heldClaudeMethods(ctx)[account] != ""
+	started := time.Now()
+	err = read(io.TeeReader(j.stdout, usage), mask)
+	if len(usage.windows) > 0 {
+		o.saveClaudeUsage(context.WithoutCancel(ctx), o.localHost(), account, held, started, time.Now(), usage.windows)
+	}
 	return j.end(err, false, errors.Is(err, transcript.ErrClaudeNoInit), mask)
 }

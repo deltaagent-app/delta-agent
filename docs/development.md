@@ -338,6 +338,7 @@ scripts/smoke.sh claude imports                   # Claude's external-imports qu
 SMOKE_BACKEND=direct scripts/smoke.sh claude      # the same on the built-in terminal host
 SMOKE_MODEL=opencode-go/deepseek-v4.1-flash scripts/smoke.sh opencode  # pin the agent's model
 SMOKE_CODEX_APP_SERVER=1 SMOKE_RESUME=1 scripts/smoke.sh codex  # Codex over structured messages, with a server restart under the live agent
+SMOKE_CLAUDE_STREAM_JSON=1 scripts/smoke.sh claude  # Claude Code: first the terminal app (folder trust), then resumed over structured messages, with a server restart
 scripts/smoke.sh claude confined                  # Sandboxed: workspace write only, no network
 SMOKE_CONTAINER_HOME=~/agent-home scripts/smoke.sh codex confined  # the same in a container; agent signed in there
 SMOKE_CONTAINER_HOME=~/agent-home SMOKE_CONTAINER_RUNTIME=podman SMOKE_RESUME=1 scripts/smoke.sh claude  # + stop, container removed, retry resumes, follow-up reply

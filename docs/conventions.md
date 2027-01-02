@@ -72,7 +72,8 @@ These decide feature questions, not just visual ones:
 - `Close` must be safe more than once and must unblock waiters.
 - Queue admission reads plan usage only through the `UsageSource` interface
   and its TTL cache (`usage.go`), never per tick and never under `o.mu`. Usage
-  that is unknown, unavailable or stale must not hold a task (fail open). A
+  that is unknown, unavailable or stale must not hold a task (fail open); an old
+  Claude reading counts only for windows still used up (`trustedProvider`). A
   hold writes timeline rows only on a transition (held, released, account
   switched), never per pass. `queue_hold` lives only while the task is
   `queued`; store writes that change the status clear it.

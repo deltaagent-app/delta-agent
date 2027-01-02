@@ -865,6 +865,9 @@ type AgentsConfig struct {
 	// the screen. A pilot: unset means off. A run on a runner too old for
 	// it keeps the terminal app.
 	CodexAppServer bool `toml:"codex_app_server"`
+	// ClaudeStreamJSON drives Claude Code tasks over the stream-json messages
+	// of `claude --print` instead of its terminal app.
+	ClaudeStreamJSON bool `toml:"claude_stream_json"`
 }
 
 // Compaction window bounds. Claude Code takes --autocompact from 100k tokens.
