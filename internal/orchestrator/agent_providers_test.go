@@ -377,7 +377,7 @@ func TestStartClaudeOnOpenCodeGo(t *testing.T) {
 		{Kind: "claude", Method: model.LoginOAuthToken, Value: heldClaudeToken},
 		{Kind: "opencode", Account: "opencode-go", Method: model.LoginAPIKey, Value: heldGoKey},
 	} {
-		if _, err := o.SetAgentLogin(ctx, in); err != nil {
+		if _, err := seedLogin(ctx, o, in); err != nil {
 			t.Fatal(err)
 		}
 	}

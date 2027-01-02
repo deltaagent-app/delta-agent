@@ -126,7 +126,7 @@ func TestClaudeSessionInTheSandbox(t *testing.T) {
 	ctx := context.Background()
 	c := newClaudeTest(t).codexTest
 	project, change := bridgeInSandbox(t, c, transcript.AgentClaude, fakeclaude.EnvLog, model.PermissionAsk)
-	if _, err := c.o.SetAgentLogin(ctx, AgentLoginInput{Kind: "claude", Method: model.LoginOAuthToken, Value: heldClaudeToken}); err != nil {
+	if _, err := c.o.SetAgentLogin(ctx, AgentLoginInput{Kind: "claude", Method: model.LoginAPIKey, Value: heldClaudeKey}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.st.GrantFolderTrust(ctx, project.ID, transcript.AgentClaude, filepath.Clean(project.Path), time.Now()); err != nil {

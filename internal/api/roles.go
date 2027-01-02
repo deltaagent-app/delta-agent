@@ -100,6 +100,7 @@ var adminRoutes = []struct{ method, pattern string }{
 	{http.MethodDelete, "/api/runners/*"},
 	{http.MethodPost, "/api/runners/*/token"},
 	{http.MethodPost, "/api/claude/accounts"},
+	{http.MethodPut, "/api/claude/accounts/*/folder"},
 	{http.MethodDelete, "/api/claude/accounts/*"},
 	{http.MethodPut, "/api/agent-accounts"},
 	{http.MethodPut, "/api/agent-billing"},
@@ -134,6 +135,8 @@ var selfRoutes = []struct{ method, pattern string }{
 	{http.MethodPost, "/api/push/devices/*/test"},
 	{http.MethodPut, "/api/tasks/*/watch"},
 	{http.MethodDelete, "/api/tasks/*/watch"},
+	// What they have read in their notification tray.
+	{http.MethodPost, "/api/notifications/read"},
 }
 
 // routeIn reports whether method and the canonical path p match an entry.

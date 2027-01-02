@@ -93,7 +93,8 @@ evidence for each version.
 
 Other CLIs can be added as a
 [custom agent](docs/user/concepts/agents.md#custom-agent-kinds), with presets
-for Gemini CLI, Amp and Aider. Custom agents run through the terminal runtime.
+for Gemini CLI, Goose, GitHub Copilot CLI, Amp and Aider, or over the Agent
+Client Protocol. They are not tested with specific versions.
 
 ## Install
 

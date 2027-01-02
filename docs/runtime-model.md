@@ -102,11 +102,12 @@ keeps the short invariants; this is the full text they summarise.
   artifact workspace → task-scope wrapper + `workspace.create` → `agent.start`
   → deliver composed context + brief via `agent.prompt` → tail the native
   transcript (Claude, Codex, OpenCode and Antigravity CLI).
-- **Codex and Claude Code over structured messages** (pilots, `[agents]
-  codex_app_server` and `claude_stream_json`, off by default). A run's
+- **Agents over structured messages**: Codex and Claude Code (pilots, `[agents]
+  codex_app_server` and `claude_stream_json`, off by default), and a custom
+  agent with `protocol = "acp"`, which has no other route. A run's
   `transport` is fixed when its agent starts: empty is the terminal app,
-  `app-server` is `codex app-server` and `stream-json` is `claude --print`,
-  each behind a bridge (`internal/agentbridge`) in the run's pane. The pane
+  `app-server` is `codex app-server`, `stream-json` is `claude --print` and
+  `acp` is the Agent Client Protocol, each behind a bridge (`internal/agentbridge`) in the run's pane. The pane
   outlives the server, so a restarted server connects to the bridge's socket
   again (`<data dir>/bridge/<run id>.sock`) and finds the turn and an open
   request where they were. Resume starts a new bridge on the conversation, and
@@ -143,6 +144,14 @@ keeps the short invariants; this is the full text they summarise.
     (`claudeAsksFirstInSandbox`).
   - Imports in a CLAUDE.md from outside the folder that the person never
     approved are left out without a word; the terminal app would ask.
+  - ACP: the bridge keeps the log of the session
+    (`<data dir>/task-scope/<task>/acp/`), which is the run's transcript and
+    goes with the task. A resume uses `session/resume`, else `session/load`,
+    and what the latter replays is not logged again. Delta Agent offers the
+    agent no files and no terminal: either would act outside the run's
+    isolation. It answers `session/request_permission` only and refuses every
+    other request. What the agent asks about is its own configuration. A
+    runner without `acp-bridge-1` refuses the start.
   - No second client may use the session. Any client's `turn/start` can set the
     policy of the whole thread, so a terminal app attached with
     `codex resume --remote` could lift the run's limits unseen. The bridge is
@@ -561,7 +570,7 @@ keeps the short invariants; this is the full text they summarise.
     resumes; deleting the task, retention and the sweep at boot remove it. It
     holds no other agent's sign-in. Codex and Antigravity CLI sign in from a
     folder per agent (`agent-signins/<agent>/default`) that is mounted only for
-    that agent's tasks. Claude Code needs a sign-in Delta Agent holds, OpenCode a
+    that agent's tasks. Claude Code needs an API key Delta Agent holds, OpenCode a
     provider key it holds. A task without one, and a custom agent, have the home
     of their agent (`sandbox-homes/<agent>/home`), which only that agent's tasks
     see, and the recipe then says `shared: agent`. It stays when a task goes.
@@ -644,7 +653,16 @@ keeps the short invariants; this is the full text they summarise.
   (a VM engine, or a non-loopback `addr`) is refused (`refuseOpenListener`).
   `delta-agent container login` signs an agent in, and `delta-agent doctor`
   probes isolation, the gateway and the allowlist from inside a container.
-  A Claude account whose sign-in Delta Agent holds needs no container login.
+  A Claude account whose API key Delta Agent holds needs no container login.
+- **Claude Code's own sign-in.** An account signs in where its runs are: its
+  config directory on the host and on a runner, and in a container or as the
+  agent user the home's `~/.claude`, or for an added account its own
+  `<home>/.claude-accounts/<id>` once `delta-agent container login claude
+  --account` or `delta-agent agent-user login --account` made it
+  (`claude_home_accounts.go`). The folder's `projects` links to the home's, so
+  sessions stay resumable. Without that folder an added account uses the home's
+  sign-in, except when it has no config directory or its stored token was
+  removed: then the start fails and names the command.
 - **Claude plan usage** comes only from Claude Code: a run's status line
   (`claude_run_usage.go`), the stream of an Agent chat or of a run over
   structured messages (`claudeBridged.noted`), or Claude Code's own
@@ -657,25 +675,29 @@ keeps the short invariants; this is the full text they summarise.
   the identity in that home, and `/usage` is not asked for it.
   Use only rises within a window, so one older than 15 minutes counts only for
   windows that were used up and have not reset (`trustedProvider`).
-- **Held sign-ins.** Storing a `claude setup-token` token is decided to go
-  ([why](notes/claude-sign-in-policy.md)); build nothing new on it. Today Delta Agent can hold a Claude account's sign-in (the
-  `claude setup-token` token or an API key, sealed, write-only;
-  `agent_logins.go`) and give it to every run of that account in every
-  runtime, by name only: `CLAUDE_CODE_OAUTH_TOKEN`, or
-  `DELTA_AGENT_CLAUDE_API_KEY` printed by an `apiKeyHelper` merged into the
-  run's `--settings` (`withClaudeSettings`). It reaches the pane through
+- **Held sign-ins.** Delta Agent can hold an Anthropic API key for a Claude
+  account (sealed, write-only; `agent_logins.go`) and give it to every run of
+  that account in every runtime, by name only: `DELTA_AGENT_CLAUDE_API_KEY`
+  printed by an `apiKeyHelper` merged into the run's `--settings`
+  (`withClaudeSettings`). It reaches the pane through
   `workspace.create`'s env, the container through `DELTA_AGENT_AGENT_ENV`, the
   agent user through its keep list; `seedClaudeOnboarding` marks the run's
   `.claude.json` onboarded. A held sign-in that cannot be opened fails the
   start, never falls back to the runtime's own files, and every held value
-  is in the run's masker. Identity is checked against the account's config directory
-  (`claude_login_identity.go`); several accounts may share one directory
-  (migration 0090), and the identity check is skipped there because the
-  directory no longer names one account. An added account may have an empty
-  `config_dir`: it starts without `CLAUDE_CONFIG_DIR` (as Default does) and
-  only with its held sign-in, never reading `~/.claude`; without one the
-  start fails clearly, identity checking is skipped, and removing the account removes
-  the held sign-in so its existing tasks cannot start until switched. Codex, OpenCode and Antigravity CLI's own sign-in
+  is in the run's masker. An account with a held key has no plan usage. Several
+  accounts may share one directory (migration 0090). An added account may have
+  an empty `config_dir`: it starts without `CLAUDE_CONFIG_DIR` (as Default does)
+  and only with its held key, never reading `~/.claude`; without one the start
+  fails clearly. `SetClaudeAccountFolder` gives it a folder once, and its tasks
+  adopt that folder with their conversations at their next start
+  (`adoptClaudeFolder`).
+- **Stored setup tokens end.** No token from `claude setup-token` is taken
+  ([why](notes/claude-sign-in-policy.md)); build nothing new on them. One that an
+  older version stored serves its account's runs as `CLAUDE_CODE_OAUTH_TOKEN`
+  for 30 days after the first boot, then `claudeTokenPass` deletes it
+  (`claude_token_retirement.go`). Account and tasks stay. A runner gets it
+  only when it is marked `own_machine`.
+  Codex, OpenCode and Antigravity CLI's own sign-in
   stay per runtime; Delta Agent holds no Antigravity CLI credential. Its host
   sign-in is probed with `agy login --status` (for Settings sign-ins and
   doctor), while its container and agent-user sign-in is not checked
@@ -714,11 +736,10 @@ keeps the short invariants; this is the full text they summarise.
 - **Claude Agent.** An OpenCode task on a `claude-agent/<model>` model runs
   on a Claude account (`runsOnClaudeAccount`): OpenCode's Claude Agent
   provider starts the runtime's own Claude Code with the pane's environment,
-  so the run gets the account's `CLAUDE_CONFIG_DIR` and held token as a
-  Claude run does (`runClaudeAgentLogin`), and its plan holds and billing
-  are that account's (`planAccount`). A held API key cannot reach Claude
-  Code through Claude Agent, and an OpenCode with no Claude Agent connection
-  lists no such model, so either fails the start rather than run on another
+  so the run gets the account's `CLAUDE_CONFIG_DIR` as a Claude run does, and
+  a held API key as `ANTHROPIC_API_KEY` (`runClaudeAgentLogin`), and its plan holds and billing
+  are that account's (`planAccount`). An OpenCode with no Claude Agent
+  connection lists no such model, so the start fails rather than run on another
   sign-in. Tool calls stay OpenCode's: Claude Code calls only the tools
   OpenCode lends it, under the task's OpenCode permission rules.
 - **Lost agent server.** An OpenCode TUI whose `opencode serve` died shows
@@ -810,6 +831,19 @@ keeps the short invariants; this is the full text they summarise.
   `DropBranchConfig` and `InheritConfig` do by hand what `branch -D` and
   `worktree add` do besides their work. A program the person configured
   themselves still runs, whatever files of the work tree it goes on to run.
+  Git follows links to most of what it writes (a branch's log, the index,
+  `packed-refs`, the folders of `objects`, `info` and `lfs`), and the agent can
+  put one there at any time. So that git and all it starts can change files
+  only in the repository, its checkout, a folder that the command names and
+  `git-guard/tmp` (its `TMPDIR`): Landlock sees to it, set by
+  `internal/confine`, which starts this binary again to limit itself and become
+  git. The rest of `git-guard` is not among them, since a link could lead to the
+  checked configuration too. Credential helpers, ssh and GnuPG write in the home
+  folder: a process outside the limit runs those for git, by the names in the
+  audited settings. Without Landlock (macOS, Linux before 5.19) the Git folder is
+  searched for links that lead out of it before each command (`searchLinks`); an
+  agent that puts one there while git runs is not stopped there. Landlock does
+  not cover a file's mode, so `core.sharedRepository` is not passed on.
   A `.git` that is not the recorded one is refused wherever an agent could have
   put it there, also while a run or the server starts. Deleting the record
   named in the error accepts the folder as it is. Nowhere does git enter a

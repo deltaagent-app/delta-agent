@@ -18,7 +18,7 @@ func TestBuiltinSpecsAndPresetsValidate(t *testing.T) {
 			t.Errorf("builtin %q invalid: %v", s.Kind, err)
 		}
 	}
-	for _, name := range []string{"gemini", "amp", "aider"} {
+	for _, name := range []string{"gemini", "goose", "copilot", "amp", "aider"} {
 		_, ok := Preset(name)
 		if !ok {
 			t.Errorf("missing preset %q", name)

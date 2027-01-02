@@ -169,10 +169,7 @@ func TestOpenTranscriptSkipsMismatchWarningWithHeldLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.claudeLoginProbe = func(context.Context, string, string) (claudeTokenOwner, error) {
-		return claudeTokenOwner{AccountUUID: "rd-uuid"}, nil
-	}
-	if _, err := o.SetAgentLogin(ctx, AgentLoginInput{
+	if _, err := seedLogin(ctx, o, AgentLoginInput{
 		Kind: "claude", Account: acct.ID, Method: model.LoginOAuthToken, Value: heldClaudeWorkToken,
 	}); err != nil {
 		t.Fatal(err)
@@ -238,10 +235,7 @@ func TestWatchClaudeOwnerSkipsForeignOwnerWithHeldLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.claudeLoginProbe = func(context.Context, string, string) (claudeTokenOwner, error) {
-		return claudeTokenOwner{AccountUUID: "rd-uuid"}, nil
-	}
-	if _, err := o.SetAgentLogin(ctx, AgentLoginInput{
+	if _, err := seedLogin(ctx, o, AgentLoginInput{
 		Kind: "claude", Account: acct.ID, Method: model.LoginOAuthToken, Value: heldClaudeWorkToken,
 	}); err != nil {
 		t.Fatal(err)

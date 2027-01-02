@@ -56,7 +56,7 @@ func holdClaude(t *testing.T) func(*sandboxLaunch) {
 	return func(l *sandboxLaunch) {
 		t.Helper()
 		if _, err := l.o.SetAgentLogin(context.Background(), AgentLoginInput{
-			Kind: "claude", Method: model.LoginOAuthToken, Value: heldClaudeToken,
+			Kind: "claude", Method: model.LoginAPIKey, Value: heldClaudeKey,
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -526,5 +526,51 @@ func TestSandboxPersonalSwitch(t *testing.T) {
 	}
 	if l.run.Sandbox.Access(model.SandboxPersonal) != model.SandboxRead {
 		t.Errorf("recipe = %+v", l.run.Sandbox.Mounts)
+	}
+}
+
+// An added Claude account without a key runs in the sandbox on its own folder
+// in the home that Claude's tasks share, and never on another account's
+// sign-in there.
+func TestAddedClaudeAccountInTheSandbox(t *testing.T) {
+	for name, signedIn := range map[string]bool{"signed in": true, "only the default account is": false} {
+		t.Run(name, func(t *testing.T) {
+			var work model.ClaudeAccount
+			var dir string
+			l := launchPrepared(t, true, SandboxProjectInput{}, "claude", model.PermissionAsk, nil, func(l *sandboxLaunch, task *model.Task) {
+				work = addTestClaudeAccount(t, l.o, "Work")
+				task.AgentAccount, task.AgentConfigDir = work.ID, work.ConfigDir
+				if signedIn {
+					var err error
+					if dir, err = taskhome.MakeClaudeAccount(taskhome.AgentDir(l.dataDir, "claude"), work.ID); err != nil {
+						t.Fatal(err)
+					}
+					writeTestFile(t, filepath.Join(dir, ".credentials.json"), "{}")
+				}
+			})
+			if !signedIn {
+				if want := "container login claude --sandbox --account " + work.ID; l.task.Status != model.TaskFailed || !strings.Contains(l.task.Error, want) {
+					t.Fatalf("task = %s %q, want it to name %s", l.task.Status, l.task.Error, want)
+				}
+				return
+			}
+			if l.task.Status == model.TaskFailed {
+				t.Fatalf("start failed: %s", l.task.Error)
+			}
+			env := l.fake.workspaceEnvs()[0]
+			if env[claudeConfigDirEnvName] != dir {
+				t.Errorf("CLAUDE_CONFIG_DIR = %q, want %q", env[claudeConfigDirEnvName], dir)
+			}
+			if raw, err := os.ReadFile(filepath.Join(dir, claudeGlobalConfigName)); err != nil || !strings.Contains(string(raw), "hasCompletedOnboarding") {
+				t.Errorf("the first-run screens in its folder = %s, %v", raw, err)
+			}
+			h := l.o.localHost().forRun(l.run)
+			if got := l.o.claudeSettingsDirOn(context.Background(), h, work.ID, work.ConfigDir); got != dir {
+				t.Errorf("its settings are read in %s, want %s", got, dir)
+			}
+			if got := l.o.claudeRunReadDir(l.run, work.ConfigDir); got != filepath.Join(l.o.runHome(l.run), ".claude") {
+				t.Errorf("its conversations are read in %s", got)
+			}
+		})
 	}
 }

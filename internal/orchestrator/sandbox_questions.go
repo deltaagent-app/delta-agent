@@ -171,27 +171,38 @@ func (o *Orchestrator) createQuestion(ctx context.Context, task model.Task, q mo
 		return nil, errSandboxNotAsked
 	}
 	event := map[string]any{"question": stored.ID, "kind": string(stored.Kind)}
-	dialog := &model.Dialog{ID: stored.ID}
 	if aboutConnection(*stored) {
-		o.askedConnection(ctx, *stored, event, dialog)
+		o.askedConnection(ctx, *stored, event)
 	} else if stored.Kind == model.SandboxQuestionPush {
 		event["branch"], event["commit"] = stored.Branch, stored.Commit
-		dialog.Title, dialog.Context = "Push", stored.Branch
-		dialog.Question = "May this task push its branch?"
 		o.appendRunStatus(ctx, task.ID, stored.RunID, msgSandboxAskedPush, i18n.Args{"branch": stored.Branch, "commit": shortCommit(stored.Commit)})
 	} else {
 		event["host"], event["port"], event["private"] = stored.Host, stored.Port, stored.Private
-		dialog.Title, dialog.Context = "New host", hostPortOf(*stored)
-		dialog.Question = "May this task reach it?"
-		if stored.Private {
-			dialog.Question = "It is on a private network. May this task reach it?"
-		}
 		o.appendRunStatus(ctx, task.ID, stored.RunID, msgSandboxAskedHost, i18n.Args{"destination": hostPortOf(*stored)})
 	}
 	o.timeline(ctx, task.ID, stored.RunID, "sandbox.asked", event)
 	o.publish(events.TaskUpdated, task.ID, stored.RunID, 0)
-	o.notifyNewDialog(task.ID, stored.RunID, task.Title, dialog)
+	o.notifyNewDialog(task.ID, stored.RunID, task.Title, questionDialog(*stored))
 	return stored, nil
+}
+
+// questionDialog is q as notifications word it.
+func questionDialog(q model.SandboxQuestion) *model.Dialog {
+	d := &model.Dialog{ID: q.ID}
+	switch q.Kind {
+	case model.SandboxQuestionTool:
+		d.Title, d.Context, d.Question = "Tool", connectionQuestionSubject(q), "May this task call it?"
+	case model.SandboxQuestionConnection:
+		d.Title, d.Context, d.Question = "Connection", connectionQuestionSubject(q), "May this task use it?"
+	case model.SandboxQuestionPush:
+		d.Title, d.Context, d.Question = "Push", q.Branch, "May this task push its branch?"
+	default:
+		d.Title, d.Context, d.Question = "New host", hostPortOf(q), "May this task reach it?"
+		if q.Private {
+			d.Question = "It is on a private network. May this task reach it?"
+		}
+	}
+	return d
 }
 
 func hostPortOf(q model.SandboxQuestion) string {

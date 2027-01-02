@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	deltaagent "deltaagent.app/delta-agent"
+	"deltaagent.app/delta-agent/internal/orchestrator"
 )
 
 func TestAgentUserScriptArgs(t *testing.T) {
@@ -85,5 +86,15 @@ func TestAgentUserSudoArgs(t *testing.T) {
 	out, err := exec.Command(bash, args[2:]...).CombinedOutput()
 	if err == nil || string(out) != "unknown argument: --bogus\n" {
 		t.Errorf("bash = %v: %s", err, out)
+	}
+}
+
+func TestAgentUserLoginArgs(t *testing.T) {
+	if got := strings.Join(agentUserLoginArgs("runner", ""), " "); got != "-u runner -H -- /bin/sh -lc cd && exec claude" {
+		t.Errorf("default account: %q", got)
+	}
+	got := agentUserLoginArgs("runner", "cacct_1")
+	if len(got) != 9 || got[6] != orchestrator.ClaudeHomeLoginScript || got[8] != "cacct_1" {
+		t.Errorf("added account: %q", got)
 	}
 }

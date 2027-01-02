@@ -5458,6 +5458,14 @@
     "defaultMessage": "Every automatic turn uses your subscription or costs money, and can use up all that is left. A pause, a spend limit, a full plan and 5 turns in a row without anything new still stop it.",
     "description": "Agent mode: under the switch No limit while it is on: what it can use up and what still stops the agent."
   },
+  "agentLogins.action.folder": {
+    "defaultMessage": "Set its folder",
+    "description": "Link that opens the dialog to give a Claude account without a config directory one."
+  },
+  "agentLogins.action.folderFor": {
+    "defaultMessage": "Set the folder for {account}",
+    "description": "Accessible name of the Set its folder link. {account} is the account (Claude · Work)."
+  },
   "agentLogins.action.remove": {
     "defaultMessage": "Remove",
     "description": "Link that removes the sign-in Delta Agent holds for an account."
@@ -5465,6 +5473,14 @@
   "agentLogins.action.removeFor": {
     "defaultMessage": "Remove the sign-in Delta Agent holds for {account}",
     "description": "Accessible name of the Remove link. {account} is the account (Claude · Work)."
+  },
+  "agentLogins.action.removeToken": {
+    "defaultMessage": "Remove the token now",
+    "description": "Button under a stored Claude token that is no longer needed."
+  },
+  "agentLogins.action.removeTokenFor": {
+    "defaultMessage": "Remove the token now for {account}",
+    "description": "Accessible name of the Remove the token now link. {account} is the account (Claude · Work)."
   },
   "agentLogins.action.replace": {
     "defaultMessage": "Replace",
@@ -5483,7 +5499,7 @@
     "description": "Accessible name of the Store link. {account} is the account (Claude · Work)."
   },
   "agentLogins.configLessWarning": {
-    "defaultMessage": "This account has no config directory, so no run can start until you store a token or API key for it.",
+    "defaultMessage": "This account has no config directory, so no run can start until it has a folder that Claude Code is signed in to, or an API key.",
     "description": "Warning under a Claude account with no config directory and no stored sign-in."
   },
   "agentLogins.dialog.cancel": {
@@ -5509,9 +5525,6 @@
   "agentLogins.dialog.keyLabel": {
     "defaultMessage": "Anthropic API key",
     "description": "A kind of sign-in: a key from the Anthropic Console."
-  },
-  "agentLogins.dialog.method": {
-    "defaultMessage": "Kind of sign-in"
   },
   "agentLogins.dialog.mistralKeyDescription": {
     "defaultMessage": "Create an API key in Mistral Studio (console.mistral.ai, API keys) while signed in to the organization of your Mistral plan. Mistral counts OpenCode's use against the plan's monthly API allowance, then against pay-as-you-go credits if the plan allows them.",
@@ -5563,25 +5576,31 @@
     "defaultMessage": "Sign-in for {account}",
     "description": "Dialog title. {account} is the account (Claude · Work)."
   },
-  "agentLogins.dialog.tokenDescription": {
-    "defaultMessage": "Not recommended: a later version removes this option, because Anthropic's rules may not allow storing this token. Use an API key, or a config directory where Claude Code itself is signed in. Never use your own token for other people's tasks."
-  },
-  "agentLogins.dialog.tokenField": {
-    "defaultMessage": "Token"
-  },
-  "agentLogins.dialog.tokenLabel": {
-    "defaultMessage": "Token from claude setup-token (being removed)",
-    "description": "A kind of sign-in. claude setup-token is a command and stays as it is."
-  },
   "agentLogins.empty": {
     "defaultMessage": "Add a subscription above to see how its runs sign in."
   },
   "agentLogins.error.keyRequired": {
     "defaultMessage": "Paste the API key."
   },
-  "agentLogins.error.tokenRequired": {
-    "defaultMessage": "Paste the token claude setup-token printed.",
-    "description": "claude setup-token is a command and stays as it is."
+  "agentLogins.folder.description": {
+    "defaultMessage": "The account keeps its name and its tasks. They use this folder, with their conversations, when they start next.",
+    "description": "Dialog description: giving a Claude account without a config directory one."
+  },
+  "agentLogins.folder.required": {
+    "defaultMessage": "Enter the folder, for example ~/.claude-work.",
+    "description": "Validation error when no folder was entered."
+  },
+  "agentLogins.folder.save": {
+    "defaultMessage": "Set folder",
+    "description": "Button that gives a Claude account its config directory."
+  },
+  "agentLogins.folder.step": {
+    "defaultMessage": "First sign Claude Code in to a new folder: run {command} in a terminal on this machine, sign in to the account, then leave it with {exit}.",
+    "description": "Dialog text. {command} and {exit} are commands and stay as they are."
+  },
+  "agentLogins.folder.title": {
+    "defaultMessage": "Folder for {account}",
+    "description": "Dialog title. {account} is the account (Claude · Work)."
   },
   "agentLogins.loadError": {
     "defaultMessage": "Could not load the sign-ins."
@@ -5594,7 +5613,7 @@
     "description": "{agent} is the agent (Codex, OpenCode, Antigravity CLI)."
   },
   "agentLogins.note": {
-    "defaultMessage": "Delta Agent can hold a Claude account's sign-in and give it to every run of that account, whether it runs on this machine, in a container or as the agent user, so switching runtimes needs no new sign-in and the task's account applies everywhere. An account added without a config directory runs only this way. It can also hold a Mistral or Gemini API key for OpenCode, which every OpenCode run then uses for that provider's models, and an OpenCode Go API key, with which Claude Code and Codex run OpenCode Go's models once Other models is on. Without one, each runtime signs in on its own, and in a container every account shares the container home's sign-in."
+    "defaultMessage": "Claude Code signs in by itself, in each account's config directory. Delta Agent can also hold an Anthropic API key for a Claude account and give it to every run of that account, whether it runs on this machine, in a container or as the agent user, so switching runtimes needs no new sign-in. An account added without a config directory runs only this way. It can also hold a Mistral or Gemini API key for OpenCode, which every OpenCode run then uses for that provider's models, and an OpenCode Go API key, with which Claude Code and Codex run OpenCode Go's models once Other models is on. Without one, each runtime signs in on its own, and in a container an account without its own folder there shares the container home's sign-in."
   },
   "agentLogins.otherAgents.held": {
     "defaultMessage": "Claude Code and Codex tasks on a {provider} model run on this key, and on nothing else: never on a Claude account's or a ChatGPT sign-in. OpenCode keeps its own sign-in.",
@@ -5642,7 +5661,7 @@
     "description": "The runtime where agents run as the operator, under herdr or the built-in terminal host."
   },
   "agentLogins.source.configLess": {
-    "defaultMessage": "{runtime}: no config directory; runs need the sign-in Delta Agent holds",
+    "defaultMessage": "{runtime}: no config directory and no API key, so runs cannot start",
     "description": "Runtime line for a Claude account with no config directory and no held sign-in. {runtime} is the runtime name."
   },
   "agentLogins.source.files": {
@@ -5673,7 +5692,8 @@
     "defaultMessage": "API key held by Delta Agent"
   },
   "agentLogins.status.heldToken": {
-    "defaultMessage": "Token held by Delta Agent"
+    "defaultMessage": "Stored token, being removed",
+    "description": "Status tag for a Claude account that still runs on a stored token."
   },
   "agentLogins.status.none": {
     "defaultMessage": "Each runtime signs in on its own"
@@ -5685,6 +5705,10 @@
   "agentLogins.title": {
     "defaultMessage": "Sign-ins and API keys"
   },
+  "agentLogins.toast.folder": {
+    "defaultMessage": "Folder set for {account}",
+    "description": "{account} is the account (Claude · Work)."
+  },
   "agentLogins.toast.removed": {
     "defaultMessage": "Sign-in removed for {account}",
     "description": "{account} is the account (Claude · Work)."
@@ -5692,6 +5716,30 @@
   "agentLogins.toast.stored": {
     "defaultMessage": "Sign-in stored for {account}",
     "description": "{account} is the account (Claude · Work)."
+  },
+  "agentLogins.token.command": {
+    "defaultMessage": "Sign Claude Code in with {command} in a terminal on that machine, or store an API key.",
+    "description": "What to do about a stored or deleted Claude token. {command} is a command and stays as it is."
+  },
+  "agentLogins.token.ends": {
+    "defaultMessage": "Delta Agent deletes this token on {date}, because Anthropic's rules may not allow storing it. The account and its tasks stay.",
+    "description": "Notice under a Claude account that runs on a stored token. {date} is a date."
+  },
+  "agentLogins.token.endsSoon": {
+    "defaultMessage": "Delta Agent will delete this token, because Anthropic's rules may not allow storing it. The account and its tasks stay.",
+    "description": "Notice under a Claude account that runs on a stored token while no date is set yet."
+  },
+  "agentLogins.token.folder": {
+    "defaultMessage": "Sign Claude Code in to a folder of its own and set that folder here, or store an API key.",
+    "description": "What to do about a stored or deleted Claude token of an account without a config directory."
+  },
+  "agentLogins.token.ready": {
+    "defaultMessage": "Claude Code is signed in for this account itself, so you can remove the token now.",
+    "description": "What to do about a stored Claude token: nothing else is needed."
+  },
+  "agentLogins.token.removed": {
+    "defaultMessage": "Delta Agent deleted the token it held for this account on {date}. Its tasks are still here; they need another sign-in before they can run.",
+    "description": "Notice under a Claude account whose stored token was deleted. {date} is a date."
   },
   "agentLogins.unreadable": {
     "defaultMessage": "This instance's key cannot open the stored sign-in, so runs of this account cannot start. Replace it."
@@ -21116,6 +21164,46 @@
     "defaultMessage": "the worktree {path}",
     "description": "Used as {branch} in sentences when a task continues a detached worktree. Lowercase noun phrase; {path} is a folder path."
   },
+  "notificationBell.empty": {
+    "defaultMessage": "Nothing waits for you in any project.",
+    "description": "Shown in the notification tray when no task needs anything."
+  },
+  "notificationBell.group.bakeOffs": {
+    "defaultMessage": "Bake-offs to compare",
+    "description": "Heading in the notification tray: bake-offs whose contenders have all settled."
+  },
+  "notificationBell.group.failed": {
+    "defaultMessage": "Failed",
+    "description": "Heading in the notification tray: tasks that failed in the last days."
+  },
+  "notificationBell.group.needsInput": {
+    "defaultMessage": "Needs input",
+    "description": "Heading in the notification tray: tasks whose agent asks something."
+  },
+  "notificationBell.group.review": {
+    "defaultMessage": "To review",
+    "description": "Heading in the notification tray: tasks whose turn ended and waits for a review."
+  },
+  "notificationBell.label": {
+    "defaultMessage": "Notifications",
+    "description": "Name of the bell in the top bar and title of the tray it opens."
+  },
+  "notificationBell.label.unread": {
+    "defaultMessage": "{count, plural, one {Notifications, # unread} other {Notifications, # unread}}",
+    "description": "Name of the bell in the top bar while notifications are unread."
+  },
+  "notificationBell.markAll": {
+    "defaultMessage": "Mark all as read",
+    "description": "Button in the notification tray."
+  },
+  "notificationBell.noProject": {
+    "defaultMessage": "No project",
+    "description": "In the notification tray, in place of a project's name: the task belongs to none."
+  },
+  "notificationBell.unread": {
+    "defaultMessage": "Unread:",
+    "description": "Read out before the title of a notification that is not read yet."
+  },
   "notificationRouting.digest.atOnce": {
     "defaultMessage": "At once",
     "description": "Digest value when notifications are not batched."
@@ -24464,6 +24552,14 @@
   "runners.field.name.label": {
     "defaultMessage": "Name"
   },
+  "runners.field.ownMachine.description": {
+    "defaultMessage": "Only you use and manage it. A Claude token that Delta Agent still stores goes to such a runner only. API keys go to every runner.",
+    "description": "Description of the checkbox This is my own machine."
+  },
+  "runners.field.ownMachine.label": {
+    "defaultMessage": "This is my own machine",
+    "description": "Checkbox in the dialog for a remote runner."
+  },
   "runners.intro": {
     "defaultMessage": "A runner is another machine, such as a workstation or a GPU box, that runs agents for this Delta Agent server. It runs <code>delta-agent runner</code>, connects out to this server with its own token, and keeps its own terminal host, worktrees and agent logs. Choose a runner for a project, or for one task when you start it; the board, conversation, approvals and diffs work as they do here. So do merging, pull requests, checks, containers and the files pane.",
     "description": "delta-agent runner is a command; keep it as it is."
@@ -27353,6 +27449,26 @@
   "server.health.agent.signedOut.opencode.explain": {
     "defaultMessage": "OpenCode tasks have no model to talk to unless a provider's API key is set in its environment or opencode.json.",
     "description": "Settings › Health: what it means that OpenCode has no provider. opencode.json is a file name."
+  },
+  "server.health.agent.token.ends": {
+    "defaultMessage": "Claude account {account} runs on a stored token that Delta Agent deletes on {date}",
+    "description": "Settings › Health: a stored Claude token is deleted soon. {account} is the account's name; {date} is a date such as 2027-02-01."
+  },
+  "server.health.agent.token.explain": {
+    "defaultMessage": "Delta Agent no longer stores tokens from claude setup-token. After that day the account's tasks need another sign-in; no account or task is lost.",
+    "description": "Settings › Health: what a stored Claude token's end means. claude setup-token is a command: keep it."
+  },
+  "server.health.agent.token.fix": {
+    "defaultMessage": "Sign Claude Code in for the account, or store an API key; Settings shows the steps",
+    "description": "Settings › Health: the fix for a stored Claude token that is deleted soon. A link to the settings follows."
+  },
+  "server.health.agent.token.soon": {
+    "defaultMessage": "Claude account {account} runs on a stored token that Delta Agent stops supporting",
+    "description": "Settings › Health: a stored Claude token is deleted later, on a date not set yet. {account} is the account's name."
+  },
+  "server.health.agent.token.title": {
+    "defaultMessage": "Stored Claude token",
+    "description": "Settings › Health: the title of a check about a token from Claude Code's setup-token command that Delta Agent still stores."
   },
   "server.health.agent.update": {
     "defaultMessage": "Update {agent}",
@@ -30531,14 +30647,14 @@
     "defaultMessage": "Could not load Claude accounts."
   },
   "settings.claude.error.token": {
-    "defaultMessage": "Paste the token or API key.",
-    "description": "Validation error when a config-less Claude account is added without a sign-in value."
+    "defaultMessage": "Paste the API key.",
+    "description": "Validation error when a config-less Claude account is added without an API key."
   },
   "settings.claude.field.dir": {
     "defaultMessage": "Config directory"
   },
   "settings.claude.field.dirDescription": {
-    "defaultMessage": "The folder Claude Code uses for this account. It must already exist; several accounts can share one folder when their sign-ins are stored in Delta Agent."
+    "defaultMessage": "The folder where Claude Code is signed in to this account. It must already exist. Several accounts can share one folder when each has its own API key."
   },
   "settings.claude.field.keyDescription": {
     "defaultMessage": "An Anthropic API key for this account. It runs without a config directory; API keys have no Claude plan usage.",
@@ -30552,32 +30668,24 @@
     "defaultMessage": "Work",
     "description": "Example account label."
   },
-  "settings.claude.field.method": {
-    "defaultMessage": "Sign-in method",
-    "description": "Label of the Claude sign-in method selector when adding an account with a stored sign-in."
-  },
-  "settings.claude.field.tokenDescription": {
-    "defaultMessage": "Not recommended: a later version removes this option, because Anthropic's rules may not allow storing this token. Use an API key, or add the account with a config directory.",
-    "description": "Help under the token field when adding a Claude account with a stored token."
-  },
   "settings.claude.mode.dir": {
     "defaultMessage": "Config directory",
     "description": "Add a Claude account with a config directory."
   },
   "settings.claude.mode.label": {
     "defaultMessage": "Add account with",
-    "description": "How the new Claude account is added: a config directory, or a stored token/API key and no config directory."
+    "description": "How the new Claude account is added: a config directory, or an API key and no config directory."
   },
   "settings.claude.mode.token": {
-    "defaultMessage": "Stored sign-in",
-    "description": "Add a Claude account with only a stored token or API key and no config directory. Keep it short: both options must fit side by side on a phone."
+    "defaultMessage": "API key",
+    "description": "Add a Claude account with only an API key and no config directory. Keep it short: both options must fit side by side on a phone."
   },
   "settings.claude.notSignedIn": {
     "defaultMessage": "not signed in",
     "description": "Small chip."
   },
   "settings.claude.note": {
-    "defaultMessage": "Each account is a Claude Code config directory with its own sign-in, settings and transcripts; accounts with stored sign-ins can share one directory, and an account added with a stored sign-in only has no config directory at all. The default is always under <code>~/.claude</code>. New tasks can pick any account, and each account reports its own usage limits from its stored sign-in or config directory."
+    "defaultMessage": "Each account is a Claude Code config directory with its own sign-in, settings and transcripts. To add one, sign Claude Code in to a new folder with <code>CLAUDE_CONFIG_DIR=~/.claude-work claude</code>, then enter that folder here. An account can also run on an API key alone, without a config directory. The default is always under <code>~/.claude</code>. New tasks can pick any account."
   },
   "settings.claude.signedIn": {
     "defaultMessage": "signed in",

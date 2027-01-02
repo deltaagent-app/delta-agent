@@ -89,7 +89,7 @@ func (o *Orchestrator) slashCatalog(ctx context.Context, task model.Task, cwd st
 		return skillCatalog(task.AgentKind, nil, library), nil
 	}
 	home := o.runHome(run)
-	roots := agentskills.Roots{Cwd: cwd, ClaudeDir: o.claudeRunReadDir(run, task.AgentConfigDir), Home: home}
+	roots := agentskills.Roots{Cwd: cwd, ClaudeDir: o.claudeSettingsDirOn(ctx, o.localHost().forRun(run), claudeAccountID(task), task.AgentConfigDir), Home: home}
 	if cfg := o.conf(); run.Sandbox != nil || cfg.AgentUser.Enabled() || cfg.Container.Enabled {
 		// The agent cannot read what the server can, but it can link to it
 		// from its checkout and its home. Clean keeps this set without a cwd.

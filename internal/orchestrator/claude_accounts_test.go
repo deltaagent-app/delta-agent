@@ -202,7 +202,7 @@ func TestCreateClaudeAccountWithoutConfigDir(t *testing.T) {
 		t.Fatalf("list before login = %+v, want default signed in and config-less account not", list)
 	}
 
-	if _, err := o.SetAgentLogin(ctx, AgentLoginInput{
+	if _, err := seedLogin(ctx, o, AgentLoginInput{
 		Kind: "claude", Account: account.ID, Method: model.LoginOAuthToken, Value: heldClaudeToken,
 	}); err != nil {
 		t.Fatalf("SetAgentLogin: %v", err)

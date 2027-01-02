@@ -9,16 +9,16 @@ answer from Anthropic.
 
 | Case | Decision | Use instead |
 | --- | --- | --- |
-| One person, own server: a stored `claude setup-token` token | **Stop offering it** | An Anthropic API key, or a config directory per account that Claude Code itself signed in |
+| One person, own server: a stored `claude setup-token` token | **Not offered**; one stored by an older version is deleted after 30 days | An Anthropic API key, or a config directory per account that Claude Code itself signed in |
 | A server with several people | **Everyone brings their own subscription**, used for their own tasks only. Nobody's subscription runs work for somebody else | An API key may be shared by the key owner's authorized users |
 | Remote runners | **A subscription only on your own machines**, for your own tasks | On a runner others use or manage: an API key |
 | Reading plan usage and using resets | **Only through Claude Code**, never with a request of Delta Agent's own | Claude Code's status line reports the 5-hour and weekly windows, and its `/usage` command answers for a run without one; use a reset in Claude |
 | The published container image | **Keeps Claude Code, Codex, OpenCode and Antigravity CLI**, each from its maker's own package or installer, unmodified ([why, and what is open](#the-container-images)) | An image without them: `--build-arg AGENTS=` |
 | The image built on the person's own machine | **Keeps all four**: nothing is published | |
 
-With the stored token gone, a subscription on a runner is signed in by Claude
-Code on that runner. Until then, a token that is still stored goes only to
-runners that are its owner's own machines.
+A subscription on a runner is signed in by Claude Code on that runner. Until a
+stored token is deleted, it goes only to runners that an admin marked as their
+own machine.
 
 ## What Anthropic says
 
@@ -112,9 +112,7 @@ no managed setting that removes a sign-in method.
 
 | Gap | Where |
 | --- | --- |
-| Settings still takes a setup token, and runs still get a stored one | `internal/orchestrator/agent_logins.go`, `web/src/components/AgentLoginSettings.tsx` |
-| A runner gets the stored token of its task's account | `internal/orchestrator/agent_logins.go` |
-| Which organization a stored token belongs to is asked directly | `internal/orchestrator/claude_login_identity.go` |
+| A token stored by an older version still serves its account's runs until its end, 30 days after the upgrade | `internal/orchestrator/claude_token_retirement.go` |
 | A Claude account has no owner | `claude_account`, `internal/orchestrator/project_cost.go` |
 
 Check Anthropic's pages again before building on this note: they carry no

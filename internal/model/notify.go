@@ -112,3 +112,53 @@ type TaskWatch struct {
 	UserID    string    `json:"user_id"`
 	CreatedAt time.Time `json:"created_at"`
 }
+
+// The ids of the notification tray's entries: a task's or a bake-off's.
+const (
+	NotificationTaskPrefix    = "task:"
+	NotificationBakeOffPrefix = "bake_off:"
+)
+
+// NotificationKind is why an entry is in the notification tray.
+type NotificationKind string
+
+const (
+	// NotificationNeedsInput is a blocked task that asks something.
+	NotificationNeedsInput NotificationKind = "needs_input"
+	// NotificationFailed is a task that failed lately.
+	NotificationFailed NotificationKind = "failed"
+	// NotificationReview is a settled turn to look at.
+	NotificationReview NotificationKind = "review"
+	// NotificationBakeOffReady is a bake-off whose contenders all settled.
+	NotificationBakeOffReady NotificationKind = "bake_off_ready"
+)
+
+// Notification is one entry of the notification tray: something in any
+// project that waits for the person now.
+type Notification struct {
+	// ID names the entry: task:<id> or bake_off:<id>.
+	ID          string           `json:"id"`
+	Kind        NotificationKind `json:"kind"`
+	TaskID      string           `json:"task_id,omitempty"`
+	BakeOffID   string           `json:"bake_off_id,omitempty"`
+	ProjectID   string           `json:"project_id,omitempty"`
+	ProjectName string           `json:"project_name,omitempty"`
+	Title       string           `json:"title"`
+	// Text is the question a blocked task asks or why a task failed.
+	Text string `json:"text,omitempty"`
+	// At is when its latest news came: reading it covers the news up to then.
+	At   time.Time `json:"at"`
+	Read bool      `json:"read"`
+}
+
+// Notifications is GET /api/notifications.
+type Notifications struct {
+	// Items come by kind (needs_input, failed, bake_off_ready, review), the
+	// newest first in each.
+	Items []Notification `json:"items"`
+	// Unread counts the entries not read yet.
+	Unread int `json:"unread"`
+	// NeedsInput counts the tasks that ask something, read or not.
+	NeedsInput  int       `json:"needs_input"`
+	GeneratedAt time.Time `json:"generated_at"`
+}

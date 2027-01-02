@@ -16,7 +16,8 @@ import (
 
 // A run's wrapper folder, <data dir>/task-scope/<task>/bin (prepareTaskScope,
 // and the container wrapper beside it), belongs to its task and holds no
-// state of its own: every run writes it afresh. It goes when the task goes:
+// state of its own: every run writes it afresh. Beside it, acp holds the logs
+// of a custom agent's ACP sessions (acpLogDir). All of it goes with the task:
 // DELETE /api/tasks/{id}, retention and a deleted sample project
 // remove it once the task's rows are gone, and sweepTaskScopeDirs removes
 // any a deletion left behind. It also holds a mark per run's scope

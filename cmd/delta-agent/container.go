@@ -14,9 +14,11 @@ import (
 	"strings"
 	"time"
 
+	"deltaagent.app/delta-agent/internal/agentcheck"
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/orchestrator"
 	"deltaagent.app/delta-agent/internal/taskhome"
 )
 
@@ -28,11 +30,13 @@ const containerUsage = `Usage:
                                       build the image project P's tasks run in again: its
                                       devcontainer or named image with the agents added
                                       (--pull: with its newest base image, without the cache)
-  delta-agent container login [AGENT]    sign AGENT (claude, codex, opencode, agy; default claude)
-                                      in inside a container, into the container home; not
-                                      needed for a Claude account Delta Agent holds a sign-in
-                                      for (Settings › Subscriptions › Advanced)
-  delta-agent container login AGENT --sandbox [--data-dir DIR]
+  delta-agent container login [AGENT] [--account A]
+                                      sign AGENT (claude, codex, opencode, agy; default claude)
+                                      in inside a container, into the container home; with
+                                      --account, one added Claude account (its name or id) in a
+                                      folder of its own there. Not needed for a Claude account
+                                      with a stored API key
+  delta-agent container login AGENT --sandbox [--account A] [--data-dir DIR]
                                       sign AGENT, also one you added, in for its tasks in
                                       projects with the sandbox on, apart from the
                                       container home; on a runner, DIR is that runner's
@@ -45,6 +49,7 @@ const containerUsage = `Usage:
 Flags:
   --config PATH   configuration file (default ~/.config/delta-agent/config.toml)
   --project P     a project's id, name or folder
+  --account A     login: an added Claude account's name or id
 `
 
 // runContainer is `delta-agent container`: the setup a task container needs
@@ -63,9 +68,11 @@ func runContainer(args []string) {
 	projectArg := fs.String("project", "", "a project's id, name or folder")
 	sandboxed := fs.Bool("sandbox", false, "login: sign in for the tasks of projects with the sandbox on")
 	dataDir := fs.String("data-dir", "", "login --sandbox: the data directory to sign in for, such as a runner's")
-	// The agent may come before the flags.
-	if sub == "login" && len(rest) > 1 && !strings.HasPrefix(rest[0], "-") {
-		rest = append(slices.Clone(rest[1:]), rest[0])
+	accountArg := fs.String("account", "", "an added Claude account's name or id")
+	// The agent may come before the flags: `login claude --account work`.
+	agentArg := ""
+	if sub == "login" && len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+		agentArg, rest = rest[0], rest[1:]
 	}
 	_ = fs.Parse(rest)
 
@@ -137,11 +144,22 @@ func runContainer(args []string) {
 			fail("login signs in to the container home every project shares; it takes no --project")
 		}
 		kind := "claude"
-		if fs.NArg() > 1 {
+		if fs.NArg() > 1 || (fs.NArg() == 1 && agentArg != "") {
 			fail("login takes one agent")
 		}
-		if fs.NArg() == 1 {
-			kind = strings.TrimSpace(fs.Arg(0))
+		if arg := strings.TrimSpace(agentArg + fs.Arg(0)); arg != "" {
+			kind = arg
+		}
+		if *accountArg != "" && kind != agentcheck.Claude {
+			fail("--account is for claude: %s has one sign-in", kind)
+		}
+		account, err := claudeAccountRef(ctx, cfg, *accountArg)
+		if err != nil {
+			fail("%v", err)
+		}
+		if account != "" && !*sandboxed {
+			fmt.Println("Claude Code starts in the account's own folder in the container home. Sign in when it asks, then leave it with /exit.")
+			os.Exit(runInteractiveContainer(ctx, cfg, rt, plan, "", sharedCLIHome(cfg), claudeAccountLoginArgs(account)))
 		}
 		bin := kind
 		custom, added := cfg.CustomAgent(kind)
@@ -166,6 +184,8 @@ func runContainer(args []string) {
 				"This signs the container home in for the accounts without one.\n", n, kind)
 		}
 		switch {
+		case account != "":
+			fmt.Println("Claude Code starts in the account's own folder in the home its sandboxed tasks share. Sign in when it asks, then leave it with /exit.")
 		case kind == "claude" && *sandboxed:
 			fmt.Println("Claude Code starts in the home its sandboxed tasks share. Sign in when it asks, then leave it with /exit.")
 		case kind == "claude":
@@ -187,11 +207,11 @@ func runContainer(args []string) {
 			if added {
 				cmd[0] = custom.Binary
 			}
-			os.Exit(boxAgentHomeLogin(ctx, cfg, kind, cmd))
+			os.Exit(boxAgentHomeLogin(ctx, cfg, kind, account, cmd))
 		case *sandboxed && ownFolder:
 			os.Exit(containerSandboxLogin(ctx, cfg, rt, plan, kind, cmd))
 		case *sandboxed:
-			os.Exit(containerAgentHomeLogin(ctx, cfg, rt, plan, kind, cmd))
+			os.Exit(containerAgentHomeLogin(ctx, cfg, rt, plan, kind, account, cmd))
 		}
 		os.Exit(runInteractiveContainer(ctx, cfg, rt, plan, "", sharedCLIHome(cfg), cmd))
 	case "shell":
@@ -207,6 +227,12 @@ func runContainer(args []string) {
 		fmt.Fprint(os.Stderr, containerUsage)
 		os.Exit(2)
 	}
+}
+
+// claudeAccountLoginArgs signs Claude Code in for an added account in the home
+// the command runs in.
+func claudeAccountLoginArgs(account string) []string {
+	return []string{"/bin/sh", "-lc", orchestrator.ClaudeHomeLoginScript, "delta-agent", account}
 }
 
 // containerImage is the configured image and whether it is the built-in

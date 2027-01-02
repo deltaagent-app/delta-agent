@@ -731,6 +731,9 @@ func checkAgents(ctx context.Context, env checkEnv, rep health.Reporter) {
 			signedOut[kind] = in
 		}
 	}
+	for _, c := range claudeTokenChecks(ctx, cfg) {
+		report(c)
+	}
 	if !enabled {
 		rep.Check(noAgentsCheck(overall("agents.none"), cfg, kinds))
 	}

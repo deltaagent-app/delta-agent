@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"deltaagent.app/delta-agent/internal/limits"
@@ -199,10 +200,21 @@ func (o *Orchestrator) runClaudeUsage(ctx context.Context, h *host, account mode
 		return o.claudeUsageCommand(ctx, h.runnerID(), account.ID)
 	}
 	binary := o.agentBinary(transcript.AgentClaude)
+	task, run := claudeOwnTask(account)
+	// An added account's folder in a container's or the agent user's home. One
+	// that may not use the home's sign-in is not asked about it either.
+	own, err := o.claudeHomeAccountEnv(ctx, h, task, run, false)
+	if err != nil {
+		return nil, err
+	}
+	var env []string
+	if own != "" {
+		env = []string{"env", claudeConfigDirEnvName + "=" + own}
+	}
 	if o.containerEnabled() {
 		ctx, cancel := context.WithTimeout(ctx, claudeUsageAskContainerTimeout)
 		defer cancel()
-		argv := append([]string{filepath.Base(binary)}, claudeUsageAskArgs...)
+		argv := slices.Concat(env, []string{filepath.Base(binary)}, claudeUsageAskArgs)
 		if h.remote() {
 			return o.runInRunnerContainer(ctx, h, "", argv...)
 		}
@@ -215,13 +227,12 @@ func (o *Orchestrator) runClaudeUsage(ctx context.Context, h *host, account mode
 	cmd := hostCmd{argv: append([]string{binary}, claudeUsageAskArgs...), timeout: claudeUsageAskTimeout}
 	if id != nil {
 		cmd.dir = "/"
-		cmd.argv = append([]string{id.Sudo, "-n", "-u", id.Name, "-H", "--", "/bin/sh", "-lc", `cd && exec "$0" "$@"`,
-			agentBinaryName(binary)}, claudeUsageAskArgs...)
+		cmd.argv = slices.Concat([]string{id.Sudo, "-n", "-u", id.Name, "-H", "--", "/bin/sh", "-lc", `cd && exec "$0" "$@"`},
+			env, []string{agentBinaryName(binary)}, claudeUsageAskArgs)
 	} else {
 		if cmd.dir, err = o.agentHomeOn(ctx, h); err != nil {
 			return nil, err
 		}
-		task, run := claudeOwnTask(account)
 		dir := claudeConfigDirEnv(task, run)
 		if h.remote() {
 			if dir, err = o.runnerClaudeConfigDir(ctx, h, task, run); err != nil {

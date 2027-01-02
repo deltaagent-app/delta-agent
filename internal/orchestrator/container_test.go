@@ -237,7 +237,7 @@ func TestStartInContainerWithHeldAccountToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	for account, token := range map[string]string{"default": heldClaudeToken, work.ID: heldClaudeWorkToken} {
-		if _, err := o.SetAgentLogin(ctx, AgentLoginInput{Kind: "claude", Account: account, Method: model.LoginOAuthToken, Value: token}); err != nil {
+		if _, err := seedLogin(ctx, o, AgentLoginInput{Kind: "claude", Account: account, Method: model.LoginOAuthToken, Value: token}); err != nil {
 			t.Fatal(err)
 		}
 	}

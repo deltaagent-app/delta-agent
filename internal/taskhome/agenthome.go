@@ -17,6 +17,10 @@ import (
 // AgentHomesName is the folder with the homes that one agent's tasks share.
 const AgentHomesName = "sandbox-homes"
 
+// ClaudeAccountsName is the folder, in a home that several Claude accounts
+// share, with one folder for each added account that signed in there.
+const ClaudeAccountsName = ".claude-accounts"
+
 // agentRE is an agent kind that is a folder name as it is.
 var agentRE = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
@@ -67,8 +71,8 @@ func prepareAgent(req Request) (Home, error) {
 	if err != nil {
 		return Home{}, err
 	}
-	if signedIn, ok := AgentSignedIn(req.DataDir, req.Agent); ok && !signedIn {
-		return Home{}, &NoSignInError{Agent: req.Agent}
+	if signedIn, ok := AgentSignedIn(req.DataDir, req.Agent, req.Account); ok && !signedIn {
+		return Home{}, &NoSignInError{Agent: req.Agent, Account: req.Account}
 	}
 	return home, nil
 }
@@ -78,14 +82,20 @@ const maxSettings = 1 << 20
 
 // AgentSignedIn reports whether the home agent's tasks share holds a sign-in:
 // Claude Code's own, or settings that stand in for one. ok is false for an
-// agent of which that cannot be told.
-func AgentSignedIn(dataDir, agent string) (signedIn, ok bool) {
+// agent of which that cannot be told. For an added Claude account only the
+// sign-in in its own folder there counts: on the home's own, its tasks would
+// run on another account.
+func AgentSignedIn(dataDir, agent, account string) (signedIn, ok bool) {
 	home := AgentDir(dataDir, agent)
 	if agent != "claude" || home == "" {
 		return false, false
 	}
 	Confine(dataDir)
-	info, err := homefs.Stat(filepath.Join(home, ".claude", ".credentials.json"))
+	config := filepath.Join(home, ".claude")
+	if own := claudeAccountDir(home, account); own != "" {
+		config = own
+	}
+	info, err := homefs.Stat(filepath.Join(config, ".credentials.json"))
 	if err == nil && info.Mode().IsRegular() && info.Size() > 0 {
 		return true, true
 	}
@@ -93,7 +103,7 @@ func AgentSignedIn(dataDir, agent string) (signedIn, ok bool) {
 		// Claude Code says itself what is wrong with a file it cannot read.
 		return true, true
 	}
-	path := filepath.Join(home, ".claude", "settings.json")
+	path := filepath.Join(config, "settings.json")
 	if info, err := homefs.Stat(path); err != nil || info.Size() > maxSettings {
 		return false, true
 	}
@@ -114,4 +124,45 @@ func AgentSignedIn(dataDir, agent string) (signedIn, ok bool) {
 		}
 	}
 	return settings.APIKeyHelper != "", true
+}
+
+// claudeAccountDir is the folder of an added Claude account in home, "" for
+// the default account.
+func claudeAccountDir(home, account string) string {
+	if !taskIDRE.MatchString(account) || account == "default" {
+		return ""
+	}
+	return filepath.Join(home, ClaudeAccountsName, account)
+}
+
+// MakeClaudeAccount makes the folder an added Claude account signs in to in
+// home, which Claude Code gets as CLAUDE_CONFIG_DIR. Its conversations stay
+// with the home's other ones: projects is a link to them.
+func MakeClaudeAccount(home, account string) (string, error) {
+	dir := claudeAccountDir(home, account)
+	if dir == "" {
+		return "", fmt.Errorf("Claude account %q cannot name a folder", account)
+	}
+	// Tasks write in this home: a link they left there must not lead out.
+	r, err := os.OpenRoot(home)
+	if err != nil {
+		return "", err
+	}
+	defer r.Close()
+	rel := filepath.Join(ClaudeAccountsName, account)
+	for _, d := range []string{rel, filepath.Join(".claude", "projects")} {
+		if err := r.MkdirAll(d, 0o700); err != nil {
+			return "", err
+		}
+	}
+	projects := filepath.Join(rel, "projects")
+	if _, err := r.Lstat(projects); errors.Is(err, fs.ErrNotExist) {
+		err = r.Symlink(filepath.Join("..", "..", ".claude", "projects"), projects)
+		if err != nil {
+			return "", err
+		}
+	} else if err != nil {
+		return "", err
+	}
+	return dir, nil
 }

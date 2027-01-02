@@ -49,6 +49,22 @@ func (s *Server) handleCreateClaudeAccount(w http.ResponseWriter, r *http.Reques
 	s.writeJSON(w, http.StatusCreated, account)
 }
 
+// handleSetClaudeAccountFolder gives an account without a config directory the
+// folder Claude Code is signed in to for it. An account that has one answers
+// 409.
+func (s *Server) handleSetClaudeAccountFolder(w http.ResponseWriter, r *http.Request) {
+	var in orchestrator.ClaudeAccountFolderInput
+	if !decode(w, r, &in) {
+		return
+	}
+	account, err := s.orch.SetClaudeAccountFolder(r.Context(), r.PathValue("id"), in)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, account)
+}
+
 // handleDeleteClaudeAccount removes an additional account and its held sign-in.
 // The default account is refused.
 func (s *Server) handleDeleteClaudeAccount(w http.ResponseWriter, r *http.Request) {

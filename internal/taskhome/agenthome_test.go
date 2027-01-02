@@ -92,3 +92,61 @@ func TestClaudeNeedsASignInInItsHome(t *testing.T) {
 		})
 	}
 }
+
+// An added Claude account starts only on the sign-in in its own folder of the
+// home: on another one its tasks would run on somebody else's account.
+func TestAnAddedClaudeAccountNeedsItsOwnSignIn(t *testing.T) {
+	const account = "cacct_work"
+	req := request(t, "claude", agentRecipe())
+	home := AgentDir(req.DataDir, "claude")
+	write(t, filepath.Join(home, ".claude", ".credentials.json"), "{}")
+	prepare(t, req)
+	req.Account = "default"
+	prepare(t, req)
+
+	refused := func(when string) {
+		t.Helper()
+		_, err := Prepare(req)
+		var missing *NoSignInError
+		if !errors.As(err, &missing) || missing.Command() != "delta-agent container login claude --sandbox --account "+account ||
+			!strings.Contains(err.Error(), missing.Command()) {
+			t.Fatalf("%s: Prepare = %v", when, err)
+		}
+	}
+	req.Account = account
+	refused("only the default account is signed in")
+	dir, err := MakeClaudeAccount(home, account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused("its folder holds no sign-in")
+	write(t, filepath.Join(dir, ".credentials.json"), "{}")
+	prepare(t, req)
+
+	// Its conversations are with the other ones, and making it again keeps it.
+	write(t, filepath.Join(home, ".claude", "projects", "-work", "s.jsonl"), "said")
+	if _, err := MakeClaudeAccount(home, account); err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := os.ReadFile(filepath.Join(dir, "projects", "-work", "s.jsonl")); err != nil || string(raw) != "said" {
+		t.Errorf("the conversations = %q, %v", raw, err)
+	}
+	prepare(t, req)
+}
+
+// A folder that a task planted as a link out of the home is not followed.
+func TestMakeClaudeAccountStaysInTheHome(t *testing.T) {
+	home, outside := t.TempDir(), t.TempDir()
+	symlink(t, outside, filepath.Join(home, ClaudeAccountsName))
+	if _, err := MakeClaudeAccount(home, "cacct_work"); err == nil {
+		t.Error("a link out of the home was followed")
+	}
+	if left, _ := os.ReadDir(outside); len(left) != 0 {
+		t.Errorf("made outside the home: %v", left)
+	}
+	for _, account := range []string{"", "default", "..", "a/b"} {
+		if dir, err := MakeClaudeAccount(t.TempDir(), account); err == nil {
+			t.Errorf("account %q got %s", account, dir)
+		}
+	}
+}

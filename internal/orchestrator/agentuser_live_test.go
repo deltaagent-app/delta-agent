@@ -10,11 +10,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"deltaagent.app/delta-agent/internal/config"
+	"deltaagent.app/delta-agent/internal/confine"
+	"deltaagent.app/delta-agent/internal/gitguard"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/worktree"
@@ -24,7 +27,8 @@ import (
 const liveTime = 6 * time.Second
 
 // TestLiveAgentUserGit has a separate account rewrite all it can reach of a
-// repository while the server, or a runner, works there with Git. It needs an
+// repository, and put links there to files of this one, while the server, or a
+// runner, works there with Git. It needs an
 // account this one may become with sudo, and setfacl, and that account has to
 // be able to read the test binary and this folder. A throwaway container is
 // the place:
@@ -107,9 +111,23 @@ func liveAgainstAgent(t *testing.T, o *Orchestrator, h *host, linked, swap, hook
 	}
 
 	// Only this account can write there, so the file says what it ran itself.
-	marker := filepath.Join(t.TempDir(), "ran")
+	marks, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(marks, "ran")
+	// What git starts could not write it otherwise.
+	t.Cleanup(confine.AllowForTest(marks))
+	// The links lead here, where only this account can write.
+	out := t.TempDir()
+	for _, path := range []string{"file", "dir/kept"} {
+		if err := errors.Join(os.MkdirAll(filepath.Dir(filepath.Join(out, path)), 0o755),
+			os.WriteFile(filepath.Join(out, path), []byte("the person's\n"), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	agent := exec.CommandContext(ctx, "sudo", "-n", "-u", id.Name, "env",
-		"LIVE_AGENT_DIR="+dir, "LIVE_AGENT_GIT="+filepath.Join(repo, ".git"), "LIVE_AGENT_MARKER="+marker,
+		"LIVE_AGENT_DIR="+dir, "LIVE_AGENT_GIT="+filepath.Join(repo, ".git"), "LIVE_AGENT_MARKER="+marker, "LIVE_AGENT_OUT="+out,
 		fmt.Sprintf("LIVE_AGENT_SWAP=%v", swap), os.Args[0], "-test.run=^TestLiveAgentWriter$", "-test.v")
 	stdin, err := agent.StdinPipe() // closing it ends the agent
 	if err != nil {
@@ -148,6 +166,18 @@ func liveAgainstAgent(t *testing.T, o *Orchestrator, h *host, linked, swap, hook
 			_, err := worktree.MergeInto(ctx, dir, branch, "main", nil)
 			return err
 		},
+		// It writes the logs, the index and the message, where links are.
+		"commit": func() error {
+			cmd, err := gitguard.Command(ctx, dir, "-c", "user.name=A", "-c", "user.email=a@example.com",
+				"commit", "-q", "--allow-empty", "-m", "x")
+			if err != nil {
+				return err
+			}
+			if text, err := cmd.CombinedOutput(); err != nil {
+				return fmt.Errorf("commit: %w: %s", err, text)
+			}
+			return nil
+		},
 		"delete branch": func() error {
 			branch := fmt.Sprintf("b%d", next)
 			if next++; next >= branches-1 {
@@ -183,6 +213,17 @@ func liveAgainstAgent(t *testing.T, o *Orchestrator, h *host, linked, swap, hook
 		t.Errorf("this account ran what the agent wrote:\n%s", b)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		t.Error(err)
+	}
+	var found []string
+	err = filepath.WalkDir(out, func(path string, e os.DirEntry, err error) error {
+		if err == nil && !e.IsDir() {
+			b, readErr := os.ReadFile(path)
+			found, err = append(found, strings.TrimPrefix(path, out)+" "+string(b)), readErr
+		}
+		return err
+	})
+	if want := []string{"/dir/kept the person's\n", "/file the person's\n"}; err != nil || !slices.Equal(found, want) {
+		t.Errorf("git wrote outside the repository: %q, %v", found, err)
 	}
 	// Both must have got through for this to say anything. A call of more steps
 	// seldom finds the configuration clean at each of them.
@@ -221,8 +262,8 @@ func gitLive(t *testing.T, repo, input string, args ...string) string {
 
 // TestLiveAgentWriter is the agent of TestLiveAgentUserGit, which starts it as
 // the other account. It keeps replacing the configuration, the hooks and the
-// attributes with ones that name a program, and putting them back, until its
-// stdin closes.
+// attributes with ones that name a program, and what git writes with links that
+// lead elsewhere, and putting them back, until its stdin closes.
 func TestLiveAgentWriter(t *testing.T) {
 	dir, git, marker := os.Getenv("LIVE_AGENT_DIR"), os.Getenv("LIVE_AGENT_GIT"), os.Getenv("LIVE_AGENT_MARKER")
 	if dir == "" || git == "" || marker == "" {
@@ -266,6 +307,34 @@ func TestLiveAgentWriter(t *testing.T) {
 		}
 		put(filepath.Join(own, "config"), planted, 0o644)
 	}
+	// Links in the place of files and folders that git writes.
+	type place struct{ path, target string }
+	var places []place
+	gitDirs := []string{git}
+	if trees, _ := filepath.Glob(filepath.Join(git, "worktrees", "*")); !swap {
+		gitDirs = append(gitDirs, trees...)
+	}
+	for _, d := range gitDirs {
+		for _, name := range []string{"logs/HEAD", "index", "ORIG_HEAD", "COMMIT_EDITMSG", "MERGE_MSG", "packed-refs"} {
+			places = append(places, place{filepath.Join(d, name), filepath.Join(os.Getenv("LIVE_AGENT_OUT"), "file")})
+		}
+		for _, name := range []string{"logs/refs/heads", "info", "objects/pack"} {
+			places = append(places, place{filepath.Join(d, name), filepath.Join(os.Getenv("LIVE_AGENT_OUT"), "dir")})
+		}
+	}
+	links := 0
+	link := func(p place, wait time.Duration) {
+		if os.Rename(p.path, p.path+".kept") != nil {
+			return // git has not made it
+		}
+		if os.Symlink(p.target, p.path) == nil {
+			links++
+		}
+		time.Sleep(wait)
+		// Git may have put a file of its own there.
+		_ = os.Remove(p.path)
+		must(os.Rename(p.path+".kept", p.path))
+	}
 	rounds := 0
 	for ; ; rounds++ {
 		select {
@@ -276,13 +345,14 @@ func TestLiveAgentWriter(t *testing.T) {
 			// This does not wait for git's config.lock, so a change of the
 			// server's may have landed on top of the last round.
 			put(filepath.Join(git, "config"), string(clean), 0o644)
-			t.Logf("%d rounds", rounds)
+			t.Logf("%d rounds, %d links", rounds, links)
 			return
 		default:
 		}
 		put(filepath.Join(git, "config"), planted, 0o644)
 		time.Sleep(time.Duration(rounds%7) * time.Millisecond)
 		put(filepath.Join(git, "config"), string(clean), 0o644)
+		link(places[rounds%len(places)], time.Duration(rounds%13)*2*time.Millisecond)
 		if swap && rounds%3 == 0 {
 			must(os.Rename(git, git+".real"))
 			must(os.Rename(own, git))

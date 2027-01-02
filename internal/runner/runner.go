@@ -223,7 +223,7 @@ func (r *Runner) makeHello() tunnel.Hello {
 	// sandboxed run, its checks in the same sandbox, its web search switched off
 	// in its home, its commits that were kept apart, the tools of its
 	// connections, which are called through the server, which sandbox this machine
-	// can start, and Codex over structured messages.
+	// can start, and Codex, Claude Code and ACP agents over structured messages.
 	h.Features = append(h.Features, runnerapi.FeatureMachine, runnerapi.FeatureContainer, runnerapi.FeatureSandbox, runnerapi.FeatureSandboxHosts, runnerapi.FeatureTaskHome, runnerapi.FeatureAgentHome, runnerapi.FeatureEvents,
 		runnerapi.FeatureCheckIsolation, runnerapi.FeatureBranches, runnerapi.FeatureUpkeep, runnerapi.FeatureStartTarget,
 		runnerapi.FeatureScopeMemory, runnerapi.FeatureScopeEnd, runnerapi.FeaturePressure,
@@ -231,7 +231,7 @@ func (r *Runner) makeHello() tunnel.Hello {
 		runnerapi.FeatureRequestStatuses, runnerapi.FeatureExactMerge, runnerapi.FeatureBranchPush, runnerapi.FeatureProjectGitRead,
 		runnerapi.FeatureCheckoutMove, runnerapi.FeatureGitGuard, runnerapi.FeatureGitLook, runnerapi.FeatureGitTask, runnerapi.FeatureGitSubtasks, runnerapi.FeatureSandboxAsk,
 		runnerapi.FeatureSandboxCheck, runnerapi.FeatureSandboxSearch, runnerapi.FeatureGitKept, runnerapi.FeatureSandboxTools, runnerapi.FeatureSandboxReport,
-		runnerapi.FeatureCodexBridge, runnerapi.FeatureClaudeBridge)
+		runnerapi.FeatureCodexBridge, runnerapi.FeatureClaudeBridge, runnerapi.FeatureACPBridge)
 	return h
 }
 

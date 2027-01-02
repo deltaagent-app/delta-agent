@@ -559,7 +559,7 @@ func (o *Orchestrator) noteAutoDoneHeld(ctx context.Context, task model.Task, ru
 	// close itself (closesItself); now it waits for a person after all. A
 	// rubric was known at the settle, which alerted then.
 	if reason != autoDoneHeldRubric {
-		o.notifyTask(task.ID, run.ID, task.Title, model.TaskReview, "")
+		o.alertTask(task.ID, run.ID, task.Title, model.TaskReview, "")
 	}
 }
 

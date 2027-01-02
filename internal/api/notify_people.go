@@ -69,6 +69,37 @@ func (s *Server) handleWaiting(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, waiting)
 }
 
+// handleNotifications answers GET /api/notifications: the notification tray of
+// the person asking, across every project they reach.
+func (s *Server) handleNotifications(w http.ResponseWriter, r *http.Request) {
+	tray, err := s.orch.NotificationsFor(r.Context(), personOf(r))
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, tray)
+}
+
+// readNotificationsInput is the POST /api/notifications/read body: the entries
+// that were read, each with the time it was shown with.
+type readNotificationsInput struct {
+	Items []orchestrator.NotificationRead `json:"items"`
+}
+
+// handleReadNotifications answers POST /api/notifications/read.
+func (s *Server) handleReadNotifications(w http.ResponseWriter, r *http.Request) {
+	var in readNotificationsInput
+	if !decode(w, r, &in) {
+		return
+	}
+	tray, err := s.orch.MarkNotificationsRead(r.Context(), personOf(r), in.Items)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, tray)
+}
+
 // handleTaskWatchers answers GET /api/tasks/{id}/watchers.
 func (s *Server) handleTaskWatchers(w http.ResponseWriter, r *http.Request) {
 	view, err := s.orch.TaskWatchers(r.Context(), personOf(r), r.PathValue("id"))

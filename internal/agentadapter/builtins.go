@@ -125,6 +125,22 @@ func Presets() []Spec {
 			},
 		},
 		{
+			// Its model and how much it asks come from its own configuration
+			// (GOOSE_MODEL, GOOSE_MODE): `goose acp` takes no flag for them.
+			Kind:     "goose",
+			Label:    "Goose",
+			Binary:   "goose",
+			Args:     []string{"acp"},
+			Protocol: ProtocolACP,
+		},
+		{
+			Kind:     "copilot",
+			Label:    "GitHub Copilot CLI",
+			Binary:   "copilot",
+			Args:     []string{"--acp"},
+			Protocol: ProtocolACP,
+		},
+		{
 			Kind:     "amp",
 			Label:    "Amp",
 			Binary:   "amp",

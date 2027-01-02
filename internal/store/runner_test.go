@@ -63,7 +63,7 @@ func TestRunnerLifecycle(t *testing.T) {
 	if err := s.RecordRunnerSeen(ctx, r.ID, "gpu-01", "linux/amd64", "v1", "direct", []string{"claude", "codex"}, seen); err != nil {
 		t.Fatal(err)
 	}
-	updated, err := s.UpdateRunner(ctx, r.ID, "gpu-01-box", 0, nil)
+	updated, err := s.UpdateRunner(ctx, r.ID, "gpu-01-box", 0, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}

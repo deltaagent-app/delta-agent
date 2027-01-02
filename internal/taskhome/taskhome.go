@@ -101,20 +101,36 @@ func SignInAccess(agent string) string { return signIns[agent].access }
 // no sign-in yet.
 type NoSignInError struct {
 	Agent string
+	// Account is the added Claude account that has none, "" or "default" for
+	// the home's own.
+	Account string
 	// DataDir is the runner's data directory, which the command must be
 	// told; empty on the server's machine.
 	DataDir string
 }
 
-func (e *NoSignInError) Error() string {
-	flags := "--sandbox"
-	if e.DataDir != "" {
-		flags += " --data-dir " + e.DataDir
+// Command is what signs in, run on the machine in question.
+func (e *NoSignInError) Command() string {
+	cmd := "delta-agent container login " + e.Agent + " --sandbox"
+	if e.added() {
+		cmd += " --account " + e.Account
 	}
-	msg := fmt.Sprintf("%s has no sign-in for the sandbox on this machine yet: run `delta-agent container login %s %s` there, "+
-		"which signs in once for every sandboxed %s task", e.Agent, e.Agent, flags, e.Agent)
+	if e.DataDir != "" {
+		cmd += " --data-dir " + e.DataDir
+	}
+	return cmd
+}
+
+func (e *NoSignInError) added() bool { return claudeAccountDir("/", e.Account) != "" }
+
+func (e *NoSignInError) Error() string {
+	who, tasks := e.Agent, "every sandboxed "+e.Agent+" task"
+	if e.added() {
+		who, tasks = "Claude account "+e.Account, "every sandboxed task on that account"
+	}
+	msg := fmt.Sprintf("%s has no sign-in for the sandbox on this machine yet: run `%s` there, which signs in once for %s", who, e.Command(), tasks)
 	if e.Agent == "claude" {
-		msg += "; or store the account's sign-in in Delta Agent (Settings › Subscriptions › Advanced), which also gives each task a home of its own"
+		msg += "; or store an Anthropic API key for the account in Delta Agent (Settings › Subscriptions › Advanced), which also gives each task a home of its own"
 	}
 	return msg
 }
@@ -182,7 +198,9 @@ type Request struct {
 	UserHome string
 	TaskID   string
 	Agent    string
-	Recipe   *model.SandboxRecipe
+	// Account is the Claude account of the run, "" for another agent's.
+	Account string
+	Recipe  *model.SandboxRecipe
 }
 
 // Home is a task's home, ready for a start.

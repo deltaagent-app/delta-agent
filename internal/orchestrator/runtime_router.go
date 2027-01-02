@@ -153,8 +153,12 @@ func (r *runtimeRouter) WaitReady(ctx context.Context) error {
 	return h.WaitReady(ctx)
 }
 
-// NotificationShow shows a desktop notification on this machine.
+// NotificationShow shows a desktop notification on this machine. Every popup
+// passes here, so a server another Delta Agent's task started shows none.
 func (r *runtimeRouter) NotificationShow(ctx context.Context, title, body, sound string) error {
+	if r.o.desktopMuted {
+		return nil
+	}
 	h := r.o.h.Load()
 	if h == nil {
 		return ErrUnavailable

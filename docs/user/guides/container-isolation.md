@@ -13,17 +13,19 @@ in one like it.
 enabled = true
 ```
 
-Restart Delta Agent. A Claude account whose sign-in Delta Agent holds (Settings →
-Subscriptions → Advanced → Sign-ins, see [Sign-ins Delta Agent holds](/docs/user/concepts/sign-ins.md))
-needs nothing more: its runs use that sign-in in the container too. Sign
+Restart Delta Agent. A Claude account whose API key Delta Agent holds (Settings →
+Subscriptions → Advanced → Sign-ins, see [Sign-ins Delta Agent holds](/docs/user/concepts/sign-ins.md#sign-ins-delta-agent-holds))
+needs nothing more: its runs use that key in the container too. Sign
 every other agent in once inside the container home (`claude` asks on its
-first start; leave it with `/exit`). For Antigravity CLI, `delta-agent container
+first start; leave it with `/exit`), and each added Claude account with
+`--account` and its name. For Antigravity CLI, `delta-agent container
 login agy` prints a sign-in URL and asks for its code; when the engine runs
 in a VM (no host networking) it passes `--no-browser`, so the URL can be
 opened on your machine:
 
 ```bash
 delta-agent container login claude     # also: codex, opencode, agy
+delta-agent container login claude --account Work   # an added Claude account
 delta-agent doctor                      # runtime, image, sign-ins, isolation probe
 ```
 
@@ -76,8 +78,10 @@ scope) runs `<engine> run --rm --init -it` with:
   this does not cover.
 - the container home mounted at its own path as `$HOME`. The agents' sign-ins,
   settings and transcripts live there, apart from yours, and Delta Agent reads
-  the transcripts from it. Every Claude account shares the one sign-in there,
-  unless Delta Agent holds the account's own. In a project with
+  the transcripts from it. A Claude account signed in there with
+  `--account` has its own folder, `~/.claude-accounts/<id>`; the others share
+  the home's one sign-in, unless Delta Agent holds an API key for the account.
+  In a project with
   [the sandbox](/docs/user/concepts/permissions.md#the-sandbox-of-a-project) on,
   most tasks have a home of their own instead. The first use copies your git `user.name` and
   `user.email` into it, so commits are attributed as on the host.

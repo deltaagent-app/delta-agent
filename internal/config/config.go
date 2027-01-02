@@ -778,7 +778,7 @@ func (s StorageConfig) KeepManualBackups() int {
 
 // CustomAgent declares an agent kind the platform has no built-in descriptor
 // for. A minimal entry supplies only kind/binary/args (terminal-only). Optional
-// preset, adapter_file, resume/model flags, transcript,
+// preset, adapter_file, protocol ("acp"), resume/model flags, transcript,
 // status, and dialog fields turn it into a pluggable adapter with a native
 // conversation view, resume, and approvals without modifying Delta Agent.
 type CustomAgent struct {
@@ -2134,6 +2134,9 @@ func validateCustomAgents(c *Config) error {
 		}
 		if ca.Transcripts != "terminal" && ca.Transcripts != "native" {
 			return fmt.Errorf("config: agents.custom[%s]: transcripts must be %q or %q, got %q", ca.Kind, "terminal", "native", ca.Transcripts)
+		}
+		if spec.IsACP() && ca.Transcripts != "native" {
+			return fmt.Errorf("config: agents.custom[%s]: transcripts must be \"native\" or unset with protocol = \"acp\": there is no terminal to read", ca.Kind)
 		}
 		if ca.Transcripts != "terminal" && !hasNative {
 			return fmt.Errorf("config: agents.custom[%s]: transcripts must be \"terminal\" (no native parser for custom kinds)", ca.Kind)

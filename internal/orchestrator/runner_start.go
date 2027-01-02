@@ -91,6 +91,9 @@ func (o *Orchestrator) refuseRunnerStart(ctx context.Context, task model.Task) e
 			}
 		}
 	}
+	if rc := o.runnerConn(task.RunnerID); rc != nil && o.isACP(task.AgentKind) && !runnerBridges(rc, model.TransportACP) {
+		return errRunnerBridge(o.agentLabel(task.AgentKind))
+	}
 	if o.runnerMachine(task.RunnerID) {
 		return nil
 	}

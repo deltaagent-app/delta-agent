@@ -82,6 +82,18 @@ func TestEachPersonHasTheirOwnNotifications(t *testing.T) {
 		t.Fatalf("bob's \"me\" filter = %d %s", code, raw)
 	}
 
+	// Everybody reads and marks a notification tray of their own, a viewer too.
+	var tray model.Notifications
+	if code, raw := cy.do(http.MethodGet, "/api/notifications", nil, &tray); code != http.StatusOK || tray.Items == nil || tray.Unread != 0 {
+		t.Fatalf("cy's tray = %d %s", code, raw)
+	}
+	if code, raw := cy.do(http.MethodPost, "/api/notifications/read", map[string]any{
+		"items": []map[string]any{{"id": "task:" + task.ID, "at": "2026-01-01T00:00:00Z"}},
+	}, &tray); code != http.StatusOK {
+		t.Fatalf("cy marks an entry read = %d %s", code, raw)
+	}
+	cy.wantRefused(http.MethodPost, "/api/notifications/read", map[string]any{}, http.StatusBadRequest, "invalid_input")
+
 	// A desktop alert check names the task: Bob's question is not Ada's.
 	var alert orchestrator.DesktopAlert
 	if code, raw := ada.do(http.MethodGet, "/api/notifications/desktop?task_id="+task.ID+"&event=needs_input", nil, &alert); code != http.StatusOK ||
@@ -102,6 +114,8 @@ func TestPersonalNotificationRoutes(t *testing.T) {
 		{http.MethodPut, "/api/tasks/tsk_1/watch", true, true},
 		{http.MethodDelete, "/api/tasks/tsk_1/watch", true, true},
 		{http.MethodPatch, "/api/me/notifications", true, true},
+		{http.MethodPost, "/api/notifications/read", true, true},
+		{http.MethodGet, "/api/notifications", false, true},
 		{http.MethodGet, "/api/waiting", false, false},
 		{http.MethodGet, "/api/tasks/tsk_1/watchers", false, false},
 	} {

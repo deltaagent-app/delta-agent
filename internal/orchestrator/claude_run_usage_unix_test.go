@@ -161,7 +161,7 @@ func TestStartOnSetupTokenReportsUsage(t *testing.T) {
 			repo := newGitRepo(t)
 			o, _, fake := newPhase3Test(t, nil)
 			ctx := context.Background()
-			if _, err := o.SetAgentLogin(ctx, AgentLoginInput{Kind: "claude", Method: model.LoginOAuthToken, Value: heldClaudeToken}); err != nil {
+			if _, err := seedLogin(ctx, o, AgentLoginInput{Kind: "claude", Method: model.LoginOAuthToken, Value: heldClaudeToken}); err != nil {
 				t.Fatal(err)
 			}
 			createModeTask(t, o, "tsk_usage", repo, "claude", mode)

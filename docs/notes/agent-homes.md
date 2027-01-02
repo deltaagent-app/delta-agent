@@ -20,7 +20,7 @@ Antigravity CLI 1.6.7, Claude Code 2.1.358, OpenCode 2.7.0.
 | Renewal | writes the file in place, through a link | writes a new file and renames it over the old one, which replaces a link | the same | updates its row |
 | Refresh token | single use: a second use is answered `refresh_token_reused` | stays valid (inferred: both homes kept working; Google's documentation does not say) | single use | per provider |
 | One folder for several tasks | yes, writable | yes, read-only | no | no: the folder would hold the sessions too |
-| In the sandbox | own home, sign-in folder writable | own home, sign-in folder read-only | own home with a sign-in Delta Agent holds, else Claude's home | own home on a provider key Delta Agent holds, else OpenCode's home |
+| In the sandbox | own home, sign-in folder writable | own home, sign-in folder read-only | own home with an API key Delta Agent holds, else Claude's home, where an added account has a folder of its own | own home on a provider key Delta Agent holds, else OpenCode's home |
 
 What each line rests on:
 
@@ -93,7 +93,7 @@ then has a home of its own.
   both ways to give it one. OpenCode and custom agents do start: some models
   and agents need no sign-in.
 - OpenCode's Claude Agent takes Claude Code's sign-in. In the sandbox that must
-  be one Delta Agent holds.
+  be an API key Delta Agent holds.
 - The container home and the sign-ins in it are never mounted in the sandbox, so
   an agent that was signed in there signs in once more.
 - The server opens every path in such a home below that home only

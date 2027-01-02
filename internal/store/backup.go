@@ -72,8 +72,9 @@ type Export struct {
 	// devices and the VAPID key (push_device, push_key) are left out for the
 	// same reason, and held notifications (notification_hold) are a queue
 	// that empties within a day or at the end of quiet hours. A person's
-	// notification preferences and watches (notify_pref, task_watch) belong
-	// to their account, which the export leaves out too.
+	// notification preferences, watches and what they read in the tray
+	// (notify_pref, task_watch, notification_read) belong to their account,
+	// which the export leaves out too.
 }
 
 // ExportIssueProject is one project's issue numbering in the export.

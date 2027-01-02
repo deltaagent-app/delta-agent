@@ -17,6 +17,10 @@ const FeatureCodexBridge = "codex-bridge-1"
 // Code too. It uses the same path and files.
 const FeatureClaudeBridge = "claude-bridge-1"
 
+// FeatureACPBridge is announced by a runner whose bridge also speaks the Agent
+// Client Protocol, and which reads the log it keeps (RunRef.ACPLogDir).
+const FeatureACPBridge = "acp-bridge-1"
+
 // PathCodexBridge streams the socket of one run's bridge, as PathHerdr does
 // the terminal host's. The server names the run, never a path. A run without
 // a live bridge is answered with 410 Gone, which no older runner and no

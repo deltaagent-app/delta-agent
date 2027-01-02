@@ -35,27 +35,39 @@ func sandboxLoginRefusal(dataDir, kind string, known bool) string {
 // (taskhome.AgentDir), and returns the exit code. run starts the CLI there.
 // Tasks write in that home, so the CLI only ever starts in a container or a
 // box: a hook left there must not reach this machine's files. It does have the
-// network for as long as the sign-in takes.
-func agentHomeLogin(cfg config.Config, kind string, run func(taskhome.Home) int) int {
+// network for as long as the sign-in takes. An added Claude account signs in
+// in its own folder there, which run gets as a variable.
+func agentHomeLogin(cfg config.Config, kind, account string, run func(home taskhome.Home, env []string) int) int {
 	home, err := taskhome.MakeAgentHome(cfg.Storage.DataDir, kind)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "delta-agent container: %v\n", err)
 		return 1
 	}
-	if code := run(home); code != 0 {
+	where, env, whose := home.Dir, []string(nil), kind+"'s sandboxed tasks"
+	if account != "" {
+		if where, err = taskhome.MakeClaudeAccount(home.Dir, account); err != nil {
+			fmt.Fprintf(os.Stderr, "delta-agent container: the account's folder: %v\n", err)
+			return 1
+		}
+		env, whose = []string{"CLAUDE_CONFIG_DIR=" + where}, "The sandboxed tasks of Claude account "+account
+	}
+	if code := run(home, env); code != 0 {
 		return code
 	}
-	if signedIn, ok := taskhome.AgentSignedIn(cfg.Storage.DataDir, kind); ok && !signedIn {
-		fmt.Fprintf(os.Stderr, "delta-agent container: %s left no sign-in in %s\n", kind, home.Dir)
+	if signedIn, ok := taskhome.AgentSignedIn(cfg.Storage.DataDir, kind, account); ok && !signedIn {
+		fmt.Fprintf(os.Stderr, "delta-agent container: %s left no sign-in in %s\n", kind, where)
 		return 1
 	}
-	fmt.Printf("%s's sandboxed tasks on this machine now start with what is in %s.\n", kind, home.Dir)
+	fmt.Printf("%s on this machine now start with what is in %s.\n", whose, where)
 	return 0
 }
 
 // containerAgentHomeLogin is agentHomeLogin with argv in a container.
-func containerAgentHomeLogin(ctx context.Context, cfg config.Config, rt container.Runtime, plan container.ImagePlan, kind string, argv []string) int {
-	return agentHomeLogin(cfg, kind, func(home taskhome.Home) int {
+func containerAgentHomeLogin(ctx context.Context, cfg config.Config, rt container.Runtime, plan container.ImagePlan, kind, account string, argv []string) int {
+	return agentHomeLogin(cfg, kind, account, func(home taskhome.Home, env []string) int {
+		if len(env) > 0 {
+			argv = slices.Concat([]string{"env"}, env, argv)
+		}
 		return runInteractiveContainer(ctx, cfg, rt, plan, "", cliHome{
 			dir: home.Dir, mounts: home.Mounts, passwd: taskhome.PasswdDir(home.Dir, filepath.Join(cfg.Storage.DataDir, "container")),
 		}, argv)
@@ -64,9 +76,9 @@ func containerAgentHomeLogin(ctx context.Context, cfg config.Config, rt containe
 
 // boxAgentHomeLogin is agentHomeLogin with argv, this machine's own CLI, in
 // bubblewrap: with this machine's network and nothing else of it.
-func boxAgentHomeLogin(ctx context.Context, cfg config.Config, kind string, argv []string) int {
-	return agentHomeLogin(cfg, kind, func(home taskhome.Home) int {
-		code, err := runLoginBox(ctx, cfg, home.Dir, argv)
+func boxAgentHomeLogin(ctx context.Context, cfg config.Config, kind, account string, argv []string) int {
+	return agentHomeLogin(cfg, kind, account, func(home taskhome.Home, env []string) int {
+		code, err := runLoginBox(ctx, cfg, home.Dir, env, argv)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "delta-agent container: start %s in the sandbox: %v\n", kind, err)
 			return 1
@@ -78,9 +90,9 @@ func boxAgentHomeLogin(ctx context.Context, cfg config.Config, kind string, argv
 // loginBoxSelf is the program that starts the box; a test stubs it.
 var loginBoxSelf = os.Executable
 
-// runLoginBox runs argv in a box with home on this terminal and returns its
-// exit code.
-func runLoginBox(ctx context.Context, cfg config.Config, home string, argv []string) (int, error) {
+// runLoginBox runs argv with env in a box with home on this terminal and
+// returns its exit code.
+func runLoginBox(ctx context.Context, cfg config.Config, home string, env, argv []string) (int, error) {
 	bwrap, err := sandboxBubblewrap(ctx, "")
 	if err != nil {
 		return 0, err
@@ -114,7 +126,7 @@ func runLoginBox(ctx context.Context, cfg config.Config, home string, argv []str
 		return 0, err
 	}
 	box.Tools, box.Dirs = append(box.Tools, program.Mounts...), append(program.Dirs, box.Dirs...)
-	spec, err := box.Spec(bwrap, loginEnv, []string{"DISABLE_AUTOUPDATER=1"}, append([]string{program.Path}, argv[1:]...))
+	spec, err := box.Spec(bwrap, loginEnv, append([]string{"DISABLE_AUTOUPDATER=1"}, env...), append([]string{program.Path}, argv[1:]...))
 	if err != nil {
 		return 0, err
 	}
@@ -238,7 +250,7 @@ func checkSandboxSignIns(ctx context.Context, cfg config.Config, rep health.Repo
 	for _, kind := range cfg.AgentKinds() {
 		signedIn, ok := taskhome.SignedIn(cfg.Storage.DataDir, kind)
 		if !ok {
-			signedIn, ok = taskhome.AgentSignedIn(cfg.Storage.DataDir, kind)
+			signedIn, ok = taskhome.AgentSignedIn(cfg.Storage.DataDir, kind, "")
 			ok = ok && (signedIn || heldAgentLogins(ctx, cfg)[kind] == 0)
 		}
 		if !ok {

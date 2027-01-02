@@ -235,7 +235,7 @@ func TestSetupStatusReadsTheContainerHome(t *testing.T) {
 
 	// A sign-in Delta Agent holds for the default account signs Claude in
 	// inside the container too.
-	if _, err := o.SetAgentLogin(context.Background(), AgentLoginInput{
+	if _, err := seedLogin(context.Background(), o, AgentLoginInput{
 		Kind: "claude", Method: model.LoginOAuthToken, Value: "sk-ant-oat01-SetupWizardToken0123456789abcdef",
 	}); err != nil {
 		t.Fatal(err)

@@ -41,7 +41,7 @@ func TestRunnerLabelsAndPoolsRoundTrip(t *testing.T) {
 	if !slices.Equal(r.Labels, []string{"gpu", "linux"}) {
 		t.Fatalf("labels = %v", r.Labels)
 	}
-	r, err = s.UpdateRunner(ctx, r.ID, r.Name, 3, nil)
+	r, err = s.UpdateRunner(ctx, r.ID, r.Name, 3, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}

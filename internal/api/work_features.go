@@ -705,13 +705,15 @@ var workFeatures = []workFeature{
 	// --- No tool: with the written reason --------------------------------------
 
 	{
-		feature: "Read the person's notification settings and held alerts",
+		feature: "Read the person's notification tray, notification settings and held alerts",
 		group:   groupNoTool,
 		routes: []string{
+			"GET /api/notifications",
+			"POST /api/notifications/read",
 			"GET /api/me/notifications",
 			"GET /api/notifications/held",
 		},
-		reason: "Where a person's notifications go (push, webhooks, quiet hours) is set up and read on their own screen; an agent only watches or unwatches a task for them.",
+		reason: "Where a person's notifications go (push, webhooks, quiet hours) is set up and read on their own screen, and the tray remembers what they have read; an agent reads what waits with get_waiting and only watches or unwatches a task for them.",
 	},
 	{
 		feature: "Approve, reject or undo action cards, plan outlines, issue proposals and proposed agent setups",
@@ -792,6 +794,7 @@ var workFeatures = []workFeature{
 		routes: []string{
 			"GET /api/claude/accounts",
 			"POST /api/claude/accounts",
+			"PUT /api/claude/accounts/{id}/folder",
 			"DELETE /api/claude/accounts/{id}",
 			"GET /api/agent-logins",
 			"PUT /api/agent-logins",

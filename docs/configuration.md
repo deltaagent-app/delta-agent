@@ -99,9 +99,9 @@ Additional agent kinds declared as [[agents.custom]] tables. Each must have a ki
 | `agents.custom.label` | `""` | display name; empty uses kind | restart | The label shown for the agent. |
 | `agents.custom.binary` | `""` | executable name or path | restart | Required. The executable to start; validated on task creation. |
 | `agents.custom.args` | `[]` | list of strings | restart | Arguments passed on every fresh launch. |
-| `agents.custom.transcripts` | `"terminal"` | "terminal" or "native" | restart | How Delta Agent reads the agent's conversation; custom kinds without a native parser use terminal. |
+| `agents.custom.transcripts` | `"terminal"` | "terminal" or "native" | restart | How Delta Agent reads the agent's conversation; custom kinds without a native parser use terminal. With protocol = "acp" it is always native. |
 | `agents.custom.capabilities` | `[]` | list of strings | restart | Display metadata for the agent's capabilities. |
-| `agents.custom.protocol` | `"terminal"` | "terminal" | restart | The agent's terminal transport. |
+| `agents.custom.protocol` | `"terminal"` | "terminal" or "acp" | restart | How Delta Agent talks with the agent: through its terminal app, or over the Agent Client Protocol on its stdin and stdout. An ACP agent takes no resume_args, session_id_flag, transcript, status or dialog settings. |
 | `agents.custom.preset` | `""` | a built-in adapter preset name | restart | Merge a built-in adapter preset into this entry. |
 | `agents.custom.adapter_file` | `""` | path to a JSON or TOML adapter file | restart | Merge an adapter descriptor file into this entry. |
 | `agents.custom.resume_args` | `[]` | list of strings | restart | Static arguments before the session id on resume. |

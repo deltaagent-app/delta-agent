@@ -169,6 +169,15 @@ func (o *Orchestrator) renderHomeHandoff(ctx context.Context, task model.Task, r
 	return strings.TrimRight(b.String(), "\n")
 }
 
+// sandboxAccount is the Claude account whose sign-in run needs in the home it
+// shares, "" for a run of another agent.
+func sandboxAccount(task model.Task, run model.Run) string {
+	if run.AgentKind != transcript.AgentClaude {
+		return ""
+	}
+	return claudeAccountID(task)
+}
+
 // containerRunHome makes the home of a run's container or bubblewrap sandbox
 // on this machine and gives its mounts, the home itself first.
 func (o *Orchestrator) containerRunHome(ctx context.Context, h *host, task model.Task, run model.Run) (string, []container.Mount, error) {
@@ -181,7 +190,7 @@ func (o *Orchestrator) containerRunHome(ctx context.Context, h *host, task model
 		return "", nil, err
 	}
 	home, err := taskhome.Prepare(taskhome.Request{
-		DataDir: h.dataDir(), UserHome: user, TaskID: task.ID, Agent: run.AgentKind, Recipe: run.Sandbox,
+		DataDir: h.dataDir(), UserHome: user, TaskID: task.ID, Agent: run.AgentKind, Account: sandboxAccount(task, run), Recipe: run.Sandbox,
 	})
 	if err != nil {
 		return "", nil, err

@@ -1,7 +1,8 @@
 /*
  * Mock of each person's own notifications: GET/PATCH
  * /api/me/notifications, GET /api/waiting and the task watch routes
- * (GET /api/tasks/{id}/watchers, PUT/DELETE /api/tasks/{id}/watch).
+ * (GET /api/tasks/{id}/watchers, PUT/DELETE /api/tasks/{id}/watch), and the
+ * notification tray (GET /api/notifications, POST /api/notifications/read).
  *
  * Without the accounts preview everyone is the operator: the waiting list
  * holds every question and review and the issues assigned to "me", and the
@@ -12,7 +13,9 @@
 import type {
   DashboardRun,
   DesktopAlert,
+  Notification,
   NotificationEvent,
+  Notifications,
   NotifyPrefs,
   NotifyTasks,
   OpenBakeOff,
@@ -36,6 +39,8 @@ export interface NotifyPeopleMockDeps {
   tasks(): Task[];
   /** A task as a dashboard card. */
   dashboardRun(taskId: string): DashboardRun | undefined;
+  /** A project's name. */
+  projectName(id: string): string | undefined;
   /** The signed-in person in the accounts preview, if any. */
   currentUser(): User | null;
   /** True when the accounts preview is on. */
@@ -101,6 +106,9 @@ const DEFAULT_PREFS: StoredPrefs = {
 export function createNotifyPeopleMock(deps: NotifyPeopleMockDeps): NotifyPeopleMock {
   const prefs = new Map<string, StoredPrefs>();
   const watches = new Map<string, Set<string>>();
+
+  // Per reader ("" without accounts): entry id to the time its news was read.
+  const reads = new Map<string, Map<string, string>>();
 
   const prefsOf = (userId: string): StoredPrefs => prefs.get(userId) ?? clone(DEFAULT_PREFS);
 
@@ -199,6 +207,61 @@ export function createNotifyPeopleMock(deps: NotifyPeopleMockDeps): NotifyPeople
     };
   }
 
+  const TRAY_ORDER = ["needs_input", "failed", "bake_off_ready", "review"];
+
+  /** What waits in every project now, as the server's NotificationsFor. */
+  function tray(): Notifications {
+    const user = deps.accounts() ? deps.currentUser() : null;
+    const read = reads.get(user?.id ?? "");
+    const place = (projectId: string | undefined) => ({
+      ...(projectId ? { project_id: projectId } : {}),
+      ...(projectId && deps.projectName(projectId) ? { project_name: deps.projectName(projectId) } : {}),
+    });
+    const open = waiting(undefined);
+    const ready = open.bake_offs ?? [];
+    const contenders = new Set(ready.flatMap((bakeOff) => bakeOff.contenders.map(({ task_id }) => task_id)));
+    const items: Omit<Notification, "read">[] = [
+      ...open.questions.map((task) => ({
+        id: `task:${task.task_id}`, kind: "needs_input" as const, task_id: task.task_id, title: task.title,
+        text: task.dialog?.question ?? task.dialog?.title ?? task.pending_prompt, at: task.last_activity_at, ...place(task.project_id),
+      })),
+      ...open.review.filter((task) => !contenders.has(task.task_id)).map((task) => ({
+        id: `task:${task.task_id}`, kind: "review" as const, task_id: task.task_id, title: task.title,
+        at: task.last_activity_at, ...place(task.project_id),
+      })),
+      ...deps.tasks()
+        .filter((task) => task.status === "failed" && !contenders.has(task.id) && (!user || why(task, user.id)))
+        .map((task) => ({
+          id: `task:${task.id}`, kind: "failed" as const, task_id: task.id, title: task.title, text: task.error,
+          at: task.updated_at, ...place(task.project_id),
+        })),
+      ...ready.map((bakeOff) => ({
+        id: `bake_off:${bakeOff.id}`, kind: "bake_off_ready" as const, bake_off_id: bakeOff.id, title: bakeOff.title,
+        at: bakeOff.ready_at ?? bakeOff.last_activity_at, ...place(bakeOff.project_id),
+      })),
+    ];
+    const listed = items
+      .map((item) => ({ ...item, read: Date.parse(read?.get(item.id) ?? "") >= Date.parse(item.at) }))
+      .sort((a, b) => TRAY_ORDER.indexOf(a.kind) - TRAY_ORDER.indexOf(b.kind) || Date.parse(b.at) - Date.parse(a.at));
+    return {
+      items: listed,
+      unread: listed.filter((item) => !item.read).length,
+      needs_input: open.questions.length,
+      generated_at: deps.nowIso(),
+    };
+  }
+
+  function markRead(body: unknown): MockResponse {
+    const input = bodyObject(body).items;
+    if (!Array.isArray(input) || !input.length) return fail(400, "invalid_input", "items must name at least one notification");
+    const reader = (deps.accounts() ? deps.currentUser()?.id : undefined) ?? "";
+    const read = reads.get(reader) ?? new Map<string, string>();
+    const listed = new Set(tray().items.map((item) => item.id));
+    for (const { id, at } of input as { id: string; at: string }[]) if (listed.has(id)) read.set(id, at);
+    reads.set(reader, read);
+    return { status: 200, body: tray() };
+  }
+
   function patchPrefs(userId: string, body: unknown): MockResponse {
     const input = bodyObject(body);
     const next = prefsOf(userId);
@@ -283,6 +346,8 @@ export function createNotifyPeopleMock(deps: NotifyPeopleMockDeps): NotifyPeople
       if (pathname === "/api/waiting" && method === "GET") {
         return { status: 200, body: waiting(query.get("project_id") || undefined) };
       }
+      if (pathname === "/api/notifications" && method === "GET") return { status: 200, body: tray() };
+      if (pathname === "/api/notifications/read" && method === "POST") return markRead(body);
       const watch = /^\/api\/tasks\/([^/]+)\/(watchers|watch)$/.exec(pathname);
       if (!watch) return null;
       const taskId = decodeURIComponent(watch[1]);

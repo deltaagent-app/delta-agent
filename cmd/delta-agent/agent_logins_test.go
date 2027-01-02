@@ -6,10 +6,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/health"
 	"deltaagent.app/delta-agent/internal/i18n"
+	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/store"
 )
 
@@ -136,5 +138,63 @@ func TestHeldSignInMessages(t *testing.T) {
 	if c := withHeldSignIns(health.Check{Status: health.OK, Summary: "probe line"}, 1); c.SummaryMsg != nil ||
 		c.Summary != "probe line; Delta Agent holds the sign-in for 1 account" {
 		t.Errorf("an English summary = %q, %+v", c.Summary, c.SummaryMsg)
+	}
+}
+
+// The sign-in commands take an account by its name or id.
+func TestClaudeAccountRef(t *testing.T) {
+	ctx := context.Background()
+	cfg := config.Defaults()
+	cfg.Server.DB = filepath.Join(t.TempDir(), "delta-agent.db")
+	st, err := store.Open(cfg.Server.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, label := range map[string]string{"cacct_1": "Work", "cacct_2": "Twice", "cacct_3": "twice"} {
+		if err := st.CreateClaudeAccount(ctx, model.ClaudeAccount{ID: id, Label: label, ConfigDir: "/srv/" + id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = st.Close()
+	for ref, want := range map[string]string{"": "", "Default": "", "work": "cacct_1", "cacct_2": "cacct_2", "cacct_elsewhere": "cacct_elsewhere"} {
+		if got, err := claudeAccountRef(ctx, cfg, ref); err != nil || got != want {
+			t.Errorf("%q = %q, %v; want %q", ref, got, err, want)
+		}
+	}
+	for _, ref := range []string{"twice", "nobody", "../x", "$(id)"} {
+		if got, err := claudeAccountRef(ctx, cfg, ref); err == nil {
+			t.Errorf("%q = %q, want an error", ref, got)
+		}
+	}
+}
+
+// Doctor names each account with a stored token and the day it goes, and says
+// nothing about an API key.
+func TestClaudeTokenChecks(t *testing.T) {
+	ctx := context.Background()
+	cfg := config.Defaults()
+	cfg.Server.DB = filepath.Join(t.TempDir(), "delta-agent.db")
+	st, err := store.Open(cfg.Server.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateClaudeAccount(ctx, model.ClaudeAccount{ID: "cacct_1", Label: "Work"}); err != nil {
+		t.Fatal(err)
+	}
+	for account, method := range map[string]string{"default": model.LoginAPIKey, "cacct_1": model.LoginOAuthToken} {
+		if _, err := st.SetAgentLogin(ctx, store.AgentLoginRecord{Kind: "claude", Account: account, Method: method, Sealed: "v1:x"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := claudeTokenChecks(ctx, cfg); len(got) != 1 || got[0].Status != health.Warn || !strings.Contains(got[0].Summary, "Work") {
+		t.Fatalf("before the first start: %+v", got)
+	}
+	if err := st.RetireClaudeTokens(ctx, time.Date(2027, 2, 1, 12, 0, 0, 0, time.Local)); err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Close()
+	got := claudeTokenChecks(ctx, cfg)
+	if len(got) != 1 || !strings.Contains(got[0].Summary, "2027-02-01") || got[0].Fix == nil || got[0].Fix.Link == "" {
+		t.Fatalf("with an end: %+v", got)
 	}
 }

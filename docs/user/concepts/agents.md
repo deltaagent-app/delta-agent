@@ -158,11 +158,42 @@ because their TUI behaviour is unknown. To get a native conversation view,
 usage accounting, resume, status rules, model flags or approvals for a
 non-built-in CLI, add one of:
 
-- `preset = "gemini" | "amp" | "aider"` for a built-in
+- `preset = "gemini" | "goose" | "copilot" | "amp" | "aider"` for a built-in
   community adapter descriptor (individual fields may still be overridden).
 - `adapter_file = "/path/to/adapter.json"` (or `.toml`) with `launch`,
   `transcript` (`format = "jsonl"`), `status` regexes and `dialog` allow
   labels.
+- `protocol = "acp"` for a CLI that speaks the Agent Client Protocol
+  (JSON-RPC 2.0 over stdio). `binary` and `args` are then the command that
+  starts it in that mode, such as `opencode acp`.
+
+```toml
+[[agents.custom]]
+kind = "goose"
+binary = "goose"
+preset = "goose"
+```
+
+An ACP agent has no terminal app. Its task shows messages, thinking, tool
+calls, usage and permission requests from what the agent reports; the terminal
+view does not. Some things are the agent's own:
+
+- **Sign-in.** Sign in with its own command first, on the machine, as the user
+  or in the container the task runs in. For a project with
+  [the sandbox](/docs/user/concepts/permissions.md#the-sandbox-of-a-project) on,
+  `delta-agent container login <kind> --sandbox` starts it in the home that its
+  tasks share there. A start without a sign-in fails and says so.
+- **What it asks.** Delta Agent shows every permission the agent asks for and
+  decides none of them itself, but the agent's own configuration says when it
+  asks. Goose asks nothing by default: set its `GOOSE_MODE` to `approve` or
+  `smart_approve`. For a limit that does not depend on the agent, use
+  the sandbox or [container isolation](/docs/user/guides/container-isolation.md).
+  The sandbox does not switch these questions off, in any mode: where nobody
+  should have to answer, set the agent to ask nothing.
+- **Model.** Set it in the agent's own configuration, or with `model_flag`
+  where its ACP command takes one.
+- **Questions.** The protocol carries permission requests only. An agent that
+  wants to ask something else has to write it in its reply.
 
 When herdr does not understand the kind, the start fails with herdr's error
 and the task records a normal failed start. Custom kinds load API

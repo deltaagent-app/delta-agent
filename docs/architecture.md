@@ -1280,13 +1280,14 @@ the username or password.
   and `secret.changed` rows; consent writes `secret.requested`,
   `secret.approved`, `secret.denied` and `secret.revoked` on the task.
 - **Sign-ins Delta Agent holds** (`agent_logins.go`, table `agent_login`,
-  migration 0062). A Claude account's `claude setup-token` token or API key,
-  sealed with the same key and write-only (`agent_login.changed` carries the
-  method, never the value; `heldLoginValues` adds every one to the masker).
-  `runAgentLogin` opens the run's account's sign-in after the run scope is
-  prepared: a token becomes `CLAUDE_CODE_OAUTH_TOKEN`, a key
+  migration 0062). An Anthropic API key for a Claude account, or a provider's
+  key for OpenCode, sealed with the same key and write-only
+  (`agent_login.changed` carries the method, never the value; `heldLoginValues`
+  adds every one to the masker). `runAgentLogin` opens the run's account's
+  sign-in after the run scope is prepared: a key becomes
   `DELTA_AGENT_CLAUDE_API_KEY` plus an `apiKeyHelper` merged into the run's last
-  `--settings` object (`withClaudeSettings`). The values join the run
+  `--settings` object (`withClaudeSettings`), or `ANTHROPIC_API_KEY` for
+  OpenCode's Claude Agent (`runClaudeAgentLogin`). The values join the run
   environment before `DELTA_AGENT_AGENT_ENV` and the agent user's keep list are
   built, so the three runtimes get them the same way connection values do: by
   value in `workspace.create`, by name through `--env` and sudo. The run's
@@ -1294,18 +1295,27 @@ the username or password.
   onboarded first (`seedClaudeOnboarding`). A locked key or an unopenable
   value fails the start; there is no fallback to the runtime's own files.
   The built-in host drops an inherited `CLAUDE_CODE_OAUTH_TOKEN` from panes,
-  like `CLAUDE_CONFIG_DIR`. Storing or running with a credential checks its account identity
-  (`claude_login_identity.go`: `.claude.json`/`.credentials.json` identity and
-  Anthropic's `anthropic-organization-id` response header on a rejected
-  `/v1/messages` request); an unshared config directory refuses a credential
-  confirmed for another account, while a config directory shared by several
-  accounts skips that check because it no longer names one account. Multiple
+  like `CLAUDE_CONFIG_DIR`. An account with a held API key has no plan usage.
+  Multiple
   `claude_account` rows may share a `config_dir` (migration 0090 drops the
   unique constraint); an added account may have an empty `config_dir` and
-  run only through a held sign-in without `CLAUDE_CONFIG_DIR` (the identity
-  check is skipped too). Wrong-account log/owner warnings
-  are skipped for a task with a held sign-in since its token decides the
-  spending account.
+  run only through a held key, without `CLAUDE_CONFIG_DIR`, until
+  `SetClaudeAccountFolder` gives it one. Wrong-account log/owner warnings
+  are skipped for a task with a held sign-in, since that decides who pays.
+- **Claude Code's own sign-in in a container or as the agent user**
+  (`claude_home_accounts.go`). Those have one home. `ClaudeHomeLoginScript`,
+  run by `delta-agent container login claude --account` and `delta-agent
+  agent-user login --account`, makes `<home>/.claude-accounts/<id>`, whose
+  `projects` links to `~/.claude/projects`, and a run of the account gets it as
+  `CLAUDE_CONFIG_DIR`. Without that folder the account uses the home's sign-in.
+- **The end of stored setup tokens** (`claude_token_retirement.go`, table
+  `claude_token_retirement`, migration 0141). No new one is stored. At boot and
+  daily `claudeTokenPass` gives each token an older version stored an end 30
+  days on and deletes those that reached it, with an `agent_login.changed`
+  (`expired`). Until then it goes to the run as `CLAUDE_CODE_OAUTH_TOKEN`, and
+  to a runner only with `runner.own_machine`. Once a token was
+  removed, an added account does not use the shared home's sign-in, which may be
+  another account's: its run fails and names the sign-in command.
 - **Claude plan usage** (`claude_run_usage.go`, `claude_usage_ask.go`). Delta
   Agent sends Anthropic no usage, profile or reset request
   ([why](notes/claude-sign-in-policy.md)); Claude Code reports instead:
@@ -1328,7 +1338,8 @@ the username or password.
   has no machine) or a hash of the account that the config directory's
   `.claude.json` names, so a reading never shows for another account. A reading
   from a run that started before the held token was stored is not used either.
-  `/usage` runs where the account's runs do (machine, container or agent user)
+  `/usage` runs where the account's runs do (machine, container or agent user),
+  in the account's own folder there if it has one,
   with `--safe-mode`; a held setup token has no right to it.
 
 ## Lifecycle
@@ -1653,9 +1664,9 @@ arrow on the two-option folder-trust dialog lands on "No, exit". The highlight
 must still be on the option one read after it arrived before Enter is pressed.
 Raw `POST .../keys` remains a fallback.
 
-None of this applies to a run with a `transport` (Codex or Claude Code over
+None of this applies to a run with a `transport` (an agent over
 structured messages): its dialog is built from the request the agent sent
-(`codex_dialog.go`, `claude_dialog.go`), the answer is a reply to that request, and `keys` takes
+(`codex_dialog.go`, `claude_dialog.go`, `acp_session.go`), the answer is a reply to that request, and `keys` takes
 only Esc, as an interrupt.
 
 Some questions are not reported: herdr reads Claude's startup question "Allow
@@ -1885,6 +1896,7 @@ port of the server's matching without the symlink check; the server decides.
 - Event types: `task.created`, `task.updated`, `run.updated`,
   `message.appended`, `task.needs_input`, `task.question` (a blocked task's
   new question, once per question of a run: the in-tab alert's cue),
+  `task.alert` (a review or failure that is news: that alert's other cue),
   `herdr.status`, `learning.proposed`, `learning.updated`, `artifact.created`,
   `artifact.updated` (with `artifact_id`; also on delete and restore),
   `agent_setup.updated`, `check.updated`, `issue.*`,
@@ -2183,7 +2195,7 @@ Tables (additive migrations `0001`…`0035`; numbers may skip):
 | Projects / fleet | `project` (`modules`: its own feature module switches, migration 0057; `protected_branches`: where no agent merges, 0120; `close_merged_tasks` and `close_merged_since`: marking tasks done after their merge, 0123; `sandbox`: new runs start from a sandbox recipe, 0154, which each stores in `run.sandbox`; `sandbox_exception`: a note on a project on the host, 0153, copied to `run.sandbox_exception`; `sandbox_settings`: its hosts, limits and network there, 0143, like `task.sandbox_settings` for one task; `sandbox_personal`: with the person's own instructions and skills, 0142), `sandbox_move` (each change of a project between sandbox and host, with every value it changed, 0153), `agent_notice` (an agent's one-time warning an admin accepted for the server, by whom and when, 0142), `agent_profile` and `profile_skill` (named agents, all archived by migration 0118; read-only), `skill`, `skill_source` (GitHub repositories skills were loaded from; `skill.source_id`), `skill_file` (their supporting files, written to `.delta-agent-artifacts/skill-files/<skill>/` at run start), `memory` |
 | Review | `rubric`, `rubric_check`, `learning`, `project_check`, `check_run`, `bake_off` |
 | Deliverables | `artifact`, `artifact_revision`, `image` |
-| Notifications | `webhook_delivery`, `notification_hold` (held for quiet hours or a digest), `push_device` (Web Push subscriptions, with their owner), `push_key` (the VAPID key), `notify_pref` and `task_watch` (each person's choices and watched tasks) |
+| Notifications | `webhook_delivery`, `notification_hold` (held for quiet hours or a digest), `push_device` (Web Push subscriptions, with their owner), `push_key` (the VAPID key), `notify_pref` and `task_watch` (each person's choices and watched tasks), `notification_read` (what each person read in the notification tray) |
 | Configuration | `setting_override` (live settings; instance-wide, no `project_id`), `pause` (the global pause and per-project pauses), `data_backfill` (one-time data backfills completed, by name; migration 0075), `data_backfill_progress` (saved scan cursor and pending search merge of an unfinished backfill; migration 0078) |
 | Credentials | `connection` (instance-wide), `connection_project`, `connection_opt_out`, `connection_tool` (a project's setting per tool), `secret` (per project, or shared with an empty `project_id`), `secret_project`, `secret_request`, `sandbox_question` (what a sandboxed run asks a person: a host or a push, its answer, and whether the agent heard it; 0144), `registry_login` (instance-wide, sealed password), `registry_login_project` |
 | Agent setup | `agent_setup`, `claude_account`, `claude_run_usage` (the newest plan usage Claude Code reported per machine, account and sign-in; migrations 0095 and 0140), `agent_account_default` (each account's default agent platform, migration 0084, and the model and effort on it, 0096), `agent_billing` (how each agent account is billed; spend limits count API-key work only) |
@@ -2388,6 +2400,11 @@ Key invariants:
   switches, tab events and their own quiet hours, and the tasks they watch.
   Deleting a task drops its watches, deleting a user drops their rows and
   devices, and neither table is exported.
+- `notification_read` (account, `""` without accounts; `task:<id>` or
+  `bake_off:<id>`; the time of the news that was read) is the notification
+  tray's only stored state. The tray itself is computed from what waits now
+  (`NotificationsFor`), so an entry cannot outlive its cause. Rows go with their
+  task, bake-off or user, and are not exported.
 - A `setting_override` row holds one live setting as JSON. Destination URLs
   in it are secrets: never returned by the API, never on the timeline (events
   carry redacted views and `url_changed`), and not exported. The rows are

@@ -62,24 +62,26 @@ Where you sign in depends on where the agent runs:
 
 - **On this machine as you** (the default): your own `~/.claude`,
   `~/.codex`, OpenCode config or `~/.gemini`. Additional Claude accounts use
-  their own config directories, can share one when each has a sign-in stored
-  in Delta Agent, or can have no directory and run only on a stored sign-in.
+  their own config directories, can share one when each has an API key stored
+  in Delta Agent, or can have no directory and run only on a stored API key.
 - **Agent user** (`[agent_user]`): sign in as that account, for example
   `sudo -u delta-agent-runner -i`, then run the CLI. The account has its own
-  logins and does not inherit yours.
+  logins and does not inherit yours. For Claude, `delta-agent agent-user login`
+  does this, with `--account <name>` for an added account.
 - **Containers** (`[container]`): use
   `delta-agent container login <claude|codex|opencode|agy>`. The container
-  has its own home. A Claude account whose sign-in Delta Agent holds needs
-  no container login; see
-  [Sign-ins Delta Agent holds](/docs/user/concepts/sign-ins.md).
+  has its own home. An added Claude account signs in there with
+  `delta-agent container login claude --account <name>`. One with an API key in
+  Delta Agent needs no container login; see
+  [Signing Claude Code in](/docs/user/concepts/sign-ins.md#signing-claude-code-in).
 - **A project with the sandbox on**: an error that says an agent has no sign-in
   for the sandbox names the command that fixes it,
   `delta-agent container login <agent> --sandbox`. The container home's sign-in
   does not count there.
 
-Delta Agent can also hold sign-ins for Claude, Mistral, Gemini and OpenCode
+Delta Agent can also hold API keys for Claude, Mistral, Gemini and OpenCode
 Go so the same account works across runtimes. Open **Settings →
-Subscriptions → Advanced → Sign-ins** and store the token there; values are sealed and
+Subscriptions → Advanced → Sign-ins** and store the key there; values are sealed and
 write-only.
 
 ## A dialog is not recognised
@@ -264,6 +266,9 @@ reason and a file under `git-guard` in the data directory.
 - You made it yourself, for example with `git init`, `git worktree move` or a new
   filter in `.git/config`: delete the file the message names. Delta Agent then
   takes the folder as it is.
+- The message says that something *is a link that leads out of the Git folder*
+  (macOS and older Linux kernels): Git would write through it. Remove the link,
+  or put the files themselves there.
 - The message says that a setting runs something *which an agent can change*:
   the program is a file in the repository or in a task's folder. Put a copy of it
   outside those folders and name that one in the setting.
@@ -272,6 +277,14 @@ With [container isolation](/docs/user/guides/container-isolation.md) or a
 [separate agent user](/docs/user/guides/agent-user.md), no hook runs when Delta
 Agent commits, merges or pushes, except Git LFS's. The server's log names each
 one it left out. They still run for you and for the agent.
+
+Git that Delta Agent runs there can write only in the repository, the task's
+folder and a temporary folder, and so can a Git filter that it starts. One that
+fails with *Permission denied* because it keeps a cache or a log in your
+home folder needs another place for it: `$TMPDIR` works. Your credential helper,
+ssh and GnuPG are not limited. This needs Linux 5.19 or later with Landlock.
+Elsewhere Delta Agent looks for links that lead out of the Git folder before each
+command, which does not stop an agent that adds one while Git runs.
 
 ## A task's commits are not on its branch
 

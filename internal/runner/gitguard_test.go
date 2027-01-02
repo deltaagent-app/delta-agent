@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"deltaagent.app/delta-agent/internal/confine"
 	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/container/containertest"
 	"deltaagent.app/delta-agent/internal/gitguard"
@@ -52,7 +53,12 @@ func guardedRepo(t *testing.T, r *Runner, linked bool) (repo, dir, bare string) 
 // plantGit gives a Git folder configuration that writes marker when it runs.
 func plantGit(t *testing.T, gitDir string) (marker string) {
 	t.Helper()
-	tmp := t.TempDir()
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// What git starts could not leave the mark otherwise.
+	t.Cleanup(confine.AllowForTest(tmp))
 	marker = filepath.Join(tmp, "ran")
 	script := filepath.Join(tmp, "planted")
 	if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch '"+marker+"'\nexit 1\n"), 0o755); err != nil {

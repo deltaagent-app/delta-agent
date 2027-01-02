@@ -934,7 +934,7 @@ interface Run {
   agent_model?: string;
   agent_model_choice?: string;  // the family agent_model was resolved from ("claude-opus,newest"); absent for a task that names the model
   agent_session_id?: string; transcript_path?: string;
-  transport?: "app-server" | "stream-json"; // Codex or Claude Code driven over structured messages: no terminal app, so POST /keys takes only esc; absent for the agent's terminal app
+  transport?: "app-server" | "stream-json" | "acp"; // Codex, Claude Code or a custom ACP agent driven over structured messages: no terminal app, so POST /keys takes only esc; absent for the agent's terminal app
   status: "starting"|"running"|"needs_input"|"ended";
   started_at: string; ended_at?: string; exit_reason?: string;
   last_activity_at: string;
@@ -2349,6 +2349,8 @@ fails or the redemption outcome is uncertain.
 | PATCH | `/api/push/devices/{id}` | `{label?, events?, projects?, digest?, ignore_quiet_hours?}` | `PushDevice` |
 | DELETE | `/api/push/devices/{id}` | – | 204 |
 | POST | `/api/push/devices/{id}/test` | `{}` | `WebhookTestResult` |
+| GET | `/api/notifications` | – | `Notifications` (every project the person reaches; human gate) |
+| POST | `/api/notifications/read` | `{items: {id, at}[]}` (1 to 800) | `Notifications` (human gate) |
 | GET | `/api/notifications/held` | – | `HeldNotifications` |
 | POST | `/api/notifications/held/release` | `{channel?}` (empty = every channel) | `{released: number}` |
 | GET | `/api/notifications/desktop?project_id=&task_id=&event=` | – | `DesktopAlert` |
@@ -2435,6 +2437,7 @@ fails or the redemption outcome is uncertain.
 | GET | `/api/permission-modes` | – | `PermissionModes` |
 | GET | `/api/claude/accounts` | – | `{accounts: ClaudeAccount[]}` (default first) |
 | POST | `/api/claude/accounts` | `{label?, config_dir?}` | `ClaudeAccount` 201 (`config_dir` when present must be an existing directory and may be shared with the default or another account when each has its own held sign-in; empty `config_dir` adds a config-less account and requires `label`) |
+| PUT | `/api/claude/accounts/{id}/folder` | `{config_dir}` | `ClaudeAccount` (gives a config-less account its directory, which its tasks use from their next start; admin and human gate; 400 `invalid_input` for the default account or a directory that does not exist, 404 unknown account, 409 when it has one) |
 | DELETE | `/api/claude/accounts/{id}` | – | `{deleted:true, id}` (400 for the default account) |
 | GET | `/api/settings` | – | `Settings` |
 | PATCH | `/api/settings` | `SettingsPatch` | `Settings` (400 `invalid_input` for a bad value, a restart-only or unknown key, an empty body or null; 409 `conflict` switching the runtime backend while a task is active; 404 `not_found` removing an unknown destination) |
@@ -4811,11 +4814,12 @@ account in every runtime: on the host (herdr or the built-in host), in a
 container and as the agent user. Without one, each runtime signs in with its
 own files: the operator's `~/.claude` or the account's config directory on
 the host, the container home (`delta-agent container login`) in a container,
-the agent user's home as that user. An added Claude account may instead be
-created with an empty `config_dir` and a label: it has no directory of its own,
-uses `~/.claude` only through a held sign-in, starts without
-`CLAUDE_CONFIG_DIR` like Default, and cannot start at all while Delta Agent
-holds no sign-in for it. Codex, OpenCode and Antigravity CLI's own
+the agent user's home as that user. In those two homes an added account signed
+in with `--account` has its own folder, `.claude-accounts/<id>`. An added Claude
+account may instead be created with an empty `config_dir` and a label: it starts
+without `CLAUDE_CONFIG_DIR` like Default, and cannot start on the host while
+Delta Agent holds no sign-in for it. `PUT /api/claude/accounts/{id}/folder`
+gives it a directory later. Codex, OpenCode and Antigravity CLI's own
 sign-in cannot have one held yet (their `methods` is empty): a ChatGPT plan's
 refresh token rotates, so Codex keeps a sign-in per runtime, and Delta Agent does
 not read Antigravity CLI's credential store. Its host runtime row reports
@@ -4833,7 +4837,7 @@ allowed ones of `["claude", "codex"]`, and `runtimes` empty until it is held
 (no runtime signs in to it on its own), then one `platform` line per runtime.
 
 ```ts
-type AgentLoginMethod = "oauth_token" | "api_key";
+type AgentLoginMethod = "oauth_token" | "api_key"; // "oauth_token": only a setup token an older version stored
 
 type AgentLogin = {
   kind: "claude" | "codex" | "opencode" | "agy";
@@ -4843,6 +4847,9 @@ type AgentLogin = {
   methods: AgentLoginMethod[]; // what Delta Agent can hold for this agent; [] = none yet
   method?: AgentLoginMethod; // the held sign-in; absent when none is held
   updated_at?: string;
+  token_retires_at?: string; // when Delta Agent deletes the held oauth_token
+  token_removed_at?: string; // it removed the token then, and nothing signs the account in where new runs start
+  no_folder?: boolean;       // an added Claude account without a config directory
   locked?: boolean;          // the secrets key is locked: its runs fail to start until it opens
   unreadable?: boolean;      // this instance's key cannot open it: store it again
   runtimes: AgentLoginRuntime[];
@@ -4854,7 +4861,9 @@ type AgentLoginRuntime = {
   source: "platform" | "files";
   signed_in: boolean;        // platform: the held sign-in opens; files: credentials found (host agy: `agy login --status`)
   where?: string;            // files: the home or config directory read; absent for a config-less account with no held sign-in
-  shared?: boolean;          // files, Claude: one home every account shares there
+  shared?: boolean;          // files, Claude: one home every account without a folder of its own shares there
+  own_sign_in?: boolean;     // while an oauth_token is held: Claude Code itself is signed in here too
+  login_command?: string;    // Claude: signs the account in here, in a terminal on the machine; absent without a folder on the host
   overridden?: boolean;      // platform, an OpenCode provider: OpenCode here stores its own credential for it, in `where`, and uses that first
 };
 ```
@@ -4874,17 +4883,9 @@ precedence for runtime status.
 
 The credential is write-only: no endpoint, export, log or timeline row
 returns it. `PUT` seals `value` with the secrets key (`503 secrets_locked`
-while it is locked) and replaces the one the account held. For Claude, a
-credential is also checked against the account identity in that account's
-config directory (`.claude.json`/`.credentials.json`, and Anthropic's
-`anthropic-organization-id` response header from a rejected `/v1/messages`
-request); storing a credential confirmed for another account is
-`400 invalid_input`. When a Claude account has no config directory, or when
-more than one configured Claude account shares the same config directory,
-that check is skipped because the files cannot name one account: store each
-account's own sign-in, and the stored credential decides the account. `account` may be
+while it is locked) and replaces the one the account held. `account` may be
 omitted for the default Claude account and must be empty for the other
-agents. `oauth_token` is the long-lived token `claude setup-token` prints;
+agents. `oauth_token` is no longer taken (`400 invalid_input`);
 `api_key` is an Anthropic API key, or for `opencode`/`mistral` a Mistral API
 key (Mistral Studio, console.mistral.ai › API keys; OpenCode's use counts
 against the Mistral plan's API allowance), or for `opencode`/`google` a
@@ -4893,8 +4894,7 @@ from a Google AI Pro or Ultra plan's monthly API credits on the key's billing
 account, then bills it per token), or for `opencode`/`opencode-go`
 an OpenCode Go API key (the OpenCode console, in the workspace that
 subscribes to Go). A value with whitespace or control characters, over
-8 KiB, of the other method's shape (`sk-ant-api…` as a token, `sk-ant-oat…`
-as a key), for Mistral or Google starting `sk-`, or for OpenCode Go starting
+8 KiB, of a setup token's shape (`sk-ant-oat…`), for Mistral or Google starting `sk-`, or for OpenCode Go starting
 `sk-ant-`, `sk-proj-` or `sk-svcacct-` is `400 invalid_input`; so is an `opencode` account other than `""` and a
 provider listed, any method for OpenCode's own (`""`), and any attempt to store
 an `agy` sign-in (its `methods` is `[]`; sign Antigravity CLI in in each
@@ -4906,9 +4906,13 @@ anymore because they need the removed sign-in.
 
 A run of the account — the task's own account, or one a person switched it
 to — gets it in its environment by name, never in argv or typed into the
-terminal: a token as `CLAUDE_CODE_OAUTH_TOKEN`; a key as
+terminal: a key as
 `DELTA_AGENT_CLAUDE_API_KEY` that an `apiKeyHelper` in the run's `--settings`
 prints (Claude Code would otherwise stop on its "use this API key?" dialog).
+A setup token that an older version stored goes as `CLAUDE_CODE_OAUTH_TOKEN`
+until `token_retires_at`, and to a runner only when it is `own_machine`: a run
+elsewhere fails. Delta Agent then deletes it (`agent_login.changed`, `action`
+`expired`) and keeps the account and its tasks.
 On the host it travels in `workspace.create`'s environment, into a container
 by name through `--env`, to the agent user through sudo's keep list. Before
 the agent starts Delta Agent sets `hasCompletedOnboarding` in the run's
@@ -4954,14 +4958,13 @@ ChatGPT (`kind: "codex"`, `account: ""`).
 An opencode task on a `claude-agent/<model>` model runs on a Claude account:
 OpenCode's Claude Agent provider starts the Claude Code installed in the
 run's runtime with the run's environment. The run gets what a claude run of
-that account gets, `CLAUDE_CONFIG_DIR` for an added account and the held
-token as `CLAUDE_CODE_OAUTH_TOKEN`, beside any provider keys Delta Agent holds
-for OpenCode. Its `run.starting` then carries `held_login: "oauth_token"`
+that account gets, `CLAUDE_CONFIG_DIR` for an added account and a held API
+key as `ANTHROPIC_API_KEY`, beside any provider keys Delta Agent holds
+for OpenCode. Its `run.starting` then carries `held_login: "api_key"`
 (and `held_providers` when OpenCode keys go with it). Without a held sign-in
 Claude Code signs in from the account's directory, so a config-less account
 fails to start until its stored sign-in is set. The start fails
-(`sign-in: …`) when Delta Agent holds an Anthropic API key for the account,
-which Claude Agent cannot pass to Claude Code, and, on this machine, when
+(`sign-in: …`) on this machine when
 OpenCode has no Claude Agent connection (a `claude-agent` credential in
 OpenCode's database; a runner's OpenCode is not read). Its usage holds name
 the Claude account (`kind: "claude"`), it bills under that account's billing
@@ -4970,8 +4973,8 @@ resolves the alias to, and it never fails over between accounts.
 
 A stored sign-in is never used to read plan usage: `GET /api/limits` shows what
 Claude Code reported in the runs on it, and an API key has none (see Limits).
-Changes write a task-less `agent_login.changed` (`action` stored
-or removed, `kind`, `account`, `method`; never the value) and publish
+Changes write a task-less `agent_login.changed` (`action` stored,
+removed or expired, `kind`, `account`, `method`; never the value) and publish
 `agent_login.updated`. `GET /api/setup` reports the default Claude account
 as signed in while Delta Agent holds its sign-in.
 
@@ -8847,6 +8850,14 @@ dialog seen again, or the next tab of the same form, raises neither until it
 is answered or leaves the screen; a `needs_input` with no dialog read alerts
 once per turn. A transition waits up to 2 s for its dialog to be read, as a
 push does.
+`review` alerts when it is news, on the desktop, push devices and destinations
+alike: the task is still in review 3 s later, and its run has a new message
+since it was last in review (a run whose messages are not read, or wait for the
+secrets key, always alerts). `failed` alerts each time. With either, the server
+publishes SSE `task.alert`, on which a tab raises its alert.
+A server that a task of another Delta Agent started (an agent trying Delta
+Agent out) raises no popup; `DELTA_AGENT_TASK_ID` and `DELTA_AGENT_TASK_SCOPE`
+in its environment tell. Its tabs, push devices and destinations work as usual.
 
 Outbound webhooks are separate and disabled until a destination is set. The
 single-URL keys still work and define the destination named `default`; named
@@ -10109,7 +10120,8 @@ checks and dialog rules, `POST /api/skill-sources` and `…/{id}/pull`, `GET
 secrets and connections, `POST /api/connections/catalog/{template}`, `PATCH
 /api/projects/{id}/connections/{connection_id}`, its `PUT …/tools` and `POST …/tools/refresh`, `POST
 /api/secret-requests/{id}/*`, `POST /api/sandbox-questions/{id}/*`, registry logins, `POST/DELETE
-/api/claude/accounts`, `PUT /api/agent-accounts`, `PUT /api/agent-billing`, `PUT/DELETE
+/api/claude/accounts`, `PUT /api/claude/accounts/{id}/folder`, `PUT
+/api/agent-accounts`, `PUT /api/agent-billing`, `PUT/DELETE
 /api/agent-logins`, `PUT/DELETE /api/issues/tracker` and `PATCH
 /api/issues/settings`. `GET /api/health/diagnostics` and the two
 `/api/support/*` reads need `operator`. Every
@@ -10549,6 +10561,29 @@ interface WaitingBakeOff extends OpenBakeOff {
 interface WaitingIssue {id: string; project_id: string; identifier: string; title: string;
   status: IssueStatus; priority: number; updated_at: string}
 
+// GET /api/notifications: the notification tray, what waits for the person in
+// every project now. POST /api/notifications/read marks entries read: `at` is
+// the entry's own `at`, so news that came after it stays unread; an entry no
+// longer in the tray is passed over.
+interface Notifications {
+  items: Notification[];        // needs_input, failed, bake_off_ready, review; newest first in each
+  unread: number;
+  needs_input: number;          // tasks that ask something, read or not
+  generated_at: string;
+}
+interface Notification {
+  id: string;                   // task:<id> or bake_off:<id>
+  kind: "needs_input" | "failed" | "review" | "bake_off_ready";
+  task_id?: string;
+  bake_off_id?: string;         // one entry for all its contenders
+  project_id?: string;
+  project_name?: string;
+  title: string;
+  text?: string;                // the question asked, or why it failed
+  at: string;                   // its latest news: for a review, the agent's last message
+  read: boolean;
+}
+
 // GET /api/tasks/{id}/watchers, PUT/DELETE /api/tasks/{id}/watch
 interface TaskWatchers {
   task_id: string;
@@ -10697,10 +10732,10 @@ sign-in is on.
   `POST/PATCH/DELETE` secrets and connections, `POST
   /api/connections/catalog/{template}`, `PATCH
   /api/projects/{id}/connections/{connection_id}`, its `PUT …/tools` and `POST …/tools/refresh`, every `/api/admin/*` route,
-  `POST/DELETE /api/claude/accounts`, `PATCH /api/settings`, `POST
+  `POST/DELETE /api/claude/accounts`, `PUT /api/claude/accounts/{id}/folder`, `PATCH /api/settings`, `POST
   /api/settings/reset`, `POST /api/webhooks/test`, every `/api/push/devices`
   route, `GET/PUT /api/me/model-preferences`, `GET
-  /api/me/model-preferences/effective`, `PUT/DELETE /api/tasks/{id}/watch`, `PUT /api/tasks/{id}/keep-open`, `POST /api/notifications/held/release`, `POST/PATCH/DELETE` projects,
+  /api/me/model-preferences/effective`, `PUT/DELETE /api/tasks/{id}/watch`, `PUT /api/tasks/{id}/keep-open`, `GET /api/notifications`, `POST /api/notifications/read`, `POST /api/notifications/held/release`, `POST/PATCH/DELETE` projects,
   `PUT /api/projects/{id}/cost-policy`, `PUT /api/projects/{id}/sandbox`,
   `PUT /api/projects/{id}/sandbox/personal`, `PUT /api/agent-notices/{id}`,
   `PUT /api/spend-policy`, `PUT /api/agent-accounts`,
@@ -11223,6 +11258,7 @@ interface Runner {
   name: string;                 // unique
   max_concurrent: number;       // its tasks holding a queue slot at once; 0 = [queue] max_concurrent
   labels: string[];             // the words a runner pool asks for ("gpu", "macos"): lowercase, sorted
+  own_machine: boolean;         // an admin's own machine: only such a runner gets a stored Claude setup token
   hostname?: string; os?: string; version?: string; backend?: string; // as it last reported
   agents: string[];             // agent CLIs found on its PATH
   connected: boolean;           // its connection is up now
@@ -11251,9 +11287,9 @@ interface RunnerToken {          // returned once, by create and by token rotati
 | Method | Path | Body | Returns |
 | --- | --- | --- | --- |
 | GET | `/api/runners` | | `{runners: Runner[]}` |
-| POST | `/api/runners` | `{name, max_concurrent?, labels?}` | `RunnerToken` 201 |
+| POST | `/api/runners` | `{name, max_concurrent?, labels?, own_machine?}` | `RunnerToken` 201 |
 | GET | `/api/runners/{id}` | | `Runner` |
-| PATCH | `/api/runners/{id}` | `{name?, max_concurrent?, labels?}` | `Runner` |
+| PATCH | `/api/runners/{id}` | `{name?, max_concurrent?, labels?, own_machine?}` | `Runner` |
 | DELETE | `/api/runners/{id}` | | `{deleted, id}` |
 | POST | `/api/runners/{id}/token` | | `RunnerToken` |
 | GET | `/api/runners/{id}/agent-versions` | | `{versions: Record<string, string>}` |
@@ -11414,7 +11450,7 @@ folder on every runner of the pool: the project's `runner_path`, or its
 - The queue places a pooled task when it admits it: among the connected
   runners of its pool that have its agent, its folder (asked of the runner,
   cached for a minute, 15 s when missing), plan usage left (on the runner's
-  own sign-in or a stored sign-in the server passes with its limits request)
+  own sign-in or on one Delta Agent holds)
   and memory pressure at or under the threshold, it takes the one
   with the most free slots (`max_concurrent` minus its tasks holding a slot;
   then the fewest tasks), respecting the per-repository limit there. The task
@@ -11530,7 +11566,9 @@ reordered, refetch it), `run.updated`,
 `message.appended`, `task.needs_input`, `task.question` (`task_id` and
 `run_id`: a blocked task shows a question the desktop has not alerted about,
 sent once per question of a run, the rule herdr's popup follows; an open tab
-raises its browser alert on it), `herdr.status`, `learning.proposed`,
+raises its browser alert on it), `task.alert` (`task_id` and `run_id`: a task
+came into review or failed and that is news, the moment herdr's popup is
+raised; an open tab raises its browser alert on it), `herdr.status`, `learning.proposed`,
 `learning.updated`, `artifact.created`, `artifact.updated` (`artifact_id` is
 the artifact; also emitted on delete and restore; `task_id` is its task, if
 any), `agent_setup.updated` (`task_id` is the setup task), `check.updated`

@@ -35,7 +35,7 @@ func askingTask(t *testing.T, hold time.Duration, change func(*sandboxLaunch, *m
 	if l.task.Status == model.TaskFailed {
 		t.Fatalf("start failed: %s", l.task.Error)
 	}
-	settle(t, l.o, l.task.ID, model.TaskRunning)
+	firstTurn(t, l.o, l.task.ID)
 	return l
 }
 

@@ -241,6 +241,7 @@ func (s *Store) Forget(path string) {
 		_ = os.Remove(filepath.Join(commons, e.Name()))
 	}
 	_ = os.Remove(commons)
+	_ = os.Remove(filepath.Join(s.dir, tempName))
 	_ = os.Remove(s.dir)
 }
 
@@ -548,13 +549,18 @@ func (ws *workspace) repo(ctx context.Context, dir string) (*Repo, error) {
 		own = append(own, ws.GitDir)
 	}
 	for _, d := range own {
-		path := filepath.Join(d, "config.worktree")
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_RDONLY, 0o644)
+		// The agent may have put a link there, which must not be followed.
+		root, err := os.OpenRoot(d)
+		if err != nil {
+			return nil, fmt.Errorf("protect git config: %w", err)
+		}
+		f, err := root.OpenFile("config.worktree", os.O_CREATE|os.O_RDONLY, 0o644)
+		root.Close()
 		if err != nil {
 			return nil, fmt.Errorf("protect git config: %w", err)
 		}
 		f.Close()
-		add(path, true)
+		add(filepath.Join(d, "config.worktree"), true)
 	}
 	return r, nil
 }

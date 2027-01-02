@@ -112,20 +112,31 @@ func TestBoxAgentHomeLogin(t *testing.T) {
 		}
 		return []string{path, outside}
 	}
-	if code := boxAgentHomeLogin(t.Context(), cfg, "claude", cli("exit 7\n")); code != 7 {
+	if code := boxAgentHomeLogin(t.Context(), cfg, "claude", "", cli("exit 7\n")); code != 7 {
 		t.Errorf("code = %d, want the CLI's own", code)
 	}
-	if code := boxAgentHomeLogin(t.Context(), cfg, "claude", cli("exit 0\n")); code != 1 {
+	if code := boxAgentHomeLogin(t.Context(), cfg, "claude", "", cli("exit 0\n")); code != 1 {
 		t.Errorf("code = %d for a Claude Code that left no sign-in", code)
 	}
-	if code := boxAgentHomeLogin(t.Context(), cfg, "claude", cli(`[ ! -e "$1" ] && [ -z "$DELTA_AGENT_TOKEN" ] && [ "$PWD" = "$HOME" ] || exit 3
+	if code := boxAgentHomeLogin(t.Context(), cfg, "claude", "", cli(`[ ! -e "$1" ] && [ -z "$DELTA_AGENT_TOKEN" ] && [ "$PWD" = "$HOME" ] || exit 3
 grep -q "hosts: files dns" /etc/nsswitch.conf || exit 4
 mkdir -p "$HOME/.claude" && echo '{}' > "$HOME/.claude/.credentials.json"
 `)); code != 0 {
 		t.Fatalf("code = %d", code)
 	}
-	if in, _ := taskhome.AgentSignedIn(cfg.Storage.DataDir, "claude"); !in {
+	if in, _ := taskhome.AgentSignedIn(cfg.Storage.DataDir, "claude", ""); !in {
 		t.Error("claude is not signed in")
+	}
+	// An added account signs in beside it, in a folder of its own.
+	if code := boxAgentHomeLogin(t.Context(), cfg, "claude", "cacct_work", cli(`[ "$CLAUDE_CONFIG_DIR" = "$HOME/.claude-accounts/cacct_work" ] || exit 3
+echo '{}' > "$CLAUDE_CONFIG_DIR/.credentials.json"
+`)); code != 0 {
+		t.Fatalf("an added account: code = %d", code)
+	}
+	for account, want := range map[string]bool{"cacct_work": true, "cacct_other": false} {
+		if in, _ := taskhome.AgentSignedIn(cfg.Storage.DataDir, "claude", account); in != want {
+			t.Errorf("%s signed in = %v, want %v", account, in, want)
+		}
 	}
 	if left, _ := filepath.Glob(filepath.Join(cfg.Storage.DataDir, taskhome.AgentHomesName, "claude", "*")); len(left) != 1 {
 		t.Errorf("left beside the home: %v", left)

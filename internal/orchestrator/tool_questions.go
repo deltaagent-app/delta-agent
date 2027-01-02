@@ -209,18 +209,15 @@ func connectionQuestionSubject(q model.SandboxQuestion) string {
 	return q.Connection
 }
 
-// askedConnection is what the timeline, the notification and the conversation
-// say when q is asked.
-func (o *Orchestrator) askedConnection(ctx context.Context, q model.SandboxQuestion, event map[string]any, dialog *model.Dialog) {
+// askedConnection is what the timeline and the conversation say when q is
+// asked.
+func (o *Orchestrator) askedConnection(ctx context.Context, q model.SandboxQuestion, event map[string]any) {
 	event["connection"], event["name"] = q.ConnectionID, q.Connection
-	dialog.Context = connectionQuestionSubject(q)
 	if q.Kind == model.SandboxQuestionTool {
 		event["tool"] = q.Tool
-		dialog.Title, dialog.Question = "Tool", "May this task call it?"
 		o.appendRunStatus(ctx, q.TaskID, q.RunID, msgSandboxAskedTool, i18n.Args{"tool": q.Tool, "connection": q.Connection})
 		return
 	}
-	dialog.Title, dialog.Question = "Connection", "May this task use it?"
 	o.appendRunStatus(ctx, q.TaskID, q.RunID, msgSandboxAskedConnection, i18n.Args{"connection": q.Connection})
 }
 

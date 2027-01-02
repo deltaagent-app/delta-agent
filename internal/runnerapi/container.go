@@ -166,14 +166,17 @@ type ContainerPlan struct {
 // ContainerPrepareRequest prepares a run's container: its engine options,
 // home, files and gateway.
 type ContainerPrepareRequest struct {
-	Policy    ContainerPolicy   `json:"policy"`
-	Image     ContainerImage    `json:"image"`
-	TaskID    string            `json:"task_id"`
-	RunID     string            `json:"run_id"`
-	AgentKind string            `json:"agent_kind"`
-	Cwd       string            `json:"cwd"`
-	Name      string            `json:"name"`
-	Labels    map[string]string `json:"labels,omitempty"`
+	Policy    ContainerPolicy `json:"policy"`
+	Image     ContainerImage  `json:"image"`
+	TaskID    string          `json:"task_id"`
+	RunID     string          `json:"run_id"`
+	AgentKind string          `json:"agent_kind"`
+	// Account is the run's Claude account, whose sign-in the home that its
+	// agent's tasks share must hold.
+	Account string            `json:"account,omitempty"`
+	Cwd     string            `json:"cwd"`
+	Name    string            `json:"name"`
+	Labels  map[string]string `json:"labels,omitempty"`
 	// Env are the variables every task container gets, by name or
 	// name=value.
 	Env []string `json:"env,omitempty"`

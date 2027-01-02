@@ -7,6 +7,11 @@
   be moved or replaced. With a container or a separate agent user, Delta Agent's
   Git uses only settings that run nothing or were there before the agent, also
   when the repository's configuration changes while the agent or Git is running.
+- **Links in a Git folder.** With a container or a separate agent user, an agent
+  could put a symbolic link in the Git folder and have Delta Agent's Git write to
+  one of your files. That Git can now change files only in the repository and the
+  task's folder. This needs Linux 5.19 or later; on macOS and older kernels Delta
+  Agent looks for such links before each Git command instead.
 - **Your own Git beside a container.** A task now warns when its container can
   write `.git/config` because Git on your machine replaced the file, and when the
   repository's configuration got a setting that may run a program. Delta Agent
@@ -28,6 +33,9 @@
   that `.git/config` names must lie outside the repository and the tasks'
   folders, or Delta Agent's Git stops with a message. It also stops when you add
   one after a task has started there, until you confirm it: see
+  [Troubleshooting](docs/user/troubleshooting.md#a-folders-git-repository-was-changed).
+- **What such a filter writes.** With a container or the agent user it can write
+  only in the repository, the task's folder and `$TMPDIR`: see
   [Troubleshooting](docs/user/troubleshooting.md#a-folders-git-repository-was-changed).
 - **Changing a repository yourself.** After `git init`, `git worktree move` or a
   similar change in a task's folder, Delta Agent may ask you to confirm it: see

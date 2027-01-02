@@ -62,6 +62,9 @@ type timings struct {
 	// notifyDialogWait is how long a needs_input notification waits for the
 	// blocked agent's dialog to be read, so it can carry the question.
 	notifyDialogWait time.Duration
+	// reviewNoticeWait is how long a settle into review must last before it
+	// is announced (reviewIsNews).
+	reviewNoticeWait time.Duration
 	// spendInterruptEvery is how long an agent paused at its task limit that
 	// is still spending gets before it is interrupted again.
 	spendInterruptEvery time.Duration
@@ -117,6 +120,7 @@ func defaultTimings() timings {
 		briefLostHold:       3 * time.Second,
 		tailTick:            time.Second,
 		notifyDialogWait:    2 * time.Second,
+		reviewNoticeWait:    3 * time.Second,
 		spendInterruptEvery: 20 * time.Second,
 		bakeOffReadyGrace:   5 * time.Second,
 		followUpQuiet:       10 * time.Second,
@@ -492,6 +496,9 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 	if err != nil {
 		return nil, err
 	}
+	if err := o.adoptClaudeFolder(ctx, task, runs); err != nil {
+		return nil, fmt.Errorf("the folder of the task's Claude account: %w", err)
+	}
 	now := time.Now().UTC()
 	resumeFrom := o.resumeCandidateFor(*task, runs, opts)
 	homeChanged := false
@@ -502,7 +509,7 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 	// A retry whose latest session never got a turn starts fresh; the
 	// timeline says why it did not resume.
 	resumeSkipped := opts.Resume && resumeFrom == nil && task.Status.Terminal() && len(runs) > 0 &&
-		len(o.resumeArgsFor(task.AgentKind, runs[len(runs)-1].AgentSessionID)) > 0
+		o.canResume(task.AgentKind, runs[len(runs)-1])
 	var previous *model.Run
 	if len(runs) > 0 {
 		previous = &runs[len(runs)-1]
@@ -948,8 +955,8 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 				args, settings = append(args, hook...), nil
 			}
 		}
-		if want := o.wantedTransport(run.AgentKind); run.RunnerID != "" && want != "" && !runnerBridges(o.runnerConn(run.RunnerID), want) {
-			o.appendRunStatus(ctx, taskID, run.ID, msgAppServerRunner, i18n.Args{"agent": bridgeAgentOf(want).name()})
+		if want := o.wantedTransport(run.AgentKind); run.RunnerID != "" && want != "" && want != model.TransportACP && !runnerBridges(o.runnerConn(run.RunnerID), want) {
+			o.appendRunStatus(ctx, taskID, run.ID, msgAppServerRunner, i18n.Args{"agent": o.bridgeAgentOf(want, run.AgentKind).name()})
 		}
 		if line, ok := runPermissionStatus(run); ok {
 			o.appendStatusLine(ctx, taskID, run.ID, line)
@@ -1036,10 +1043,10 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			for k, v := range login.env {
 				env[k] = v
 			}
-			if run.AgentKind == transcript.AgentClaude && !legacy {
-				if err := o.seedClaudeOnboardingOn(actx, mh, o.claudeRunConfigFileOn(mh, env)); err != nil {
-					o.log.Warn("mark claude onboarding done", "task", taskID, "err", err)
-				}
+		}
+		if run.AgentKind == transcript.AgentClaude && !legacy && (login != nil || inClaudeHomeAccounts(env[claudeConfigDirEnvName])) {
+			if err := o.seedClaudeOnboardingOn(actx, mh, o.claudeRunConfigFileOn(mh, env)); err != nil {
+				o.log.Warn("mark claude onboarding done", "task", taskID, "err", err)
 			}
 		}
 		if scope != nil {
@@ -1528,10 +1535,11 @@ func (o *Orchestrator) runAgentEnv(task model.Task, run model.Run, runToken stri
 	}
 	env := platformAPIEnv(o.platformBaseURL(), runToken, task)
 	if o.runHome(run) != "" {
-		// A separate agent user, a container or a sandbox runs with its own default
-		// config; the operator's account directories are not readable to
-		// it. The account still applies through the sign-in Delta Agent holds
-		// for it, which the start adds (runAgentLogin).
+		// A separate agent user, a container or a sandbox runs with its own
+		// config; the operator's account directories are not readable to it. The
+		// account applies through its folder there (claudeHomeAccountEnv) or the
+		// sign-in Delta Agent holds for it, which the start adds
+		// (runAgentLogin).
 		return env
 	}
 	if dir := claudeConfigDirEnv(task, run); dir != "" {
@@ -1546,15 +1554,20 @@ func (o *Orchestrator) runAgentEnv(task model.Task, run model.Run, runToken stri
 // that account's folder on the runner (runnerClaudeConfigDir): one the
 // runner has not signed in fails the start, unless Delta Agent holds the
 // account's sign-in (held), which then applies to the runner's default
-// configuration as before.
+// configuration as before. In a container, in the sandbox or as the agent
+// user, on either machine, the account uses its folder in that home (claudeHomeAccountEnv).
 func (o *Orchestrator) runAgentEnvOn(ctx context.Context, h *host, task model.Task, run model.Run, runToken string, held bool) (map[string]string, error) {
-	if task.RunnerID == "" {
-		return o.runAgentEnv(task, run, runToken), nil
+	own, err := o.claudeHomeAccountEnv(ctx, h, task, run, held)
+	if err != nil {
+		return nil, err
 	}
-	env := platformAPIEnv(o.runnerAPIURL(task.RunnerID), runToken, task)
-	if h == nil || o.agentReadHome() != "" {
-		// An older runner, or a separate agent user or container, runs with
-		// its own default config; a held sign-in still applies.
+	env := o.runAgentEnv(task, run, runToken)
+	if own != "" {
+		env[claudeConfigDirEnvName] = own
+	}
+	if task.RunnerID == "" || h == nil || h.readHome() != "" {
+		// An older runner runs with its own default config; a held sign-in
+		// still applies.
 		return env, nil
 	}
 	dir, err := o.runnerClaudeConfigDir(ctx, h, task, run)
@@ -1563,9 +1576,10 @@ func (o *Orchestrator) runAgentEnvOn(ctx context.Context, h *host, task model.Ta
 	}
 	if dir == "" && !held && claudeConfigDirEnv(task, run) != "" {
 		account := claudeAccountID(task)
-		return nil, fmt.Errorf("Claude account %s is not signed in on runner %s (no %s there): sign it in there, "+
-			"or let Delta Agent hold its sign-in under Settings › Subscriptions › Advanced",
-			account, o.runnerName(ctx, task.RunnerID), h.claudeAccountDir(task.AgentConfigDir))
+		return nil, fmt.Errorf("Claude account %s is not signed in on runner %s (no %s there): run `%s` on the runner, "+
+			"or store an API key under Settings › Subscriptions › Advanced",
+			account, o.runnerName(ctx, task.RunnerID), h.claudeAccountDir(task.AgentConfigDir),
+			claudeLoginCommand(*o.conf(), account, h.claudeAccountDir(task.AgentConfigDir)))
 	}
 	if dir != "" {
 		env[claudeConfigDirEnvName] = dir
@@ -1580,7 +1594,7 @@ func (o *Orchestrator) runAgentEnvOn(ctx context.Context, h *host, task model.Ta
 // container (their own default config), and when the runner has no such
 // folder.
 func (o *Orchestrator) runnerClaudeConfigDir(ctx context.Context, h *host, task model.Task, run model.Run) (string, error) {
-	if h == nil || !h.remote() || o.agentReadHome() != "" {
+	if h == nil || !h.remote() || h.readHome() != "" {
 		return "", nil
 	}
 	if claudeConfigDirEnv(task, run) == "" {
@@ -3408,6 +3422,7 @@ func (o *Orchestrator) tailTranscript(ctx context.Context, ar *activeRun) {
 		ConfigDir:       configDir,
 		Since:           contextSince(runSnap),
 		PricingProvider: pricingProviderForTaskRun(taskSnap, runSnap),
+		ACPLogDir:       acpLogDir(o.localHost(), runSnap),
 	}
 
 	var (

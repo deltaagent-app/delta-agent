@@ -240,7 +240,7 @@ share a home with the tasks of the same agent:
 | Agent | What its tasks use |
 | --- | --- |
 | Codex, Antigravity CLI | A home of their own, and one sign-in for all tasks of that agent: run `delta-agent container login codex --sandbox` (or `agy`) once per machine. Codex tasks can change that sign-in, because Codex renews it |
-| Claude Code | A home of their own when [Delta Agent holds the account's sign-in](/docs/user/concepts/sign-ins.md#sign-ins-delta-agent-holds). Without one, a home that all Claude Code tasks share: run `delta-agent container login claude --sandbox` once per machine, or the task does not start |
+| Claude Code | A home of their own when [Delta Agent holds an API key for the account](/docs/user/concepts/sign-ins.md#sign-ins-delta-agent-holds). Without one, a home that all Claude Code tasks share: run `delta-agent container login claude --sandbox` once per machine, and again with `--account NAME` for each account you added, or the task does not start |
 | OpenCode | A home of their own on a provider whose key Delta Agent holds. Otherwise, also with a ChatGPT sign-in, a home that all OpenCode tasks share: sign in with `delta-agent container login opencode --sandbox` |
 | Agents you added | A home that all tasks of that agent share: sign in with `delta-agent container login KIND --sandbox`, with the agent's kind for KIND |
 

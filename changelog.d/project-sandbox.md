@@ -51,11 +51,12 @@
   An OpenCode older than 2.0.0 is refused with its version and how to update it, and
   older Claude Code releases no longer ask in every task whether you trust the folder.
 - **A home folder per sandboxed task.** It holds no other agent's sign-in and
-  nothing another task left behind. Claude Code without a sign-in Delta Agent
-  holds, OpenCode without a provider key it holds and agents you added share one
+  nothing another task left behind. Claude Code without an API key that Delta
+  Agent holds, OpenCode without a provider key it holds and agents you added share one
   home per agent instead, which no other agent's tasks see. Sign an agent in for
   the sandbox once per machine: `delta-agent container login codex --sandbox`, or
-  another agent. An admin can also let a project bring your
+  another agent; `--account Work` does it for an added Claude account, which does
+  not start there without a sign-in of its own. An admin can also let a project bring your
   own agent instructions and skills, read-only, and accept Claude Code's warning
   about skipping permission checks once for the server. See
   [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).

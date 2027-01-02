@@ -359,7 +359,8 @@ make compat                                       # regenerate docs/compatibilit
 make compat-latest                                # the same, after looking up each CLI's latest release for the README (testdata/latest.json)
 make config-docs                                  # regenerate docs/configuration.md from internal/config's schema
 make agent-compat                                 # the scheduled compatibility job with the CLIs on PATH (AGENT_COMPAT_INSTALL=0 keeps them)
-AGENT_USER_LIVE=agent …  # the agent user rewriting a repository while the server and a runner use Git there; needs a second account, so a container: see TestLiveAgentUserGit in internal/orchestrator
+AGENT_USER_LIVE=agent …  # the agent user rewriting a repository, and putting links in it, while the server and a runner use Git there; needs a second account, so a container: see TestLiveAgentUserGit in internal/orchestrator
+GIT_CONTAINER_LIVE="podman debian:stable-slim" go test -run TestLinksLeadNoWriteOutside ./internal/gitguard  # links that a real container puts in a Git folder; the image has to be there
 AGENTCHECK_LIVE=1 go test -v -run TestLiveAgentCLIs ./internal/agentcheck  # each installed CLI's version and sign-in, as setup and doctor ask
 TERMHOST_LIVE=codex go test -v -run TestLiveCodexLaunch ./internal/termhost  # the installed Codex in the host, untrusted folder: no idle before the trust question
 ```
@@ -443,6 +444,13 @@ task, its conversation, its last screen and a full export are copied to
 prints the path. `answers.log` records every answer attempt: the dialog as the
 task view showed it (options and cursor), the request, the response with its
 error body, and the agent's screen after a refusal.
+
+#### Desktop popups of a server you try out
+
+A server started inside a Delta Agent task, with a data directory of its own,
+raises no desktop popups: its test tasks would alert whoever uses the machine.
+It logs `no desktop notifications` at start. To try the popups themselves, start
+it with `env -u DELTA_AGENT_TASK_ID`.
 
 #### A remote runner on one machine
 

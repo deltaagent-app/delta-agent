@@ -210,7 +210,7 @@ func configSections() []SectionDef {
 				field("args", `[]`, "list of strings", ApplyRestart,
 					"Arguments passed on every fresh launch."),
 				field("transcripts", `"terminal"`, `"terminal" or "native"`, ApplyRestart,
-					"How Delta Agent reads the agent's conversation; custom kinds without a native parser use terminal.").
+					"How Delta Agent reads the agent's conversation; custom kinds without a native parser use terminal. With protocol = \"acp\" it is always native.").
 					values("terminal", "native").withNotes(
 					"# Additional agent kinds herdr understands. The configured binary is",
 					"# validated on task creation and may differ from kind; transcripts are",
@@ -218,8 +218,8 @@ func configSections() []SectionDef {
 				).withAfter("# [[agents.custom]]", `# kind = "aider"`, `# label = "Aider"`, `# binary = "aider"`, `# args = []`, `# transcripts = "terminal"`, `# capabilities = []`),
 				field("capabilities", `[]`, "list of strings", ApplyRestart,
 					"Display metadata for the agent's capabilities."),
-				field("protocol", `"terminal"`, `"terminal"`, ApplyRestart,
-					"The agent's terminal transport.").values("terminal"),
+				field("protocol", `"terminal"`, `"terminal" or "acp"`, ApplyRestart,
+					"How Delta Agent talks with the agent: through its terminal app, or over the Agent Client Protocol on its stdin and stdout. An ACP agent takes no resume_args, session_id_flag, transcript, status or dialog settings.").values("terminal", "acp"),
 				field("preset", `""`, "a built-in adapter preset name", ApplyRestart,
 					"Merge a built-in adapter preset into this entry."),
 				field("adapter_file", `""`, "path to a JSON or TOML adapter file", ApplyRestart,

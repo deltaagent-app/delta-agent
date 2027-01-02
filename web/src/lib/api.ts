@@ -645,8 +645,8 @@ export interface Run {
   agent_model_choice?: string;
   agent_session_id?: string;
   /**
-   * How the server drives the agent: "app-server" (Codex) or "stream-json"
-   * (Claude Code) for structured messages, which have no terminal app; absent
+   * How the server drives the agent: "app-server" (Codex), "stream-json"
+   * (Claude Code) or "acp" (a custom agent) for structured messages, which have no terminal app; absent
    * for the agent's terminal app.
    */
   transport?: string;
@@ -3372,6 +3372,8 @@ export interface Runner {
   sandbox?: RunnerSandbox;
   /** The words a runner pool asks for ("gpu", "macos"): lowercase, sorted. */
   labels: string[];
+  /** An admin marked it as their own machine: only such a runner gets a Claude token that is still stored. */
+  own_machine: boolean;
   /** Its tasks holding a queue slot now, and its tasks that have not ended. */
   active: number;
   tasks: number;
@@ -3406,6 +3408,8 @@ export interface RunnerInput {
    * most 16. The server lowercases, dedupes and sorts them.
    */
   labels?: string[];
+  /** The runner is the admin's own machine. */
+  own_machine?: boolean;
 }
 
 /** Create or update a registry login. On update an absent password keeps the stored one. */
@@ -4627,6 +4631,8 @@ export const SERVER_EVENT_TYPES = [
   "task.needs_input",
   /** A blocked task's new question: the in-tab alert's cue, once per question of a run. */
   "task.question",
+  /** A task came into review or failed and that is news: the in-tab alert's cue, once per turn that said something. */
+  "task.alert",
   "herdr.status",
   "learning.proposed",
   "learning.updated",
@@ -5646,6 +5652,34 @@ export interface WaitingTask extends DashboardRun {
   why: WaitingWhy;
 }
 
+export type NotificationKind = "needs_input" | "failed" | "review" | "bake_off_ready";
+
+/** One entry of the notification tray: something that waits in any project. */
+export interface Notification {
+  /** task:<id> or bake_off:<id>. */
+  id: string;
+  kind: NotificationKind;
+  task_id?: string;
+  bake_off_id?: string;
+  project_id?: string;
+  project_name?: string;
+  title: string;
+  /** The question a blocked task asks, or why a task failed. */
+  text?: string;
+  /** When its latest news came. */
+  at: string;
+  read: boolean;
+}
+
+/** GET /api/notifications, by kind and then the newest first. */
+export interface Notifications {
+  items: Notification[];
+  unread: number;
+  /** Tasks that ask something, read or not. */
+  needs_input: number;
+  generated_at: string;
+}
+
 /** One bake-off that is ready to compare, plus why it waits on the person. */
 export interface WaitingBakeOff extends OpenBakeOff {
   why: WaitingWhy;
@@ -5999,9 +6033,10 @@ export function setAgentBilling(input: {
 }
 
 /**
- * A sign-in Platform can hold for an agent account: Claude Code's long-lived
- * token from `claude setup-token`, or an API key (Anthropic's for a Claude
- * account, a model provider's such as Mistral's or Google's for OpenCode).
+ * A sign-in Platform holds for an agent account: an API key (Anthropic's for a
+ * Claude account, a model provider's such as Mistral's or Google's for
+ * OpenCode), or "oauth_token", a token from `claude setup-token` stored by an
+ * older version, which it deletes at `token_retires_at` and takes no more of.
  */
 export type AgentLoginMethod = "oauth_token" | "api_key";
 
@@ -6015,8 +6050,12 @@ export interface AgentLoginRuntime {
   signed_in: boolean;
   /** The home or config directory the files are read in; absent for a config-less account with no held sign-in. */
   where?: string;
-  /** A Claude account without a held sign-in in a runtime with one home for every account. */
+  /** A Claude account with no held sign-in and no folder of its own in a runtime with one home for every account. */
   shared?: boolean;
+  /** While a token is held: Claude Code itself is signed in here too, so the token is no longer needed. */
+  own_sign_in?: boolean;
+  /** Signs Claude Code in for the account in this runtime, in a terminal on the machine. */
+  login_command?: string;
   /**
    * An OpenCode provider whose key Platform holds while OpenCode in this
    * runtime stores its own credential for it, in `where`: OpenCode uses that
@@ -6046,6 +6085,12 @@ export interface AgentLogin {
   /** The held sign-in's method; absent when Platform holds none. */
   method?: AgentLoginMethod;
   updated_at?: string;
+  /** When Platform deletes the Claude token it still holds. */
+  token_retires_at?: string;
+  /** When it deleted that token, while nothing signs the account in where runs start. */
+  token_removed_at?: string;
+  /** An added Claude account without a config directory. */
+  no_folder?: boolean;
   /** The secrets key is locked: runs of this account wait for it to open. */
   locked?: boolean;
   /** This instance's key cannot open the stored credential: enter it again. */
@@ -6061,7 +6106,7 @@ export function listAgentLogins(signal?: AbortSignal): Promise<{ accounts: Agent
 export function setAgentLogin(input: {
   kind: string;
   account: string;
-  method: AgentLoginMethod;
+  method: "api_key";
   value: string;
 }): Promise<AgentLogin> {
   return changesAgentModels(request<AgentLogin>("PUT", "/api/agent-logins", input));
@@ -7349,6 +7394,11 @@ export function createClaudeAccount(
   signal?: AbortSignal,
 ): Promise<ClaudeAccount> {
   return request<ClaudeAccount>("POST", "/api/claude/accounts", input, signal);
+}
+
+/** Gives an account without a config directory one; 409 when it has one. */
+export function setClaudeAccountFolder(id: string, config_dir: string): Promise<ClaudeAccount> {
+  return request<ClaudeAccount>("PUT", `/api/claude/accounts/${encodeURIComponent(id)}/folder`, { config_dir });
 }
 
 export function deleteClaudeAccount(
@@ -9356,6 +9406,16 @@ export function updateMyNotifications(patch: NotifyPrefsPatch): Promise<NotifyPr
 export function getWaiting(projectId?: string | null, signal?: AbortSignal): Promise<WaitingOnMe> {
   const query = projectId ? `?${new URLSearchParams({ project_id: projectId })}` : "";
   return request<WaitingOnMe>("GET", `/api/waiting${query}`, undefined, signal);
+}
+
+/** The notification tray: what waits for the person asking in every project. */
+export function getNotifications(signal?: AbortSignal): Promise<Notifications> {
+  return request<Notifications>("GET", "/api/notifications", undefined, signal);
+}
+
+/** Marks entries of the tray read, each up to the news it was shown with. */
+export function markNotificationsRead(items: Pick<Notification, "id" | "at">[]): Promise<Notifications> {
+  return request<Notifications>("POST", "/api/notifications/read", { items });
 }
 
 /** Who a task's alerts reach by name, and whether the signed-in person watches it. */

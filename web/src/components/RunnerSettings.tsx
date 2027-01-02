@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -415,6 +416,7 @@ function RunnerDialog({
   const [name, setName] = useState(runner?.name ?? "");
   const [limit, setLimit] = useState(runner?.max_concurrent ?? 0);
   const [labels, setLabels] = useState((runner?.labels ?? []).join(", "));
+  const [ownMachine, setOwnMachine] = useState(runner?.own_machine ?? false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -428,13 +430,14 @@ function RunnerDialog({
     if (labelProblem) return setError(labelProblem);
     setBusy(true);
     setError(null);
+    const input = { name: trimmed, max_concurrent: limit, labels: words, own_machine: ownMachine };
     try {
       if (runner) {
-        const saved = await updateRunner(runner.id, { name: trimmed, max_concurrent: limit, labels: words });
+        const saved = await updateRunner(runner.id, input);
         toast.success(t("runners.toast.updated", { name: saved.name }));
         onSaved(saved);
       } else {
-        const created = await createRunner({ name: trimmed, max_concurrent: limit, labels: words });
+        const created = await createRunner(input);
         toast.success(t("runners.toast.added", { name: created.runner.name }));
         onCreated(created);
       }
@@ -513,6 +516,14 @@ function RunnerDialog({
             maxLength={600}
             autoComplete="off"
             hasSpellCheck={false}
+          />
+          <CheckboxInput
+            size="sm"
+            label={t("runners.field.ownMachine.label")}
+            description={t("runners.field.ownMachine.description")}
+            value={ownMachine}
+            onChange={(checked) => setOwnMachine(checked)}
+            className="checkbox-row"
           />
           {error ? (
             <div className="form-error-banner" role="alert">

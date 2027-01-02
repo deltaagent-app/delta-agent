@@ -228,6 +228,17 @@ func (r *Runner) findLog(req runnerapi.TranscriptOpenRequest) (session, path, co
 	}
 	session = req.Ref.AgentSessionID
 	home := r.readHome(req.Ref)
+	if dir := req.Ref.ACPLogDir; dir != "" {
+		// The bridge on this runner keeps it, whatever the agent's kind.
+		if !within(dir, r.opts.DataDir) {
+			return "", "", "", fmt.Errorf("%w: %s is outside the runner's data directory", transcript.ErrNoTranscript, dir)
+		}
+		path, ok := r.tr.DetectLog(transcript.RunRef{AgentKind: req.Ref.AgentKind, AgentSessionID: session, ACPLogDir: dir})
+		if !ok {
+			return "", "", "", fmt.Errorf("%w: no ACP log of session %q", transcript.ErrNoTranscript, session)
+		}
+		return session, path, "", nil
+	}
 	switch req.Ref.AgentKind {
 	case transcript.AgentClaude:
 		configDir = filepath.Join(home, ".claude")
@@ -284,6 +295,7 @@ func (r *Runner) transcriptOpen(w http.ResponseWriter, req *http.Request) {
 		AgentKind: in.Ref.AgentKind, AgentSessionID: session,
 		RepoPath: repo, Cwd: repo, ConfigDir: configDir, Since: in.Since,
 		ContextUntil: in.ContextUntil, PricingProvider: in.Ref.PricingProvider,
+		ACPLogDir: in.Ref.ACPLogDir,
 	})
 	if err != nil {
 		runnerapi.WriteError(w, http.StatusInternalServerError, "", err.Error())

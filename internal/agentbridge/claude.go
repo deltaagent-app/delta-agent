@@ -104,6 +104,8 @@ func (c *claude) reply(cmd Command) any {
 
 func (c *claude) answered(string, rpcMessage) {}
 
+func (c *claude) ended() {}
+
 // direct writes a message of the person. The turn counts from here: until
 // Claude says what became of the message it must not read as idle.
 func (c *claude) direct(cmd Command, reply func(json.RawMessage, *RPCError)) bool {

@@ -186,8 +186,8 @@ func (o *Orchestrator) claudeOwnStatusLine(ctx context.Context, h *host, task mo
 // h, as the server reads it: the agent user's or container's own, the
 // account's, else ~/.claude. "" when it is not known.
 func (o *Orchestrator) claudeSettingsDir(ctx context.Context, h *host, task model.Task, run model.Run) string {
-	if home := h.readHome(); home != "" {
-		return filepath.Join(home, ".claude")
+	if h.readHome() != "" {
+		return o.claudeHomeDirOn(ctx, h, claudeAccountID(task))
 	}
 	if !h.remote() {
 		return firstNonEmpty(claudeConfigDirEnv(task, run), defaultClaudeConfigDir())
@@ -404,7 +404,8 @@ func (o *Orchestrator) claudeUsageRows(ctx context.Context, h *host) []limits.Pr
 				continue
 			}
 			var id claudeIdentity
-			if a.Default || a.ConfigDir != "" {
+			own, _ := o.claudeHomeAccount(ctx, h, a.ID)
+			if a.Default || a.ConfigDir != "" || own != "" {
 				id = o.claudeOwnIdentity(ctx, h, a, false)
 			}
 			signIn, row.Plan = id.signIn(), id.Plan

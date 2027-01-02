@@ -527,6 +527,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("PATCH /api/push/devices/{id}", s.handleUpdatePushDevice)
 	s.mux.HandleFunc("DELETE /api/push/devices/{id}", s.handleDeletePushDevice)
 	s.mux.HandleFunc("POST /api/push/devices/{id}/test", s.handleTestPushDevice)
+	s.mux.HandleFunc("GET /api/notifications", s.handleNotifications)
+	s.mux.HandleFunc("POST /api/notifications/read", s.handleReadNotifications)
 	s.mux.HandleFunc("GET /api/notifications/held", s.handleHeldNotifications)
 	s.mux.HandleFunc("POST /api/notifications/held/release", s.handleReleaseHeld)
 	s.mux.HandleFunc("GET /api/notifications/desktop", s.handleDesktopAlert)
@@ -628,6 +630,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/permission-modes", s.handlePermissionModes)
 	s.mux.HandleFunc("GET /api/claude/accounts", s.handleListClaudeAccounts)
 	s.mux.HandleFunc("POST /api/claude/accounts", s.handleCreateClaudeAccount)
+	s.mux.HandleFunc("PUT /api/claude/accounts/{id}/folder", s.handleSetClaudeAccountFolder)
 	s.mux.HandleFunc("DELETE /api/claude/accounts/{id}", s.handleDeleteClaudeAccount)
 	// How each agent account is billed; spend limits count API-key work only.
 	s.mux.HandleFunc("GET /api/agent-accounts", s.handleListAgentAccounts)

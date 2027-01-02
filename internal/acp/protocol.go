@@ -1,9 +1,10 @@
-// Package acp implements the Agent Client Protocol (ACP) JSON-RPC 2.0 framing,
-// messages, client session loop, and structured event-log recording.
+// Package acp holds what Delta Agent speaks of the Agent Client Protocol
+// (ACP), version 1, and the log it keeps of a session.
 //
-// An ACP-compatible coding agent speaks newline-delimited JSON-RPC 2.0 over
-// stdio, reporting messages, thinking, tool calls, usage, and structured
-// permission requests instead of requiring terminal screen scraping.
+// An ACP agent reads and writes one JSON-RPC 2.0 message per line on stdin
+// and stdout. It reports messages, thinking, tool calls and usage, and asks
+// for permission, so there is no screen to read. internal/agentbridge drives
+// such an agent; it writes the EventLog, which internal/transcript reads.
 //
 // This package is stdlib-only.
 package acp
@@ -14,38 +15,45 @@ import (
 	"time"
 )
 
-// ProtocolVersion is the ACP protocol version spoken by this client.
+// ProtocolVersion is the ACP version spoken here.
 const ProtocolVersion = 1
 
-// JSON-RPC 2.0 method names defined by ACP.
+// Methods of ACP.
 const (
 	MethodInitialize        = "initialize"
 	MethodSessionNew        = "session/new"
 	MethodSessionLoad       = "session/load"
+	MethodSessionResume     = "session/resume"
 	MethodSessionPrompt     = "session/prompt"
 	MethodSessionCancel     = "session/cancel"
 	MethodSessionUpdate     = "session/update"
 	MethodRequestPermission = "session/request_permission"
+	MethodCancelRequest     = "$/cancel_request"
 )
 
-// Standard JSON-RPC 2.0 error codes.
+// Error codes of JSON-RPC and of ACP itself.
 const (
-	ErrCodeParse          = -32700
-	ErrCodeInvalidRequest = -32600
-	ErrCodeMethodNotFound = -32601
-	ErrCodeInvalidParams  = -32602
-	ErrCodeInternal       = -32603
+	ErrCodeMethodNotFound   = -32601
+	ErrCodeAuthRequired     = -32000
+	ErrCodeRequestCancelled = -32800
 )
 
-// Session update discriminators.
+// Kinds of SessionUpdate.
 const (
 	UpdateAgentMessage = "agent_message_chunk"
 	UpdateAgentThought = "agent_thought_chunk"
-	UpdateUserMessage  = "user_message_chunk"
 	UpdateToolCall     = "tool_call"
 	UpdateToolUpdate   = "tool_call_update"
 	UpdatePlan         = "plan"
 	UpdateUsage        = "usage_update"
+	UpdateConfig       = "config_option_update"
+)
+
+// States of a tool call.
+const (
+	ToolPending   = "pending"
+	ToolCompleted = "completed"
+	ToolFailed    = "failed"
 )
 
 // Permission option kinds.
@@ -62,8 +70,15 @@ const (
 	OutcomeCancelled = "cancelled"
 )
 
-// RPCMessage is a generic JSON-RPC 2.0 envelope (request, response, or
-// notification).
+// Why a turn ended (PromptResult.StopReason). Any other reason is an end the
+// agent did not choose.
+const (
+	StopEndTurn   = "end_turn"
+	StopCancelled = "cancelled"
+	StopRefusal   = "refusal"
+)
+
+// RPCMessage is a request, a response or a notification.
 type RPCMessage struct {
 	JSONRPC string          `json:"jsonrpc"`
 	ID      json.RawMessage `json:"id,omitempty"`
@@ -75,218 +90,314 @@ type RPCMessage struct {
 
 // RPCError is a JSON-RPC 2.0 error object.
 type RPCError struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
-	Data    any    `json:"data,omitempty"`
+	Code    int             `json:"code"`
+	Message string          `json:"message"`
+	Data    json.RawMessage `json:"data,omitempty"`
 }
 
-func (e *RPCError) Error() string {
-	if e == nil {
-		return ""
-	}
-	return fmt.Sprintf("acp rpc error %d: %s", e.Code, e.Message)
-}
+func (e *RPCError) Error() string { return fmt.Sprintf("%s (%d)", e.Message, e.Code) }
 
-// InitializeParams is sent by the client during the ACP handshake.
+// InitializeParams opens the connection. ClientCapabilities stays empty:
+// Delta Agent serves the agent no files and no terminals, which would run
+// outside the run's isolation.
 type InitializeParams struct {
-	ProtocolVersion    int                `json:"protocolVersion"`
-	ClientCapabilities ClientCapabilities `json:"clientCapabilities,omitempty"`
-	ClientInfo         *Implementation    `json:"clientInfo,omitempty"`
+	ProtocolVersion    int            `json:"protocolVersion"`
+	ClientCapabilities struct{}       `json:"clientCapabilities"`
+	ClientInfo         Implementation `json:"clientInfo"`
 }
 
-// ClientCapabilities advertises what the host client supports.
-type ClientCapabilities struct {
-	FS       *FSCapabilities `json:"fs,omitempty"`
-	Terminal bool            `json:"terminal,omitempty"`
-}
-
-// FSCapabilities describes optional filesystem capabilities.
-type FSCapabilities struct {
-	ReadTextFile  bool `json:"readTextFile,omitempty"`
-	WriteTextFile bool `json:"writeTextFile,omitempty"`
-}
-
-// Implementation names a client or agent build.
+// Implementation names a client or an agent.
 type Implementation struct {
 	Name    string `json:"name"`
-	Version string `json:"version,omitempty"`
+	Title   string `json:"title,omitempty"`
+	Version string `json:"version"`
 }
 
-// InitializeResult is returned by the agent during handshake.
+// InitializeResult is what the agent says about itself.
 type InitializeResult struct {
 	ProtocolVersion   int               `json:"protocolVersion"`
-	AgentCapabilities AgentCapabilities `json:"agentCapabilities,omitempty"`
-	AgentInfo         *Implementation   `json:"agentInfo,omitempty"`
+	AgentCapabilities AgentCapabilities `json:"agentCapabilities"`
 }
 
-// AgentCapabilities advertises optional agent features.
+// AgentCapabilities are the optional parts of ACP the agent has.
 type AgentCapabilities struct {
-	LoadSession bool `json:"loadSession,omitempty"`
+	LoadSession         bool `json:"loadSession"`
+	SessionCapabilities struct {
+		// Resume is there, and empty, when the agent has session/resume.
+		Resume *struct{} `json:"resume"`
+	} `json:"sessionCapabilities"`
 }
 
-// SessionNewParams creates a new ACP session.
-type SessionNewParams struct {
-	Cwd        string      `json:"cwd"`
-	MCPServers []MCPServer `json:"mcpServers"`
+// SessionParams opens a session: a new one without SessionID, else the one
+// named, with session/load or session/resume.
+type SessionParams struct {
+	SessionID  string            `json:"sessionId,omitempty"`
+	Cwd        string            `json:"cwd"`
+	MCPServers []json.RawMessage `json:"mcpServers"`
 }
 
-// SessionLoadParams resumes an existing ACP session.
-type SessionLoadParams struct {
-	SessionID  string      `json:"sessionId"`
-	Cwd        string      `json:"cwd"`
-	MCPServers []MCPServer `json:"mcpServers"`
+// SessionResult answers it. Only session/new names the session.
+type SessionResult struct {
+	SessionID     string         `json:"sessionId"`
+	ConfigOptions []ConfigOption `json:"configOptions"`
 }
 
-// MCPServer declares an MCP server passed into an ACP session.
-type MCPServer struct {
-	Name    string     `json:"name"`
-	Command string     `json:"command,omitempty"`
-	Args    []string   `json:"args,omitempty"`
-	URL     string     `json:"url,omitempty"`
-	Env     []EnvEntry `json:"env,omitempty"`
+// ConfigOption is a setting of the session, such as its model.
+type ConfigOption struct {
+	ID       string `json:"id"`
+	Category string `json:"category"`
+	// CurrentValue is a string, or a boolean for a switch.
+	CurrentValue json.RawMessage `json:"currentValue"`
 }
 
-// EnvEntry is a name/value environment pair for an MCP server.
-type EnvEntry struct {
-	Name  string `json:"name"`
-	Value string `json:"value"`
+// ModelOf is the model options say the session uses, "" when they do not.
+func ModelOf(options []ConfigOption) string {
+	for _, o := range options {
+		if o.Category == "model" || (o.Category == "" && o.ID == "model") {
+			var value string
+			_ = json.Unmarshal(o.CurrentValue, &value)
+			return value
+		}
+	}
+	return ""
 }
 
-// SessionNewResult returns the new session id.
-type SessionNewResult struct {
-	SessionID string `json:"sessionId"`
-}
-
-// ContentBlock represents one prompt or message content block.
+// ContentBlock is a piece of a prompt or a message.
 type ContentBlock struct {
-	Type     string `json:"type"` // "text" | "image" | "resource_link"
-	Text     string `json:"text,omitempty"`
-	Data     string `json:"data,omitempty"`
-	MimeType string `json:"mimeType,omitempty"`
-	URI      string `json:"uri,omitempty"`
-	Name     string `json:"name,omitempty"`
+	Type string `json:"type"`
+	Text string `json:"text,omitempty"`
+	URI  string `json:"uri,omitempty"`
 }
 
-// PromptParams sends a user turn to an ACP session.
+// PromptParams starts a turn.
 type PromptParams struct {
 	SessionID string         `json:"sessionId"`
 	Prompt    []ContentBlock `json:"prompt"`
 }
 
-// PromptResult is returned when a prompt turn settles.
+// PromptResult ends it.
 type PromptResult struct {
-	StopReason string `json:"stopReason,omitempty"`
-	Usage      *Usage `json:"usage,omitempty"`
+	StopReason string `json:"stopReason"`
+	// Usage is of this turn. It is no part of ACP version 1, but agents
+	// send it.
+	Usage *Usage `json:"usage,omitempty"`
 }
 
-// SessionCancelParams cancels an active turn.
+// SessionCancelParams ends the running turn of a session.
 type SessionCancelParams struct {
 	SessionID string `json:"sessionId"`
 }
 
-// SessionUpdateParams wraps a streaming session/update notification.
+// SessionUpdateParams carries one update of a session.
 type SessionUpdateParams struct {
 	SessionID string        `json:"sessionId"`
 	Update    SessionUpdate `json:"update"`
 }
 
-// SessionUpdate is a union of ACP session update payloads keyed by Type.
+// SessionUpdate is any update of a session; Type says which members count.
 type SessionUpdate struct {
-	Type       string            `json:"sessionUpdate"`
-	Content    *ContentBlock     `json:"content,omitempty"`
-	ToolCallID string            `json:"toolCallId,omitempty"`
-	Title      string            `json:"title,omitempty"`
-	Kind       string            `json:"kind,omitempty"`   // "read"|"edit"|"delete"|"move"|"search"|"execute"|"think"|"fetch"|"other"
-	Status     string            `json:"status,omitempty"` // "pending"|"in_progress"|"completed"|"failed"
-	RawInput   json.RawMessage   `json:"rawInput,omitempty"`
-	RawOutput  json.RawMessage   `json:"rawOutput,omitempty"`
-	Locations  []ToolLocation    `json:"locations,omitempty"`
-	Entries    []PlanEntry       `json:"entries,omitempty"`
-	Usage      *Usage            `json:"usage,omitempty"`
-	Model      string            `json:"model,omitempty"`
-	Meta       map[string]any    `json:"_meta,omitempty"`
-	Extra      []ToolCallContent `json:"toolContent,omitempty"`
+	Type string `json:"sessionUpdate"`
+	// MessageID tells the chunks of one message from those of the next.
+	MessageID string `json:"messageId,omitempty"`
+	// Content is a ContentBlock of a message, and a list of ToolContent of a
+	// tool call.
+	Content json.RawMessage `json:"content,omitempty"`
+	ToolCall
+	Entries       []PlanEntry    `json:"entries,omitempty"`
+	ConfigOptions []ConfigOption `json:"configOptions,omitempty"`
+	// Used and Size are the context window, and Cost is what the session
+	// cost so far.
+	Used int64 `json:"used,omitempty"`
+	Size int64 `json:"size,omitempty"`
+	Cost *Cost `json:"cost,omitempty"`
 }
 
-// ToolLocation points to a file affected by a tool call.
+// Text is the text of a message's chunk.
+func (u SessionUpdate) Text() string {
+	var block ContentBlock
+	if json.Unmarshal(u.Content, &block) != nil {
+		return ""
+	}
+	return block.Text
+}
+
+// maxLogged is the most one update takes in the log.
+const maxLogged = 1 << 20
+
+// ForLog is u without what the log does not need: the raw output of a tool
+// whose content says it already, and anything huge, such as an image.
+func (u SessionUpdate) ForLog() *SessionUpdate {
+	if Given(u.Content) && u.ToolCallID != "" {
+		u.RawOutput = nil
+	}
+	if len(u.Content)+len(u.RawInput)+len(u.RawOutput) <= maxLogged {
+		return &u
+	}
+	for _, raw := range []*json.RawMessage{&u.Content, &u.RawInput, &u.RawOutput} {
+		if n := len(*raw); n > maxLogged/4 {
+			note := ContentBlock{Type: "text", Text: fmt.Sprintf("(%d bytes, too much to keep)", n)}
+			var v any = note.Text
+			if raw == &u.Content {
+				if v = note; u.ToolCallID != "" {
+					v = []ToolContent{{Type: "content", Content: note}}
+				}
+			}
+			*raw, _ = json.Marshal(v)
+		}
+	}
+	return &u
+}
+
+// ToolCall is what the agent tells of a tool call, in an update or in a
+// permission request. Its content is the Content of whatever carries it.
+type ToolCall struct {
+	ToolCallID string `json:"toolCallId,omitempty"`
+	// Name is the tool's own name. It is no part of ACP, but agents send it.
+	Name  string `json:"name,omitempty"`
+	Title string `json:"title,omitempty"`
+	// Kind is read, edit, delete, move, search, execute, think, fetch,
+	// switch_mode or other.
+	Kind      string          `json:"kind,omitempty"`
+	Status    string          `json:"status,omitempty"`
+	RawInput  json.RawMessage `json:"rawInput,omitempty"`
+	RawOutput json.RawMessage `json:"rawOutput,omitempty"`
+	Locations []ToolLocation  `json:"locations,omitempty"`
+}
+
+// Merge takes over what a later word on the same call says: what it leaves
+// out stays.
+func (t *ToolCall) Merge(u ToolCall) {
+	for _, m := range []struct {
+		to   *string
+		from string
+	}{{&t.ToolCallID, u.ToolCallID}, {&t.Name, u.Name}, {&t.Title, u.Title}, {&t.Kind, u.Kind}, {&t.Status, u.Status}} {
+		if m.from != "" {
+			*m.to = m.from
+		}
+	}
+	if Given(u.RawInput) {
+		t.RawInput = u.RawInput
+	}
+	if Given(u.RawOutput) {
+		t.RawOutput = u.RawOutput
+	}
+	if u.Locations != nil {
+		t.Locations = u.Locations
+	}
+}
+
+// Given reports whether raw holds anything: agents send null and {} for what
+// they do not know yet.
+func Given(raw json.RawMessage) bool {
+	switch string(raw) {
+	case "", "null", "{}", "[]", `""`:
+		return false
+	}
+	return true
+}
+
+// ToolLocation is a file a tool call touches.
 type ToolLocation struct {
 	Path string `json:"path"`
 	Line int    `json:"line,omitempty"`
 }
 
-// ToolCallContent carries optional structured output from a tool call.
-type ToolCallContent struct {
-	Type    string        `json:"type"`
-	Content *ContentBlock `json:"content,omitempty"`
-	Path    string        `json:"path,omitempty"`
-	NewText string        `json:"newText,omitempty"`
+// ToolContent is something a tool call produced: content, or a diff.
+type ToolContent struct {
+	Type    string       `json:"type"`
+	Content ContentBlock `json:"content"`
+	Path    string       `json:"path"`
+	OldText string       `json:"oldText"`
+	NewText string       `json:"newText"`
 }
 
-// PlanEntry is one item in an ACP plan update.
+// ToolContents reads the content of a tool call.
+func ToolContents(raw json.RawMessage) []ToolContent {
+	var out []ToolContent
+	_ = json.Unmarshal(raw, &out)
+	return out
+}
+
+// PlanEntry is one step of the agent's plan.
 type PlanEntry struct {
-	Content  string `json:"content"`
-	Priority string `json:"priority,omitempty"`
-	Status   string `json:"status,omitempty"`
+	Content string `json:"content"`
+	Status  string `json:"status,omitempty"`
 }
 
-// Usage reports token and optional cost counts for an ACP turn or session.
+// Cost is an amount of money.
+type Cost struct {
+	Amount   float64 `json:"amount"`
+	Currency string  `json:"currency"`
+}
+
+// Usage counts the tokens of a turn.
 type Usage struct {
-	InputTokens       int     `json:"inputTokens,omitempty"`
-	OutputTokens      int     `json:"outputTokens,omitempty"`
-	CachedReadTokens  int     `json:"cachedReadTokens,omitempty"`
-	CachedWriteTokens int     `json:"cachedWriteTokens,omitempty"`
-	TotalTokens       int     `json:"totalTokens,omitempty"`
-	CostUSD           float64 `json:"costUsd,omitempty"`
-	ContextUsed       int     `json:"contextUsed,omitempty"`
-	ContextLimit      int     `json:"contextLimit,omitempty"`
+	InputTokens       int64 `json:"inputTokens,omitempty"`
+	OutputTokens      int64 `json:"outputTokens,omitempty"`
+	ThoughtTokens     int64 `json:"thoughtTokens,omitempty"`
+	CachedReadTokens  int64 `json:"cachedReadTokens,omitempty"`
+	CachedWriteTokens int64 `json:"cachedWriteTokens,omitempty"`
+	TotalTokens       int64 `json:"totalTokens,omitempty"`
 }
 
-// RequestPermissionParams is sent by the agent to ask the host/human before
-// running a tool call.
-type RequestPermissionParams struct {
+// PermissionParams asks whether a tool call may run.
+type PermissionParams struct {
 	SessionID string             `json:"sessionId"`
-	ToolCall  ToolCallSummary    `json:"toolCall"`
+	ToolCall  PermissionCall     `json:"toolCall"`
 	Options   []PermissionOption `json:"options"`
 }
 
-// ToolCallSummary describes the pending tool call in a permission request.
-type ToolCallSummary struct {
-	ToolCallID string          `json:"toolCallId"`
-	Title      string          `json:"title,omitempty"`
-	Kind       string          `json:"kind,omitempty"`
-	Status     string          `json:"status,omitempty"`
-	RawInput   json.RawMessage `json:"rawInput,omitempty"`
-	Locations  []ToolLocation  `json:"locations,omitempty"`
+// PermissionCall is the tool call asked about.
+type PermissionCall struct {
+	ToolCall
+	Content json.RawMessage `json:"content,omitempty"`
 }
 
-// PermissionOption is one choice presented to the human.
+// PermissionOption is one answer the agent takes.
 type PermissionOption struct {
 	OptionID string `json:"optionId"`
 	Name     string `json:"name"`
-	Kind     string `json:"kind"` // allow_once | allow_always | reject_once | reject_always
+	Kind     string `json:"kind"`
 }
 
-// RequestPermissionResult wraps the client's chosen outcome.
-type RequestPermissionResult struct {
-	Outcome RequestPermissionOutcome `json:"outcome"`
+// PermissionResult answers a PermissionParams.
+type PermissionResult struct {
+	Outcome PermissionOutcome `json:"outcome"`
 }
 
-// RequestPermissionOutcome is the outcome of a session/request_permission call.
-type RequestPermissionOutcome struct {
-	Outcome  string `json:"outcome"` // "selected" | "cancelled"
+// PermissionOutcome is the option chosen, or that the turn was cancelled.
+type PermissionOutcome struct {
+	Outcome  string `json:"outcome"`
 	OptionID string `json:"optionId,omitempty"`
 }
 
-// LogEntry is one timestamped JSONL record written by EventLog so
-// transcript.acpAdapter can tail any ACP session as a native conversation.
+// Kinds of LogEntry.
+const (
+	// LogOpen begins the log of a process that opened the session.
+	LogOpen = "open"
+	// LogUser is a message given to the agent.
+	LogUser = "user"
+	// LogUpdate is a session/update of the agent.
+	LogUpdate = "update"
+	// LogPermission is a permission the agent asked for.
+	LogPermission = "permission"
+	// LogTurn is the end of a turn.
+	LogTurn = "turn"
+	// LogEnd is the end of the agent's process.
+	LogEnd = "end"
+)
+
+// LogEntry is one line of an EventLog.
 type LogEntry struct {
-	Time              time.Time                 `json:"time"`
-	Type              string                    `json:"type"` // "user"|"update"|"permission_request"|"permission_response"|"usage"
-	SessionID         string                    `json:"sessionId,omitempty"`
-	Text              string                    `json:"text,omitempty"`
-	Update            *SessionUpdate            `json:"update,omitempty"`
-	Permission        *RequestPermissionParams  `json:"permission,omitempty"`
-	PermissionOutcome *RequestPermissionOutcome `json:"permissionOutcome,omitempty"`
-	Usage             *Usage                    `json:"usage,omitempty"`
-	Model             string                    `json:"model,omitempty"`
+	Time time.Time `json:"time"`
+	Type string    `json:"type"`
+	// Text is the message of a LogUser.
+	Text string `json:"text,omitempty"`
+	// Model is the session's model, in a LogOpen.
+	Model  string         `json:"model,omitempty"`
+	Update *SessionUpdate `json:"update,omitempty"`
+	// Call is what a LogPermission is about.
+	Call *ToolCall `json:"call,omitempty"`
+	// Usage is of the turn that ended, in a LogTurn.
+	Usage *Usage `json:"usage,omitempty"`
 }

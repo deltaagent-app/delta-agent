@@ -21,7 +21,6 @@ import {
   listClaudeAccounts,
   setAgentLogin,
   setMockMode,
-  type AgentLoginMethod,
   type ClaudeAccount,
   type RuntimeHealth,
   type Settings as SettingsData,
@@ -75,7 +74,6 @@ import { useServerEvents } from "../lib/serverEvents";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { Selector } from "@astryxdesign/core/Selector";
 import { PlainButton, TextInput } from "../lib/astryx";
 import { ErrorText } from "../components/ErrorText";
 import { NewOperatorTokenDialog } from "../components/OperatorToken";
@@ -121,10 +119,9 @@ export function Settings({
   const operatorTokenSet = authApi.data?.token_sign_in ?? authEnabled;
   const [tokenDialog, setTokenDialog] = useState(false);
 
-  const [accountMode, setAccountMode] = useState<"dir" | "token">("dir");
+  const [accountMode, setAccountMode] = useState<"dir" | "key">("dir");
   const [accountLabel, setAccountLabel] = useState("");
   const [accountDir, setAccountDir] = useState("");
-  const [accountMethod, setAccountMethod] = useState<AgentLoginMethod>("oauth_token");
   const [accountValue, setAccountValue] = useState("");
   const [accountBusy, setAccountBusy] = useState(false);
   const [accountError, setAccountError] = useState<string | null>(null);
@@ -142,7 +139,7 @@ export function Settings({
       setAccountError(t("settings.claude.error.dir"));
       return;
     }
-    if (accountMode === "token") {
+    if (accountMode === "key") {
       if (!label) {
         setAccountError(t("settings.claude.error.label"));
         return;
@@ -159,12 +156,12 @@ export function Settings({
         label,
         config_dir: accountMode === "dir" ? configDir : "",
       });
-      if (accountMode === "token") {
+      if (accountMode === "key") {
         try {
           await setAgentLogin({
             kind: "claude",
             account: account.id,
-            method: accountMethod,
+            method: "api_key",
             value: accountValue,
           });
         } catch (loginError) {
@@ -589,22 +586,18 @@ export function Settings({
                           value={accountMode}
                           isDisabled={accountBusy}
                           onChange={(next) => {
-                            setAccountMode(next === "token" ? "token" : "dir");
+                            setAccountMode(next === "key" ? "key" : "dir");
                             setAccountError(null);
                           }}
                         >
                           <SegmentedControlItem value="dir" label={t("settings.claude.mode.dir")} />
-                          <SegmentedControlItem value="token" label={t("settings.claude.mode.token")} />
+                          <SegmentedControlItem value="key" label={t("settings.claude.mode.token")} />
                         </SegmentedControl>
-                        <div
-                          className={`settings-account-add field-row${
-                            accountMode === "token" ? " settings-account-add--token" : ""
-                          }`}
-                        >
+                        <div className="settings-account-add field-row">
                           <TextInput
                             label={t("settings.claude.field.label")}
                             isOptional={accountMode === "dir"}
-                            isRequired={accountMode === "token"}
+                            isRequired={accountMode === "key"}
                             value={accountLabel}
                             onChange={(value) => {
                               setAccountLabel(value);
@@ -631,48 +624,22 @@ export function Settings({
                               isDisabled={accountBusy}
                             />
                           ) : (
-                            <>
-                              <Selector
-                                label={t("settings.claude.field.method")}
-                                isRequired
-                                value={accountMethod}
-                                onChange={(next) => {
-                                  setAccountMethod(next === "api_key" ? "api_key" : "oauth_token");
-                                  setAccountError(null);
-                                }}
-                                isDisabled={accountBusy}
-                                options={[
-                                  { value: "oauth_token", label: t("agentLogins.dialog.tokenLabel") },
-                                  { value: "api_key", label: t("agentLogins.dialog.keyLabel") },
-                                ]}
-                              />
-                              <TextInput
-                                type="password"
-                                label={
-                                  accountMethod === "api_key"
-                                    ? t("agentLogins.dialog.keyField")
-                                    : t("agentLogins.dialog.tokenField")
-                                }
-                                description={
-                                  accountMethod === "api_key"
-                                    ? t("settings.claude.field.keyDescription")
-                                    : t("settings.claude.field.tokenDescription")
-                                }
-                                isRequired
-                                controlClassName="input--mono"
-                                value={accountValue}
-                                onChange={(value) => {
-                                  setAccountValue(value);
-                                  setAccountError(null);
-                                }}
-                                placeholder={
-                                  accountMethod === "api_key" ? "sk-ant-api03-…" : "sk-ant-oat01-…"
-                                }
-                                autoComplete="off"
-                                hasSpellCheck={false}
-                                isDisabled={accountBusy}
-                              />
-                            </>
+                            <TextInput
+                              type="password"
+                              label={t("agentLogins.dialog.keyField")}
+                              description={t("settings.claude.field.keyDescription")}
+                              isRequired
+                              controlClassName="input--mono"
+                              value={accountValue}
+                              onChange={(value) => {
+                                setAccountValue(value);
+                                setAccountError(null);
+                              }}
+                              placeholder="sk-ant-api03-…"
+                              autoComplete="off"
+                              hasSpellCheck={false}
+                              isDisabled={accountBusy}
+                            />
                           )}
                           <Button
                             label={accountBusy ? t("settings.claude.adding") : t("settings.claude.add")}
@@ -717,6 +684,7 @@ export function Settings({
                         refreshKey={`${settings.allowed_agents.join(",")}|${claudeAccounts
                           .map((account) => `${account.id}:${account.label}`)
                           .join(",")}`}
+                        onAccountsChanged={claudeAccountsApi.refresh}
                       />
 
                       <AgentNoticeSettings />

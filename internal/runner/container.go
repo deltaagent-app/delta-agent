@@ -300,7 +300,7 @@ func (r *Runner) containerPrepare(w http.ResponseWriter, req *http.Request) {
 	if in.Recipe.ApartHome() {
 		var own taskhome.Home
 		own, err = taskhome.Prepare(taskhome.Request{
-			DataDir: r.opts.DataDir, UserHome: r.home, TaskID: in.TaskID, Agent: in.AgentKind, Recipe: in.Recipe,
+			DataDir: r.opts.DataDir, UserHome: r.home, TaskID: in.TaskID, Agent: in.AgentKind, Account: in.Account, Recipe: in.Recipe,
 		})
 		home, homeMounts, skipped = own.Dir, own.Mounts, own.Skipped
 		var signedOut *taskhome.NoSignInError

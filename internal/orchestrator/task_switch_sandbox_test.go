@@ -23,7 +23,7 @@ func TestSwitchKeepsTheSessionInTheSandbox(t *testing.T) {
 			var work model.ClaudeAccount
 			l := launchPrepared(t, true, SandboxProjectInput{}, "claude", model.PermissionAsk, nil, func(l *sandboxLaunch, task *model.Task) {
 				work = addTestClaudeAccount(t, l.o, "Work")
-				if _, err := l.o.SetAgentLogin(ctx, AgentLoginInput{Kind: "claude", Account: work.ID, Method: model.LoginOAuthToken, Value: heldClaudeToken}); err != nil {
+				if _, err := l.o.SetAgentLogin(ctx, AgentLoginInput{Kind: "claude", Account: work.ID, Method: model.LoginAPIKey, Value: heldClaudeKey}); err != nil {
 					t.Fatal(err)
 				}
 				if held {

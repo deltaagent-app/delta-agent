@@ -196,13 +196,18 @@ func (o *Orchestrator) claudeAsksFirst(ctx context.Context, h *host, task model.
 		if dir != "" {
 			env[claudeConfigDirEnvName] = dir
 		}
+	} else if dir, err := o.claudeHomeAccount(ctx, h, claudeAccountID(task)); err != nil {
+		return &msgClaudeFolderTrust
+	} else if dir != "" {
+		// An added account's own folder there keeps its own answers.
+		env[claudeConfigDirEnvName] = dir
 	}
 	path := o.claudeRunConfigFileOn(h, env)
 	if path == "" {
 		return &msgClaudeFolderTrust
 	}
 	if run.Sandbox != nil {
-		return o.claudeAsksFirstInSandbox(ctx, h, task, run, path)
+		return o.claudeAsksFirstInSandbox(ctx, h, task, run, path, env[claudeConfigDirEnvName])
 	}
 	var config struct {
 		Projects map[string]claudeFolder `json:"projects"`
@@ -228,8 +233,10 @@ func (o *Orchestrator) claudeAsksFirst(ctx context.Context, h *host, task model.
 // what a person decided. Delta Agent answers two of the questions there itself
 // once a person did: the folder's trust, per project (folder_trust.go), and
 // the warning about skipping checks, for the server (agent_notice.go).
-func (o *Orchestrator) claudeAsksFirstInSandbox(ctx context.Context, h *host, task model.Task, run model.Run, path string) *i18n.Message {
-	configDir := filepath.Join(filepath.Dir(path), ".claude")
+func (o *Orchestrator) claudeAsksFirstInSandbox(ctx context.Context, h *host, task model.Task, run model.Run, path, configDir string) *i18n.Message {
+	if configDir == "" {
+		configDir = filepath.Join(filepath.Dir(path), ".claude")
+	}
 	if startsUnchecked(run) && !o.skipsClaudeWarning(ctx, run) {
 		var settings map[string]any
 		raw, err := h.readFile(ctx, filepath.Join(configDir, "settings.json"), claudeConfigMax)

@@ -35,7 +35,7 @@ const dataInstructions = agentInstructions + sourceInstructions + fileInstructio
 // the child. An expired login needs refresh in Claude; no other account's
 // stands in for it.
 func (o *Orchestrator) chatLogin(ctx context.Context, run *chatRun) (string, string, error) {
-	l, err := o.heldClaudeLogin(ctx, run.task())
+	l, err := o.heldClaudeLogin(ctx, run.task(), model.Run{})
 	if err != nil {
 		return "", "", errTurnCredentials
 	}

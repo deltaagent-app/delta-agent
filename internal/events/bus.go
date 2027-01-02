@@ -37,6 +37,12 @@ const (
 	// open Delta Agent tab raises its browser alert on it. It carries the task
 	// and run ids.
 	TaskQuestion Type = "task.question"
+	// TaskAlert fires when a task came into review or failed and that is news:
+	// once per settled turn that said something, and not for a task about to
+	// close itself. The desktop popup is raised at the same moment, and an open
+	// Delta Agent tab raises its browser alert on it. It carries the task and
+	// run ids.
+	TaskAlert Type = "task.alert"
 	// AgentSetupUpdated fires when a project-setup session changes: a scan
 	// starts, a proposal arrives, or it is applied or discarded.
 	AgentSetupUpdated Type = "agent_setup.updated"

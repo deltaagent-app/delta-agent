@@ -47,6 +47,16 @@ func createNotifyTask(t *testing.T, st *store.Store, id, projectID string) {
 	}
 }
 
+// announceReview puts a task into review and notifies the channels of it: a
+// review is announced only while the task is in it.
+func announceReview(t *testing.T, o *Orchestrator, taskID, runID, title string) {
+	t.Helper()
+	if err := o.st.SetTaskStatus(context.Background(), taskID, model.TaskReview, ""); err != nil {
+		t.Fatalf("SetTaskStatus: %v", err)
+	}
+	o.notifyWebhook(taskID, runID, title, model.TaskReview, "")
+}
+
 func createProject(t *testing.T, st *store.Store, name string) string {
 	t.Helper()
 	p, err := st.CreateProject(context.Background(), model.Project{Name: name, Path: t.TempDir()})
@@ -158,9 +168,9 @@ func TestNotifyProjectFilter(t *testing.T) {
 	createNotifyTask(t, st, "tsk_blog", blog)
 	createNotifyTask(t, st, "tsk_shop", shop)
 
-	o.notifyWebhook("tsk_blog", "run_1", "Task tsk_blog", model.TaskReview, "")
+	announceReview(t, o, "tsk_blog", "run_1", "Task tsk_blog")
 	assertNoWebhook(t, ch)
-	o.notifyWebhook("tsk_shop", "run_2", "Task tsk_shop", model.TaskReview, "")
+	announceReview(t, o, "tsk_shop", "run_2", "Task tsk_shop")
 	got := waitWebhook(t, ch)
 	if !strings.Contains(string(got.body), "tsk_shop") {
 		t.Fatalf("delivered %s", got.body)
@@ -254,7 +264,7 @@ func TestNotifyDigestBatchesAndReleasesWhenDue(t *testing.T) {
 	})
 	ctx := context.Background()
 	createWebhookTask(t, st, "tsk_d1", model.TaskRunning)
-	o.notifyWebhook("tsk_d1", "run_1", "Hook task tsk_d1", model.TaskReview, "")
+	announceReview(t, o, "tsk_d1", "run_1", "Hook task tsk_d1")
 	assertNoWebhook(t, ch)
 
 	held, _ := o.HeldNotifications(ctx, Person{})
@@ -299,7 +309,7 @@ func TestNotifyHoldsOfRemovedChannelsAreDropped(t *testing.T) {
 	})
 	ctx := context.Background()
 	createWebhookTask(t, st, "tsk_rm", model.TaskRunning)
-	o.notifyWebhook("tsk_rm", "run_1", "Hook task tsk_rm", model.TaskReview, "")
+	announceReview(t, o, "tsk_rm", "run_1", "Hook task tsk_rm")
 	pollUntil(t, func() bool { h, _ := st.HeldChannels(ctx); return len(h) == 1 })
 	o.setConfigForTest(func(cfg *config.Config) { cfg.Notifications.Webhooks = nil })
 	o.releaseDueHolds(ctx)

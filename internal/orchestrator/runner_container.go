@@ -134,7 +134,7 @@ func (o *Orchestrator) prepareRunnerContainerScope(ctx context.Context, h *host,
 	name := containerName(run.ID)
 	req := runnerapi.ContainerPrepareRequest{
 		Policy: policy, Image: img, TaskID: task.ID, RunID: run.ID, AgentKind: run.AgentKind,
-		Cwd: filepath.Clean(workspaceCwd(task, run)), Name: name,
+		Account: sandboxAccount(task, run), Cwd: filepath.Clean(workspaceCwd(task, run)), Name: name,
 		Labels: map[string]string{
 			containerLabelInstance: policy.Instance,
 			"dev.platform.task":    task.ID,

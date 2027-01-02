@@ -16,6 +16,7 @@ import {
   isTaskLifecycleEvent,
   isTaskListEvent,
   isTerminalEvent,
+  isNotificationEvent,
   isWaitingEvent,
 } from "../src/lib/eventRouting.ts";
 import { sameMessage, sameResponse } from "../src/lib/sameResponse.ts";
@@ -28,6 +29,7 @@ test("message.appended only belongs to the conversation", () => {
   assert.equal(isTaskListEvent(msg), false);
   assert.equal(isDashboardEvent(msg), false);
   assert.equal(isWaitingEvent(msg), false);
+  assert.equal(isNotificationEvent(msg), false);
   assert.equal(isProjectListEvent(msg), false);
   assert.equal(isIssueEvent(msg), false);
   assert.equal(isArtifactEvent(msg), false);
@@ -44,6 +46,7 @@ test("run and task events reach the task, dashboard counts and lists", () => {
     assert.equal(isTaskListEvent(ev), true, type);
     assert.equal(isDashboardEvent(ev), true, type);
     assert.equal(isWaitingEvent(ev), true, type);
+    assert.equal(isNotificationEvent(ev), true, type);
     assert.equal(isProjectListEvent(ev), true, type);
     assert.equal(isTaskDetailEvent(ev, "tsk_a"), true, type);
     if (type !== "task.created") {
@@ -73,6 +76,7 @@ test("issue events belong to the issue lists and waiting, not the task lists", (
     const ev = event(type, { issue_id: "iss_1" });
     assert.equal(isIssueEvent(ev), true, type);
     assert.equal(isWaitingEvent(ev), true, type);
+    assert.equal(isNotificationEvent(ev), false, type);
     assert.equal(isAutomationEvent(ev), true, type);
     assert.equal(isDashboardEvent(ev), false, type);
     assert.equal(isTaskListEvent(ev), false, type);
