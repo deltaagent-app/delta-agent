@@ -188,11 +188,14 @@ keeps the short invariants; this is the full text they summarise.
     | Secrets that ask | none | ask | refused | ask |
     | Push | none | asks | none, a person pushes from review | own branch of a worktree, at once |
     | Delta Agent's API | reading (`403 sandbox_reads_only`) | as a task | as a task | as a task |
-    | Not enforced yet | tools | tools | tools | tools |
+    | Connection tools | marked as reading | allowed, the rest asks | allowed | all but ask and refuse |
+    | API connections | none | once per task | allowed | all but ask and refuse |
 
-    `push.now` is `agent` (shown as not enforced) for a run that got a
+    `push.now` is `agent` (shown as not enforced) for a run that got an API
     connection or a secret it reads without asking: that may be a Git sign-in of
-    its own (`pushByAgent`). Read only gets neither.
+    its own (`pushByAgent`). An MCP connection does not count, as its token stays
+    here. Read only gets neither. `tools.now` is `agent` only for a run on a
+    runner without `sandbox-tools-1`, which then gets no connections.
 
   - **Each rule is a pair**, `want` and `now`. They differ while nothing
     enforces the rule, and the task page then says so. Never set `now` to what
@@ -247,8 +250,9 @@ keeps the short invariants; this is the full text they summarise.
     addresses count as their IPv4. The built-in model hosts never lead to a
     private address.
   - **Questions at the edge** (`sandbox_questions.go`, `sandbox_push.go`,
-    `internal/egress/ask.go`). In Ask first three things wait for a person: a
-    host nobody listed, a secret set to "always ask" and a push. Only a person
+    `internal/egress/ask.go`). In Ask first these wait for a person: a
+    host nobody listed, a secret set to "always ask", a push, a tool nobody
+    allowed and an API connection (Connections through the gateway, below). Only a person
     answers, who may work on the project; an agent never does, an Agent-mode
     one neither, not for a task it started either. A question that cannot be
     stored is a refusal.
@@ -298,6 +302,65 @@ keeps the short invariants; this is the full text they summarise.
       while the server is away, the host is refused.
     - Only the gateway of a run with a recipe asks. The shared one of checks and
       one-shot containers, the start's own probes and a direct network do not.
+  - **Connections through the gateway** (`tool_gateway.go`, `tool_rules.go`,
+    `tool_questions.go`, `tool_program.go`, `sandbox_connections.go`,
+    `internal/mcp`). A sandboxed run's CLI gets one address per MCP connection,
+    `/api/tasks/{id}/mcp/{connection}` on its own gateway, and its run token. The
+    server is the MCP client of the real server and adds the values.
+
+    ```mermaid
+    flowchart LR
+      C[CLI in the sandbox] -- run token --> G[gateway of the run] --> S[server: TaskTools]
+      S --> V{setting, mode, form}
+      V -- allow --> M[MCP server, with the token]
+      V -- ask --> Q[question; held for 30 s]
+      V -- refuse --> E[the tool's error result]
+      S -. stdio .-> P[program in a sandbox of its own]
+    ```
+
+    - **Where it runs.** Always on the server, so on a runner too: the gateway
+      there passes `/api/` on as it does for every call, and no value travels to
+      the runner. `sandbox-tools-1` says that the runner hides the old files with
+      tokens (below). Without it the run gets no connection at all.
+    - **Every call is checked**, not only the list: `verdictFor` takes the recipe's
+      word, the project's setting and the tool's form now. A setting that cannot be
+      read is a refusal. The list shows what the run may call or ask for.
+    - **The form** (`Tool.Fingerprint`) is a hash of name, title, description,
+      input and hints, which is also all the agent sees of it. "Allow" and "only reads" hold for the form that was
+      decided about; "ask" and "refuse" hold for the name. The list is read anew
+      when it is a minute old, when the server says that it changed, and after a
+      person's yes. A name that comes twice or has other
+      characters than the plain ones, and an input that is no object, are left out. What a server does
+      behind an unchanged form cannot be seen.
+    - **Opening a link.** A redirect is never followed, so a token goes only to the
+      address an admin typed. Answers are masked before the agent reads them.
+      Batches are refused. A connection that changes, is switched off or no longer
+      reaches the project closes its links.
+    - **Bounds.** 8 calls at once per run, 64 links, 16 programs, 256 tools of a
+      server, requests of 1 MiB, answers of 8 MiB, 5 minutes per call; an idle link
+      closes after 30 minutes. A held call holds neither `o.mu` nor the database.
+    - **A program** (`stdio`) gets a sandbox per connection and run, with its own
+      home below `<data dir>/mcp/<project>/<connection>/`, which stays; public hosts and
+      the project's listed ones; no workspace and no API of Delta Agent. Its values
+      are in its environment, not in argv. In a container it uses the server's
+      image, not the project's. A variable that would steer the engine (`PATH`,
+      `HOME`, `DOCKER_*`, …) is refused.
+    - **API connections** are not put in the environment. The context names the
+      request to read a value, which checks the setting each time; in Ask first a
+      person answers once per task. A yes opens the connection's host and port in the
+      gateway, and sets `push.now` to `agent`.
+    - **Never in a sandbox:** an API connection that looks like a sign-in for a Git
+      host (`gitSignIn`: its host, or the repository's) and a remote server without
+      headers that the CLI signs in to through the browser. `connections.loaded` and
+      the Connections page say why.
+    - **Per CLI.** Claude Code, Codex and OpenCode take the address and a header
+      from their usual configuration, with their own approval switched off for these
+      servers. Antigravity CLI sends headers as written, without variables, so it
+      gets a small bridge (`sh` and `curl`) that reads the token from its
+      environment; that needs a home of the task's own. Custom agents get none.
+    - **Old files.** `<state dir>/connections/` holds the tokens of runs without a
+      sandbox. The policy covers that folder in every sandbox
+      (`sandbox.HideConnections`), one-shot checks with the shared home included.
   - **A model of your own** is reached through `[container] model_addresses`
     (`"<agent>=<address>"`), in Read only too. Only the configuration is read:
     the container home, where the agent's own setting is, can be written by the

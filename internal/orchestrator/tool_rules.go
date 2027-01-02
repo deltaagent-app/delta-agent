@@ -118,6 +118,8 @@ type ConnectionToolList struct {
 	Connection *model.ConnectionTool `json:"connection,omitempty"`
 	// Unavailable says why a sandboxed task does not get the connection.
 	Unavailable string `json:"unavailable,omitempty"`
+	// UnavailableCode names that reason: git_sign_in or browser_sign_in.
+	UnavailableCode string `json:"unavailable_code,omitempty"`
 	// Dropped counts the tools left out of a fresh list because they have no
 	// usable name or input, or a name that comes twice.
 	Dropped int `json:"dropped,omitempty"`
@@ -139,6 +141,7 @@ func (o *Orchestrator) connectionToolList(ctx context.Context, projectID string,
 		return nil, err
 	}
 	out := &ConnectionToolList{Tools: []model.ConnectionTool{}, Unavailable: o.sandboxUnavailable(ctx, projectID, c)}
+	out.UnavailableCode = unavailableCode(out.Unavailable)
 	if c.Kind == model.ConnectionAPI {
 		out.Connection = &model.ConnectionTool{}
 	}

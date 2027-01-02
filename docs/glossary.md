@@ -739,16 +739,25 @@ it reaches and its memory and processor limits. A container carries them out, or
 bubblewrap on a Linux server without containers. The task commits in a Git
 folder of its own, and Delta Agent brings its commits into the repository. It has
 a home folder of its own too, without other agents' sign-ins, where its agent
-allows that. It is still being built: a rule that Delta Agent does not enforce yet
-is marked.
+allows that, and no token of an [MCP server](#connection). It is still being
+built: a rule that Delta Agent does not enforce is marked.
 [Docs: The sandbox of a project](user/concepts/permissions.md#the-sandbox-of-a-project)
 
 ### Sandbox question
 
 What a task in the [sandbox](#sandbox) asks a person in Ask first before
-something leaves it: a host that is not listed, or a push. A person answers for
+something leaves it: a host that is not listed, a push, a
+[tool](#tool-setting) nobody allowed, or an API connection. A person answers for
 the task, an admin also for the whole project; an agent never can.
 [Docs: Questions from the sandbox](user/concepts/permissions.md#questions-from-the-sandbox)
+
+### Tool setting
+
+What the sandboxed tasks of a project may do with one tool of a
+[connection](#connection): allow, ask or refuse, and whether it only reads. An
+admin decides; what the tool's server says about it is a suggestion. A tool that is
+new or that changed counts as not decided.
+[Docs: Connections in the sandbox](user/concepts/permissions.md#connections-in-the-sandbox)
 
 ### Issue
 

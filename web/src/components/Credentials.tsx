@@ -40,6 +40,7 @@ import { useServerEvents } from "../lib/serverEvents";
 import { CONNECTION_NAME } from "../lib/connectors";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ConnectionCatalogDialog } from "./ConnectionCatalog";
+import { ConnectionTools } from "./ConnectionTools";
 import { Dialog } from "./Dialog";
 import { EmptyState } from "./EmptyState";
 import { Icon } from "./Icon";
@@ -732,6 +733,9 @@ export function ConnectionsPanel({
                         { agents: formatList(missing.map(agentLabel), { type: "disjunction" }) },
                       )}
                     </p>
+                  ) : null}
+                  {project?.sandbox && projectOn ? (
+                    <ConnectionTools project={project} connection={connection} />
                   ) : null}
                   {connection.locked ? <Locked what="connection" /> : null}
                   {connection.unreadable ? <Unreadable what="connection" /> : null}

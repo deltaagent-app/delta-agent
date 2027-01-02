@@ -23,7 +23,7 @@ import {
   subscribeNotifications,
 } from "../lib/notifications";
 import type { ServerEventHub } from "../lib/serverEvents";
-import { askedHost } from "../lib/sandboxAsk";
+import { sandboxAskLine } from "../lib/sandboxAskText";
 import { t } from "../i18n";
 
 /** How long a review or failure alert of a task holds back the next one. */
@@ -95,10 +95,7 @@ function dialogLine(dialog: AgentDialog | undefined): string {
 /** What the task's sandbox asks, in one line. */
 function askedLine(task: Task): string {
   const question = task.sandbox_questions?.find(({ status }) => status === "pending");
-  if (!question) return "";
-  return question.kind === "push"
-    ? t("waitingOnMe.sandbox.push", { branch: question.branch ?? "" })
-    : t("waitingOnMe.sandbox.host", { host: askedHost(question) });
+  return question ? sandboxAskLine(question) : "";
 }
 
 /** What the alert of a task of this kind says. */

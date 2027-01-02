@@ -67,12 +67,30 @@ func gitSignIn(c model.Connection, remotes []string) bool {
 	})
 }
 
+// Why a sandboxed task does not get a connection, as its agent and its timeline
+// read it. The panel words them itself, by unavailableCode.
+const (
+	whyGitSignIn     = "it holds a sign-in for a Git host, which a sandboxed task never gets; Delta Agent pushes its branch for it"
+	whyBrowserSignIn = "the agent's CLI signs in to it through the browser, which a sandboxed task cannot do; set it up with a token instead"
+)
+
+// unavailableCode names a reason of sandboxUnavailable for the panel.
+func unavailableCode(why string) string {
+	switch why {
+	case whyGitSignIn:
+		return "git_sign_in"
+	case whyBrowserSignIn:
+		return "browser_sign_in"
+	}
+	return ""
+}
+
 // sandboxUnavailable says why no sandboxed task of a project gets a connection,
 // "" when they do.
 func (o *Orchestrator) sandboxUnavailable(ctx context.Context, projectID string, c model.Connection) string {
 	if c.Kind == model.ConnectionAPI {
 		if gitSignIn(c, o.projectGitHosts(ctx, projectID)) {
-			return "it holds a sign-in for a Git host, which a sandboxed task never gets; Delta Agent pushes its branch for it"
+			return whyGitSignIn
 		}
 		return ""
 	}
@@ -85,7 +103,7 @@ func (o *Orchestrator) sandboxUnavailable(ctx context.Context, projectID string,
 	}
 	for _, m := range tpl.Methods {
 		if m.SignIn && m.Transport == c.Transport && m.URL == c.URL {
-			return "the agent's CLI signs in to it through the browser, which a sandboxed task cannot do; set it up with a token instead"
+			return whyBrowserSignIn
 		}
 	}
 	return ""

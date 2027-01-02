@@ -5,7 +5,7 @@ import { PermissionModeName } from "../../components/PermissionModeField";
 import { t } from "../../i18n";
 import type { SandboxQuestion, SandboxRecipe, SandboxRule } from "../../lib/api";
 import { agentLabel, formatList, formatNumber } from "../../lib/format";
-import { askedHost } from "../../lib/sandboxAsk";
+import { askedSubject } from "../../lib/sandboxAsk";
 import { sandboxLevelText } from "../../lib/sandbox";
 
 /*
@@ -92,6 +92,7 @@ function credentialsText(recipe: SandboxRecipe): string {
         case "sign_in": return t("sandbox.credentials.signIn", { agent: agentLabel(name ?? "") });
         case "run_token": return t("sandbox.credentials.runToken");
         case "connection": return t("sandbox.credentials.connection", { name: name ?? "" });
+        case "service": return t("sandbox.credentials.service", { name: name ?? "" });
       }
       return name || kind;
     }),
@@ -188,7 +189,7 @@ export function SandboxPanel({ recipe, questions }: { recipe: SandboxRecipe; que
             {questions.map((question) => (
               <p key={question.id}>
                 <bdi className="mono">
-                  {question.kind === "push" ? `${question.branch} @ ${(question.commit ?? "").slice(0, 8)}` : askedHost(question)}
+                  {askedSubject(question)}
                 </bdi>{" "}
                 <span className="meta-row__note">{sandboxAnswerText(question)}</span>
               </p>

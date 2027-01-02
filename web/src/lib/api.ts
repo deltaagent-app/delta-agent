@@ -3383,15 +3383,16 @@ export interface SecretRequest {
 }
 
 /**
- * What the run of a sandboxed task asks a person: a host nobody listed, or a
- * push of its branch. The host, reason and doing are untrusted text.
+ * What the run of a sandboxed task asks a person: a host nobody listed, a
+ * push of its branch, a call of a connection's tool, or an API connection.
+ * The host, tool, input, reason and doing are untrusted text.
  */
 export interface SandboxQuestion {
   id: string;
   project_id: string;
   task_id: string;
   run_id: string;
-  kind: "host" | "push";
+  kind: "host" | "push" | "tool" | "connection";
   host?: string;
   port?: number;
   /** It leads to a private network, or with own_machine to the task's machine, at address. */
@@ -3403,7 +3404,14 @@ export interface SandboxQuestion {
   commit?: string;
   /** How many commits it adds; absent when unknown. */
   commits?: number;
-  /** The agent's own words, for a push. */
+  /** The connection that a tool or connection question is about. */
+  connection_id?: string;
+  connection?: string;
+  tool?: string;
+  /** What the agent wants to call the tool with, masked; input_cut says there was more. */
+  input?: string;
+  input_cut?: boolean;
+  /** The agent's own words, for a push or a connection. */
   reason?: string;
   /** What the agent was busy with. */
   doing?: string;
@@ -3417,7 +3425,7 @@ export interface SandboxQuestion {
   told_at?: string;
 }
 
-/** For this task, always in its project (a host, by an admin), or no. */
+/** For this task, always in its project (not a push; by an admin), or no. */
 export type SandboxAnswer = "task" | "project" | "no";
 
 export type SecretAccessState = "available" | "ask" | "pending" | "approved" | "denied";
@@ -8359,6 +8367,69 @@ export function setProjectConnection(
     `/api/projects/${encodeURIComponent(projectId)}/connections/${encodeURIComponent(connectionId)}`,
     { enabled },
   );
+}
+
+/** What a project decided about a tool; "" is not decided. */
+export type ToolSetting = "" | "allow" | "ask" | "refuse";
+
+/**
+ * A tool of a connection in one project. Its name, title, description and
+ * inputs are the MCP server's words: untrusted text.
+ */
+export interface ConnectionTool {
+  tool: string;
+  setting: ToolSetting;
+  /** A person's word that it only reads; says_reads is the server's. */
+  reads: boolean;
+  says_reads: boolean;
+  title?: string;
+  description?: string;
+  inputs?: string;
+  /** The form of the tool as listed here, which a decision sends back. */
+  fingerprint?: string;
+  /** Its form is another than the one that was decided about. */
+  changed?: boolean;
+  /** The server no longer has it. */
+  gone?: boolean;
+  decided_by?: string;
+  decided_at?: string;
+  seen_at?: string;
+}
+
+export interface ConnectionToolList {
+  tools: ConnectionTool[];
+  /** The one setting of an API connection, which has no tools. */
+  connection?: ConnectionTool;
+  /** Why a sandboxed task does not get the connection, in English. */
+  unavailable?: string;
+  unavailable_code?: string;
+  /** Tools left out of a fresh list: no usable name or input, or a name twice. */
+  dropped?: number;
+}
+
+export interface ToolSettingInput {
+  tool: string;
+  setting: ToolSetting;
+  reads: boolean;
+  fingerprint: string;
+}
+
+const connectionToolsPath = (projectId: string, connectionId: string): string =>
+  `/api/projects/${encodeURIComponent(projectId)}/connections/${encodeURIComponent(connectionId)}/tools`;
+
+/** A connection's tools as last seen; connects to nothing. */
+export function getConnectionTools(projectId: string, connectionId: string, signal?: AbortSignal): Promise<ConnectionToolList> {
+  return request<ConnectionToolList>("GET", connectionToolsPath(projectId, connectionId), undefined, signal);
+}
+
+/** Asks the MCP server for its tools now. */
+export function refreshConnectionTools(projectId: string, connectionId: string): Promise<ConnectionToolList> {
+  return request<ConnectionToolList>("POST", `${connectionToolsPath(projectId, connectionId)}/refresh`, {});
+}
+
+/** All or none; a tool that changed since it was listed is a 409. */
+export function setConnectionTools(projectId: string, connectionId: string, tools: ToolSettingInput[]): Promise<ConnectionToolList> {
+  return request<ConnectionToolList>("PUT", connectionToolsPath(projectId, connectionId), { tools });
 }
 
 /** The secrets key's state; opens nothing and never returns key material. */

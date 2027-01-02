@@ -12,8 +12,8 @@
   only when it is listed. In the other modes the agent commits on the task's own
   branch and can change nothing else in the repository; Delta Agent brings its
   commits in after each turn and keeps a rewritten commit apart until you choose.
-  Rules that are not enforced yet, such as the tools of a connection, are marked. The switch is
-  off by default; on a runner it needs `[container]` and an up-to-date runner. See
+  A rule that cannot be enforced, such as the push rule of a task with an API
+  connection, is marked. The switch is off by default; on a runner it needs `[container]` and an up-to-date runner. See
   [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).
 - **A home folder per sandboxed task.** It holds no other agent's sign-in and
   nothing another task left behind. Codex and Antigravity CLI need one sign-in
@@ -39,3 +39,13 @@
   forced, and the agent never gets the Git sign-in. Sandboxed and Read only refuse
   without asking. A runner needs this version to ask. See
   [Questions from the sandbox](docs/user/concepts/permissions.md#questions-from-the-sandbox).
+- **Connections without their token in the sandbox.** A sandboxed task's agent calls
+  an MCP server through Delta Agent, which keeps the token and holds each tool to
+  what an admin set for the project: allow, ask or refuse, and "only reads" for
+  Read only. In Ask first a tool nobody decided about asks you, and a tool whose
+  description or input changed counts as not decided again. A server that runs as a
+  program gets a sandbox of its own, and Antigravity CLI loads connections there
+  too. An API connection asks once per task in Ask first and opens only its own
+  host. Connections that sign in through the browser, or hold a sign-in for a Git
+  host, are not available in the sandbox. A runner needs this version. See
+  [Connections in the sandbox](docs/user/concepts/permissions.md#connections-in-the-sandbox).
