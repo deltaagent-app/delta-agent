@@ -1883,6 +1883,7 @@ port of the server's matching without the symlink check; the server decides.
 - Event types: `task.created`, `task.updated`, `run.updated`,
   `message.appended`, `task.needs_input`, `task.question` (a blocked task's
   new question, once per question of a run: the in-tab alert's cue),
+  `task.alert` (a review or failure that is news: that alert's other cue),
   `herdr.status`, `learning.proposed`, `learning.updated`, `artifact.created`,
   `artifact.updated` (with `artifact_id`; also on delete and restore),
   `agent_setup.updated`, `check.updated`, `issue.*`,
@@ -2181,7 +2182,7 @@ Tables (additive migrations `0001`…`0035`; numbers may skip):
 | Projects / fleet | `project` (`modules`: its own feature module switches, migration 0057; `protected_branches`: where no agent merges, 0120; `close_merged_tasks` and `close_merged_since`: marking tasks done after their merge, 0123), `agent_profile` and `profile_skill` (named agents, all archived by migration 0118; read-only), `skill`, `skill_source` (GitHub repositories skills were loaded from; `skill.source_id`), `skill_file` (their supporting files, written to `.delta-agent-artifacts/skill-files/<skill>/` at run start), `memory` |
 | Review | `rubric`, `rubric_check`, `learning`, `project_check`, `check_run`, `bake_off` |
 | Deliverables | `artifact`, `artifact_revision`, `image` |
-| Notifications | `webhook_delivery`, `notification_hold` (held for quiet hours or a digest), `push_device` (Web Push subscriptions, with their owner), `push_key` (the VAPID key), `notify_pref` and `task_watch` (each person's choices and watched tasks) |
+| Notifications | `webhook_delivery`, `notification_hold` (held for quiet hours or a digest), `push_device` (Web Push subscriptions, with their owner), `push_key` (the VAPID key), `notify_pref` and `task_watch` (each person's choices and watched tasks), `notification_read` (what each person read in the notification tray) |
 | Configuration | `setting_override` (live settings; instance-wide, no `project_id`), `pause` (the global pause and per-project pauses), `data_backfill` (one-time data backfills completed, by name; migration 0075), `data_backfill_progress` (saved scan cursor and pending search merge of an unfinished backfill; migration 0078) |
 | Credentials | `connection` (instance-wide), `connection_project`, `connection_opt_out`, `secret` (per project, or shared with an empty `project_id`), `secret_project`, `secret_request`, `registry_login` (instance-wide, sealed password), `registry_login_project` |
 | Agent setup | `agent_setup`, `claude_account`, `claude_run_usage` (the newest plan usage Claude Code reported per machine, account and sign-in; migrations 0095 and 0140), `agent_account_default` (each account's default agent platform, migration 0084, and the model and effort on it, 0096), `agent_billing` (how each agent account is billed; spend limits count API-key work only) |
@@ -2386,6 +2387,11 @@ Key invariants:
   switches, tab events and their own quiet hours, and the tasks they watch.
   Deleting a task drops its watches, deleting a user drops their rows and
   devices, and neither table is exported.
+- `notification_read` (account, `""` without accounts; `task:<id>` or
+  `bake_off:<id>`; the time of the news that was read) is the notification
+  tray's only stored state. The tray itself is computed from what waits now
+  (`NotificationsFor`), so an entry cannot outlive its cause. Rows go with their
+  task, bake-off or user, and are not exported.
 - A `setting_override` row holds one live setting as JSON. Destination URLs
   in it are secrets: never returned by the API, never on the timeline (events
   carry redacted views and `url_changed`), and not exported. The rows are

@@ -62,6 +62,9 @@ type timings struct {
 	// notifyDialogWait is how long a needs_input notification waits for the
 	// blocked agent's dialog to be read, so it can carry the question.
 	notifyDialogWait time.Duration
+	// reviewNoticeWait is how long a settle into review must last before it
+	// is announced (reviewIsNews).
+	reviewNoticeWait time.Duration
 	// spendInterruptEvery is how long an agent paused at its task limit that
 	// is still spending gets before it is interrupted again.
 	spendInterruptEvery time.Duration
@@ -117,6 +120,7 @@ func defaultTimings() timings {
 		briefLostHold:       3 * time.Second,
 		tailTick:            time.Second,
 		notifyDialogWait:    2 * time.Second,
+		reviewNoticeWait:    3 * time.Second,
 		spendInterruptEvery: 20 * time.Second,
 		bakeOffReadyGrace:   5 * time.Second,
 		followUpQuiet:       10 * time.Second,

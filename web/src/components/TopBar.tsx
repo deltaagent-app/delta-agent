@@ -9,6 +9,7 @@ import { useTheme } from "../lib/theme";
 import { t } from "../i18n";
 import { Icon } from "./Icon";
 import { KeyHint } from "./KeyHint";
+import { NotificationBell } from "./NotificationBell";
 import { PauseControl } from "./PauseControl";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { Link } from "../lib/router";
@@ -59,7 +60,7 @@ export function searchShortcut(): string {
  * The top bar. Search and "New task" never shrink or clip: as the bar
  * narrows, the mock-data pill goes first, then the connection label and the
  * Pause label. At 720px and narrower the bar holds only the project, search,
- * the Pause control and "New task"; the rest moves to the bottom tab bar's
+ * the bell, the Pause control and "New task"; the rest moves to the bottom tab bar's
  * More sheet.
  */
 export function TopBar({
@@ -72,6 +73,7 @@ export function TopBar({
   filesOpen,
   onToggleFiles,
   onShowHelp,
+  pollMs,
 }: {
   section: string;
   pathname: string;
@@ -83,6 +85,7 @@ export function TopBar({
   onToggleFiles: () => void;
   /** Opens Help at the page on screen. */
   onShowHelp: () => void;
+  pollMs: number;
 }): ReactNode {
   const connection = connectionText(streamStatus);
   const theme = useTheme();
@@ -164,6 +167,8 @@ export function TopBar({
           data-tour="help"
         />
 
+        <NotificationBell pollMs={pollMs} />
+
         <ViewerBadge />
 
         {operates ? <PauseControl pathname={pathname} /> : null}
@@ -226,11 +231,12 @@ export function EntryRail(): ReactNode {
 
 /** Shared controls that can be used without opening any project. The rail
  *  holds the mode switch; on a phone, which has no rail, this bar does. */
-export function EntryBar({ onShowHelp, onOpenSearch, streamStatus, isMock }: {
+export function EntryBar({ onShowHelp, onOpenSearch, streamStatus, isMock, pollMs }: {
   onShowHelp: () => void;
   onOpenSearch: () => void;
   streamStatus: StreamStatus;
   isMock: boolean;
+  pollMs: number;
 }): ReactNode {
   const theme = useTheme();
   const next = theme.resolved === "dark" ? "light" : "dark";
@@ -246,6 +252,7 @@ export function EntryBar({ onShowHelp, onOpenSearch, streamStatus, isMock }: {
       <IconButton variant="ghost" label={t("globalSearch.title")} icon={<Icon name="search" />} onClick={onOpenSearch} />
       <IconButton variant="ghost" label={themeSwitchLabel(next)} icon={<Icon name={next === "light" ? "sun" : "moon"} />} onClick={theme.toggle} />
       <IconButton variant="ghost" label={t("topBar.help.label")} icon={<Icon name="help" />} onClick={onShowHelp} />
+      <NotificationBell pollMs={pollMs} />
       {user || signOut ? (
         <IconButton variant="ghost" label={user ? t("account.title") : t("account.signOut")}
           icon={<Icon name="user" />} onClick={() => setAccount(true)} />

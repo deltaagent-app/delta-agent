@@ -99,22 +99,11 @@ func (o *Orchestrator) WaitingOn(ctx context.Context, p Person, projectID string
 		BakeOffs: []WaitingBakeOff{}, Issues: []WaitingIssue{},
 		GeneratedAt: time.Now().UTC(),
 	}
-	var person personNotify
-	watched := map[string]bool{}
-	if p.signedIn() {
-		var err error
-		if person, err = o.accountPerson(ctx, p); err != nil {
-			return nil, err
-		}
-		out.Tasks = person.prefs.Tasks
-		watches, err := o.st.WatchedTasks(ctx, p.UserID)
-		if err != nil {
-			return nil, err
-		}
-		for _, w := range watches {
-			watched[w.TaskID] = true
-		}
+	reader, err := o.waitingReader(ctx, p)
+	if err != nil {
+		return nil, err
 	}
+	out.Tasks = reader.person.prefs.Tasks
 
 	tasks, err := o.st.ListTasks(ctx, store.TaskFilter{
 		ProjectID: projectID,
@@ -129,16 +118,11 @@ func (o *Orchestrator) WaitingOn(ctx context.Context, p Person, projectID string
 	if err != nil {
 		o.dashboardWarn(ctx, "waiting: secret requests", err)
 	}
-	owners := ownerMemo{o: o, owners: map[string]string{}}
 	usages := o.loadTaskUsages(ctx, taskIDsOf(tasks))
 	for _, t := range tasks {
-		why := whyOperator
-		if p.signedIn() {
-			a := audience{owner: owners.of(ctx, t, 0), watchers: map[string]bool{p.UserID: watched[t.ID]},
-				inProject: true, project: t.ProjectID}
-			if why = a.why(person); why == "" {
-				continue
-			}
+		why := reader.task(ctx, t)
+		if why == "" {
+			continue
 		}
 		run, _ := o.st.LatestRun(ctx, t.ID)
 		if run == nil {
@@ -162,20 +146,9 @@ func (o *Orchestrator) WaitingOn(ctx context.Context, p Person, projectID string
 		if b.State != model.BakeOffReady {
 			continue
 		}
-		why := whyOperator
-		if p.signedIn() {
-			a := audience{watchers: map[string]bool{}, inProject: true, project: b.ProjectID}
-			for _, t := range contenders[b.ID] {
-				if a.owner == "" {
-					a.owner = owners.of(ctx, t, 0)
-				}
-				if watched[t.ID] {
-					a.watchers[p.UserID] = true
-				}
-			}
-			if why = a.why(person); why == "" {
-				continue
-			}
+		why := reader.bakeOff(ctx, b, contenders[b.ID])
+		if why == "" {
+			continue
 		}
 		out.BakeOffs = append(out.BakeOffs, WaitingBakeOff{OpenBakeOff: b, Why: why})
 	}
@@ -205,7 +178,7 @@ func (o *Orchestrator) WaitingOn(ctx context.Context, p Person, projectID string
 		}
 		// An issue left assigned to a person in a project they no longer
 		// reach stays out of their list.
-		if p.signedIn() && !person.reachesProject(iss.ProjectID) {
+		if p.signedIn() && !reader.person.reachesProject(iss.ProjectID) {
 			continue
 		}
 		out.Issues = append(out.Issues, WaitingIssue{
@@ -218,6 +191,61 @@ func (o *Orchestrator) WaitingOn(ctx context.Context, p Person, projectID string
 		Total: len(out.Questions) + len(out.Review) + len(out.BakeOffs) + len(out.Issues),
 	}
 	return out, nil
+}
+
+// waitingReader tells why tasks and bake-offs wait on one person: what the
+// waiting list and the notification tray show.
+type waitingReader struct {
+	p       Person
+	person  personNotify // zero without an account
+	watched map[string]bool
+	owners  ownerMemo
+}
+
+func (o *Orchestrator) waitingReader(ctx context.Context, p Person) (waitingReader, error) {
+	r := waitingReader{p: p, watched: map[string]bool{}, owners: ownerMemo{o: o, owners: map[string]string{}}}
+	if !p.signedIn() {
+		return r, nil
+	}
+	var err error
+	if r.person, err = o.accountPerson(ctx, p); err != nil {
+		return r, err
+	}
+	watches, err := o.st.WatchedTasks(ctx, p.UserID)
+	if err != nil {
+		return r, err
+	}
+	for _, w := range watches {
+		r.watched[w.TaskID] = true
+	}
+	return r, nil
+}
+
+// task is why t waits on the person, "" when it does not.
+func (r waitingReader) task(ctx context.Context, t model.Task) string {
+	if !r.p.signedIn() {
+		return whyOperator
+	}
+	a := audience{owner: r.owners.of(ctx, t, 0), watchers: map[string]bool{r.p.UserID: r.watched[t.ID]},
+		inProject: true, project: t.ProjectID}
+	return a.why(r.person)
+}
+
+// bakeOff is why b waits on the person, "" when it does not.
+func (r waitingReader) bakeOff(ctx context.Context, b model.OpenBakeOff, contenders []model.Task) string {
+	if !r.p.signedIn() {
+		return whyOperator
+	}
+	a := audience{watchers: map[string]bool{}, inProject: true, project: b.ProjectID}
+	for _, t := range contenders {
+		if a.owner == "" {
+			a.owner = r.owners.of(ctx, t, 0)
+		}
+		if r.watched[t.ID] {
+			a.watchers[r.p.UserID] = true
+		}
+	}
+	return a.why(r.person)
 }
 
 // sortWaiting puts the task that has waited longest first, as the

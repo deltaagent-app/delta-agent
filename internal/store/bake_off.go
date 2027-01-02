@@ -355,14 +355,21 @@ func scanBakeOff(sc rowScanner) (*model.BakeOff, error) {
 func deleteOrphanBakeOffs(ctx context.Context, tx *sql.Tx, ids []string) error {
 	for start := 0; start < len(ids); start += deleteChunk {
 		chunk := ids[start:min(start+deleteChunk, len(ids))]
-		args := make([]any, len(chunk))
+		args, items := make([]any, len(chunk)), make([]any, len(chunk))
 		for i, id := range chunk {
-			args[i] = id
+			args[i], items[i] = id, model.NotificationBakeOffPrefix+id
 		}
 		if _, err := tx.ExecContext(ctx, `
 			DELETE FROM bake_off WHERE id IN (`+placeholders(len(chunk))+`)
 			  AND NOT EXISTS (SELECT 1 FROM task WHERE task.bake_off_id = bake_off.id)`,
 			args...); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `
+			DELETE FROM notification_read
+			WHERE item IN (`+placeholders(len(chunk))+`)
+			  AND NOT EXISTS (SELECT 1 FROM bake_off WHERE notification_read.item = '`+model.NotificationBakeOffPrefix+`' || bake_off.id)`,
+			items...); err != nil {
 			return err
 		}
 	}

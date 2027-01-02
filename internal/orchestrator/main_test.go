@@ -57,6 +57,7 @@ func shortTimings() timings {
 	t.screenSettlePoll /= scale
 	t.promptLeftHold /= scale
 	t.briefLostHold /= scale
+	t.reviewNoticeWait /= 30
 	t.tailTick /= scale
 	t.dialogPoll /= scale
 	t.answerPoll /= scale

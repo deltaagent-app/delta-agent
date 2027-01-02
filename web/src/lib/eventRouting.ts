@@ -53,6 +53,15 @@ export function isWaitingEvent(event: ServerEvent): boolean {
   );
 }
 
+/** GET /api/notifications: what waits in every project. Issues are not in it. */
+export function isNotificationEvent(event: ServerEvent): boolean {
+  return (
+    isTaskListEvent(event) ||
+    event.type === "bake_off.ready" ||
+    event.type === "settings.updated"
+  );
+}
+
 /** GET /api/projects: task and skill counts plus project settings. */
 export function isProjectListEvent(event: ServerEvent): boolean {
   return (

@@ -69,24 +69,97 @@ func (o *Orchestrator) desktopShows(cfg *config.Config, projectID string, instan
 }
 
 // notifyTask raises the desktop alerts of a transition into needs_input,
-// review or failed: herdr's popup, and for needs_input the cue of an open
-// Delta Agent tab's alert. It never blocks or fails the caller: the transition
-// has already been persisted when this runs, and errors are debug logging
-// only. needs_input alerts once per question of the run (alertQuestion). A
-// settle into review is not announced for a task that will close itself
-// (automation_done.go), and [notifications.desktop] decides the rest: its
-// project filter and quiet hours.
+// review or failed: herdr's popup and the cue of an open Delta Agent tab's
+// alert. It never blocks or fails the caller: the transition has already been
+// persisted when this runs, and errors are debug logging only. needs_input
+// alerts once per question of the run (alertQuestion). A settle into review is
+// announced when it is news (reviewIsNews) and the task will not close itself
+// (automation_done.go). [notifications.desktop] decides the rest: its project
+// filter and quiet hours.
 func (o *Orchestrator) notifyTask(taskID, runID, title string, status model.TaskStatus, reason string) {
 	switch status {
 	case model.TaskNeedsInput:
 		o.alertQuestion(taskID, runID, title, reason, nil, time.Now())
-	case model.TaskReview, model.TaskFailed:
-		cfg := o.conf()
-		if !cfg.UI.Notifications || o.client() == nil {
+	case model.TaskFailed:
+		o.alertTask(taskID, runID, title, status, reason)
+	case model.TaskReview:
+		if !o.conf().UI.Notifications || !o.hooks.begin() {
 			return
 		}
-		go o.showTaskPopup(cfg, taskID, title, status, reason, nil)
+		go func() {
+			defer o.hooks.done()
+			if o.reviewIsNews(o.schedCtx, taskID, runID) && !o.closesItself(o.schedCtx, taskID) {
+				o.alertTask(taskID, runID, title, status, reason)
+			}
+		}()
 	}
+}
+
+// alertTask alerts the desktop to a task in review or failed: it publishes
+// task.alert, on which an open Delta Agent tab raises its browser alert, and
+// raises herdr's popup.
+func (o *Orchestrator) alertTask(taskID, runID, title string, status model.TaskStatus, reason string) {
+	cfg := o.conf()
+	if !cfg.UI.Notifications {
+		return
+	}
+	o.publish(events.TaskAlert, taskID, runID, 0)
+	go o.showTaskPopup(cfg, taskID, title, status, reason, nil)
+}
+
+// reviewIsNews reports whether a settle into review that just happened is
+// worth telling a person, on the desktop, a push device or a destination. It
+// waits reviewNoticeWait first: a task that left review by then (background
+// work it still waits for, a check that closed it, a person already at it)
+// has nothing to announce.
+//
+// The run must also have said something since it was last in review. An agent's
+// terminal reads as working for a few seconds now and then, long after its turn
+// ended and with nobody there, and the task settles again with nothing new.
+func (o *Orchestrator) reviewIsNews(ctx context.Context, taskID, runID string) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(o.timing.reviewNoticeWait):
+	}
+	task, err := o.st.GetTask(ctx, taskID)
+	if err != nil || task == nil {
+		// A store that cannot answer does not swallow an alert.
+		return ctx.Err() == nil
+	}
+	if task.Status != model.TaskReview {
+		return false
+	}
+	last, err := o.lastReviewOf(ctx, taskID, runID)
+	if err != nil || last.IsZero() {
+		return ctx.Err() == nil
+	}
+	said, err := o.st.LastSaid(ctx, runID)
+	if err != nil || said == nil {
+		// An agent whose conversation is not read cannot show what is new.
+		return ctx.Err() == nil
+	}
+	// Nor can one whose messages wait for the secrets key.
+	return said.CreatedAt.After(last) || o.maskBlocked(ctx, task.ProjectID)
+}
+
+// lastReviewOf is when a run came into review before the review it is in now,
+// zero for its first. A review shorter than reviewNoticeWait was never
+// announced, so it does not count.
+func (o *Orchestrator) lastReviewOf(ctx context.Context, taskID, runID string) (time.Time, error) {
+	changes, err := o.st.TaskEvents(ctx, taskID, "task.status")
+	if err != nil {
+		return time.Time{}, err
+	}
+	var last time.Time
+	for i := 0; i+1 < len(changes); i++ {
+		c := changes[i]
+		if c.RunID == runID && c.Payload["to"] == string(model.TaskReview) &&
+			changes[i+1].CreatedAt.Sub(c.CreatedAt) >= o.timing.reviewNoticeWait {
+			last = c.CreatedAt
+		}
+	}
+	return last, nil
 }
 
 // alertQuestion alerts the desktop to a question of a blocked task's run,
@@ -157,10 +230,6 @@ func (o *Orchestrator) showTaskPopup(cfg *config.Config, taskID, title string, s
 		}
 	}
 	if !o.desktopShows(cfg, projectID, false, "task", taskID, "status", status) {
-		return
-	}
-	// An automation task Delta Agent is about to close needs no review.
-	if status == model.TaskReview && o.closesItself(ctx, taskID) {
 		return
 	}
 	body, sound := "Task needs your input.", herdr.NotificationSoundRequest

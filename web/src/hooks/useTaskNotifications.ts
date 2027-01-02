@@ -25,8 +25,6 @@ import {
 import type { ServerEventHub } from "../lib/serverEvents";
 import { t } from "../i18n";
 
-/** How long a review or failure alert of a task holds back the next one. */
-const DEDUPE_WINDOW_MS = 90_000;
 /** How long a check that the server still lists this browser's push device holds. */
 const PUSH_CHECK_MS = 60_000;
 
@@ -202,9 +200,9 @@ async function alertAgentWaiting(thread: string, navigate: (to: string) => void)
  * A question alerts on the server's `task.question` cue, sent once per
  * question of a run, as herdr's popup is: the agent's next question right
  * after an answer alerts again, the same one seen again does not. Review and
- * failure follow the task's status, deduped per task for a short window
- * against rapid SSE chatter. Every frame is read from the event hub, as one
- * that React batches away would be a lost alert.
+ * failure alert on its `task.alert` cue, sent when they are news: a task that
+ * merely changes while it rests in review stays quiet. Every frame is read from
+ * the event hub, as one that React batches away would be a lost alert.
  * A browser with an active push device gets these by push instead.
  */
 export function useTaskNotifications(
@@ -212,7 +210,6 @@ export function useTaskNotifications(
   navigate: (to: string) => void,
 ): void {
   const backendAllowsRef = useRef(true);
-  const seenRef = useRef(new Map<string, number>());
   const enabled = useSyncExternalStore(
     subscribeNotifications,
     notificationsEnabled,
@@ -270,7 +267,7 @@ export function useTaskNotifications(
         return;
       }
       const question = event.type === "task.question";
-      if (!question && !["task.updated", "run.updated"].includes(event.type)) return;
+      if (!question && event.type !== "task.alert") return;
 
       void Promise.all([getTask(taskId), pushDeliversHere()])
         .then(async ([task, pushed]) => {
@@ -287,19 +284,6 @@ export function useTaskNotifications(
           else if (task.status === "failed") kind = "failed";
           if (!kind) return;
 
-          if (kind !== "needs_input") {
-            const key = `${task.id}:${kind}`;
-            const now = Date.now();
-            const last = seenRef.current.get(key);
-            if (last !== undefined && now - last < DEDUPE_WINDOW_MS) return;
-            seenRef.current.set(key, now);
-            for (const [entry, at] of seenRef.current) {
-              if (now - at > DEDUPE_WINDOW_MS * 4) seenRef.current.delete(entry);
-            }
-          }
-          // Asked only for an alert about to show, so quiet SSE chatter costs
-          // no request. A silenced review or failure still counts as seen: it
-          // would be silenced again a moment later.
           if (!(await desktopAllows(task, kind))) return;
           if (document.visibilityState !== "hidden") return;
 

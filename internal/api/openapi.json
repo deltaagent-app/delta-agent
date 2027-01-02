@@ -802,6 +802,107 @@
         ],
         "type": "object"
       },
+      "Notification": {
+        "description": "Notification is one entry of the notification tray: something in any\nproject that waits for the person now.",
+        "properties": {
+          "at": {
+            "description": "At is when its latest news came: reading it covers the news up to then.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "bake_off_id": {
+            "type": "string"
+          },
+          "id": {
+            "description": "ID names the entry: task:<id> or bake_off:<id>.",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "needs_input",
+              "failed",
+              "review",
+              "bake_off_ready"
+            ],
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "read": {
+            "type": "boolean"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "text": {
+            "description": "Text is the question a blocked task asks or why a task failed.",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "id",
+          "kind",
+          "read",
+          "title"
+        ],
+        "type": "object"
+      },
+      "NotificationRead": {
+        "description": "NotificationRead is one entry a person read, and the time of the news they\nsaw it with.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "id"
+        ],
+        "type": "object"
+      },
+      "Notifications": {
+        "description": "Notifications is GET /api/notifications.",
+        "properties": {
+          "generated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "items": {
+            "description": "Items come by kind (needs_input, failed, bake_off_ready, review), the\nnewest first in each.",
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            },
+            "type": "array"
+          },
+          "needs_input": {
+            "description": "NeedsInput counts the tasks that ask something, read or not.",
+            "type": "integer"
+          },
+          "unread": {
+            "description": "Unread counts the entries not read yet.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "generated_at",
+          "items",
+          "needs_input",
+          "unread"
+        ],
+        "type": "object"
+      },
       "PreferenceBlock": {
         "description": "One thing a person does not want used, and the scope they said so in.",
         "properties": {
@@ -21413,6 +21514,21 @@
         ],
         "type": "object"
       },
+      "readNotificationsInput": {
+        "description": "readNotificationsInput is the POST /api/notifications/read body: the entries\nthat were read, each with the time it was shown with.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationRead"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "releaseHeldInput": {
         "description": "releaseHeldInput is the optional POST /api/notifications/held/release\nbody; an empty channel releases every channel.",
         "properties": {
@@ -35176,6 +35292,71 @@
         "x-required-role": "viewer"
       }
     },
+    "/api/notifications": {
+      "get": {
+        "description": "handleNotifications answers GET /api/notifications: the notification tray of\nthe person asking, across every project they reach.\n\n**Documented contract:** Returns: `Notifications`",
+        "operationId": "getNotifications",
+        "parameters": [
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notifications"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Read the notification tray",
+        "tags": [
+          "Notifications"
+        ],
+        "x-human-gate": true,
+        "x-required-role": "viewer"
+      }
+    },
     "/api/notifications/desktop": {
       "get": {
         "description": "handleDesktopAlert tells a Delta Agent tab whether to raise its browser\nnotification about ?event= of ?task_id= (else a task of ?project_id=) now.\nWithout an account: [ui] notifications, the desktop project filter and\nquiet hours, as for herdr's popup. A signed-in person's tab follows their\nown preferences, and only alerts about a task that concerns them.\n\n**Documented contract:** Returns: `DesktopAlert`",
@@ -35411,6 +35592,81 @@
         ],
         "x-human-gate": true,
         "x-required-role": "operator"
+      }
+    },
+    "/api/notifications/read": {
+      "post": {
+        "description": "handleReadNotifications answers POST /api/notifications/read.\n\n**Documented contract:** Body: `{items: {id, at}[]}` · Returns: `Notifications`",
+        "operationId": "postNotificationsRead",
+        "parameters": [
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/readNotificationsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notifications"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Mark notifications as read",
+        "tags": [
+          "Notifications"
+        ],
+        "x-human-gate": true,
+        "x-required-role": "viewer"
       }
     },
     "/api/openapi.json": {

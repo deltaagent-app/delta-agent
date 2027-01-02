@@ -408,6 +408,10 @@ var humanGateRoutes = []struct{ method, pattern string }{
 	// them on a phone, and releasing held ones sends them now.
 	{"", "/api/push/**"},
 	{http.MethodPost, "/api/notifications/held/release"},
+	// The tray spans every project and remembers what a person has read. An
+	// agent reads what waits in its own project with GET /api/waiting.
+	{http.MethodGet, "/api/notifications"},
+	{http.MethodPost, "/api/notifications/read"},
 	// Watching is a person's own subscription; an agent has no account.
 	{http.MethodPut, "/api/tasks/*/watch"},
 	{http.MethodDelete, "/api/tasks/*/watch"},
