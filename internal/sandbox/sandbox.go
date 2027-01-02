@@ -119,6 +119,12 @@ func Check(r *model.SandboxRecipe) error {
 			return fmt.Errorf("this build cannot carry out %q for %s", now, c.name)
 		}
 	}
+	// What switches the search off is the agent's own setting, and the recipe
+	// must say so.
+	if s := r.WebSearch; s != nil && *s != (model.SandboxRule{Want: model.SandboxNone, Now: model.SandboxAgent}) &&
+		*s != (model.SandboxRule{Want: model.SandboxProvider, Now: model.SandboxProvider}) {
+		return fmt.Errorf("this build cannot carry out %q as %q for web_search", s.Want, s.Now)
+	}
 	// No commits holds because the git folder cannot be written.
 	if (r.Commits.Now == model.SandboxNone) != (workspace == model.SandboxRead) {
 		return errors.New("the sandbox recipe's commits and git folder contradict each other")

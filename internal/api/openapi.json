@@ -15466,6 +15466,10 @@
           },
           "version": {
             "type": "integer"
+          },
+          "web_search": {
+            "$ref": "#/components/schemas/SandboxRule",
+            "description": "WebSearch is the web search the agent runs at its provider, past the\nlist of hosts. Only a setting of the agent's own program can switch it\noff. Absent for an agent without one, and on older runs."
           }
         },
         "required": [

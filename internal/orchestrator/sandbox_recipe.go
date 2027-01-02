@@ -125,6 +125,7 @@ func sandboxRecipe(mode model.PermissionMode, values sandboxValues, task sandbox
 		r.Push = held(model.SandboxOwnBranch)
 		r.Tools = model.SandboxRule{Want: model.SandboxAllButAsk, Now: model.SandboxAgent}
 	}
+	r.WebSearch = sandboxWebSearch(task.AgentKind, column)
 	if r.Network == model.SandboxDirect {
 		// Nothing stands between the container and the network.
 		r.Hosts.Other.Now = model.SandboxAnyHost
@@ -263,6 +264,10 @@ func (o *Orchestrator) runSandbox(ctx context.Context, task model.Task, run mode
 		return nil, fmt.Errorf("sandbox: read the project: %w", err)
 	}
 	if !on {
+		// The project was switched back after the task got its mode.
+		if o.modeNeedsSandbox(run.AgentKind, run.PermissionMode) {
+			return nil, customModeError(run.AgentKind, run.PermissionMode)
+		}
 		return nil, nil
 	}
 	cfg := o.conf()

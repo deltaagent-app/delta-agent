@@ -539,8 +539,12 @@ func (o *Orchestrator) prepareContainerScope(ctx context.Context, h *host, task 
 }
 
 // runCLISandboxed reports whether run's agent runs its commands in its own
-// bubblewrap sandbox. A custom agent has no mode mapping and never does.
+// bubblewrap sandbox. A custom agent has no mode mapping and never does, and a
+// run with a recipe has Delta Agent's sandbox instead.
 func (o *Orchestrator) runCLISandboxed(run model.Run) bool {
+	if startsUnchecked(run) {
+		return false
+	}
 	if _, custom := o.conf().CustomAgent(run.AgentKind); custom {
 		return false
 	}

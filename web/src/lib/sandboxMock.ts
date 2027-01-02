@@ -32,6 +32,7 @@ export function mockSandboxRecipe(mode: PermissionMode, agent: string, connectio
     api: held(reads ? "read" : "task"),
     ask_secrets: pick(held("none"), held("ask"), held("refuse"), held("ask")),
     tools: { want: pick("read", "allowed_ask", "allowed", "all_but_ask"), now: "agent" },
+    ...(agent === "opencode" ? {} : { web_search: pick({ want: "none", now: "agent" }, held("provider"), { want: "none", now: "agent" }, held("provider")) }),
     credentials: [
       { kind: "sign_in", name: agent },
       { kind: "run_token" },

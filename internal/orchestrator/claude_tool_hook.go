@@ -134,8 +134,10 @@ func claudeModeMayAsk(mode string) bool {
 }
 
 // claudeToolHookArgs prepares run's record folder and returns the flag that
-// loads its hook, or nothing for a run that gets none. A folder that cannot
-// be prepared leaves the run without the hook; it never fails the start.
+// loads its hook, or nothing for a run that gets none: one in a mode that
+// never asks, or in its project's sandbox, where no mode does. A folder that
+// cannot be prepared leaves the run without the hook; it never fails the
+// start.
 func (o *Orchestrator) claudeToolHookArgs(run model.Run) []string {
 	return o.claudeToolHookArgsOn(context.Background(), o.localHost(), run, nil)
 }
@@ -144,7 +146,7 @@ func (o *Orchestrator) claudeToolHookArgs(run model.Run) []string {
 // the hook, its settings and its records are there. extra is the run's other
 // settings, which join the hook's file: Claude Code reads one --settings only.
 func (o *Orchestrator) claudeToolHookArgsOn(ctx context.Context, h *host, run model.Run, extra map[string]any) []string {
-	if run.AgentKind != transcript.AgentClaude || h.goos() == "windows" || !claudeModeMayAsk(run.PermissionMode) {
+	if run.AgentKind != transcript.AgentClaude || h.goos() == "windows" || !claudeModeMayAsk(run.PermissionMode) || startsUnchecked(run) {
 		return nil
 	}
 	if _, custom := o.conf().CustomAgent(run.AgentKind); custom {

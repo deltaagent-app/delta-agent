@@ -68,6 +68,11 @@ const FeatureSandboxAsk = "sandbox-ask-1"
 // server refuses them there.
 const FeatureSandboxCheck = "sandbox-check-1"
 
+// FeatureSandboxSearch is announced by a runner that switches an agent's web
+// search off in the task's home where the recipe says so (internal/taskhome).
+// The server refuses a start that needs it on any other runner.
+const FeatureSandboxSearch = "sandbox-search-1"
+
 // Container operations.
 const (
 	PathContainerPrepare = "/v1/container/prepare"

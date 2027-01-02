@@ -44,6 +44,14 @@ function otherHostsText(rule: string): string {
   return rule;
 }
 
+function webSearchText(rule: string): string {
+  switch (rule) {
+    case "none": return t("sandbox.webSearch.none");
+    case "provider": return t("sandbox.webSearch.provider");
+  }
+  return rule;
+}
+
 function secretsText(rule: string): string {
   switch (rule) {
     case "none": return t("sandbox.secrets.none");
@@ -107,11 +115,10 @@ function Row({ label, children }: { label: string; children: ReactNode }): React
   );
 }
 
-function RuleRow({ label, rule, text, note }: {
+function RuleRow({ label, rule, text }: {
   label: string;
   rule: SandboxRule;
   text: (rule: string) => string;
-  note?: string;
 }): ReactNode {
   return (
     <Row label={label}>
@@ -119,7 +126,6 @@ function RuleRow({ label, rule, text, note }: {
       {rule.want !== rule.now ? (
         <p className="meta-row__note">{t("sandbox.notEnforced", { rule: text(rule.want) })}</p>
       ) : null}
-      {note ? <p className="meta-row__note">{note}</p> : null}
     </Row>
   );
 }
@@ -143,10 +149,6 @@ export function SandboxPanel({ recipe, questions }: { recipe: SandboxRecipe; que
   const waiting = [
     ...(direct ? [] : [recipe.hosts.other]), recipe.commits, recipe.push, recipe.ask_secrets, recipe.tools, recipe.api,
   ].filter((rule) => rule.want !== rule.now).length;
-  // Claude and Codex search the web at their provider, which the gateway
-  // does not see.
-  const searches = recipe.hosts.other.now !== "any"
-    && recipe.credentials.some(({ kind, name }) => kind === "sign_in" && (name === "claude" || name === "codex"));
   return (
     <section className="rail-panel">
       <h2 className="rail-panel__title">{t("sandbox.title")}</h2>
@@ -177,9 +179,18 @@ export function SandboxPanel({ recipe, questions }: { recipe: SandboxRecipe; que
             label={t("sandbox.otherHosts.label")}
             rule={recipe.hosts.other}
             text={otherHostsText}
-            note={searches ? t("sandbox.otherHosts.webSearch") : undefined}
           />
         )}
+        {recipe.web_search ? (
+          // The one rule a setting of the agent's own program holds: what it
+          // asks for is what the start asked of the agent.
+          <Row label={t("sandbox.webSearch.label")}>
+            <p>{webSearchText(recipe.web_search.want)}</p>
+            {recipe.web_search.now === "agent" ? (
+              <p className="meta-row__note">{t("sandbox.webSearch.agentNote")}</p>
+            ) : null}
+          </Row>
+        ) : null}
         <RuleRow label={t("sandbox.commits.label")} rule={recipe.commits} text={commitsText} />
         <RuleRow label={t("sandbox.push.label")} rule={recipe.push} text={pushText} />
         <RuleRow label={t("sandbox.secrets.label")} rule={recipe.ask_secrets} text={secretsText} />

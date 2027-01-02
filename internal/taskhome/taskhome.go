@@ -216,6 +216,12 @@ func Prepare(req Request) (Home, error) {
 	if err := container.EnsureHome(home); err != nil {
 		return Home{}, err
 	}
+	if err := setSearch(home, req.Agent, req.Recipe.SearchOff()); err != nil {
+		return Home{}, fmt.Errorf("the agent's web search in the task's home: %w", err)
+	}
+	if err := passFirstRun(home, req.Agent); err != nil {
+		return Home{}, fmt.Errorf("the agent's first screens in the task's home: %w", err)
+	}
 	out := Home{Dir: home, Mounts: []container.Mount{{Source: home}}}
 	// The copy of the person's files is made anew for every start.
 	if err := removePersonal(home); err != nil {

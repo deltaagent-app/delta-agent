@@ -15,7 +15,7 @@ endpoints it reads.
 
 | Agent | Oldest supported | Newest tested | Recorded screens |
 | --- | --- | --- | --- |
-| Claude Code | 2.1.0 | 2.1.x | 35, recorded with 2.1 to 2.1.358 |
+| Claude Code | 2.1.0 | 2.1.x | 36, recorded with 2.1 to 2.1.358 |
 | Codex | 0.170.0 | 0.180.x | 37, recorded with 0.169 to 0.180.0 |
 | OpenCode | 2.0.0 | 2.7.x | 45, recorded with 2.0.32 to 2.7.0 |
 | Antigravity CLI | 1.6.0 | 1.6.x | 22, recorded with 1.6.1 to 1.6.6 |
@@ -57,6 +57,7 @@ was not recorded. Each is read by the tests of the packages named.
 | `claude_358_question_steps_q2` | Second of two questions, several answers | 2.1.358 | dialog parsing, agent status (built-in host), answers and rules |
 | `claude_358_question_steps_q2_cursor_next` | Second of two questions, cursor on Next | 2.1.358 | dialog parsing, agent status (built-in host), answers and rules |
 | `claude_358_question_steps_q2_toggled` | Second of two questions, one box ticked | 2.1.358 | dialog parsing, agent status (built-in host) |
+| `claude_358_trust` | Folder trust question without Claude Code's own checks | 2.1.358 | dialog parsing, answers and rules |
 | `claude_bash` | Bash command approval | 2.1.325 | dialog parsing, agent status (built-in host), answers and rules |
 | `claude_bash_long` | Bash approval of a command that wraps | 2.1.341 | dialog parsing |
 | `claude_bash_multiline` | Bash approval of a multi-line command | 2.1.340 | dialog parsing |
@@ -234,10 +235,13 @@ in bubblewrap, tried in January 2027 on Ubuntu's own server cloud images with
 | As installed | Blocked: the task fails at start | Works |
 | With the AppArmor profile doctor names | Works, also after a reboot | Works; it is in place already |
 | Each permission mode's rules, questions, homes, limits, stop | As on Arch Linux | As on Arch Linux |
-| Claude Code 2.1.358 | Starts, but not in Sandboxed | Starts, but not in Sandboxed |
-| Codex 0.180.0 | Starts in Full auto only | Starts in Full auto only |
+| Claude Code 2.1.358, without its own sandbox | Starts | Starts |
+| Codex 0.180.0, without its own sandbox | Starts | Starts |
 | OpenCode 2.7.0, Antigravity CLI 1.6.7 | `--version` runs | `--version` runs |
 | A CLI or Node.js from a snap | Refused | Refused |
+
+No CLI uses a sandbox of its own there: every mode starts it the way these starts
+did. Each mode with each CLI ran on Arch Linux only.
 
 ## Keeping this current
 

@@ -36,6 +36,7 @@
     {"file": "claude_358_question_steps_q2.ansi", "agent": "claude", "version": "2.1.358", "shows": "Second of two questions, several answers"},
     {"file": "claude_358_question_steps_q2_cursor_next.ansi", "agent": "claude", "version": "2.1.358", "shows": "Second of two questions, cursor on Next"},
     {"file": "claude_358_question_steps_q2_toggled.ansi", "agent": "claude", "version": "2.1.358", "shows": "Second of two questions, one box ticked"},
+    {"file": "claude_358_trust.ansi", "agent": "claude", "version": "2.1.358", "shows": "Folder trust question without Claude Code's own checks"},
     {"file": "claude_bash.ansi", "agent": "claude", "version": "2.1.325", "shows": "Bash command approval"},
     {"file": "claude_bash_long.ansi", "agent": "claude", "version": "2.1.341", "shows": "Bash approval of a command that wraps"},
     {"file": "claude_bash_multiline.ansi", "agent": "claude", "version": "2.1.340", "shows": "Bash approval of a multi-line command"},

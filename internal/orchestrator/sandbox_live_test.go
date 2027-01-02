@@ -151,9 +151,6 @@ func liveSandbox(t *testing.T, engine, mode, probe string, worktree bool, hosts 
 		gitRun(t, repo, "switch", "-q", "-c", "box")
 	}
 	agent := "claude"
-	if engine == liveBubblewrap && sandbox.AppArmorRestricts() && cliSandboxed(agent, mode) {
-		agent = "agy" // has no sandbox of its own, which could not start here (TestLiveSandboxInSandbox)
-	}
 	task := model.Task{ID: "tsk_live_" + strings.ToLower(rand.Text()[:8]), RepoPath: repo, AgentKind: agent}
 	recipe, err := sandboxRecipe(mode, combineSandbox(o.conf(), model.SandboxSettings{Hosts: hosts}, nil),
 		sandboxTask{AgentKind: agent})

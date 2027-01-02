@@ -149,7 +149,7 @@ func TestLaunchInBubblewrap(t *testing.T) {
 			if !strings.Contains(l.wrapper, sandbox.CommandExec) {
 				t.Errorf("wrapper:\n%s", l.wrapper)
 			}
-			if starts := l.fake.startArgs(); len(starts) != 1 || !hasArgs(starts[0], permissionLaunchFor("claude", mode).Args) {
+			if starts := l.fake.startArgs(); len(starts) != 1 || !hasArgs(starts[0], permissionLaunchFor("claude", model.PermissionFull).Args) {
 				t.Errorf("arguments %q", starts)
 			}
 			home := taskhome.AgentDir(l.dataDir, "claude")
@@ -467,30 +467,30 @@ func TestLiveSandboxLimitsAndStop(t *testing.T) {
 	}
 }
 
-// TestLiveSandboxInSandbox starts an agent whose CLI has a sandbox of its own.
-// Where AppArmor lets none start inside another, the start fails and says what
-// to choose instead.
-func TestLiveSandboxInSandbox(t *testing.T) {
+// TestLiveNoSandboxInSandbox starts the CLIs that have a sandbox of their own
+// in the mode that used it. None is asked for inside the task's, so the start
+// also works where AppArmor would refuse one (Ubuntu).
+func TestLiveNoSandboxInSandbox(t *testing.T) {
 	needBubblewrap(t)
-	if _, err := exec.LookPath("socat"); err != nil {
-		t.Skip("Claude Code's own sandbox needs socat")
-	}
-	o, _ := liveServer(t, liveBubblewrap, nil)
-	recipe, err := sandboxRecipe(model.PermissionSandbox, combineSandbox(o.conf(), model.SandboxSettings{}, nil), sandboxTask{AgentKind: "claude"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	task := model.Task{ID: "tsk_live_nested", RepoPath: newGitRepo(t), AgentKind: "claude"}
-	run := model.Run{ID: "run_live_nested", TaskID: task.ID, AgentKind: "claude", PermissionMode: model.PermissionSandbox, Sandbox: recipe}
-	_, _, err = liveCommand(o, liveBubblewrap, task, run, "true")
-	if !sandbox.AppArmorRestricts() {
-		if err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	if err == nil || !strings.Contains(err.Error(), "AppArmor") || !strings.Contains(err.Error(), "modes that work here: Read only, Ask first, Auto-edit, Full auto") || strings.Contains(err.Error(), "kernel") {
-		t.Fatalf("the start said: %v", err)
+	for _, agent := range []string{"claude", "codex"} {
+		t.Run(agent, func(t *testing.T) {
+			if !cliSandboxed(agent, model.PermissionSandbox) {
+				t.Fatal("has no sandbox of its own in this mode")
+			}
+			o, _ := liveServer(t, liveBubblewrap, nil)
+			recipe, err := sandboxRecipe(model.PermissionSandbox, combineSandbox(o.conf(), model.SandboxSettings{}, nil), sandboxTask{AgentKind: agent})
+			if err != nil {
+				t.Fatal(err)
+			}
+			task := model.Task{ID: "tsk_live_nested", RepoPath: newGitRepo(t), AgentKind: agent}
+			run := model.Run{ID: "run_live_nested", TaskID: task.ID, AgentKind: agent, PermissionMode: model.PermissionSandbox, Sandbox: recipe}
+			if o.runCLISandboxed(run) {
+				t.Error("the CLI's own sandbox is asked for")
+			}
+			if _, _, err := liveCommand(o, liveBubblewrap, task, run, "true"); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
 

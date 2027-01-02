@@ -537,7 +537,7 @@ func ruleCandidateLocked(ar *activeRun, d *model.Dialog, parking bool) bool {
 		ar.task.ProjectID == "" || ar.spend.paused || ar.ruleFailed == d.ID {
 		return false
 	}
-	return d.Request != nil || prompt.ParseFolderTrust(ar.run.AgentKind, d) != nil
+	return d.Request != nil || folderTrustDialog(ar.run, d) != nil
 }
 
 // ruleOutcome is what claimRule found for a dialog.
@@ -730,7 +730,11 @@ func (o *Orchestrator) runRuleAnswer(taskID, runID string, claim *ruleClaim) {
 	d, rule := claim.dialog, claim.rule
 	ctx, cancel := context.WithTimeout(o.schedCtx, ruleAnswerTimeout)
 	defer cancel()
-	err := o.answerAsRule(ctx, taskID, runID, claim)
+	answer := o.answerAsRule
+	if claim.folderTrust != nil {
+		answer = o.answerFolderTrust
+	}
+	err := answer(ctx, taskID, runID, claim)
 
 	var title string
 	var current *model.Dialog

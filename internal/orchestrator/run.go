@@ -891,8 +891,8 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 				args, settings = append(args, hook...), nil
 			}
 		}
-		if run.PermissionMode != "" && run.PermissionMode != model.PermissionCLI {
-			o.appendStatusLine(ctx, taskID, run.ID, permissionStartStatus(run.PermissionMode))
+		if line, ok := runPermissionStatus(run); ok {
+			o.appendStatusLine(ctx, taskID, run.ID, line)
 		}
 		if args, err = withClaudeSettings(args, settings); err != nil {
 			if o.startCheck(taskID, att) != startIntentNone || actx.Err() != nil {

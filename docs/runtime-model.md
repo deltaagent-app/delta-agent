@@ -177,8 +177,13 @@ keeps the short invariants; this is the full text they summarise.
   (`run.sandbox`, names only) and never made again: a running task keeps its
   own when the switch changes, and a queued one follows the project.
   - **Modes.** Read only, Ask first, Unattended (`sandbox`) and Full auto each
-    have a column. `edit` and `cli` follow Ask first; the stored mode still
-    chooses the CLI's flags.
+    have a column. `edit` and `cli` follow Ask first.
+  - **One start per CLI** (`sandbox_cli.go`). A run with a recipe starts Claude
+    Code, Codex, OpenCode and Antigravity CLI with their own checks and command
+    sandbox off, in every mode: the sandbox alone holds the mode. So a custom
+    agent has all modes there, and none outside it (`customModeError`). A run
+    without a recipe keeps the mapping of `permissionLaunchFor`; never give it
+    this start. Versions and what was tried: `docs/notes/sandbox-clis.md`.
 
     | | Read only | Ask first | Unattended | Full auto |
     | --- | --- | --- | --- | --- |
@@ -188,6 +193,7 @@ keeps the short invariants; this is the full text they summarise.
     | Secrets that ask | none | ask | refused | ask |
     | Push | none | asks | none, a person pushes from review | own branch of a worktree, at once |
     | Delta Agent's API | reading (`403 sandbox_reads_only`) | as a task | as a task | as a task |
+    | Web search at the agent's provider | off | on | off | on |
     | Not enforced yet | tools | tools | tools | tools |
 
     `push.now` is `agent` (shown as not enforced) for a run that got a
@@ -197,7 +203,11 @@ keeps the short invariants; this is the full text they summarise.
   - **Each rule is a pair**, `want` and `now`. They differ while nothing
     enforces the rule, and the task page then says so. Never set `now` to what
     is not enforced; a change that enforces a rule sets it and adds the word to
-    `carriedOut` in `internal/sandbox`.
+    `carriedOut` in `internal/sandbox`. Web search is the one that stays apart:
+    Claude, Codex and Antigravity CLI search at their provider, past the
+    gateway, so only a setting of the CLI switches it off (`now: agent`). For
+    Antigravity CLI that is a hook in the home, which a runner writes only with
+    the feature `sandbox-search-1`; without it the start is refused.
   - **An engine carries out the whole recipe or refuses it**
     (`internal/sandbox`: `Check`, `Policy`, `Mounts`), without a network but the
     run's gateway unless the project chose a direct network, whatever
@@ -319,7 +329,8 @@ keeps the short invariants; this is the full text they summarise.
     with the reason.
     Where AppArmor restricts user namespaces (Ubuntu), its profile for `bwrap`
     takes every capability from what runs inside, so a CLI's own sandbox never
-    starts there and `ensureBox` says so (`sandbox.AppArmorRestricts`).
+    starts there. None is used (`sandboxCLIs`); a CLI taken out of that table
+    would be refused there by `ensureBox` (`sandbox.AppArmorRestricts`).
     Closing the pane ends `bwrap` and, with its pid namespace, everything in it;
     the sweep of marked scopes stays as the net below. Only limits the machine
     holds are kept in the recipe (`heldLimits`). Such a run has a home of the sandbox, so whatever reads its logs or sign-in asks for the run's
@@ -374,15 +385,19 @@ keeps the short invariants; this is the full text they summarise.
     links that lead out and files that can hold a sign-in are left out.
   - **Claude Code's warning about skipping permission checks** is accepted once
     for the server by an admin (`agent_notice`), behind the human gate. Runs in a
-    fresh home then start without it.
+    fresh home then start without it. It counts for every mode.
+  - **The folder question** of Claude, Codex and Antigravity CLI goes to a person
+    once per project and agent (`folder_trust.go`). For Claude and Codex that
+    holds only in the sandbox.
   - **Ranking** (`modeWithin`): Read only is below Ask first and Unattended,
     which rank the same, below Full auto. So an agent in Read only cannot start
     a task that writes. Without the switch `permissionWithin` ranks as before.
   - Outside the recipe: one-shot containers that belong to no run (model lists,
     probes) follow `[container]` and get no workspace. OpenCode runs the plugins of
     a folder it is asked about, so the model menu of a switched project does not
-    ask it about that folder and names no default (`AgentModelsFor`). Claude's and
-    Codex's web search runs at their provider, past the gateway.
+    ask it about that folder and names no default (`AgentModelsFor`).
+  - **One OpenCode command at a time in a home** (`takeOpenCodeHome`): tasks can
+    share it, and two that start at once break each other's server.
 - **Container isolation.** With `[container] enabled = true` (not with
   `[agent_user]`) the run wrapper starts the agent with `docker|podman run`
   instead of a systemd scope (`container.go`): the workspace and git common
@@ -410,7 +425,7 @@ keeps the short invariants; this is the full text they summarise.
   agent is typed, containers of ended runs are swept, and any failure fails
   the start. A run whose CLI sandboxes its commands with bubblewrap
   (`cliSandboxed`: Claude in Sandboxed, Codex in every mode but Full auto;
-  never OpenCode or Antigravity CLI) gets `internal/container/sandbox-seccomp.json` and an unmasked `/proc` so
+  never OpenCode or Antigravity CLI, and no run with a sandbox recipe) gets `internal/container/sandbox-seccomp.json` and an unmasked `/proc` so
   that sandbox runs inside the container, and a probe container must pass
   before the agent is typed; every other run keeps the engine's
   defaults. On the `full` and `allowlist` networks each run gets a gateway
