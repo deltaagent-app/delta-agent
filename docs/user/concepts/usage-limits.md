@@ -15,6 +15,10 @@ for every window, plan and scheduled reset time. The same view lists one-time
 resets reported by Claude and Codex, including their expiry when available.
 Select **Use reset** and confirm to redeem one and refresh that account's usage.
 
+A later version will read Claude's usage only from what Claude Code itself
+reports during a run, and leave Claude's resets to Claude. The text below
+describes this version.
+
 - **Claude** uses Claude Code's OAuth usage endpoint for the 5-hour and
   weekly windows. A sign-in Delta Agent holds for the account (the token
   from `claude setup-token` or an API key, see

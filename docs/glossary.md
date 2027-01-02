@@ -889,7 +889,8 @@ An account added with only a held sign-in has no config folder. A
 Mistral or Gemini API key that every OpenCode run gets for
 that provider's models (a Gemini key spends a Google AI Pro or Ultra plan's
 monthly API credits), or an OpenCode Go API key with which Claude Code and Codex run
-[other models](#other-models). Store one under Settings → Subscriptions → Advanced → Sign-ins;
+[other models](#other-models). Prefer an API key for Claude: storing a
+`claude setup-token` token is being removed. Store one under Settings → Subscriptions → Advanced → Sign-ins;
 without one, each [runtime](#runtime) signs in on its own (Codex, OpenCode and
 Antigravity CLI only sign in that way; Delta Agent cannot hold their own sign-in).
 [Docs: Sign-ins Delta Agent holds](user/concepts/sign-ins.md#sign-ins-delta-agent-holds)

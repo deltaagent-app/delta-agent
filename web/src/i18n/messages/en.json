@@ -5556,13 +5556,13 @@
     "description": "Dialog title. {account} is the account (Claude · Work)."
   },
   "agentLogins.dialog.tokenDescription": {
-    "defaultMessage": "Runs on the account's Claude plan. Run claude setup-token in a terminal, sign in to this account in the browser, and paste the long-lived token it prints. Delta Agent uses this token for the account's runs and plan usage, even when its config directory has no sign-in of its own."
+    "defaultMessage": "Not recommended: a later version removes this option, because Anthropic's rules may not allow storing this token. Use an API key, or a config directory where Claude Code itself is signed in. Never use your own token for other people's tasks."
   },
   "agentLogins.dialog.tokenField": {
     "defaultMessage": "Token"
   },
   "agentLogins.dialog.tokenLabel": {
-    "defaultMessage": "Token from claude setup-token",
+    "defaultMessage": "Token from claude setup-token (being removed)",
     "description": "A kind of sign-in. claude setup-token is a command and stays as it is."
   },
   "agentLogins.empty": {
@@ -28735,7 +28735,7 @@
     "description": "Label of the Claude sign-in method selector when adding an account with a stored sign-in."
   },
   "settings.claude.field.tokenDescription": {
-    "defaultMessage": "The long-lived token from claude setup-token. Runs and plan usage use it, with no config directory of its own.",
+    "defaultMessage": "Not recommended: a later version removes this option, because Anthropic's rules may not allow storing this token. Use an API key, or add the account with a config directory.",
     "description": "Help under the token field when adding a Claude account with a stored token."
   },
   "settings.claude.mode.dir": {
