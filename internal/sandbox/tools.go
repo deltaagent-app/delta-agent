@@ -34,6 +34,9 @@ func FindProgram(path string) (Program, error) {
 	if err != nil {
 		return Program{}, err
 	}
+	if isSnap(real) {
+		return Program{}, snapError(path)
+	}
 	p := Program{Path: path, Dirs: []string{filepath.Dir(path)}}
 	interpreter, err := interpreterOf(real, filepath.Dir(path))
 	if err != nil {
@@ -58,12 +61,27 @@ func FindProgram(path string) (Program, error) {
 		if err != nil {
 			return Program{}, err
 		}
+		if isSnap(file) {
+			return Program{}, snapError(interpreter)
+		}
 		p.Mounts = append(p.Mounts, container.Mount{Source: file, Target: interpreter, ReadOnly: true})
 		if dir := filepath.Dir(interpreter); len(p.Dirs) == 0 || p.Dirs[0] != dir {
 			p.Dirs = append(p.Dirs, dir)
 		}
 	}
 	return p, nil
+}
+
+// isSnap reports whether real, a path without links, is the program behind
+// every command in /snap/bin: snap, or snapd where the first is a link to it.
+// Both need rights no box has.
+func isSnap(real string) bool {
+	name := filepath.Base(real)
+	return name == "snap" || name == "snapd"
+}
+
+func snapError(path string) error {
+	return fmt.Errorf("%s is a snap, which cannot run in the sandbox: install it another way, such as with its maker's installer", path)
 }
 
 // inSystem reports a path every box has (Box.Args).

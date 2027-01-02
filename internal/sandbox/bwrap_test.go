@@ -44,6 +44,9 @@ func TestBubblewrapSaysWhatIsWrong(t *testing.T) {
 				}
 				return
 			}
+			if got := AppArmorRestricts(); got != (tc.name == "apparmor") {
+				t.Errorf("AppArmorRestricts = %v", got)
+			}
 			var u *Unusable
 			if !errors.As(err, &u) || u.Kind != tc.kind || !strings.Contains(u.Error(), tc.says) || u.Remedy() == "" {
 				t.Fatalf("%v, want %s", err, tc.kind)

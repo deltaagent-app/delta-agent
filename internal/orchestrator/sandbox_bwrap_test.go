@@ -473,6 +473,33 @@ func TestLiveSandboxLimitsAndStop(t *testing.T) {
 	}
 }
 
+// TestLiveSandboxInSandbox starts an agent whose CLI has a sandbox of its own.
+// Where AppArmor lets none start inside another, the start fails and says what
+// to choose instead.
+func TestLiveSandboxInSandbox(t *testing.T) {
+	needBubblewrap(t)
+	if _, err := exec.LookPath("socat"); err != nil {
+		t.Skip("Claude Code's own sandbox needs socat")
+	}
+	o, _ := liveServer(t, liveBubblewrap, nil)
+	recipe, err := sandboxRecipe(model.PermissionSandbox, combineSandbox(o.conf(), model.SandboxSettings{}, nil), sandboxTask{AgentKind: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := model.Task{ID: "tsk_live_nested", RepoPath: newGitRepo(t), AgentKind: "claude"}
+	run := model.Run{ID: "run_live_nested", TaskID: task.ID, AgentKind: "claude", PermissionMode: model.PermissionSandbox, Sandbox: recipe}
+	_, _, err = liveCommand(o, liveBubblewrap, task, run, "true")
+	if !sandbox.AppArmorRestricts() {
+		if err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if err == nil || !strings.Contains(err.Error(), "AppArmor") || !strings.Contains(err.Error(), "modes that work here: Read only, Ask first, Auto-edit, Full auto") || strings.Contains(err.Error(), "kernel") {
+		t.Fatalf("the start said: %v", err)
+	}
+}
+
 // What a machine cannot hold is not in the recipe a run says it got.
 func TestSandboxLimitsAreWhatIsHeld(t *testing.T) {
 	asked := model.SandboxLimits{CPUs: "2", MemoryMax: "4G", MemoryHigh: "3G", SwapMax: "1G"}
