@@ -7,6 +7,11 @@
   be moved or replaced. With a container or a separate agent user, Delta Agent's
   Git uses only the settings and hooks that the agent could not have changed.
   With the agent user that also holds for changes made while Git is running.
+- **Links in a Git folder.** With a container or a separate agent user, an agent
+  could put a symbolic link in the Git folder and have Delta Agent's Git write to
+  one of your files. That Git can now change files only in the repository and the
+  task's folder. This needs Linux 5.19 or later; on macOS and older kernels Delta
+  Agent looks for such links before each Git command instead.
 
 ### Changed
 
@@ -23,6 +28,10 @@
   except Git LFS's. Move what a hook guards to a project check. A Git filter or
   other program that `.git/config` names must lie outside the repository and the
   tasks' folders, or Delta Agent's Git stops with a message.
+- **Hooks and filters that Delta Agent's Git starts** in a task's folder, with a
+  container or the agent user, can write only in the repository, that folder and
+  `$TMPDIR`: see
+  [Troubleshooting](docs/user/troubleshooting.md#a-folders-git-repository-was-changed).
 - **Changing a repository yourself.** After `git init`, `git worktree move` or a
   similar change in a task's folder, Delta Agent may ask you to confirm it: see
   [Troubleshooting](docs/user/troubleshooting.md#a-folders-git-repository-was-changed).

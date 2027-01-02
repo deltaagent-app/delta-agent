@@ -407,6 +407,19 @@ keeps the short invariants; this is the full text they summarise.
   `DropBranchConfig` and `InheritConfig` do by hand what `branch -D` and
   `worktree add` do besides their work. A program the person configured
   themselves still runs, whatever files of the work tree it goes on to run.
+  Git follows links to most of what it writes (a branch's log, the index,
+  `packed-refs`, the folders of `objects`, `info` and `lfs`), and the agent can
+  put one there at any time. So that git and all it starts can change files
+  only in the repository, its checkout, a folder that the command names and
+  `git-guard/tmp` (its `TMPDIR`): Landlock sees to it, set by
+  `internal/confine`, which starts this binary again to limit itself and become
+  git. The rest of `git-guard` is not among them, since a link could lead to the
+  checked configuration too. Credential helpers, ssh and GnuPG write in the home
+  folder: a process outside the limit runs those for git, by the names in the
+  audited settings. Without Landlock (macOS, Linux before 5.19) the Git folder is
+  searched for links that lead out of it before each command (`searchLinks`); an
+  agent that puts one there while git runs is not stopped there. Landlock does
+  not cover a file's mode, so `core.sharedRepository` is not passed on.
   A `.git` that is not the recorded one is refused wherever an agent could have
   put it there, also while a run or the server starts. Deleting the record
   named in the error accepts the folder as it is. Nowhere does git enter a

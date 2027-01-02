@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"deltaagent.app/delta-agent/internal/confine"
 )
 
 // run is git as a person runs it, outside the guard.
@@ -75,6 +77,8 @@ func script(t *testing.T) (path, marker string) {
 	t.Helper()
 	dir := t.TempDir()
 	path, marker = filepath.Join(dir, "planted"), filepath.Join(dir, "ran")
+	// A program that git started could not leave the mark otherwise.
+	t.Cleanup(confine.AllowForTest(realPath(dir)))
 	write(t, path, "#!/bin/sh\ntouch '"+marker+"'\ncat\n", 0o755)
 	return path, marker
 }

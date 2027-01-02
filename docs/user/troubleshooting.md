@@ -260,6 +260,9 @@ reason and a file under `git-guard` in the data directory.
 - You made it yourself, for example with `git init`, `git worktree move` or a new
   filter in `.git/config`: delete the file the message names. Delta Agent then
   takes the folder as it is.
+- The message says that something *is a link that leads out of the Git folder*
+  (macOS and older Linux kernels): Git would write through it. Remove the link,
+  or put the files themselves there.
 - The message says that a setting runs something *which an agent can change*:
   the program is a file in the repository or in a task's folder. Put a copy of it
   outside those folders and name that one in the setting.
@@ -270,6 +273,14 @@ write do not run when Delta Agent commits, merges or pushes. That includes hooks
 kept in the repository's files, such as Husky's. Under the agent user those are
 all hooks but Git LFS's. The server's log names each one.
 They still run for you and for the agent.
+
+Git that Delta Agent runs there can write only in the repository, the task's
+folder and a temporary folder, and so can a hook or filter that it starts. One
+that fails with *Permission denied* because it keeps a cache or a log in your
+home folder needs another place for it: `$TMPDIR` works. Your credential helper,
+ssh and GnuPG are not limited. This needs Linux 5.19 or later with Landlock.
+Elsewhere Delta Agent looks for links that lead out of the Git folder before each
+command, which does not stop an agent that adds one while Git runs.
 
 ## Known limits
 

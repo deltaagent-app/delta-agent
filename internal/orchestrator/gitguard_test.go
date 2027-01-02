@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"deltaagent.app/delta-agent/internal/confine"
 	"deltaagent.app/delta-agent/internal/container"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/worktree"
@@ -21,7 +22,12 @@ import (
 // the file it writes when it runs.
 func plantGitCommand(t *testing.T, gitDir string) (marker string) {
 	t.Helper()
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// What git starts could not leave the mark otherwise.
+	t.Cleanup(confine.AllowForTest(dir))
 	marker = filepath.Join(dir, "ran")
 	script := filepath.Join(dir, "planted")
 	if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0o755); err != nil {

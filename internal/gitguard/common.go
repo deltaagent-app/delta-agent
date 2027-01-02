@@ -62,6 +62,9 @@ func commonFolder(store string, r *repository, settings []setting) (string, erro
 			return "", err
 		}
 	}
+	// Git would change the mode of what it writes, by name, which the limit
+	// does not cover: with a link put there in time, of a file elsewhere.
+	settings = slices.DeleteFunc(slices.Clone(settings), func(s setting) bool { return s.key == "core.sharedrepository" })
 	text := []byte(configText(settings))
 	path := filepath.Join(dir, "config")
 	if b, err := os.ReadFile(path); err != nil || string(b) != string(text) {

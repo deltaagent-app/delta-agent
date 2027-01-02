@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"deltaagent.app/delta-agent/internal/confine"
 	"deltaagent.app/delta-agent/internal/gitguard"
 )
 
@@ -47,6 +48,12 @@ func newGuardedTask(t *testing.T, linked bool) *guardedTask {
 	}
 	g := &guardedTask{m: &Manager{Root: filepath.Dir(wt), Guard: store}, repo: repo, dir: wt, branch: branch,
 		remote: bare, marker: filepath.Join(t.TempDir(), "ran")}
+	// What git starts could not leave the mark otherwise.
+	marks, err := filepath.EvalSymlinks(filepath.Dir(g.marker))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(confine.AllowForTest(marks))
 	if !linked {
 		runGit(t, repo, "worktree", "remove", "--force", wt)
 		runGit(t, repo, "switch", branch)
@@ -135,7 +142,12 @@ func (g *guardedTask) operations() []struct {
 			return err
 		}},
 		{"commit", func(ctx context.Context) error {
-			return InitRepository(ctx, g.dir, "more", Author{Name: "A", Email: "a@example.com"})
+			if err := addAll(ctx, g.dir, nil, nil); err != nil {
+				return err
+			}
+			_, err := git(ctx, g.dir, "-c", "user.name=A", "-c", "user.email=a@example.com",
+				"commit", "--quiet", "--no-verify", "--allow-empty", "-m", "more")
+			return err
 		}},
 		{"push", func(ctx context.Context) error {
 			_, err := g.m.OpenPullRequest(ctx, PullRequestInput{Repo: g.repo, Worktree: g.dir, Branch: g.branch,
@@ -215,7 +227,7 @@ func TestNestedRepositoryInTheIndexRunsNothing(t *testing.T) {
 				g.m.Guard.Forget(g.dir)
 			}
 			nested := filepath.Join(g.dir, "nested")
-			runGit(t, g.dir, "init", nested)
+			plainGit(t, g.dir, "init", nested)
 			writeFile(t, filepath.Join(nested, "f"), "1\n")
 			for _, args := range [][]string{{"add", "f"}, {"-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "-m", "n"}} {
 				cmd := exec.Command("git", append([]string{"-C", nested}, args...)...)
@@ -296,7 +308,7 @@ func TestGuardedTaskWorksAsBefore(t *testing.T) {
 		name := map[bool]string{true: "worktree", false: "plain folder"}[linked]
 		t.Run(name, func(t *testing.T) {
 			g := newGuardedTask(t, linked)
-			hookLog := filepath.Join(t.TempDir(), "hooks.log")
+			hookLog := filepath.Join(filepath.Dir(g.marker), "hooks.log")
 			for _, h := range []string{"pre-push", "post-merge"} {
 				// The environment must not pin the hook's own git commands.
 				body := "#!/bin/sh\nother=$(mktemp -d)\ngit init -q \"$other\" && git -C \"$other\" rev-parse --absolute-git-dir >/dev/null || exit 1\n" +

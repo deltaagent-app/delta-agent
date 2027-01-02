@@ -728,7 +728,11 @@ are parsed from plain text:
   the command, and `gitguard.PrepareCLI` prepares gh, glab and az. Add
   variables with `append(cmd.Environ(), …)`; `os.Environ()` would drop the
   ones that name the repository. It refuses a command that writes
-  configuration in a folder an isolated agent has: the change would be lost. A
+  configuration in a folder an isolated agent has: the change would be lost.
+  There git, and a hook or filter it starts, can write only in the repository,
+  the checkout and `TMPDIR`. A command that writes elsewhere needs its folder in
+  `namedFolders` (`gitguard/limits.go`); a test whose planted program leaves a
+  mark needs `confine.AllowForTest`, or "nothing ran" proves nothing. A
   test that puts a fake `git` on PATH must not
   count arguments: options go before and after the subcommand.
 - Start gh, glab, az and any git that can reach a host through `childproc`
