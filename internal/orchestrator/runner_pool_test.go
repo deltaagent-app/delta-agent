@@ -639,7 +639,7 @@ func TestCreateTaskInPool(t *testing.T) {
 	stopQueueLoop(o)
 	ctx := context.Background()
 	gpuBox := mustRunner(t, st, "gpu-box", 0, "gpu")
-	project, err := o.CreateProject(ctx, ProjectInput{
+	project, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host",
 		Name: strp("remote"), Path: strp("/srv/only-on-runners"),
 		RunnerPool: ptrBool(true), RunnerLabels: &[]string{"GPU"}, RunnerPath: strp("~/src/app"),
 	})
@@ -694,18 +694,18 @@ func TestRunnerOnlyProjectFolder(t *testing.T) {
 	ctx := context.Background()
 	r := mustRunner(t, st, "box", 0)
 	connectFakeRunnerAPI(t, o, r.ID, "/home/box", &fakeRunnerAPI{folders: map[string]bool{"/home/box/src/app": true}})
-	p, err := o.CreateProject(ctx, ProjectInput{Name: strp("app"), Path: strp("~/src/app"), RunnerID: strp(r.ID)})
+	p, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("app"), Path: strp("~/src/app"), RunnerID: strp(r.ID)})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
 	if p.Path != "/home/box/src/app" || !p.RunnerOnly || !p.Git {
 		t.Fatalf("project path = %q runner_only = %v git = %v", p.Path, p.RunnerOnly, p.Git)
 	}
-	if _, err := o.CreateProject(ctx, ProjectInput{Name: strp("gone"), Path: strp("/home/box/src/missing"), RunnerID: strp(r.ID)}); !errors.Is(err, ErrInvalid) {
+	if _, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("gone"), Path: strp("/home/box/src/missing"), RunnerID: strp(r.ID)}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("missing folder: err = %v, want invalid", err)
 	}
 	away := mustRunner(t, st, "away", 0)
-	q, err := o.CreateProject(ctx, ProjectInput{Name: strp("later"), Path: strp("/srv/later"), RunnerID: strp(away.ID)})
+	q, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("later"), Path: strp("/srv/later"), RunnerID: strp(away.ID)})
 	if err != nil {
 		t.Fatalf("project on a runner that is away: %v", err)
 	}
@@ -749,7 +749,7 @@ func TestPoolProjectFilesPaneAndUnplacedReview(t *testing.T) {
 	connectFakeRunnerAPI(t, o, empty.ID, "/home/a", apiEmpty)
 	connectFakeRunnerAPI(t, o, full.ID, "/home/b", apiFull)
 	connectFakeRunnerAPI(t, o, other.ID, "/home/c", apiOther)
-	p, err := o.CreateProject(ctx, ProjectInput{
+	p, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host",
 		Name: strp("pooled"), Path: strp("/srv/pooled"), RunnerPool: ptrBool(true),
 		RunnerLabels: &[]string{"gpu"}, RunnerPath: strp("~/src/app"),
 	})

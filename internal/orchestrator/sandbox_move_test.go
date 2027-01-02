@@ -149,7 +149,7 @@ func moveChange(t *testing.T, changes []model.SandboxChange, id string) model.Sa
 }
 
 // The preview names each value, what it becomes and why; the move stores just
-// that; going back restores every stored value.
+// that; going to the host restores every stored value.
 func TestMoveIntoTheSandboxAndBack(t *testing.T) {
 	m := newMovingProject(t)
 	ctx := context.Background()
@@ -205,11 +205,11 @@ func TestMoveIntoTheSandboxAndBack(t *testing.T) {
 		t.Errorf("published %v", seen)
 	}
 	history, err := m.o.SandboxMoves(ctx, Human, m.p.ID)
-	if err != nil || history.Back != model.SandboxStateOff {
+	if err != nil {
 		t.Fatalf("history = %+v, %v", history, err)
 	}
 	moves := history.Moves
-	if len(moves) != 1 || moves[0].By != "Robin" || moves[0].ByID != "usr_1" || moves[0].From != "off" || moves[0].To != "sandbox" {
+	if len(moves) != 1 || moves[0].By != "Robin" || moves[0].ByID != "usr_1" || moves[0].From != "host" || moves[0].To != "sandbox" {
 		t.Fatalf("record = %+v, %v", moves, err)
 	}
 	// What is stored is what the preview said, with the choices filled in.
@@ -241,24 +241,24 @@ func TestMoveIntoTheSandboxAndBack(t *testing.T) {
 		t.Errorf("the warning: %v", err)
 	}
 
-	back := m.move(t, SandboxMoveInput{To: model.SandboxBack})
-	if back.Sandbox || back.SandboxException != nil {
+	back := m.move(t, SandboxMoveInput{To: model.SandboxStateHost})
+	if back.Sandbox || back.HostNote != nil {
 		t.Errorf("back = %+v", back)
 	}
 	if got := m.stored(t); !slices.Equal(got, before) {
-		t.Errorf("going back left:\n%s\nbefore:\n%s", strings.Join(got, "\n"), strings.Join(before, "\n"))
+		t.Errorf("going to the host left:\n%s\nbefore:\n%s", strings.Join(got, "\n"), strings.Join(before, "\n"))
 	}
 	// The accepted warning stays: it is the server's, not the project's.
 	if _, err := m.st.AgentNotice(ctx, model.NoticeClaudeSkipPermissions); err != nil {
-		t.Errorf("the warning after going back: %v", err)
+		t.Errorf("the warning after going to the host: %v", err)
 	}
 	history, _ = m.o.SandboxMoves(ctx, Human, m.p.ID)
 	moves = history.Moves
-	if len(moves) != 2 || history.Back != "" || moves[1].UndoneAt == nil || moves[0].Undoes != moves[1].ID {
+	if len(moves) != 2 || moves[1].UndoneAt == nil || moves[0].Undoes != moves[1].ID {
 		t.Errorf("records = %+v", moves)
 	}
-	if _, err := m.o.PreviewSandboxMove(ctx, Human, m.p.ID, model.SandboxBack); err == nil {
-		t.Error("a second time back has nothing to undo")
+	if _, err := m.o.PreviewSandboxMove(ctx, Human, m.p.ID, model.SandboxStateOn); err != nil {
+		t.Errorf("into the sandbox again: %v", err)
 	}
 }
 
@@ -286,7 +286,7 @@ func TestBackKeepsWhatChangedSince(t *testing.T) {
 	if err := m.st.DecideConnectionTools(ctx, m.p.ID, m.ids["connection"], "", []model.ConnectionTool{{Tool: "get_one", Setting: model.ToolAsk, Decided: "f1"}}); err != nil {
 		t.Fatal(err)
 	}
-	plan := m.preview(t, model.SandboxBack)
+	plan := m.preview(t, model.SandboxStateHost)
 	for id, want := range map[string]string{
 		m.ids["tpl edit"]: model.SandboxEffectEdited, m.ids["tpl cli"]: model.SandboxEffectRestored,
 		made.ID: model.SandboxEffectMadeSince, own.ID: model.SandboxEffectCustomAgent,
@@ -295,9 +295,9 @@ func TestBackKeepsWhatChangedSince(t *testing.T) {
 			t.Errorf("%s = %+v, want %s", c.Name, c, want)
 		}
 	}
-	p := m.move(t, SandboxMoveInput{To: model.SandboxBack})
+	p := m.move(t, SandboxMoveInput{To: model.SandboxStateHost})
 	if got := m.stored(t); !slices.Contains(got, `tool get_one "ask"`) || !slices.Contains(got, `tool get_all ""`) || !slices.Contains(got, `tool delete "refuse"`) {
-		t.Errorf("tools after going back: %v", got)
+		t.Errorf("tools after going to the host: %v", got)
 	}
 	if !slices.Equal(p.SandboxSettings.Hosts, []string{"new.test"}) {
 		t.Errorf("hosts = %v", p.SandboxSettings.Hosts)
@@ -324,14 +324,11 @@ func TestMoveIsRefused(t *testing.T) {
 			in.Choices = append(in.Choices, SandboxChoice{"template", m.ids["tpl edit"], "full"})
 		},
 		"trust nobody asks for": func(in *SandboxMoveInput) { in.Trust = []string{"opencode"} },
-		"a stray reason":        func(in *SandboxMoveInput) { in.Reason = "because" },
-		"outside, no reason": func(in *SandboxMoveInput) {
-			in.To, in.Choices, in.Revision = "outside", nil, m.preview(t, "outside").Revision
+		"a note in the sandbox": func(in *SandboxMoveInput) { in.Note = strp("because") },
+		"a note that is too long": func(in *SandboxMoveInput) {
+			in.To, in.Choices, in.Note, in.Revision = "host", nil, strp(strings.Repeat("x", maxHostNote+1)), m.preview(t, "host").Revision
 		},
-		"outside, blank reason": func(in *SandboxMoveInput) {
-			in.To, in.Choices, in.Reason, in.Revision = "outside", nil, " \n", m.preview(t, "outside").Revision
-		},
-		"nowhere": func(in *SandboxMoveInput) { in.To = "off" },
+		"nowhere": func(in *SandboxMoveInput) { in.To = "elsewhere" },
 	} {
 		in := good
 		in.Choices = slices.Clone(good.Choices)
@@ -370,7 +367,7 @@ func TestMoveIsRefused(t *testing.T) {
 func TestAgentsCannotMoveAProject(t *testing.T) {
 	m := newMovingProject(t)
 	ctx := context.Background()
-	plan := m.preview(t, model.SandboxStateOutside)
+	plan := m.preview(t, model.SandboxStateHost)
 	for name, c := range map[string]Caller{"a task's agent": AgentCaller("tsk_1"), "an unknown one": AgentCaller(""), "Agent mode": {Agent: true, thread: true}} {
 		if _, err := m.o.PreviewSandboxMove(ctx, c, m.p.ID, model.SandboxStateOn); !errors.Is(err, ErrHumanGate) {
 			t.Errorf("%s previews: %v", name, err)
@@ -378,8 +375,8 @@ func TestAgentsCannotMoveAProject(t *testing.T) {
 		if _, err := m.o.SandboxMoves(ctx, c, m.p.ID); !errors.Is(err, ErrHumanGate) {
 			t.Errorf("%s reads the moves: %v", name, err)
 		}
-		for _, to := range []string{model.SandboxStateOn, model.SandboxStateOutside, model.SandboxBack} {
-			in := SandboxMoveInput{To: to, Revision: plan.Revision, Reason: "the graphics card"}
+		for _, to := range []string{model.SandboxStateOn, model.SandboxStateHost, model.SandboxBack} {
+			in := SandboxMoveInput{To: to, Revision: plan.Revision, Note: strp("the graphics card")}
 			if _, err := m.o.MoveProjectSandbox(ctx, c, m.p.ID, in); !errors.Is(err, ErrHumanGate) {
 				t.Errorf("%s moves to %s: %v", name, to, err)
 			}
@@ -388,7 +385,7 @@ func TestAgentsCannotMoveAProject(t *testing.T) {
 	if _, err := m.o.UpdateProjectSandbox(ctx, m.p.ID, SandboxProjectInput{Enabled: boolp(true)}); !errors.Is(err, ErrInvalid) {
 		t.Errorf("the settings switch the sandbox: %v", err)
 	}
-	if p, _ := m.o.GetProject(ctx, m.p.ID); p.SandboxState() != model.SandboxStateOff {
+	if p, _ := m.o.GetProject(ctx, m.p.ID); p.SandboxState() != model.SandboxStateHost {
 		t.Errorf("state = %s", p.SandboxState())
 	}
 }
@@ -405,54 +402,99 @@ func TestMoveNeedsAnEngine(t *testing.T) {
 		t.Errorf("engine = %+v", plan.Engine)
 	}
 	in := SandboxMoveInput{To: model.SandboxStateOn, Revision: plan.Revision, Choices: choices(plan, model.PermissionAsk)}
-	if _, err := m.o.MoveProjectSandbox(context.Background(), Human, m.p.ID, in); err == nil || !strings.Contains(err.Error(), "cannot start here") {
+	if _, err := m.o.MoveProjectSandbox(context.Background(), Human, m.p.ID, in); err == nil || !strings.Contains(err.Error(), "cannot start there") {
 		t.Errorf("move = %v", err)
 	}
-	// Leaving needs none.
-	if p := m.move(t, SandboxMoveInput{To: model.SandboxStateOutside, Reason: "the graphics card"}); p.SandboxState() != model.SandboxStateOutside {
+	// The host needs none.
+	if p := m.move(t, SandboxMoveInput{To: model.SandboxStateHost, Note: strp("the graphics card")}); p.SandboxState() != model.SandboxStateHost {
 		t.Errorf("state = %s", p.SandboxState())
 	}
 }
 
-// The exception goes with a reason and a name, is undone by going back, and
-// comes back when a move into the sandbox is undone.
-func TestExceptionOutsideTheSandbox(t *testing.T) {
+// On the host a project has a note when somebody wrote one. It can change
+// there, goes away in the sandbox, and comes back with the project unless the
+// admin writes another.
+func TestTheNoteOfAProjectOnTheHost(t *testing.T) {
 	m := newMovingProject(t)
+	ctx := context.Background()
 	before := m.stored(t)
-	p := m.move(t, SandboxMoveInput{To: model.SandboxStateOutside, Reason: " needs the graphics card "})
-	if p.Sandbox || p.SandboxException == nil || p.SandboxException.Reason != "needs the graphics card" ||
-		p.SandboxException.By != model.OperatorActorName || p.SandboxException.At.IsZero() {
-		t.Fatalf("exception = %+v", p.SandboxException)
+	p := m.move(t, SandboxMoveInput{To: model.SandboxStateHost, Note: strp(" needs the graphics card ")})
+	if p.Sandbox || p.HostNote == nil || p.HostNote.Note != "needs the graphics card" ||
+		p.HostNote.By != model.OperatorActorName || p.HostNote.At.IsZero() {
+		t.Fatalf("note = %+v", p.HostNote)
 	}
-	if p = m.move(t, SandboxMoveInput{To: model.SandboxStateOn}); !p.Sandbox || p.SandboxException != nil {
+	if got := m.stored(t); !slices.Equal(got, before) {
+		t.Errorf("a note changed more than itself:\n%v\nbefore:\n%v", got, before)
+	}
+	in := SandboxMoveInput{To: model.SandboxStateHost, Revision: m.preview(t, model.SandboxStateHost).Revision, Note: strp("needs the graphics card")}
+	if _, err := m.o.MoveProjectSandbox(ctx, Human, m.p.ID, in); err == nil || !strings.Contains(err.Error(), "on the host already") {
+		t.Errorf("the same note again: %v", err)
+	}
+	if p = m.move(t, SandboxMoveInput{To: model.SandboxStateOn}); !p.Sandbox || p.HostNote != nil {
 		t.Errorf("into the sandbox = %+v", p)
 	}
-	if p = m.move(t, SandboxMoveInput{To: model.SandboxBack}); p.SandboxState() != model.SandboxStateOutside || p.SandboxException.Reason != "needs the graphics card" {
-		t.Errorf("back to the exception = %+v", p)
+	if p = m.move(t, SandboxMoveInput{To: model.SandboxStateHost}); p.SandboxState() != model.SandboxStateHost || p.HostNote == nil || p.HostNote.Note != "needs the graphics card" {
+		t.Errorf("on the host again = %+v", p)
 	}
-	if p = m.move(t, SandboxMoveInput{To: model.SandboxBack}); p.SandboxState() != model.SandboxStateOff {
-		t.Errorf("back from the exception = %+v", p)
+	m.move(t, SandboxMoveInput{To: model.SandboxStateOn})
+	if p = m.move(t, SandboxMoveInput{To: model.SandboxStateHost, Note: strp("Docker")}); p.HostNote == nil || p.HostNote.Note != "Docker" {
+		t.Errorf("another note = %+v", p.HostNote)
+	}
+	if p = m.move(t, SandboxMoveInput{To: model.SandboxStateHost, Note: strp("")}); p.HostNote != nil {
+		t.Errorf("no note = %+v", p.HostNote)
 	}
 	if got := m.stored(t); !slices.Equal(got, before) {
 		t.Errorf("stored:\n%v\nbefore:\n%v", got, before)
 	}
-	// From the sandbox the exception restores too, and the way back is the
-	// sandbox.
-	m.move(t, SandboxMoveInput{To: model.SandboxStateOn})
-	p = m.move(t, SandboxMoveInput{To: model.SandboxStateOutside, Reason: "Docker"})
-	if p.PermissionMode != "cli" || p.SandboxState() != model.SandboxStateOutside {
-		t.Errorf("out of the sandbox = %+v", p)
-	}
-	if _, err := m.o.PreviewSandboxMove(context.Background(), Human, m.p.ID, model.SandboxBack); err == nil || !strings.Contains(err.Error(), "back into the sandbox") {
-		t.Errorf("back = %v", err)
-	}
-	m.move(t, SandboxMoveInput{To: model.SandboxStateOn})
 }
 
-// A run keeps the exception it started under; a task that waits shows its
+// A project goes from one to the other as often as an admin wants, and each
+// time has the values of that side.
+func TestChangingAsOftenAsWanted(t *testing.T) {
+	m := newMovingProject(t)
+	host := m.stored(t)
+	var box []string
+	for range 3 {
+		m.move(t, SandboxMoveInput{To: model.SandboxStateOn})
+		got := m.stored(t)
+		if box == nil {
+			box = got
+		}
+		if !slices.Equal(got, box) {
+			t.Fatalf("in the sandbox:\n%v\nthe first time:\n%v", got, box)
+		}
+		m.move(t, SandboxMoveInput{To: model.SandboxStateHost})
+		if got := m.stored(t); !slices.Equal(got, host) {
+			t.Fatalf("on the host:\n%v\nat first:\n%v", got, host)
+		}
+	}
+	if h, err := m.o.SandboxMoves(context.Background(), Human, m.p.ID); err != nil || len(h.Moves) != 6 {
+		t.Errorf("history = %+v, %v", h, err)
+	}
+}
+
+// The names from before the host was one state still work in a request.
+func TestOldNamesOfTheHost(t *testing.T) {
+	for _, old := range []string{"outside", "off", "back"} {
+		t.Run(old, func(t *testing.T) {
+			m := newMovingProject(t)
+			before := m.stored(t)
+			m.move(t, SandboxMoveInput{To: model.SandboxStateOn})
+			p := m.move(t, SandboxMoveInput{To: old, Reason: "the graphics card"})
+			if p.SandboxState() != model.SandboxStateHost || p.HostNote == nil || p.HostNote.Note != "the graphics card" {
+				t.Errorf("project = %+v", p)
+			}
+			if got := m.stored(t); !slices.Equal(got, before) {
+				t.Errorf("stored:\n%v\nbefore:\n%v", got, before)
+			}
+		})
+	}
+}
+
+// A run keeps the note it started under; a task that waits shows its
 // project's.
-func TestTaskShowsTheException(t *testing.T) {
-	why := &model.SandboxException{Reason: "the graphics card", By: "Robin", At: time.Now().UTC().Truncate(time.Millisecond)}
+func TestTaskShowsWhereItRuns(t *testing.T) {
+	why := &model.HostNote{Note: "the graphics card", By: "Robin", At: time.Now().UTC().Truncate(time.Millisecond)}
 	move := func(l *sandboxLaunch, w store.SandboxWrite) {
 		t.Helper()
 		if _, err := l.st.MoveProjectSandbox(context.Background(), l.task.ProjectID, func(*store.SandboxFacts) (*store.SandboxWrite, error) {
@@ -461,19 +503,19 @@ func TestTaskShowsTheException(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	except := func(l *sandboxLaunch) {
-		move(l, store.SandboxWrite{Exception: why, Move: model.SandboxMove{From: "off", To: "outside"}})
+	note := func(l *sandboxLaunch) {
+		move(l, store.SandboxWrite{Note: why, Move: model.SandboxMove{From: "host", To: "host"}})
 	}
-	l := launchInProject(t, false, "claude", model.PermissionAsk, nil, except)
+	l := launchInProject(t, false, "claude", model.PermissionAsk, nil, note)
 	ctx := context.Background()
-	if l.run.Sandbox != nil || l.run.SandboxException == nil || l.run.SandboxException.Reason != why.Reason {
+	if l.run.Sandbox != nil || l.run.HostNote == nil || l.run.HostNote.Note != why.Note {
 		t.Fatalf("run = %+v", l.run)
 	}
 	check := func(id, want string) {
 		t.Helper()
 		v, err := l.o.GetTask(ctx, id)
-		if err != nil || v.SandboxState != want || (v.SandboxException != nil) != (want == "outside") {
-			t.Errorf("%s: state %q, exception %+v, %v; want %s", id, v.SandboxState, v.SandboxException, err, want)
+		if err != nil || v.SandboxState != want || (v.HostNote != nil) != (want == "host") {
+			t.Errorf("%s: state %q, note %+v, %v; want %s", id, v.SandboxState, v.HostNote, err, want)
 		}
 		list, err := l.o.ListTasks(ctx, store.TaskFilter{ProjectID: l.task.ProjectID})
 		for _, s := range list {
@@ -485,44 +527,49 @@ func TestTaskShowsTheException(t *testing.T) {
 	if err := l.st.CreateTask(ctx, model.Task{ID: "tsk_waits", ProjectID: l.task.ProjectID, Title: "w", Prompt: "w", RepoPath: l.repo, AgentKind: "claude", Status: model.TaskQueued}); err != nil {
 		t.Fatal(err)
 	}
-	check(l.task.ID, "outside")
-	check("tsk_waits", "outside")
+	check(l.task.ID, "host")
+	check("tsk_waits", "host")
 	// The project moves: what runs finishes as it started, what waits follows.
-	move(&l, store.SandboxWrite{Sandbox: true, Move: model.SandboxMove{From: "outside", To: "sandbox"}})
-	check(l.task.ID, "outside")
+	move(&l, store.SandboxWrite{Sandbox: true, Move: model.SandboxMove{From: "host", To: "sandbox"}})
+	check(l.task.ID, "host")
 	check("tsk_waits", "sandbox")
+	// A task without a project runs on the host.
+	if err := l.st.CreateTask(ctx, model.Task{ID: "tsk_unfiled", Title: "u", Prompt: "u", RepoPath: l.repo, AgentKind: "claude", Status: model.TaskQueued}); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := l.o.GetTask(ctx, "tsk_unfiled"); err != nil || v.SandboxState != "host" {
+		t.Errorf("unfiled = %+v, %v", v, err)
+	}
 }
 
-// The setting that starts new projects in the sandbox is off; on, a project
-// starts there with the modes the sandbox has and has nothing to go back to.
-func TestNewProjectsInTheSandbox(t *testing.T) {
-	if newProjectsInSandbox {
-		t.Fatal("on before the agent CLIs passed with a person's own sign-ins")
-	}
-	newProjectsInSandbox = true
-	t.Cleanup(func() { newProjectsInSandbox = false })
+// A project made in the sandbox has the modes of the sandbox, and can go to
+// the host like any other: there its modes keep their names, and the plan says
+// what each means.
+func TestAProjectMadeInTheSandboxGoesToTheHost(t *testing.T) {
 	stubContainerRuntime(t, container.Runtime{Name: container.Docker, Binary: "docker"}, nil)
 	o, _, _ := newPhase3Test(t, func(c *config.Config) { c.Container.Enabled = true })
-	p := createTestProject(t, o, "Atlas", newGitRepo(t))
-	if !p.Sandbox || p.PermissionMode != model.PermissionAsk || p.UnattendedPermissionMode != model.PermissionSandbox {
-		t.Errorf("new project = %+v", p)
-	}
 	ctx := context.Background()
-	if h, err := o.SandboxMoves(ctx, Human, p.ID); err != nil || h.Back != "" {
-		t.Errorf("a project that started in the sandbox = %+v, %v", h, err)
+	p, err := o.CreateProject(ctx, ProjectInput{RunsIn: "sandbox", Name: strp("Atlas"), Path: strp(newGitRepo(t))})
+	if err != nil || !p.Sandbox || p.PermissionMode != model.PermissionAsk || p.UnattendedPermissionMode != model.PermissionSandbox {
+		t.Fatalf("new project = %+v, %v", p, err)
 	}
-	if _, err := o.PreviewSandboxMove(ctx, Human, p.ID, model.SandboxBack); err == nil || !strings.Contains(err.Error(), "started in the sandbox") {
-		t.Errorf("back = %v", err)
+	if h, err := o.SandboxMoves(ctx, Human, p.ID); err != nil || len(h.Moves) != 1 || h.Moves[0].From != "" {
+		t.Errorf("history = %+v, %v", h, err)
 	}
-	plan, err := o.PreviewSandboxMove(ctx, Human, p.ID, model.SandboxStateOutside)
+	full, err := o.CreateTemplate(ctx, p.ID, TemplateInput{Name: strp("full"), Prompt: strp("do"), PermissionMode: strp("full")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p, err = o.MoveProjectSandbox(ctx, Human, p.ID, SandboxMoveInput{To: "outside", Revision: plan.Revision, Reason: "Docker"}); err != nil || p.SandboxState() != "outside" {
-		t.Errorf("exception = %+v, %v", p, err)
+	plan, err := o.PreviewSandboxMove(ctx, Human, p.ID, model.SandboxStateHost)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !o.PermissionModes(ctx).NewProjectsInSandbox {
-		t.Error("the catalogue does not say so")
+	if c := moveChange(t, plan.Changes, full.ID); c.From != "full" || c.To != "full" || c.Effect != model.SandboxEffectOnHostFull {
+		t.Errorf("full on the host = %+v", c)
+	}
+	if p, err = o.MoveProjectSandbox(ctx, Human, p.ID, SandboxMoveInput{To: "host", Revision: plan.Revision}); err != nil ||
+		p.SandboxState() != "host" || p.PermissionMode != "ask" || p.UnattendedPermissionMode != "sandbox" || p.HostNote != nil {
+		t.Errorf("on the host = %+v, %v", p, err)
 	}
 }
 

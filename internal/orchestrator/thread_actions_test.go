@@ -137,7 +137,11 @@ func decide(t *testing.T, o *Orchestrator, owner, thread, id, decision string) (
 	if err != nil {
 		t.Fatal(err)
 	}
-	return o.DecideAgentAction(t.Context(), owner, thread, id, decision, reader)
+	in := AgentDecision{Decision: decision}
+	if act, err := o.st.GetAgentAction(t.Context(), owner, thread, id); err == nil && act.Name == "create_project" && decision == "accept" {
+		in.RunsIn = model.SandboxStateHost
+	}
+	return o.AnswerAgentAction(t.Context(), owner, thread, id, in, reader)
 }
 
 // agentThread is a thread of an agent with this level, linked to projects.
@@ -971,18 +975,18 @@ func TestApprovalFor(t *testing.T) {
 		{model.AutonomyAutopilot, turnTaint{}, model.ApprovalLibrary, "", model.ApprovalLibrary},
 		{model.AutonomyAsk, turnTaint{}, model.ApprovalLibrary, "", model.ApprovalLibrary},
 		{model.AutonomyAutopilot, turnTaint{untrusted: true}, model.ApprovalLibrary, "", model.ApprovalUntrusted},
-		{model.AutonomyAsk, turnTaint{}, own, "", model.ApprovalAskFirst},
+		{model.AutonomyAsk, turnTaint{}, own, "", own},
 		{model.AutonomyManage, turnTaint{}, "", "", ""},
 		{model.AutonomyManage, turnTaint{}, own, "", own},
-		{model.AutonomyAutopilot, turnTaint{}, own, "", ""},
+		{model.AutonomyAutopilot, turnTaint{}, own, "", own},
 		{model.AutonomyAutopilot, turnTaint{untrusted: true}, "", "", model.ApprovalUntrusted},
 		{model.AutonomyManage, turnTaint{untrusted: true}, own, "", model.ApprovalUntrusted},
 		{model.AutonomyAutopilot, turnTaint{taskOutput: true}, "", "", model.ApprovalTaskOutput},
-		{model.AutonomyManage, turnTaint{taskOutput: true}, own, "", model.ApprovalTaskOutput},
+		{model.AutonomyManage, turnTaint{taskOutput: true}, own, "", own},
 		{model.AutonomyManage, turnTaint{untrusted: true, taskOutput: true}, "", "", model.ApprovalUntrusted},
 		{"", turnTaint{}, "", "", model.ApprovalAskFirst},
 		{model.AutonomyAutopilot, turnTaint{}, "", most, most},
-		{model.AutonomyAutopilot, turnTaint{}, own, most, most},
+		{model.AutonomyAutopilot, turnTaint{}, own, most, own},
 		{model.AutonomyManage, turnTaint{}, "", most, most},
 		{model.AutonomyManage, turnTaint{}, own, most, own},
 		{model.AutonomyAsk, turnTaint{}, "", most, most},

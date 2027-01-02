@@ -25,7 +25,7 @@ func TestCreateTaskWithChoose(t *testing.T) {
 	person := newPerson(t, srv.URL)
 	var atlas, borealis model.Project
 	for name, out := range map[string]*model.Project{"Atlas": &atlas, "Borealis": &borealis} {
-		if code, raw := person.do(http.MethodPost, "/api/projects", map[string]any{"name": name, "path": t.TempDir()}, out); code != http.StatusCreated {
+		if code, raw := person.do(http.MethodPost, "/api/projects", map[string]any{"runs_in": "host", "name": name, "path": t.TempDir()}, out); code != http.StatusCreated {
 			t.Fatalf("create %s = %d %s", name, code, raw)
 		}
 	}

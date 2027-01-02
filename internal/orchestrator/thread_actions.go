@@ -802,6 +802,8 @@ type actionPerson struct {
 	// typed are the values they typed on the card, for the plan of a sensitive
 	// action to hand to its write. They are kept nowhere else.
 	typed TypedValues
+	// runsIn is where they have the project run that the card creates.
+	runsIn string
 	// zone is the time zone they are in during this turn, "" when it is not known
 	// or they accept a card. Unlike reader.Zone it can come from their browser.
 	zone string
@@ -885,7 +887,7 @@ func (p *actionPerson) changeProject(ctx context.Context, o *Orchestrator, id st
 var alwaysAsk = []string{model.ApprovalOwnWords, model.ApprovalClosing, model.ApprovalPushing, model.ApprovalPulling,
 	model.ApprovalSwitching, model.ApprovalCleaning, model.ApprovalCheckCommand, model.ApprovalCancelling, model.ApprovalReopening,
 	model.ApprovalLibrary, model.ApprovalIssueWork, model.ApprovalResuming, model.ApprovalSetting,
-	model.ApprovalAutomation, model.ApprovalBakeOffChoice}
+	model.ApprovalAutomation, model.ApprovalBakeOffChoice, model.ApprovalNewProject}
 
 // approvalFor is why a change has to wait for the person, "" when the agent
 // may make it. This is the one place that decides it. rests is the turn's,
@@ -1155,6 +1157,13 @@ func (o *Orchestrator) acceptAction(ctx context.Context, owner string, act model
 		return act, err
 	}
 	p.accepting, p.typed = true, in.Typed
+	if a.makesProject {
+		if p.runsIn, err = checkRunsIn(in.RunsIn); err != nil {
+			return act, err
+		}
+	} else if in.RunsIn != "" {
+		return act, fmt.Errorf("%w: runs_in is for a card that creates a project", ErrInvalid)
+	}
 	ctx = p.acting(ctx)
 	plan, act, err := o.beginAccepted(ctx, p, a, card, in.Options, len(in.LeaveOut) > 0)
 	if err != nil {

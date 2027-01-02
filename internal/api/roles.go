@@ -52,6 +52,7 @@ var adminRoutes = []struct{ method, pattern string }{
 	{http.MethodPost, "/api/projects/clone"},
 	{"", "/api/projects/clone/**"},
 	{http.MethodPost, "/api/projects/sample"},
+	{http.MethodGet, "/api/projects/places"},
 	{http.MethodPatch, "/api/projects/*"},
 	{http.MethodDelete, "/api/projects/*"},
 	{http.MethodDelete, "/api/projects/*/sample"},

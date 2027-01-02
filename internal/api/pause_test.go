@@ -17,7 +17,7 @@ func TestPauseRoutes(t *testing.T) {
 	srv, _, st := newPhase4Server(t, Options{Token: human}, nil)
 	env := &triggerEnv{t: t, srv: srv, token: human}
 	var project model.Project
-	if code := env.callInto(http.MethodPost, "/api/projects", map[string]any{"name": "P", "path": t.TempDir()}, &project); code != http.StatusCreated {
+	if code := env.callInto(http.MethodPost, "/api/projects", map[string]any{"runs_in": "host", "name": "P", "path": t.TempDir()}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d", code)
 	}
 	env.project = project.ID

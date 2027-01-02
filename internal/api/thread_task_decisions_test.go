@@ -14,7 +14,7 @@ func TestATaskDecisionNeedsTheSessionOfWhoStartedIt(t *testing.T) {
 	base, ada, bob, _, st := teamServerStore(t)
 	ctx, me := t.Context(), ada.status().User.ID
 	var project model.Project
-	if code, raw := ada.do(http.MethodPost, "/api/projects", map[string]any{"name": "Atlas", "path": t.TempDir()}, &project); code != http.StatusCreated {
+	if code, raw := ada.do(http.MethodPost, "/api/projects", map[string]any{"runs_in": "host", "name": "Atlas", "path": t.TempDir()}, &project); code != http.StatusCreated {
 		t.Fatalf("project = %d %s", code, raw)
 	}
 	var th model.AgentThread

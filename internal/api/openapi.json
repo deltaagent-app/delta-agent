@@ -956,6 +956,33 @@
         ],
         "type": "object"
       },
+      "PlaceOptions": {
+        "description": "PlaceOptions is GET /api/projects/places: what to know before choosing\nsandbox or host for a new project.",
+        "properties": {
+          "agent_user": {
+            "description": "AgentUser is the account that agents on this machine run as on the host\n([agent_user] name); absent for the server's own, and for a runner.",
+            "type": "string"
+          },
+          "blocked": {
+            "description": "Blocked is set when the sandbox cannot start there, so that it cannot be\nchosen.",
+            "type": "boolean"
+          },
+          "containers": {
+            "description": "Containers is set when [container] is on: tasks on the host then run in a\ncontainer as well, with each agent's own permission flags.",
+            "type": "boolean"
+          },
+          "engine": {
+            "$ref": "#/components/schemas/health.Check",
+            "description": "Engine is the finding whether the sandbox can start there. A warning, such as\na runner that is away, leaves the choice open."
+          }
+        },
+        "required": [
+          "blocked",
+          "containers",
+          "engine"
+        ],
+        "type": "object"
+      },
       "PreferenceBlock": {
         "description": "One thing a person does not want used, and the scope they said so in.",
         "properties": {
@@ -1099,31 +1126,8 @@
         ],
         "type": "object"
       },
-      "SandboxException": {
-        "description": "SandboxException is why a project runs outside the sandbox. Only an admin\nsets one. A run keeps the one it started under.",
-        "properties": {
-          "at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "by": {
-            "type": "string"
-          },
-          "by_id": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "at",
-          "reason"
-        ],
-        "type": "object"
-      },
       "SandboxMove": {
-        "description": "SandboxMove is the record of a move: who made it, when, and every value it\nchanged.",
+        "description": "SandboxMove is the record of a change between sandbox and host: who made it,\nwhen, and every value it changed.",
         "properties": {
           "at": {
             "type": "string",
@@ -1141,11 +1145,12 @@
             },
             "type": "array"
           },
-          "exception": {
-            "$ref": "#/components/schemas/SandboxException"
+          "before": {
+            "$ref": "#/components/schemas/HostNote",
+            "description": "Before is the note the move took away with the host; going there again\nputs it back."
           },
           "from": {
-            "description": "off, sandbox or outside; empty for a project that was made in the sandbox.",
+            "description": "sandbox or host; empty for a project that was made in the sandbox. The same\nas to when only the note changed.",
             "type": "string"
           },
           "id": {
@@ -1154,11 +1159,13 @@
           "project_id": {
             "type": "string"
           },
-          "reason": {
+          "note": {
+            "description": "Note is the one the move left on the project on the host.",
             "type": "string"
           },
           "to": {
-            "type": "string"
+            "type": "string",
+            "description": "sandbox or host."
           },
           "undoes": {
             "description": "Undoes is the move that this one took back, and UndoneAt when a later\none restored what this one changed.",
@@ -1193,8 +1200,8 @@
             },
             "type": "array"
           },
-          "reason": {
-            "description": "Reason is why the project runs outside the sandbox; required for outside\nand refused otherwise.",
+          "note": {
+            "description": "Note is what to write about the project running on the host, at most 500\ncharacters. Left out, the one it had there before comes back; empty is none.\nRefused for the sandbox.",
             "type": "string"
           },
           "revision": {
@@ -1202,7 +1209,7 @@
             "type": "string"
           },
           "to": {
-            "description": "sandbox, outside or back.",
+            "description": "sandbox or host. From before the host was one state, outside and off mean\nhost, and back means host for a project in the sandbox.",
             "type": "string"
           },
           "trust": {
@@ -1210,6 +1217,11 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "reason": {
+            "deprecated": true,
+            "description": "The name of note from before the host was one state.",
+            "type": "string"
           }
         },
         "required": [
@@ -1219,12 +1231,8 @@
         "type": "object"
       },
       "SandboxPreview": {
-        "description": "SandboxPreview is a move of a project before it is made: every value it\nchanges, and whether the sandbox can start. The move is made from the same\nplan, and refused when revision is no longer this one.",
+        "description": "SandboxPreview is a change between sandbox and host before it is made: every\nvalue it changes, and whether the sandbox can start. It is made from the same\nplan, and refused when revision is no longer this one.",
         "properties": {
-          "back": {
-            "description": "Back is set when the move undoes the last one (Undoes).",
-            "type": "boolean"
-          },
           "blocked": {
             "description": "Blocked is set when the finding stops the move.",
             "type": "boolean"
@@ -1243,12 +1251,12 @@
             "$ref": "#/components/schemas/health.Check",
             "description": "Engine is the finding of what carries the sandbox out, for a move into\nit."
           },
-          "exception": {
-            "$ref": "#/components/schemas/SandboxException",
-            "description": "Exception is the one in force now, and Restores the one that going back\nputs back."
+          "note": {
+            "$ref": "#/components/schemas/HostNote",
+            "description": "Note is the one on the project now, and Restores the one that it gets back on\nthe host unless another is given."
           },
           "from": {
-            "description": "off, sandbox or outside.",
+            "description": "sandbox or host.",
             "type": "string"
           },
           "hosts": {
@@ -1269,13 +1277,13 @@
             "description": "Queued tasks follow the project when they start; live ones go on the\nway they started."
           },
           "restores": {
-            "$ref": "#/components/schemas/SandboxException"
+            "$ref": "#/components/schemas/HostNote"
           },
           "revision": {
             "type": "string"
           },
           "to": {
-            "description": "off, sandbox or outside.",
+            "description": "sandbox or host.",
             "type": "string"
           },
           "trust": {
@@ -1287,11 +1295,10 @@
           },
           "undoes": {
             "$ref": "#/components/schemas/SandboxMove",
-            "description": "Undoes is the move that this one takes back."
+            "description": "Undoes is the move into the sandbox whose changes this one takes back."
           }
         },
         "required": [
-          "back",
           "blocked",
           "changes",
           "from",
@@ -4298,7 +4305,7 @@
         "description": "A change an Agent turn made in Work or proposes to make. It belongs to the private thread; what it made in Work stays when the thread is deleted.",
         "properties": {
           "approval": {
-            "description": "Why the owner has to accept it: `ask_first` (the agent's level), `new_project` (it creates a project), `many_tasks`, `tasks_today`, `spent_today` or `kept_free` (a limit of the agent: `tasks_before_asking`, `tasks_per_day`, `spend_per_day_cents` or `kept_free_percent`), `open_task` (the issue has a task that is not finished), `untrusted` (the turn rests on web pages or files), `task_output` (it rests on what a task's agent wrote), `own_words` (it answers a task's question in the agent's own words), `closing` (it marks a task done that the agent may not close by itself), `setting` (it changes project settings or a spend limit), `pushing` (it pushes a branch and the agent may not do that by itself), `push_failed` (a push without a card did not succeed; error has the reason and accepting tries again), `check_command` (it adds or changes a check, a command that Delta Agent runs: always), `library` (it changes a skill, memory, template or learning, which no agent does by itself), `automation` (it creates, changes or resumes a schedule or trigger, which no agent does by itself, or runs one whose tasks may do more than the project allows agents), `issue_work` (it changes which tasks an issue has, which the agent could close by itself), `stop_all` (stopping every active task of a project below Autopilot), `resuming` (lifting a project's pause, at every level), `pulling` (it pulls the main checkout and the agent may not do that by itself), `switching` (it switches the branch of the main checkout: always), `cleaning` (it removes merged branches and worktrees: always), `sensitive` (no agent does it by itself, at any level or with any permission: see `sensitive`), `work_text` (a sensitive one in a conversation that holds text of Work somebody wrote, such as an issue) or `external` (it reaches an external tracker). Absent when the agent could make it. More reasons may be added.",
+            "description": "Why the owner has to accept it: `ask_first` (the agent's level), `new_project` (it creates a project, and the person chooses sandbox or host), `many_tasks`, `tasks_today`, `spent_today` or `kept_free` (a limit of the agent: `tasks_before_asking`, `tasks_per_day`, `spend_per_day_cents` or `kept_free_percent`), `open_task` (the issue has a task that is not finished), `untrusted` (the turn rests on web pages or files), `task_output` (it rests on what a task's agent wrote), `own_words` (it answers a task's question in the agent's own words), `closing` (it marks a task done that the agent may not close by itself), `setting` (it changes project settings or a spend limit), `pushing` (it pushes a branch and the agent may not do that by itself), `push_failed` (a push without a card did not succeed; error has the reason and accepting tries again), `check_command` (it adds or changes a check, a command that Delta Agent runs: always), `library` (it changes a skill, memory, template or learning, which no agent does by itself), `automation` (it creates, changes or resumes a schedule or trigger, which no agent does by itself, or runs one whose tasks may do more than the project allows agents), `issue_work` (it changes which tasks an issue has, which the agent could close by itself), `stop_all` (stopping every active task of a project below Autopilot), `resuming` (lifting a project's pause, at every level), `pulling` (it pulls the main checkout and the agent may not do that by itself), `switching` (it switches the branch of the main checkout: always), `cleaning` (it removes merged branches and worktrees: always), `sensitive` (no agent does it by itself, at any level or with any permission: see `sensitive`), `work_text` (a sensitive one in a conversation that holds text of Work somebody wrote, such as an issue) or `external` (it reaches an external tracker). Absent when the agent could make it. More reasons may be added.",
             "type": "string"
           },
           "clone_job": {
@@ -7235,11 +7242,22 @@
             "description": "Parent is the folder the clone goes in; empty is the projects root\n([git] projects_root, else the home folder).",
             "type": "string"
           },
+          "runs_in": {
+            "description": "Where the project's tasks run: sandbox (Delta Agent's sandbox) or host (the\nmachine itself, with each agent's own permission flags). Required, and there\nis no default. 409 when the sandbox cannot start there.",
+            "enum": [
+              "sandbox",
+              "host"
+            ],
+            "type": "string"
+          },
           "url": {
             "type": "string"
           }
         },
-        "type": "object"
+        "type": "object",
+        "required": [
+          "runs_in"
+        ]
       },
       "CloneJob": {
         "description": "CloneJob is one clone, as GET /api/projects/clone/jobs/{id} reports it.",
@@ -7275,6 +7293,14 @@
           },
           "phase": {
             "description": "Phase is where git is: connecting, preparing, receiving, resolving or\ncheckout (worktree.Clone*).",
+            "type": "string"
+          },
+          "runs_in": {
+            "description": "RunsIn is the choice the clone was started with, for the project made from it.",
+            "enum": [
+              "sandbox",
+              "host"
+            ],
             "type": "string"
           },
           "started_at": {
@@ -8227,7 +8253,7 @@
             "type": "array"
           },
           "sandbox_state": {
-            "description": "SandboxState is where the task works: off, sandbox or outside. Its latest\nrun's, or the project's for one that waits to start.",
+            "description": "SandboxState is where the task works: sandbox or host. Its latest run's, or\nthe project's for one that waits to start; host without a project.",
             "type": "string"
           },
           "started_at": {
@@ -10466,6 +10492,29 @@
           "lines",
           "to_lines",
           "to_start"
+        ],
+        "type": "object"
+      },
+      "HostNote": {
+        "description": "HostNote is what an admin wrote about a project that runs on the host. It is\noptional. A run keeps the one it started under.",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": "string"
+          },
+          "by_id": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "note"
         ],
         "type": "object"
       },
@@ -13472,10 +13521,6 @@
             },
             "type": "array"
           },
-          "new_projects_in_sandbox": {
-            "description": "NewProjectsInSandbox is set when a new project starts in the sandbox.",
-            "type": "boolean"
-          },
           "sandbox": {
             "description": "Sandbox holds the modes of a project that runs its tasks in the sandbox.",
             "items": {
@@ -13486,7 +13531,6 @@
         },
         "required": [
           "modes",
-          "new_projects_in_sandbox",
           "sandbox"
         ],
         "type": "object"
@@ -13851,8 +13895,8 @@
             "description": "Sandbox starts every new run of the project from a sandbox recipe\n(SandboxRecipe). Off unless an admin switches it on, by a route of its\nown: neither the project's other settings nor an agent change it.",
             "type": "boolean"
           },
-          "sandbox_exception": {
-            "$ref": "#/components/schemas/SandboxException"
+          "host_note": {
+            "$ref": "#/components/schemas/HostNote"
           },
           "sandbox_personal": {
             "description": "SandboxPersonal gives the project's sandboxed tasks a read-only copy of\nthe instructions and skills of the person Delta Agent runs as. Only an\nadmin switches it, by a route of its own.",
@@ -14197,6 +14241,14 @@
           "runner_pool": {
             "description": "RunnerPool runs the project's new tasks on any connected runner that\ncarries every label in RunnerLabels (any runner when there is none);\nit and a non-empty RunnerID are exclusive. RunnerPath may start\nwith \"~\" for each runner's own home.",
             "type": "boolean"
+          },
+          "runs_in": {
+            "description": "Where the project's tasks run: sandbox (Delta Agent's sandbox) or host (the\nmachine itself, with each agent's own permission flags). Required, and there\nis no default. 409 when the sandbox cannot start there.\nOnly when creating a project: PATCH refuses it, and the sandbox move changes\nit.",
+            "enum": [
+              "sandbox",
+              "host"
+            ],
+            "type": "string"
           },
           "unattended_permission_mode": {
             "type": "string"
@@ -15588,8 +15640,8 @@
             "$ref": "#/components/schemas/SandboxRecipe",
             "description": "Sandbox is the recipe the run started with, in a project that has the\nswitch on (Project.Sandbox). Nil on every other run."
           },
-          "sandbox_exception": {
-            "$ref": "#/components/schemas/SandboxException"
+          "host_note": {
+            "$ref": "#/components/schemas/HostNote"
           },
           "started_at": {
             "format": "date-time",
@@ -15814,9 +15866,20 @@
           "permission_mode": {
             "description": "PermissionMode is the mode for tasks people start in the sample.\nEmpty keeps a new project's default (cli), whose approval dialogs\nthe sample is meant to show.",
             "type": "string"
+          },
+          "runs_in": {
+            "description": "Where the project's tasks run: sandbox (Delta Agent's sandbox) or host (the\nmachine itself, with each agent's own permission flags). Required, and there\nis no default. 409 when the sandbox cannot start there.",
+            "enum": [
+              "sandbox",
+              "host"
+            ],
+            "type": "string"
           }
         },
-        "type": "object"
+        "type": "object",
+        "required": [
+          "runs_in"
+        ]
       },
       "SandboxCredential": {
         "description": "SandboxCredential is one credential the run holds, by name.",
@@ -16102,8 +16165,8 @@
           "enabled": {
             "type": "boolean"
           },
-          "exception": {
-            "$ref": "#/components/schemas/SandboxException"
+          "note": {
+            "$ref": "#/components/schemas/HostNote"
           },
           "maximum": {
             "$ref": "#/components/schemas/SandboxMaximum"
@@ -16116,7 +16179,7 @@
             "$ref": "#/components/schemas/SandboxSettings"
           },
           "state": {
-            "description": "State says where the project's new runs work: off, sandbox or outside,\nwith the exception when that is outside.",
+            "description": "State says where the project's new runs work: sandbox or host, where a note\nmay say why.",
             "type": "string"
           }
         },
@@ -18958,7 +19021,7 @@
             "type": "boolean"
           },
           "sandbox_state": {
-            "description": "SandboxState is where the task works: off, sandbox or outside. Its latest\nrun's, or the project's for one that waits to start.",
+            "description": "SandboxState is where the task works: sandbox or host. Its latest run's, or\nthe project's for one that waits to start; host without a project.",
             "type": "string"
           },
           "schedule_id": {
@@ -19477,8 +19540,8 @@
             "$ref": "#/components/schemas/TaskSandbox",
             "description": "Sandbox is what the task changes about its project's sandbox, absent for\nnothing."
           },
-          "sandbox_exception": {
-            "$ref": "#/components/schemas/SandboxException"
+          "host_note": {
+            "$ref": "#/components/schemas/HostNote"
           },
           "sandbox_questions": {
             "description": "SandboxQuestions lists those of the latest run, newest first. The hosts\nthat were allowed are what it reaches besides its recipe. Detail\nresponse only.",
@@ -19488,7 +19551,7 @@
             "type": "array"
           },
           "sandbox_state": {
-            "description": "SandboxState is where the task works: off, sandbox or outside. Its latest\nrun's, or the project's for one that waits to start.",
+            "description": "SandboxState is where the task works: sandbox or host. Its latest run's, or\nthe project's for one that waits to start; host without a project.",
             "type": "string"
           },
           "schedule_id": {
@@ -38292,7 +38355,7 @@
         "x-required-role": "viewer"
       },
       "post": {
-        "description": "**Documented contract:** Body: `{name?, path, new_folder?, description?, cleanup_claude_scratchpads?, permission_mode?, unattended_permission_mode?, modules?, container_image_source?, container_image?, protected_branches?, close_merged_tasks?, close_merged_existing?, runner_id?, runner_pool?, runner_labels?, runner_path?}` · Returns: `Project` 201",
+        "description": "**Documented contract:** Body: `{name?, path, runs_in, new_folder?, description?, cleanup_claude_scratchpads?, permission_mode?, unattended_permission_mode?, modules?, container_image_source?, container_image?, protected_branches?, close_merged_tasks?, close_merged_existing?, runner_id?, runner_pool?, runner_labels?, runner_path?}` · Returns: `Project` 201 (admin, human gate; 400 naming both values without `runs_in`, 409 when the sandbox cannot start there)",
         "operationId": "postProjects",
         "parameters": [
           {
@@ -38367,7 +38430,7 @@
     },
     "/api/projects/clone": {
       "post": {
-        "description": "handleStartClone applies POST /api/projects/clone: start cloning a\nrepository into a new folder for a project. It answers 202 with the job at\nonce; every refusal comes before anything runs. A human gate.\n\n**Documented contract:** Body: `{url, branch?, parent?, name?, connection_id?}` · Returns: `CloneJob` 202 (admin, human gate; starts cloning a repository into a new folder for a project; see [Cloning a repository](#cloning-a-repository); 400 bad URL, branch, parent, name or connection, 404 unknown connection, 409 the folder exists or three clones run, 503 `secrets_locked`)",
+        "description": "handleStartClone applies POST /api/projects/clone: start cloning a\nrepository into a new folder for a project. It answers 202 with the job at\nonce; every refusal comes before anything runs. A human gate.\n\n**Documented contract:** Body: `{url, runs_in, branch?, parent?, name?, connection_id?}` · Returns: `CloneJob` 202 (admin, human gate; starts cloning a repository into a new folder for a project; see [Cloning a repository](#cloning-a-repository); 400 no `runs_in`, or a bad URL, branch, parent, name or connection, 404 unknown connection, 409 the folder exists or three clones run, 503 `secrets_locked`)",
         "operationId": "postProjectsClone",
         "parameters": [
           {
@@ -38769,9 +38832,110 @@
         "x-required-role": "viewer"
       }
     },
+    "/api/projects/places": {
+      "get": {
+        "description": "handleProjectPlaces answers what to know before choosing sandbox or host for a\nproject that does not exist yet, on the runner or pool it would run on.\n\n**Documented contract:** `?runner_id=`, or `?runner_pool=true&runner_labels=a,b` · Returns: `PlaceOptions` (admin, human gate; 400 unknown runner, or both)",
+        "operationId": "getProjectsPlaces",
+        "parameters": [
+          {
+            "description": "Project to scope the request to (also selectable with the X-Platform-Project header).",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The runner the project would run on.",
+            "in": "query",
+            "name": "runner_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "With runner_pool: the labels a runner must carry, separated by commas.",
+            "in": "query",
+            "name": "runner_labels",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Whether any runner would take its tasks.",
+            "in": "query",
+            "name": "runner_pool",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Project to scope the request to (equivalent to the project_id query parameter).",
+            "in": "header",
+            "name": "X-Platform-Project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceOptions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized: missing or invalid credential."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden: the caller's role, project access or an agent's scope does not allow this action."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
+          }
+        },
+        "summary": "Check sandbox and host for a new project",
+        "tags": [
+          "Projects"
+        ],
+        "x-human-gate": true,
+        "x-required-role": "admin"
+      }
+    },
     "/api/projects/sample": {
       "post": {
-        "description": "handleCreateSampleProject applies POST /api/projects/sample: write a fresh\npractice repository into the data directory and create its project.\nA human gate, like creating any project.\n\n**Documented contract:** Body: `{permission_mode?}` · Returns: `Project` 201 (human gate; writes the practice repository into the data directory and makes it a project; see First-run setup; 400 bad mode, 503 without git or a data directory)",
+        "description": "handleCreateSampleProject applies POST /api/projects/sample: write a fresh\npractice repository into the data directory and create its project.\nA human gate, like creating any project.\n\n**Documented contract:** Body: `{runs_in, permission_mode?}` · Returns: `Project` 201 (human gate; writes the practice repository into the data directory and makes it a project; see First-run setup; 400 bad mode or no `runs_in`, 409 when the sandbox cannot start, 503 without git or a data directory)",
         "operationId": "postProjectsSample",
         "parameters": [
           {
@@ -40944,7 +41108,7 @@
     },
     "/api/projects/{id}/sandbox/move": {
       "get": {
-        "description": "**Documented contract:** `?to=sandbox|outside|back` · Returns: `SandboxPreview` (human gate)",
+        "description": "**Documented contract:** `?to=sandbox|host` · Returns: `SandboxPreview` (human gate)",
         "operationId": "getProjectsByIDSandboxMove",
         "parameters": [
           {
@@ -40957,7 +41121,7 @@
             }
           },
           {
-            "description": "sandbox, outside or back (undo the last move).",
+            "description": "sandbox or host.",
             "in": "query",
             "name": "to",
             "required": true,
@@ -41026,7 +41190,7 @@
             "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
           }
         },
-        "summary": "Preview a move of a project",
+        "summary": "Preview a change between sandbox and host",
         "tags": [
           "Projects"
         ],
@@ -41117,7 +41281,7 @@
             "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
           }
         },
-        "summary": "Move a project into the sandbox, back or outside it",
+        "summary": "Change a project between sandbox and host",
         "tags": [
           "Projects"
         ],
@@ -41127,7 +41291,7 @@
     },
     "/api/projects/{id}/sandbox/moves": {
       "get": {
-        "description": "**Documented contract:** Returns: `{\"moves\": SandboxMove[], \"back\"?: string}`, newest first; `back` is where going back leads, absent when it cannot (human gate)",
+        "description": "**Documented contract:** Returns: `{\"moves\": SandboxMove[]}`, newest first (human gate)",
         "operationId": "getProjectsByIDSandboxMoves",
         "parameters": [
           {
@@ -41164,9 +41328,6 @@
               "application/json": {
                 "schema": {
                   "properties": {
-                    "back": {
-                      "type": "string"
-                    },
                     "moves": {
                       "items": {
                         "$ref": "#/components/schemas/SandboxMove"
@@ -41214,7 +41375,7 @@
             "description": "Error response; see Error and docs/contracts/api.md for status codes and error codes."
           }
         },
-        "summary": "List a project's moves into and out of the sandbox",
+        "summary": "List a project's changes between sandbox and host",
         "tags": [
           "Projects"
         ],
@@ -54665,6 +54826,14 @@
                   "tracker": {
                     "description": "The external tracker the outline named.",
                     "type": "string"
+                  },
+                  "runs_in": {
+                    "description": "Where the project that this creates runs its tasks: the person's own choice, as in `POST /api/projects`. Required when approving a plan that creates a project (400 naming both values), 400 on any other.",
+                    "enum": [
+                      "sandbox",
+                      "host"
+                    ],
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -54899,6 +55068,14 @@
                     "description": "Only when accepting an action with `typed`: the value of each of those names, as the person typed it. Goes to the encrypted store and into no answer, event or log. Refused with 400 when a name is missing or not asked for.",
                     "type": "object",
                     "writeOnly": true
+                  },
+                  "runs_in": {
+                    "description": "Where the project that this creates runs its tasks: the person's own choice, as in `POST /api/projects`. Required when accepting an action that creates a project (400 naming both values), 400 on any other.",
+                    "enum": [
+                      "sandbox",
+                      "host"
+                    ],
+                    "type": "string"
                   }
                 },
                 "required": [

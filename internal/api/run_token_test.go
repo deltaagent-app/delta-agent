@@ -6,8 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
+	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/store"
 )
@@ -56,7 +60,7 @@ func TestRunTokenRefusesHumanGates(t *testing.T) {
 
 	var project model.Project
 	code, _, raw := doRequest(t, c, http.MethodPost, srv.URL+"/api/projects",
-		map[string]any{"name": "Atlas", "path": repo}, bearer(human))
+		map[string]any{"runs_in": "host", "name": "Atlas", "path": repo}, bearer(human))
 	if code != http.StatusCreated {
 		t.Fatalf("create project = %d %s", code, raw)
 	}
@@ -202,7 +206,7 @@ func TestRunTokenGatesWithAuthOff(t *testing.T) {
 	repo := t.TempDir()
 	var project model.Project
 	code, _, raw := doRequest(t, c, http.MethodPost, srv.URL+"/api/projects",
-		map[string]any{"name": "Atlas", "path": repo}, nil)
+		map[string]any{"runs_in": "host", "name": "Atlas", "path": repo}, nil)
 	if code != http.StatusCreated {
 		t.Fatalf("create project = %d %s", code, raw)
 	}
@@ -306,6 +310,11 @@ func TestHumanGateMatcher(t *testing.T) {
 		{"DELETE", "/api/projects/clone/jobs/cln_1", true},
 		{"GET", "/api/projects/prj_1", false},
 		{"POST", "/api/projects/sample", true},
+		{"POST", "/api/projects", true},
+		{"GET", "/api/projects/places", true},
+		{"GET", "/api/projects/prj_1/sandbox/move", true},
+		{"POST", "/api/projects/prj_1/sandbox/move", true},
+		{"GET", "/api/projects/prj_1/sandbox/moves", true},
 		{"GET", "/api/setup", false},
 		{"GET", "/api/registry-logins", false},
 		{"POST", "/api/registry-logins", true},
@@ -316,6 +325,75 @@ func TestHumanGateMatcher(t *testing.T) {
 		if got := humanGate(tc.method, tc.path); got != tc.want {
 			t.Errorf("humanGate(%s %s) = %v, want %v", tc.method, tc.path, got, tc.want)
 		}
+	}
+}
+
+// No agent chooses or changes where a project runs: a real run token is refused
+// on every route that could, whatever it sends, and nothing changes.
+func TestRunTokenCannotChooseWhereAProjectRuns(t *testing.T) {
+	const human = "operator-token"
+	const agent = "plt_run_agent-token"
+	data := t.TempDir()
+	srv, _, st := newPhase4Server(t, Options{Token: human}, func(cfg *config.Config) { cfg.Storage.DataDir = data })
+	c := http.DefaultClient
+	repo := t.TempDir()
+	var project model.Project
+	code, _, raw := doRequest(t, c, http.MethodPost, srv.URL+"/api/projects",
+		map[string]any{"runs_in": "host", "name": "Atlas", "path": repo}, bearer(human))
+	if code != http.StatusCreated {
+		t.Fatalf("create project = %d %s", code, raw)
+	}
+	if err := json.Unmarshal(raw, &project); err != nil {
+		t.Fatal(err)
+	}
+	liveRunWithToken(t, st, project.ID, repo, "tsk_agent", agent)
+	one, parent := "/api/projects/"+project.ID, t.TempDir()
+	for _, choice := range []string{"sandbox", "host"} {
+		for _, r := range []struct {
+			method, path string
+			body         any
+		}{
+			{"POST", "/api/projects", map[string]any{"runs_in": choice, "name": "Pulse", "path": t.TempDir()}},
+			{"POST", "/api/projects/sample", map[string]any{"runs_in": choice}},
+			{"POST", "/api/projects/clone", map[string]any{"runs_in": choice, "url": "https://git.example.com/a.git", "parent": parent}},
+			{"GET", "/api/projects/places", nil},
+			{"PATCH", one, map[string]any{"runs_in": choice}},
+			{"PUT", one + "/sandbox", map[string]any{"enabled": choice == "sandbox"}},
+			{"GET", one + "/sandbox/move?to=" + choice, nil},
+			{"POST", one + "/sandbox/move", map[string]any{"to": choice, "revision": "x"}},
+			{"GET", one + "/sandbox/moves", nil},
+			{"POST", "/api/threads/thr_1/actions/act_1", map[string]any{"decision": "accept", "runs_in": choice}},
+			{"POST", "/api/threads/thr_1/plans/pln_1/approve", map[string]any{"revision": 1, "runs_in": choice}},
+		} {
+			code, _, raw := doRequest(t, c, r.method, srv.URL+r.path, r.body, bearer(agent))
+			if code != http.StatusForbidden {
+				t.Errorf("%s %s with %s = %d %s, want 403", r.method, r.path, choice, code, raw)
+			}
+		}
+	}
+	projects, err := st.ListProjects(context.Background(), store.ProjectFilter{IncludeArchived: true})
+	if err != nil || len(projects) != 1 || projects[0].Sandbox {
+		t.Errorf("projects = %+v, %v", projects, err)
+	}
+	if left, _ := os.ReadDir(filepath.Join(data, "samples")); len(left) != 0 {
+		t.Errorf("a sample was written: %v", left)
+	}
+	if left, _ := os.ReadDir(parent); len(left) != 0 {
+		t.Errorf("a clone was made: %v", left)
+	}
+	// The person gets the refusal that names both values.
+	for _, path := range []string{"/api/projects", "/api/projects/sample", "/api/projects/clone"} {
+		code, _, raw := doRequest(t, c, http.MethodPost, srv.URL+path, map[string]any{"name": "Pulse", "path": t.TempDir(), "url": "https://git.example.com/a.git"}, bearer(human))
+		if path != "/api/projects" {
+			code, _, raw = doRequest(t, c, http.MethodPost, srv.URL+path, map[string]any{}, bearer(human))
+		}
+		e := decodeErr(t, raw).Error
+		if code != http.StatusBadRequest || e.Code != "invalid_input" || !strings.Contains(e.Message, `"sandbox"`) || !strings.Contains(e.Message, `"host"`) {
+			t.Errorf("POST %s without the choice = %d %s", path, code, raw)
+		}
+	}
+	if code, _, raw := doRequest(t, c, http.MethodGet, srv.URL+"/api/projects/places", nil, bearer(human)); code != http.StatusOK || !strings.Contains(string(raw), `"blocked"`) {
+		t.Errorf("places = %d %s", code, raw)
 	}
 }
 
@@ -331,7 +409,7 @@ func TestRunTokenBodyAndOwnershipGates(t *testing.T) {
 
 	var project model.Project
 	code, _, raw := doRequest(t, c, http.MethodPost, srv.URL+"/api/projects",
-		map[string]any{"name": "Atlas", "path": repo}, bearer(human))
+		map[string]any{"runs_in": "host", "name": "Atlas", "path": repo}, bearer(human))
 	if code != http.StatusCreated {
 		t.Fatalf("create project = %d %s", code, raw)
 	}

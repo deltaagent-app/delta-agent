@@ -97,7 +97,11 @@ func approve(t *testing.T, o *Orchestrator, owner, thread string, plan *model.Ag
 	if err != nil {
 		t.Fatal(err)
 	}
-	return o.ApproveThreadPlan(t.Context(), owner, thread, plan.ID, PlanApproval{Revision: plan.Revision, Start: start, Tracker: plan.Tracker}, reader)
+	in := PlanApproval{Revision: plan.Revision, Start: start, Tracker: plan.Tracker}
+	if plan.NewProject != nil {
+		in.RunsIn = model.SandboxStateHost
+	}
+	return o.ApproveThreadPlan(t.Context(), owner, thread, plan.ID, in, reader)
 }
 
 func approved(t *testing.T, o *Orchestrator, owner, thread string, plan *model.AgentPlan, start bool) *model.AgentPlan {

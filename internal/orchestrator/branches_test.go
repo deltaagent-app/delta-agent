@@ -54,7 +54,7 @@ func TestSharedCheckoutTaskOnBranchMerges(t *testing.T) {
 	gitRun(t, repo, "checkout", "-q", "-b", "feature")
 	o, st, fake := newPhase3Test(t, nil)
 	ctx := context.Background()
-	project, err := o.CreateProject(ctx, ProjectInput{Name: strp("Shop"), Path: strp(repo)})
+	project, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("Shop"), Path: strp(repo)})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -139,7 +139,7 @@ func TestSharedCheckoutTaskFollowsBranchSwitch(t *testing.T) {
 	repo := newGitRepo(t)
 	o, st, fake := newPhase3Test(t, nil)
 	ctx := context.Background()
-	project, err := o.CreateProject(ctx, ProjectInput{Name: strp("Shop"), Path: strp(repo)})
+	project, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("Shop"), Path: strp(repo)})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -205,7 +205,7 @@ func TestMergeBranchForWorktreeTask(t *testing.T) {
 		c.Git.WorktreeRoot = root
 	})
 	ctx := context.Background()
-	project, err := o.CreateProject(ctx, ProjectInput{Name: strp("Shop"), Path: strp(repo)})
+	project, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("Shop"), Path: strp(repo)})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -282,7 +282,7 @@ func TestCleanupBranchRefusals(t *testing.T) {
 	gitRun(t, repo, "checkout", "-q", "-b", "current")
 	o, st, fake := newPhase3Test(t, nil)
 	ctx := context.Background()
-	project, err := o.CreateProject(ctx, ProjectInput{Name: strp("Shop"), Path: strp(repo)})
+	project, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("Shop"), Path: strp(repo)})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -348,7 +348,7 @@ func TestBranchActionsRejectForeignRepo(t *testing.T) {
 	gitRun(t, other, "checkout", "-q", "-b", "elsewhere")
 	o, _, _ := newPhase3Test(t, nil)
 	ctx := context.Background()
-	project, err := o.CreateProject(ctx, ProjectInput{Name: strp("Shop"), Path: strp(repo)})
+	project, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("Shop"), Path: strp(repo)})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -378,7 +378,7 @@ func TestSquashMergedBranchListsMergedAndDeletesWithoutForce(t *testing.T) {
 	gitRun(t, repo, "commit", "-q", "-m", "feature (#12)")
 	o, _, _ := newPhase3Test(t, nil)
 	ctx := context.Background()
-	project, err := o.CreateProject(ctx, ProjectInput{Name: strp("Shop"), Path: strp(repo)})
+	project, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("Shop"), Path: strp(repo)})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -410,7 +410,7 @@ func TestSubtaskMergesIntoParentBranch(t *testing.T) {
 	o, st, fake := newPhase3Test(t, nil)
 	o.wt = worktree.New(t.TempDir())
 	ctx := context.Background()
-	project, err := o.CreateProject(ctx, ProjectInput{Name: strp("Shop"), Path: strp(repo)})
+	project, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("Shop"), Path: strp(repo)})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}

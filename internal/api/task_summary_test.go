@@ -17,13 +17,13 @@ func TestTaskListReturnsSummariesAndCounts(t *testing.T) {
 	repo := t.TempDir()
 
 	var project model.Project
-	if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]any{
+	if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]any{"runs_in": "host",
 		"name": "Atlas", "path": repo,
 	}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d", code)
 	}
 	var other model.Project
-	if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]any{
+	if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]any{"runs_in": "host",
 		"name": "Borealis", "path": t.TempDir(),
 	}, &other); code != http.StatusCreated {
 		t.Fatalf("create other project = %d", code)
@@ -235,7 +235,7 @@ func TestTaskList500StaysUnderOneMegabyte(t *testing.T) {
 	ctx := context.Background()
 	repo := t.TempDir()
 	var project model.Project
-	if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]any{
+	if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]any{"runs_in": "host",
 		"name": "Large", "path": repo,
 	}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d", code)

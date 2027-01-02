@@ -38,6 +38,10 @@ type PlanApproval struct {
 	// Tracker is the external tracker the outline named. An approval that
 	// would reach one it did not name is refused.
 	Tracker string `json:"tracker"`
+	// RunsIn is where the project that is made with the plan runs its tasks
+	// (ProjectInput.RunsIn): required for a plan that makes one, and for no
+	// other.
+	RunsIn string `json:"runs_in"`
 }
 
 var errPlanUnlinked = fmt.Errorf("%w: this agent is not linked to the plan's project, so it cannot start its work; approve the plan without starting it", ErrInvalid)
@@ -77,6 +81,9 @@ func (o *Orchestrator) ApproveThreadPlan(ctx context.Context, owner, thread, id 
 }
 
 func (o *Orchestrator) approveInProject(ctx context.Context, p *actionPerson, plan *model.AgentPlan, in PlanApproval, reader SourceReader) (*model.AgentPlan, error) {
+	if in.RunsIn != "" {
+		return nil, fmt.Errorf("%w: runs_in is for a plan that creates a project", ErrInvalid)
+	}
 	if !reader.reaches(plan.ProjectID) || !p.reader.reaches(plan.ProjectID) {
 		return nil, errProjectClosed
 	}
@@ -140,6 +147,9 @@ func (o *Orchestrator) approveWithProject(ctx context.Context, p *actionPerson, 
 	if !reader.CreatesProjects || !p.reader.CreatesProjects {
 		return nil, errNoNewProjects
 	}
+	if _, err := checkRunsIn(in.RunsIn); err != nil {
+		return nil, err
+	}
 	create, clone, err := o.checkNewProject(ctx, p, createProjectInput(*plan.NewProject))
 	if err == nil {
 		err = o.projectFits(ctx, p, create)
@@ -155,6 +165,10 @@ func (o *Orchestrator) approveWithProject(ctx context.Context, p *actionPerson, 
 	if err := o.checkPlanIssues(ctx, "", &parent, items); err != nil {
 		return nil, err
 	}
+	runsIn, err := o.canRunIn(ctx, in.RunsIn, sandboxPlace{}, "the project was not created")
+	if err != nil {
+		return nil, err
+	}
 	begun, mine, err := o.st.BeginPlanProject(ctx, p.owner, p.thread, plan.ID, plan.Revision, store.PlanStart{On: in.Start, Level: p.level})
 	if err != nil || !mine {
 		return begun, err // another approval is making it
@@ -162,8 +176,8 @@ func (o *Orchestrator) approveWithProject(ctx context.Context, p *actionPerson, 
 	if err := o.threadChanged(p.owner, p.thread, true, nil); err != nil {
 		return nil, err
 	}
-	project, err := o.beginNewProject(ctx, p, plan.ID, create, clone, func(ctx context.Context, work *folderWork, cause error) (func(), error) {
-		return o.endPlanClone(ctx, p.owner, p.thread, plan.ID, create, work, cause)
+	project, err := o.beginNewProject(ctx, p, plan.ID, create, runsIn, clone, func(ctx context.Context, work *folderWork, cause error) (func(), error) {
+		return o.endPlanClone(ctx, p.owner, p.thread, plan.ID, create, runsIn, work, cause)
 	})
 	if errors.Is(err, errGoesOn) {
 		return begun, nil
@@ -173,8 +187,8 @@ func (o *Orchestrator) approveWithProject(ctx context.Context, p *actionPerson, 
 
 // endPlanClone finishes the project or cleanup for a plan's clone and returns
 // what settles the plan once the clone job is no longer running.
-func (o *Orchestrator) endPlanClone(ctx context.Context, owner, thread, id string, in createProjectInput, work *folderWork, cause error) (func(), error) {
-	project, stopped, err := o.endNewProjectClone(ctx, owner, thread, id, in, work, cause)
+func (o *Orchestrator) endPlanClone(ctx context.Context, owner, thread, id string, in createProjectInput, runsIn string, work *folderWork, cause error) (func(), error) {
+	project, stopped, err := o.endNewProjectClone(ctx, owner, thread, id, in, runsIn, work, cause)
 	jobErr := err
 	if stopped {
 		jobErr = cause

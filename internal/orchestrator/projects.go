@@ -70,6 +70,10 @@ type ProjectInput struct {
 	// that must not exist yet, with a Git repository in it. A bare name goes
 	// in the projects root. When creating the project fails it goes again.
 	NewFolder bool `json:"new_folder"`
+	// RunsIn, for a new project only and required there, is where its tasks
+	// run: model.SandboxStateOn or model.SandboxStateHost. A move changes it
+	// later.
+	RunsIn string `json:"runs_in"`
 }
 
 // applyProjectRunner validates and applies a project's runner settings:
@@ -367,6 +371,10 @@ func projectIDFor(key string) string {
 }
 
 func (o *Orchestrator) createProject(ctx context.Context, in ProjectInput, by projectMaker) (*model.Project, error) {
+	// First of all, so that an answer without it names nothing else.
+	if _, err := checkRunsIn(in.RunsIn); err != nil {
+		return nil, err
+	}
 	p := model.Project{}
 	if by.key != "" {
 		p.ID = projectIDFor(by.key)
@@ -390,9 +398,6 @@ func (o *Orchestrator) createProject(ctx context.Context, in ProjectInput, by pr
 	p.PermissionMode, p.UnattendedPermissionMode = model.PermissionCLI, model.PermissionSandbox
 	if err := applyProjectPermissions(&p, in); err != nil {
 		return nil, err
-	}
-	if newProjectsInSandbox {
-		startInSandbox(&p)
 	}
 	p.ContainerImageSource = model.ContainerImageAuto
 	if err := applyProjectContainerImage(&p, in); err != nil {
@@ -433,6 +438,12 @@ func (o *Orchestrator) createProject(ctx context.Context, in ProjectInput, by pr
 		if other.Path == p.Path {
 			return nil, fmt.Errorf("%w: %s is already the working directory of %q", ErrInvalid, p.Path, other.Name)
 		}
+	}
+	if in.RunsIn, err = o.canRunIn(ctx, in.RunsIn, placeOf(&p), "the project was not created"); err != nil {
+		return nil, err
+	}
+	if in.RunsIn == model.SandboxStateOn {
+		startInSandbox(&p)
 	}
 	var made *folderWork
 	if in.NewFolder {
@@ -514,6 +525,9 @@ func (o *Orchestrator) storeProject(ctx context.Context, p model.Project, by pro
 func (o *Orchestrator) UpdateProject(ctx context.Context, id string, in ProjectInput) (*model.Project, error) {
 	if in.NewFolder {
 		return nil, fmt.Errorf("%w: new_folder is for creating a project", ErrInvalid)
+	}
+	if in.RunsIn != "" {
+		return nil, fmt.Errorf("%w: runs_in is for creating a project; an admin changes it with POST /api/projects/{id}/sandbox/move", ErrInvalid)
 	}
 	p, err := o.st.GetProject(ctx, id)
 	if err != nil {

@@ -330,7 +330,7 @@ func (o *Orchestrator) ProjectSandbox(ctx context.Context, id string) (*model.Sa
 		return model.SandboxSettings{Hosts: v.Hosts, CPUs: v.Limits.CPUs, Memory: v.Limits.MemoryMax, Network: v.Network}
 	}
 	return &model.SandboxView{
-		Enabled: p.Sandbox, State: p.SandboxState(), Exception: p.SandboxException, Settings: p.SandboxSettings, Maximum: sandboxMaximum(cfg),
+		Enabled: p.Sandbox, State: p.SandboxState(), Note: p.HostNote, Settings: p.SandboxSettings, Maximum: sandboxMaximum(cfg),
 		Server:    show(combineSandbox(cfg, model.SandboxSettings{}, nil)),
 		Effective: show(combineSandbox(cfg, p.SandboxSettings, nil)),
 	}, nil

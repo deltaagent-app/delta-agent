@@ -106,7 +106,7 @@ var draftPlanAction = agentAction{
 		"Give the project it goes in, or new_project to have the approval create that first. A conversation has one plan at a time that is not approved: change that with revise_plan.", maxPlanItems),
 	input: toolInput([]string{"parent", "items"}, map[string]any{
 		"project_id":  projectField,
-		"new_project": map[string]any{"type": "object", "description": "Instead of project_id: the project to create with the plan, as create_project takes it. Do not call create_project for it.", "properties": newProjectFields, "required": []string{"start"}, "additionalProperties": false},
+		"new_project": map[string]any{"type": "object", "description": "Instead of project_id: the project to create with the plan, as create_project takes it. The person chooses as they approve the plan whether its tasks run in the sandbox or on the host. Do not call create_project for it.", "properties": newProjectFields, "required": []string{"start"}, "additionalProperties": false},
 		"parent":      planParentField,
 		"items": map[string]any{"type": "array", "minItems": 1, "maxItems": maxPlanItems, "description": "The sub-issues in the order they should be done.",
 			"items": toolInput(planItemRequired, planItemFields(nil))},

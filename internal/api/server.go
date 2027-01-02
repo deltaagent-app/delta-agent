@@ -333,6 +333,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/projects/clone/jobs/{id}", s.handleGetCloneJob)
 	s.mux.HandleFunc("DELETE /api/projects/clone/jobs/{id}", s.handleCancelCloneJob)
 	s.mux.HandleFunc("POST /api/projects/sample", s.handleCreateSampleProject)
+	s.mux.HandleFunc("GET /api/projects/places", s.handleProjectPlaces)
 	s.mux.HandleFunc("GET /api/projects/insights", s.handleCrossProjectInsights)
 	s.mux.HandleFunc("GET /api/projects/{id}", s.handleGetProject)
 	s.mux.HandleFunc("PATCH /api/projects/{id}", s.handleUpdateProject)

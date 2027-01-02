@@ -37,7 +37,7 @@ func newTriggerEnvConfig(t *testing.T, token string, mutate func(*config.Config)
 	srv, _, _ := newPhase4Server(t, Options{Token: token}, mutate)
 	env := &triggerEnv{t: t, srv: srv, token: token}
 	var project model.Project
-	code, _, raw := env.call("POST", "/api/projects", map[string]any{"name": "P", "path": t.TempDir()})
+	code, _, raw := env.call("POST", "/api/projects", map[string]any{"runs_in": "host", "name": "P", "path": t.TempDir()})
 	if code != http.StatusCreated {
 		t.Fatalf("create project = %d %s", code, raw)
 	}

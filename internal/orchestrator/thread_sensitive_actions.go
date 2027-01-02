@@ -111,6 +111,9 @@ type AgentDecision struct {
 	// LeaveOut are the items they take off the list of a sensitive action, by id
 	// (sensitiveAction.leave).
 	LeaveOut []string
+	// RunsIn is where they have the project run that it creates: required for
+	// one that does, and for no other.
+	RunsIn string
 }
 
 // TypedValues are secret values a person typed on a card, by name. They go

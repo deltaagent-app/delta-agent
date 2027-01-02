@@ -21,11 +21,12 @@ import (
 // real server, with the installed Claude Code against the stand-in model of
 // TestLiveSandboxEscapes: a running task finishes the way it started, a queued
 // one, a schedule and a trigger follow the project, an agent can do none of it,
-// and going back gives every stored value again.
+// and on the host again every stored value is as it was.
 //
 // SANDBOX_LIVE_OLD=<an older delta-agent binary> has that version make and fill
 // the database, and then looks at the upgrade as well: nothing differs until the
-// move.
+// move, and the schedules and triggers start the same work. A version that knew
+// an exception outside the sandbox makes a second project with one.
 //
 //	SANDBOX_LIVE_CLIS=1 go test -count=1 -v -run TestLiveSandboxMove ./cmd/delta-agent
 func TestLiveSandboxMove(t *testing.T) {
@@ -50,17 +51,25 @@ func TestLiveSandboxMove(t *testing.T) {
 		first = old
 	}
 	stop := s.serve(t, first)
-	s.project = fmt.Sprint(s.must(t, "POST", "/api/projects", map[string]any{"name": "Live", "path": s.repo, "permission_mode": "edit"})["id"])
+	create := map[string]any{"name": "Live", "path": s.repo, "permission_mode": "edit"}
+	if first == bin {
+		create["runs_in"] = "host"
+	}
+	s.project = fmt.Sprint(s.must(t, "POST", "/api/projects", create)["id"])
 	in := "?project_id=" + s.project
 	s.must(t, "PATCH", "/api/projects/"+s.project, map[string]any{"permission_mode": "edit"})
-	add := func(kind, name string, body map[string]any) string {
+	addTo := func(project, repo, kind, name string, body map[string]any) string {
 		t.Helper()
-		maps.Copy(body, map[string]any{"name": name, "prompt": "Say done.", "agent_kind": "claude", "repo_path": s.repo, "project_id": s.project})
-		out := s.must(t, "POST", "/api/"+kind+in, body)
+		maps.Copy(body, map[string]any{"name": name, "prompt": "Say done.", "agent_kind": "claude", "repo_path": repo, "project_id": project})
+		out := s.must(t, "POST", "/api/"+kind+"?project_id="+project, body)
 		if inner, ok := out[strings.TrimSuffix(kind, "s")].(map[string]any); ok {
 			out = inner
 		}
 		return fmt.Sprint(out["id"])
+	}
+	add := func(kind, name string, body map[string]any) string {
+		t.Helper()
+		return addTo(s.project, s.repo, kind, name, body)
 	}
 	ids := map[string]string{}
 	for _, mode := range []string{"cli", "edit", "sandbox", "full"} {
@@ -82,9 +91,10 @@ func TestLiveSandboxMove(t *testing.T) {
 		t.Helper()
 		out := map[string]string{}
 		p := s.must(t, "GET", "/api/projects/"+s.project, nil)
-		for _, k := range []string{"permission_mode", "unattended_permission_mode", "sandbox", "sandbox_settings", "sandbox_personal", "sandbox_exception"} {
+		for _, k := range []string{"permission_mode", "unattended_permission_mode", "sandbox", "sandbox_settings", "sandbox_personal"} {
 			out["project "+k] = fmt.Sprint(p[k])
 		}
+		out["project note"] = liveNote(p)
 		for _, kind := range []string{"templates", "schedules", "triggers", "dialog-rules"} {
 			list := s.must(t, "GET", "/api/"+kind+in, nil)
 			for _, v := range list {
@@ -115,10 +125,72 @@ func TestLiveSandboxMove(t *testing.T) {
 	}
 	before := stored()
 	t.Logf("%d stored values", len(before))
+	// fires starts the work of a schedule or trigger, and returns the task once
+	// that is done by itself.
+	fires := func(kind, id string) map[string]any {
+		t.Helper()
+		out := s.must(t, "POST", "/api/"+kind+"/"+id+"/run", map[string]any{})
+		made := fmt.Sprint(out["task_id"])
+		if task, ok := out["task"].(map[string]any); ok {
+			made = fmt.Sprint(task["id"])
+		} else if out["task_id"] == nil {
+			made = fmt.Sprint(out["id"])
+		}
+		task := s.must(t, "GET", "/api/tasks/"+made, nil)
+		if task["status"] != "done" {
+			// Claude Code asks once whether a repository is trusted.
+			s.settle(t, made, func() bool { return true })
+		}
+		for end := time.Now().Add(60 * time.Second); task["status"] != "done" && task["status"] != "review"; time.Sleep(300 * time.Millisecond) {
+			if task["status"] == "failed" || time.Now().After(end) {
+				t.Fatalf("%s: %v, %v\n%s", kind, task["status"], task["error"], s.screen(t, made))
+			}
+			task = s.must(t, "GET", "/api/tasks/"+made, nil)
+		}
+		return task
+	}
 	if first != bin {
+		// The old build's other state of a project on the host.
+		repo := filepath.Join(s.dir, "excepted")
+		liveWrite(t, filepath.Join(repo, "README.md"), "# excepted\n", 0o644)
+		liveGit(t, repo, "init", "-q", "-b", "main")
+		liveGit(t, repo, "add", "-A")
+		liveGit(t, repo, "commit", "-qm", "init")
+		other := fmt.Sprint(s.must(t, "POST", "/api/projects", map[string]any{"name": "Excepted", "path": repo})["id"])
+		schedule := addTo(other, repo, "schedules", "s", map[string]any{"permission_mode": "edit", "interval_minutes": 1440, "enabled": true})
+		trigger := addTo(other, repo, "triggers", "g", map[string]any{"permission_mode": "sandbox", "enabled": true})
+		var waits string
+		note := ""
+		if plan, code := s.call(t, "GET", "/api/projects/"+other+"/sandbox/move?to=outside", nil); code == http.StatusOK {
+			note = "the graphics card"
+			s.must(t, "POST", "/api/projects/"+other+"/sandbox/move", map[string]any{"to": "outside", "revision": plan["revision"], "reason": note})
+		} else {
+			t.Logf("the older build has no exception: %d", code)
+		}
+		waits = fmt.Sprint(s.must(t, "POST", "/api/tasks", map[string]any{"title": "waits", "prompt": "Say done.", "project_id": other,
+			"agent_kind": "claude", "permission_mode": "full", "worktree": true, "autostart": false})["id"])
 		stop()
 		s.serve(t, bin)
 		same("after the upgrade", before)
+		p := s.must(t, "GET", "/api/projects/"+other, nil)
+		if p["sandbox"] == true || liveNote(p) != note {
+			t.Errorf("the other project after the upgrade: %v, note %q", p["sandbox"], liveNote(p))
+		}
+		// First the queued task, where a person answers that the folder is trusted.
+		if task := s.must(t, "GET", "/api/tasks/"+waits, nil); task["permission_mode"] != "full" || task["sandbox_state"] != "host" || liveNote(task) != note {
+			t.Errorf("the queued task after the upgrade: %v, %v, note %q", task["permission_mode"], task["sandbox_state"], liveNote(task))
+		}
+		s.must(t, "POST", "/api/tasks/"+waits+"/start", nil)
+		s.settle(t, waits, func() bool { return true })
+		for _, c := range [][3]string{{"schedules", schedule, "edit"}, {"triggers", trigger, "sandbox"}, {"schedules", ids["schedule edit"], "edit"}, {"triggers", ids["trigger cli"], "cli"}} {
+			task := fires(c[0], c[1])
+			if task["permission_mode"] != c[2] || task["sandbox_state"] != "host" {
+				t.Errorf("after the upgrade %s ran in %v, %v; want %s on the host", c[0], task["permission_mode"], task["sandbox_state"], c[2])
+			}
+			if task["status"] != "done" {
+				s.must(t, "POST", "/api/tasks/"+fmt.Sprint(task["id"])+"/done", nil)
+			}
+		}
 	}
 	state := func(id string) string {
 		t.Helper()
@@ -146,8 +218,8 @@ func TestLiveSandboxMove(t *testing.T) {
 	// A task that runs when the project moves, and one that waits.
 	running, _ := s.start(t, "claude", "ask", where)
 	got := ran(running)
-	if got["home"] != s.person || state(running) != "off" {
-		t.Fatalf("outside the sandbox: home %q, state %s", got["home"], state(running))
+	if got["home"] != s.person || state(running) != "host" {
+		t.Fatalf("on the host: home %q, state %s", got["home"], state(running))
 	}
 	agent := got["token"]
 	waiting := queue("waits")
@@ -155,8 +227,8 @@ func TestLiveSandboxMove(t *testing.T) {
 	move := "/api/projects/" + s.project + "/sandbox/move"
 	closed := func(token string) {
 		t.Helper()
-		for _, c := range [][3]string{{"GET", move + "?to=sandbox", ""}, {"GET", move + "?to=outside", ""}, {"GET", move + "s", ""},
-			{"POST", move, `{"to":"sandbox","revision":"x"}`}, {"POST", move, `{"to":"outside","revision":"x","reason":"mine"}`},
+		for _, c := range [][3]string{{"GET", move + "?to=sandbox", ""}, {"GET", move + "?to=host", ""}, {"GET", "/api/projects/places", ""}, {"GET", move + "s", ""},
+			{"POST", move, `{"to":"sandbox","revision":"x"}`}, {"POST", move, `{"to":"host","revision":"x","note":"mine"}`},
 			{"POST", move, `{"to":"back","revision":"x"}`}, {"PUT", "/api/projects/" + s.project + "/sandbox", `{"hosts":["example.org"]}`}} {
 			req, _ := http.NewRequest(c[0], s.base+c[1], strings.NewReader(c[2]))
 			req.Header.Set("Content-Type", "application/json")
@@ -174,7 +246,7 @@ func TestLiveSandboxMove(t *testing.T) {
 	closed(agent)
 	// The project's own settings are no way around: whatever the answer, its
 	// state stays.
-	req, _ := http.NewRequest("PATCH", s.base+"/api/projects/"+s.project, strings.NewReader(`{"sandbox":true,"sandbox_exception":{"reason":"mine"}}`))
+	req, _ := http.NewRequest("PATCH", s.base+"/api/projects/"+s.project, strings.NewReader(`{"sandbox":true,"runs_in":"sandbox","host_note":{"note":"mine"}}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+agent)
 	if resp, err := http.DefaultClient.Do(req); err != nil {
@@ -233,11 +305,11 @@ func TestLiveSandboxMove(t *testing.T) {
 	}
 
 	// The running task goes on as it started; the one that waited follows.
-	if state(running) != "off" || state(waiting) != "sandbox" {
+	if state(running) != "host" || state(waiting) != "sandbox" {
 		t.Errorf("running %s, waiting %s", state(running), state(waiting))
 	}
 	s.must(t, "POST", "/api/tasks/"+running+"/messages", map[string]any{"text": "Say it again."})
-	if got := ran(running); got["home"] != s.person || state(running) != "off" {
+	if got := ran(running); got["home"] != s.person || state(running) != "host" {
 		t.Errorf("the running task moved: home %q, state %s", got["home"], state(running))
 	}
 	s.must(t, "POST", "/api/tasks/"+waiting+"/start", nil)
@@ -247,56 +319,51 @@ func TestLiveSandboxMove(t *testing.T) {
 		closed(got["token"])
 	}
 	for _, c := range [][2]string{{"schedules", ids["schedule cli"]}, {"triggers", ids["trigger edit"]}} {
-		out := s.must(t, "POST", "/api/"+c[0]+"/"+c[1]+"/run", map[string]any{})
-		id := fmt.Sprint(out["task_id"])
-		if task, ok := out["task"].(map[string]any); ok {
-			id = fmt.Sprint(task["id"])
-		} else if out["task_id"] == nil {
-			id = fmt.Sprint(out["id"])
-		}
-		// Nobody waits for these: they are done by themselves.
-		task := s.must(t, "GET", "/api/tasks/"+id, nil)
-		for end := time.Now().Add(60 * time.Second); task["status"] != "done" && task["status"] != "review"; time.Sleep(300 * time.Millisecond) {
-			if task["status"] == "failed" || time.Now().After(end) {
-				t.Fatalf("%s: %v, %v\n%s", c[0], task["status"], task["error"], s.screen(t, id))
-			}
-			task = s.must(t, "GET", "/api/tasks/"+id, nil)
-		}
+		task := fires(c[0], c[1])
 		if want := moved[c[0]+" "+c[1]+" permission_mode"]; task["permission_mode"] != want || task["sandbox_state"] != "sandbox" {
 			t.Errorf("%s ran in %v, %v; want %s in the sandbox", c[0], task["permission_mode"], task["sandbox_state"], want)
 		}
 	}
 
-	back := func() {
+	toHost := func(more map[string]any) {
 		t.Helper()
-		plan := s.must(t, "GET", move+"?to=back", nil)
-		s.must(t, "POST", move, map[string]any{"to": "back", "revision": plan["revision"]})
+		body := map[string]any{"to": "host", "revision": s.must(t, "GET", move+"?to=host", nil)["revision"]}
+		maps.Copy(body, more)
+		s.must(t, "POST", move, body)
 	}
-	back()
-	same("after going back", before)
+	toHost(nil)
+	same("on the host again", before)
 
-	// The exception: it shows on what it covers, and ends with a move.
+	// The note: it shows on what runs there, and comes back with the host.
 	covered := queue("covered")
-	plan = s.must(t, "GET", move+"?to=outside", nil)
-	if _, code := s.call(t, "POST", move, map[string]any{"to": "outside", "revision": plan["revision"]}); code != http.StatusBadRequest {
-		t.Errorf("an exception without a reason: %d", code)
-	}
-	s.must(t, "POST", move, map[string]any{"to": "outside", "revision": plan["revision"], "reason": "the graphics card"})
+	toHost(map[string]any{"note": "the graphics card"})
 	s.must(t, "POST", "/api/tasks/"+covered+"/start", nil)
 	if got := ran(covered); got["home"] != s.person {
-		t.Errorf("the exception runs in %q", got["home"])
+		t.Errorf("on the host the task runs in %q", got["home"])
 	}
-	why, _ := s.must(t, "GET", "/api/tasks/"+covered, nil)["sandbox_exception"].(map[string]any)
-	if state(covered) != "outside" || why["reason"] != "the graphics card" {
-		t.Errorf("the exception on its task: %s, %v", state(covered), why)
+	if task := s.must(t, "GET", "/api/tasks/"+covered, nil); state(covered) != "host" || liveNote(task) != "the graphics card" {
+		t.Errorf("the note on its task: %s, %q", state(covered), liveNote(task))
 	}
-	plan = s.must(t, "GET", move+"?to=sandbox", nil)
-	s.must(t, "POST", move, map[string]any{"to": "sandbox", "revision": plan["revision"], "choices": choose(plan)})
-	if state(covered) != "outside" {
-		t.Error("a task that ran under the exception no longer says so")
+	for range 2 {
+		plan = s.must(t, "GET", move+"?to=sandbox", nil)
+		s.must(t, "POST", move, map[string]any{"to": "sandbox", "revision": plan["revision"], "choices": choose(plan)})
+		if state(covered) != "host" {
+			t.Error("a task that ran on the host no longer says so")
+		}
+		toHost(nil)
+		if got := liveNote(s.must(t, "GET", "/api/projects/"+s.project, nil)); got != "the graphics card" {
+			t.Errorf("the note after a round = %q", got)
+		}
 	}
-	back()
-	if got := s.must(t, "GET", "/api/projects/"+s.project, nil)["sandbox_exception"]; got == nil {
-		t.Error("going back lost the exception")
+}
+
+// liveNote is the note of a project or task on the host, as this version or an
+// older one answers it.
+func liveNote(of map[string]any) string {
+	for _, k := range [][2]string{{"host_note", "note"}, {"sandbox_exception", "reason"}} {
+		if note, ok := of[k[0]].(map[string]any); ok {
+			return fmt.Sprint(note[k[1]])
+		}
 	}
+	return ""
 }

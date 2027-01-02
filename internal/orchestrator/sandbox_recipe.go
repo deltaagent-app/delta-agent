@@ -248,10 +248,10 @@ func (o *Orchestrator) SandboxReadsOnly(ctx context.Context, taskID string) (boo
 	return run.Sandbox != nil && run.Sandbox.ReadsAPI(), nil
 }
 
-// runSandbox is the recipe run starts with, or the exception that leaves it
-// outside the sandbox; both nil in a project that has not moved. It is an error
-// when the recipe cannot be made or carried out here.
-func (o *Orchestrator) runSandbox(ctx context.Context, task model.Task, run model.Run) (*model.SandboxRecipe, *model.SandboxException, error) {
+// runSandbox is the recipe run starts with, nil on the host, or the note of a
+// project there. It is an error when the recipe cannot be made or carried out
+// here: a run never goes to the host instead.
+func (o *Orchestrator) runSandbox(ctx context.Context, task model.Task, run model.Run) (*model.SandboxRecipe, *model.HostNote, error) {
 	// Read once: the project can move while a task starts.
 	var project *model.Project
 	if task.ProjectID != "" && o.st != nil {
@@ -271,7 +271,7 @@ func (o *Orchestrator) runSandbox(ctx context.Context, task model.Task, run mode
 		if project == nil {
 			return nil, nil, nil
 		}
-		return nil, project.SandboxException, nil
+		return nil, project.HostNote, nil
 	}
 	r, err := o.projectRecipe(ctx, project, task, run)
 	return r, nil, err

@@ -547,18 +547,18 @@ func scanProject(sc rowScanner) (*model.Project, error) {
 		protected string
 		since     int64
 		sandbox   string
-		exception string
+		note      string
 	)
 	if err := sc.Scan(&p.ID, &p.Name, &p.Path, &p.Description, &archived,
 		&cleanup, &createdAt, &updatedAt, &p.PermissionMode, &p.UnattendedPermissionMode, &mods,
 		&p.ContainerImageSource, &p.ContainerImage, &p.RunnerID, &p.RunnerPath, &pool, &protected,
 		&p.CloseMergedTasks, &since, &p.Sandbox, &sandbox, &p.SandboxPersonal,
-		&exception); err != nil {
+		&note); err != nil {
 		return nil, err
 	}
 	p.Modules = decodeProjectModules(mods)
 	p.SandboxSettings = decodeSandboxSettings(sandbox)
-	p.SandboxException = decodeSandboxException(exception)
+	p.HostNote = decodeHostNote(note)
 	p.ProtectedBranches = decodeProtectedBranches(protected)
 	if p.CloseMergedTasks && since > 0 {
 		at := fromMillis(since)

@@ -25,7 +25,7 @@ func TestSwitchProjectBranchWaitsForActiveTasks(t *testing.T) {
 		c.Git.WorktreeRoot = root
 	})
 	ctx := context.Background()
-	project, err := o.CreateProject(ctx, ProjectInput{Name: strp("Shop"), Path: strp(repo)})
+	project, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("Shop"), Path: strp(repo)})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -100,7 +100,7 @@ func TestSwitchProjectBranchWaitsForActiveTasks(t *testing.T) {
 func TestProjectCheckoutOutsideGit(t *testing.T) {
 	o, _, _ := newPhase3Test(t, nil)
 	ctx := context.Background()
-	project, err := o.CreateProject(ctx, ProjectInput{Name: strp("Loose"), Path: strp(t.TempDir())})
+	project, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("Loose"), Path: strp(t.TempDir())})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestSharedStartWaitsForBranchSwitch(t *testing.T) {
 		c.Git.WorktreeRoot = root
 	})
 	ctx := context.Background()
-	project, err := o.CreateProject(ctx, ProjectInput{Name: strp("Shop"), Path: strp(repo)})
+	project, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("Shop"), Path: strp(repo)})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}

@@ -509,9 +509,8 @@ type Run struct {
 	// Sandbox is the recipe the run started with, in a project that has the
 	// switch on (Project.Sandbox). Nil on every other run.
 	Sandbox *SandboxRecipe `json:"sandbox,omitempty"`
-	// SandboxException is the project's exception the run started under, and
-	// so outside the sandbox.
-	SandboxException *SandboxException `json:"sandbox_exception,omitempty"`
+	// HostNote is the note of a project on the host that the run started under.
+	HostNote *HostNote `json:"host_note,omitempty"`
 }
 
 // Where an agent CLI's version falls in the range Delta Agent was tested with
@@ -708,10 +707,10 @@ type TaskView struct {
 	// response only.
 	SandboxQuestions []SandboxQuestion `json:"sandbox_questions,omitempty"`
 	// SandboxState is where the task works: its latest run's, or the project's
-	// for one that waits to start. SandboxException says why it is outside the
-	// sandbox.
-	SandboxState     string            `json:"sandbox_state,omitempty"`
-	SandboxException *SandboxException `json:"sandbox_exception,omitempty"`
+	// for one that waits to start; the host without a project. HostNote is what
+	// an admin wrote about working there.
+	SandboxState string    `json:"sandbox_state,omitempty"`
+	HostNote     *HostNote `json:"host_note,omitempty"`
 	// KeptCommits says that commits of the agent may be kept apart from the
 	// task's branch: GET /api/tasks/{id}/kept-commits has those that still
 	// are. Detail response only.
@@ -2269,8 +2268,9 @@ type Project struct {
 	CloseMergedTasks bool       `json:"close_merged_tasks"`
 	CloseMergedSince *time.Time `json:"close_merged_since,omitempty"`
 	// Sandbox starts every new run of the project from a sandbox recipe
-	// (SandboxRecipe). Off unless an admin switches it on, by a route of its
-	// own: neither the project's other settings nor an agent change it.
+	// (SandboxRecipe); without it they run on the host. Whoever creates the
+	// project chooses, and an admin changes it by a route of its own
+	// (SandboxPlan): neither the project's other settings nor an agent do.
 	Sandbox bool `json:"sandbox"`
 	// SandboxSettings are the project's own hosts and limits in those
 	// recipes, set by the same route.
@@ -2279,9 +2279,9 @@ type Project struct {
 	// the instructions and skills of the person Delta Agent runs as. Only an
 	// admin switches it, by a route of its own.
 	SandboxPersonal bool `json:"sandbox_personal"`
-	// SandboxException is set when an admin has the project run outside the
-	// sandbox, with why. Only a move writes it (SandboxPlan).
-	SandboxException *SandboxException `json:"sandbox_exception,omitempty"`
+	// HostNote is what an admin wrote about the project running on the host,
+	// nil for nothing. Only a move writes it (SandboxPlan).
+	HostNote *HostNote `json:"host_note,omitempty"`
 	// Git reports that the folder is a git checkout with a commit, so a new
 	// task there runs in its own worktree by default. API responses fill it
 	// from the folder each time (absent means no); it is never stored.

@@ -28566,6 +28566,14 @@
     "defaultMessage": "agents run as another user ([agent_user] name), and bubblewrap cannot start as that user",
     "description": "Settings › Health: a check's finding. [agent_user] name is a setting: keep it. bubblewrap is a program."
   },
+  "server.health.security.projectSandbox.agentUser.unused": {
+    "defaultMessage": "[agent_user] is for projects on the host and keeps working there. For a project in the sandbox, [container] is its alternative.",
+    "description": "Settings › Health: what it means that agents run as their own user, while no project uses the sandbox. [agent_user] and [container] are config.toml sections: keep them."
+  },
+  "server.health.security.projectSandbox.agentUser.used": {
+    "defaultMessage": "{count, plural, one {# project runs tasks in the sandbox. They fail} other {# projects run tasks in the sandbox. They fail}} at start; they never run on the host instead. [agent_user] is for projects on the host; for the sandbox, [container] is its alternative.",
+    "description": "Settings › Health: what it means that agents run as their own user, while projects use the sandbox. [agent_user] and [container] are config.toml sections: keep them."
+  },
   "server.health.security.projectSandbox.apparmor": {
     "defaultMessage": "AppArmor does not let bubblewrap make user namespaces",
     "description": "Settings › Health: a check's finding. AppArmor and bubblewrap are programs; user namespaces are a Linux kernel feature."
@@ -28579,7 +28587,7 @@
     "description": "Settings › Health: a check's finding; what the program said is shown beside it. bubblewrap is a program."
   },
   "server.health.security.projectSandbox.fix.agentUser": {
-    "defaultMessage": "Take [agent_user] name out of the configuration, or turn on [container]",
+    "defaultMessage": "Turn on [container], take [agent_user] name out of the configuration, or run this work on the host: agents keep their own user there",
     "description": "Settings › Health: a fix. [agent_user] name and [container] are settings: keep them."
   },
   "server.health.security.projectSandbox.fix.apparmor": {
@@ -28635,7 +28643,7 @@
     "description": "Settings › Health: a check's finding. [container] is a config.toml section: keep it."
   },
   "server.health.security.projectSandbox.stops": {
-    "defaultMessage": "{count, plural, =0 {No project uses the sandbox now. Tasks of a project that switches it on would fail} one {# project runs tasks in the sandbox. They fail} other {# projects run tasks in the sandbox. They fail}} at start; they never run outside it.",
+    "defaultMessage": "{count, plural, =0 {No project runs in the sandbox now. Tasks of one that does would fail} one {# project runs tasks in the sandbox. They fail} other {# projects run tasks in the sandbox. They fail}} at start; they never run on the host instead.",
     "description": "Settings › Health: what it means that the sandbox does not work where it needs containers."
   },
   "server.health.security.projectSandbox.title": {
@@ -28643,11 +28651,11 @@
     "description": "Settings › Health: the title of the check that the sandbox a project can run its tasks in works on this machine."
   },
   "server.health.security.projectSandbox.unused": {
-    "defaultMessage": "No project uses the sandbox now. Without containers Delta Agent starts it with bubblewrap, so tasks of a project that switches it on would fail at start.",
+    "defaultMessage": "No project runs in the sandbox now. Without containers Delta Agent starts it with bubblewrap, so tasks of one that does would fail at start. Projects on the host need none of this.",
     "description": "Settings › Health: what it means that the sandbox does not work while no project uses it. bubblewrap is a program."
   },
   "server.health.security.projectSandbox.used": {
-    "defaultMessage": "{count, plural, one {# project runs} other {# projects run}} tasks in the sandbox. Without containers Delta Agent starts it with bubblewrap, so those tasks fail at start; they never run outside it.",
+    "defaultMessage": "{count, plural, one {# project runs} other {# projects run}} tasks in the sandbox. Without containers Delta Agent starts it with bubblewrap, so those tasks fail at start; they never run on the host instead.",
     "description": "Settings › Health: what it means that the sandbox does not work while projects use it. bubblewrap is a program."
   },
   "server.health.security.remote.acmePending": {
@@ -29419,32 +29427,32 @@
     "description": "The dashboard and Settings › Runtime: the herdr that answers is too old. herdr is a program: keep its name. {version} and {min} are versions; {have} and {want} are protocol numbers."
   },
   "server.sandboxMove.blocked": {
-    "defaultMessage": "No task of this project would start, so it cannot move until this is solved.",
-    "description": "The preview of moving a project into the sandbox: what a finding that stops the move means."
+    "defaultMessage": "No task would start in the sandbox until this is solved.",
+    "description": "The choice between sandbox and host for a project: what a finding that rules the sandbox out means."
   },
   "server.sandboxMove.containers.fix": {
     "defaultMessage": "Turn on [container] in config.toml",
-    "description": "The preview of moving a project into the sandbox: a fix. [container] and config.toml are a setting and a file: keep them."
+    "description": "The choice between sandbox and host for a project: a fix. [container] and config.toml are a setting and a file: keep them."
   },
   "server.sandboxMove.direct": {
     "defaultMessage": "this project gives its tasks a direct network, which only a sandbox in containers has",
-    "description": "The preview of moving a project into the sandbox: a finding, in lower case like those in Settings › Health."
+    "description": "The choice between sandbox and host for a project: a finding, in lower case like those in Settings › Health."
   },
   "server.sandboxMove.direct.fix": {
     "defaultMessage": "Set the project's network to “Through Delta Agent”, or turn on [container]",
-    "description": "The preview of moving a project into the sandbox: a fix. “Through Delta Agent” is the option’s label in the project's sandbox settings; [container] is a config.toml section: keep it."
+    "description": "The choice between sandbox and host for a project: a fix. “Through Delta Agent” is the option’s label in the project's sandbox settings; [container] is a config.toml section: keep it."
   },
   "server.sandboxMove.engineOk": {
     "defaultMessage": "{engine} can start a project's sandbox here",
-    "description": "The preview of moving a project into the sandbox: a finding, in lower case like those in Settings › Health. {engine} is Docker or Podman's program name."
+    "description": "The choice between sandbox and host for a project: a finding, in lower case like those in Settings › Health. {engine} is Docker or Podman's program name."
   },
   "server.sandboxMove.runner": {
-    "defaultMessage": "this project runs on a remote runner, where the sandbox needs containers",
-    "description": "The preview of moving a project into the sandbox: a finding, in lower case like those in Settings › Health."
+    "defaultMessage": "on a remote runner the sandbox needs containers, and [container] is off",
+    "description": "The choice between sandbox and host for a project: a finding, in lower case like those in Settings › Health."
   },
   "server.sandboxMove.runnerUnknown": {
-    "defaultMessage": "this project runs on remote runners, so whether the sandbox starts shows only when a task does",
-    "description": "The preview of moving a project into the sandbox: a finding, in lower case like those in Settings › Health."
+    "defaultMessage": "no runner could say now whether the sandbox starts there; if it cannot, a task fails at its start and never runs on the host instead",
+    "description": "The choice between sandbox and host for a project: a finding, in lower case like those in Settings › Health."
   },
   "server.secrets.key.authOff": {
     "defaultMessage": "Sign-in is off, so the key is stored as it is: an agent can read it and open every value. Turning sign-in on under Settings › Access locks it.",

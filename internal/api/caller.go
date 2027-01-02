@@ -454,6 +454,8 @@ var humanGateRoutes = []struct{ method, pattern string }{
 	{"", "/api/projects/clone/**"},
 	// A sample project is a project too, written into the data directory.
 	{http.MethodPost, "/api/projects/sample"},
+	// What a person should know before they choose sandbox or host for one.
+	{http.MethodGet, "/api/projects/places"},
 	{http.MethodPatch, "/api/projects/*"},
 	{http.MethodPut, "/api/projects/*/cost-policy"},
 	// What holds the project's agents is not theirs to loosen.

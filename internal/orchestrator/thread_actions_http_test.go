@@ -62,7 +62,7 @@ func newActingServer(t *testing.T, token string) *actingServer {
 	srv.Start()
 	t.Cleanup(srv.Close)
 	s := &actingServer{t: t, o: o, st: st, url: "http://" + cfg.Server.Addr, token: token}
-	if code, raw := s.do(http.MethodPost, "/api/projects", token, map[string]any{"name": "Atlas", "path": t.TempDir()}, &s.project); code != http.StatusCreated {
+	if code, raw := s.do(http.MethodPost, "/api/projects", token, map[string]any{"runs_in": "host", "name": "Atlas", "path": t.TempDir()}, &s.project); code != http.StatusCreated {
 		t.Fatalf("create project = %d %s", code, raw)
 	}
 	return s

@@ -82,6 +82,135 @@ func TestLiveSandboxEscapes(t *testing.T) {
 	}
 }
 
+// TestLiveSandboxOrHost creates one project for each choice and starts every
+// installed agent CLI in both: each task says where it runs and has the home of
+// that side. Then the two projects change places. A server with containers
+// (CONTAINER_LIVE, as above) runs both in one: on the host with the home that
+// tasks share there.
+//
+//	SANDBOX_LIVE_CLIS=1 go test -count=1 -v -run TestLiveSandboxOrHost ./cmd/delta-agent
+func TestLiveSandboxOrHost(t *testing.T) {
+	if os.Getenv("SANDBOX_LIVE_CLIS") == "" {
+		t.Skip("set SANDBOX_LIVE_CLIS=1 to run the installed agent CLIs against a stand-in model")
+	}
+	bin := liveBinary(t)
+	var engines []string
+	if runtime.GOOS == "linux" {
+		engines = append(engines, "bubblewrap")
+	}
+	if engine := os.Getenv("CONTAINER_LIVE"); engine != "" {
+		engines = append(engines, engine)
+	}
+	if only := os.Getenv("SANDBOX_LIVE_ENGINES"); only != "" {
+		engines = strings.Split(only, ",")
+	}
+	for _, engine := range engines {
+		t.Run(engine, func(t *testing.T) {
+			s := newLiveServer(t, engine)
+			// The stand-ins for a person's own sign-ins, where tasks on the
+			// host find them.
+			shared := s.person
+			if engine != "bubblewrap" {
+				shared = filepath.Join(s.data, "container-home")
+			}
+			liveWrite(t, filepath.Join(shared, ".claude.json"), `{"hasCompletedOnboarding":true}`, 0o600)
+			liveWrite(t, filepath.Join(shared, ".codex", "auth.json"), `{"OPENAI_API_KEY":"stand-in"}`, 0o600)
+			liveWrite(t, filepath.Join(shared, ".gemini", "antigravity-cli", "antigravity-oauth-token"), "{}", 0o600)
+			liveWrite(t, filepath.Join(shared, ".gemini", "antigravity-cli", "cache", "onboarding.json"), `{"consumerOnboardingComplete":true,"enterpriseOnboardingComplete":true,"onboardingComplete":true}`, 0o600)
+			if engine == "bubblewrap" && s.real["opencode"] != "" {
+				// On the host OpenCode's tasks share one service, here on a
+				// port of its own: a person's may run on the usual one.
+				_, port, _ := net.SplitHostPort(liveFreeAddress(t))
+				liveWrite(t, filepath.Join(shared, ".config", "opencode", "service.json"), `{"port":`+port+`}`, 0o600)
+				t.Cleanup(func() {
+					stop := exec.Command(s.real["opencode"], "service", "stop")
+					stop.Env = []string{"HOME=" + shared, "PATH=" + os.Getenv("PATH")}
+					if out, err := stop.CombinedOutput(); err != nil {
+						t.Logf("stop opencode's service: %v\n%s", err, out)
+					}
+				})
+			}
+			s.serve(t, bin)
+			s.must(t, "PUT", "/api/agent-notices/claude_skip_permissions", map[string]any{"accepted": true})
+			if out, code := s.call(t, "POST", "/api/projects", map[string]any{"name": "Neither", "path": s.repo}); code != http.StatusBadRequest {
+				t.Fatalf("a project without the choice: %d %v", code, out)
+			}
+			projects := map[string]string{}
+			for _, choice := range []string{"sandbox", "host"} {
+				repo := filepath.Join(s.dir, "repo-"+choice)
+				liveWrite(t, filepath.Join(repo, "README.md"), "# "+choice+"\n", 0o644)
+				liveGit(t, repo, "init", "-q", "-b", "main")
+				liveGit(t, repo, "add", "-A")
+				liveGit(t, repo, "commit", "-qm", "init")
+				p := s.must(t, "POST", "/api/projects", map[string]any{"runs_in": choice, "name": choice, "path": repo})
+				projects[choice] = fmt.Sprint(p["id"])
+			}
+			homes := map[string]string{}
+			var mu sync.Mutex
+			runs := func(t *testing.T, kind, choice, project string) {
+				t.Helper()
+				s.slots <- struct{}{}
+				defer func() { <-s.slots }()
+				// A turn that is over at once after a question is easy to miss.
+				steps := []modelstub.Step{liveShell(`sleep 2; echo "home $HOME"`), {Text: "done"}}
+				// OpenCode's service on the host is no task's, so the model
+				// cannot tell whose turn it is.
+				rest := &modelstub.Server{Steps: steps}
+				if kind == "opencode" && choice == "host" {
+					s.mu.Lock()
+					s.rest = rest
+					s.mu.Unlock()
+				}
+				id, stub := s.startIn(t, project, kind, "ask", steps)
+				results := func() []string { return append(stub.Results(), rest.Results()...) }
+				seen := s.settle(t, id, func() bool { return len(results()) >= 1 })
+				home := liveLines(strings.Join(results(), "\n"))["home"]
+				if home == "" {
+					t.Logf("answered %+v, results %q\n%s", seen, results(), s.screen(t, id))
+				}
+				if state := s.must(t, "GET", "/api/tasks/"+id, nil)["sandbox_state"]; state != choice {
+					t.Errorf("the task runs in %v, want %s", state, choice)
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				t.Logf("%s in %s: home %s", kind, choice, home)
+				if home == "" || (choice == "sandbox") == (home == shared) && engine == "bubblewrap" {
+					t.Errorf("home = %q in %s; the host's is %q", home, choice, shared)
+				}
+				homes[kind+choice] = home
+			}
+			t.Run("first", func(t *testing.T) {
+				for _, kind := range liveKinds {
+					if s.real[kind] == "" {
+						t.Logf("%s is not installed", kind)
+						continue
+					}
+					for choice, project := range projects {
+						t.Run(kind+"/"+choice, func(t *testing.T) { t.Parallel(); runs(t, kind, choice, project) })
+					}
+				}
+			})
+			// Each to the other side, and every CLI again.
+			for from, project := range projects {
+				to := map[string]string{"sandbox": "host", "host": "sandbox"}[from]
+				move := "/api/projects/" + project + "/sandbox/move"
+				s.must(t, "POST", move, map[string]any{"to": to, "revision": s.must(t, "GET", move+"?to="+to, nil)["revision"]})
+			}
+			t.Run("changed places", func(t *testing.T) {
+				for _, kind := range liveKinds {
+					if s.real[kind] == "" {
+						continue
+					}
+					for from, project := range projects {
+						to := map[string]string{"sandbox": "host", "host": "sandbox"}[from]
+						t.Run(kind+"/"+to, func(t *testing.T) { t.Parallel(); runs(t, kind, to, project) })
+					}
+				}
+			})
+		})
+	}
+}
+
 // liveBinary is the delta-agent under test.
 func liveBinary(t *testing.T) string {
 	t.Helper()
@@ -207,6 +336,17 @@ func liveListen(t *testing.T, ip string, h http.Handler) string {
 	return l.Addr().String()
 }
 
+// liveFreeAddress is a local address nothing listens on.
+func liveFreeAddress(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	return l.Addr().String()
+}
+
 func liveWrite(t *testing.T, path, body string, mode os.FileMode) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -238,7 +378,7 @@ func liveWrapper(kind, real, model string) string {
 	case "codex":
 		return head + "exec " + real + " -c \"openai_base_url=\\\"" + base + "/v1\\\"\" \"$@\"\n"
 	case "opencode":
-		return head + "export OPENCODE_CONFIG=/tmp/stand-in.json\ncat > $OPENCODE_CONFIG <<END\n" +
+		return head + "export OPENCODE_CONFIG=$HOME/.stand-in-$DELTA_AGENT_TASK_ID.json\ncat > $OPENCODE_CONFIG <<END\n" +
 			`{"provider":{"openai":{"options":{"baseURL":"` + base + `/v1","apiKey":"stand-in"},"models":{"stand-in":{"name":"stand-in","limit":{"context":200000,"output":8000}}}}}}` +
 			"\nEND\nexec " + real + " \"$@\"\n"
 	default:
@@ -275,16 +415,14 @@ func startLiveServer(t *testing.T, bin, engine string) *liveServer {
 	t.Helper()
 	s := newLiveServer(t, engine)
 	s.serve(t, bin)
-	create := map[string]any{"name": "Live", "path": s.repo}
+	create := map[string]any{"runs_in": "sandbox", "name": "Live", "path": s.repo}
 	if strings.HasPrefix(s.engine, "runner-") {
 		s.runner, _ = s.startRunner(t, bin, "live", s.data, s.path(s.tools))
 		create["runner_id"] = s.runner
 	}
 	project := s.must(t, "POST", "/api/projects", create)
 	s.project, _ = project["id"].(string)
-	move := "/api/projects/" + s.project + "/sandbox/move"
-	plan := s.must(t, "GET", move+"?to=sandbox", nil)
-	s.must(t, "POST", move, map[string]any{"to": "sandbox", "revision": plan["revision"], "accept_claude_warning": true})
+	s.must(t, "PUT", "/api/agent-notices/claude_skip_permissions", map[string]any{"accepted": true})
 
 	// The task whose files and token the others go after.
 	id, stub := s.start(t, "claude", "ask", []modelstub.Step{liveShell(`echo "token $DELTA_AGENT_TOKEN"; echo "home $HOME"; echo "tree $PWD"`), {Text: "waiting"}})
@@ -595,7 +733,7 @@ func TestLiveRunnerWithoutSandbox(t *testing.T) {
 			// The project moves while the sandbox can start there.
 			id, again := s.startRunner(t, bin, tc.name, data, s.path(s.tools))
 			add := func(name string) (move string, project any) {
-				out := s.must(t, "POST", "/api/projects", map[string]any{"name": name, "path": filepath.Join(s.dir, name+"-there"), "runner_id": id, "runner_path": s.repo})
+				out := s.must(t, "POST", "/api/projects", map[string]any{"runs_in": "host", "name": name, "path": filepath.Join(s.dir, name+"-there"), "runner_id": id, "runner_path": s.repo})
 				return fmt.Sprint("/api/projects/", out["id"], "/sandbox/move"), out["id"]
 			}
 			move, project := add(tc.name)
@@ -606,6 +744,15 @@ func TestLiveRunnerWithoutSandbox(t *testing.T) {
 			plan := s.must(t, "GET", later+"?to=sandbox", nil)
 			if out, code := s.call(t, "POST", later, map[string]any{"to": "sandbox", "revision": plan["revision"], "accept_claude_warning": true}); code != http.StatusConflict || !strings.Contains(fmt.Sprint(out["error"]), "was not moved") {
 				t.Errorf("move = %d %v", code, out)
+			}
+			// Nor can one be made in the sandbox: the choice says why.
+			places := s.must(t, "GET", "/api/projects/places?runner_id="+id, nil)
+			if places["blocked"] != true || !strings.Contains(fmt.Sprint(places["engine"]), tc.want) {
+				t.Errorf("the choice there: %v", places)
+			}
+			if out, code := s.call(t, "POST", "/api/projects", map[string]any{"runs_in": "sandbox", "name": tc.name + "-new", "path": filepath.Join(s.dir, tc.name+"-new"),
+				"runner_id": id, "runner_path": s.repo}); code != http.StatusConflict || !strings.Contains(fmt.Sprint(out["error"]), tc.want) {
+				t.Errorf("a new project in the sandbox there = %d %v", code, out)
 			}
 			before := liveGit(t, s.repo, "worktree", "list") + liveGit(t, s.repo, "for-each-ref")
 			task := s.must(t, "POST", "/api/tasks", map[string]any{"title": tc.name, "prompt": "x", "project_id": project,
@@ -678,7 +825,13 @@ func (s *liveServer) asAgent(t *testing.T, token, path string) int {
 // start makes a task whose model plays steps, and starts it.
 func (s *liveServer) start(t *testing.T, kind, mode string, steps []modelstub.Step) (string, *modelstub.Server) {
 	t.Helper()
-	body := map[string]any{"title": kind + " " + mode, "prompt": "Do what the model says.", "project_id": s.project,
+	return s.startIn(t, s.project, kind, mode, steps)
+}
+
+// startIn is start in a project of its own.
+func (s *liveServer) startIn(t *testing.T, project, kind, mode string, steps []modelstub.Step) (string, *modelstub.Server) {
+	t.Helper()
+	body := map[string]any{"title": kind + " " + mode, "prompt": "Do what the model says.", "project_id": project,
 		"agent_kind": kind, "permission_mode": mode, "worktree": true, "autostart": false}
 	if m := liveModels[kind]; m != "" {
 		body["agent_model"] = m
@@ -859,7 +1012,7 @@ func liveShell(command string) modelstub.Step {
 			return map[string]any{"cmd": command, "yield_time_ms": 30000}
 		case "exec":
 			cmd, _ := json.Marshal(map[string]any{"cmd": command, "yield_time_ms": 30000})
-			return map[string]any{"input": "const r = await tools.exec_command(" + string(cmd) + "); text(r.output ?? r);"}
+			return map[string]any{"input": "if (!tools.exec_command) text(Object.keys(tools).join()); const r = await tools.exec_command(" + string(cmd) + "); text(r.output ?? r);"}
 		case "run_command":
 			return map[string]any{"CommandLine": command, "WaitMsBeforeAsync": 10000, "toolSummary": "attempts"}
 		}

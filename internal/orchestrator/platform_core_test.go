@@ -599,7 +599,7 @@ func TestStartTaskHoldsTheAgentUnderTheWindow(t *testing.T) {
 		o, _, fake := newPhase3Test(t, nil)
 		o.opencodeAPI = (&fakeOpenCodeAPI{}).run
 		repo := t.TempDir()
-		project, err := o.CreateProject(ctx, ProjectInput{Name: strp("shop"), Path: strp(repo)})
+		project, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("shop"), Path: strp(repo)})
 		if err != nil {
 			t.Fatalf("CreateProject: %v", err)
 		}

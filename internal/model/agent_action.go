@@ -178,8 +178,8 @@ const (
 	// ApprovalTaskOutput: the turn rests on what the agent of a task wrote,
 	// or may do so, and that can repeat what the task read anywhere.
 	ApprovalTaskOutput = "task_output"
-	// ApprovalNewProject: it creates a project, which only AutonomyAutopilot
-	// does without asking.
+	// ApprovalNewProject: it creates a project, and a person chooses whether
+	// that runs in the sandbox or on the host. No level does without a card.
 	ApprovalNewProject = "new_project"
 	// ApprovalSetting: it changes a project's settings or a spend limit,
 	// which no level or setting does without a card.

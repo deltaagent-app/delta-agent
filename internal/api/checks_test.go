@@ -11,7 +11,7 @@ import (
 
 func TestCheckEndpoints(t *testing.T) {
 	srv, orch := testServer(t)
-	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{
+	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{RunsIn: "host",
 		Name: strPtr("Atlas"), Path: strPtr(t.TempDir()),
 	})
 	if err != nil {

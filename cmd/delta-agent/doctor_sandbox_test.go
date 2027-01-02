@@ -65,7 +65,23 @@ func TestProjectSandboxCheckOffLinux(t *testing.T) {
 	hostOS = "darwin"
 	for used, status := range map[int]health.Status{0: health.Info, 1: health.Fail} {
 		c := projectSandboxCheck(context.Background(), config.Config{}, used)
-		if c.Status != status || c.Fix == nil || !strings.Contains(c.Fix.Text, "Docker Desktop or Podman") || !strings.Contains(c.Explain, "never run outside") {
+		if c.Status != status || c.Fix == nil || !strings.Contains(c.Fix.Text, "Docker Desktop or Podman") || !strings.Contains(c.Explain, "never run on the host") {
+			t.Errorf("%d projects: %+v", used, c)
+		}
+	}
+}
+
+// Agents with their own user stay that way on the host; for the sandbox doctor
+// names containers, which go with neither.
+func TestProjectSandboxCheckWithAnAgentUser(t *testing.T) {
+	old := hostOS
+	t.Cleanup(func() { hostOS = old })
+	hostOS = "linux"
+	cfg := config.Config{}
+	cfg.AgentUser.Name = "agents"
+	for used, status := range map[int]health.Status{0: health.Info, 1: health.Fail} {
+		c := projectSandboxCheck(context.Background(), cfg, used)
+		if c.Status != status || c.Fix == nil || !strings.Contains(c.Explain, "[agent_user] is for projects on the host") || !strings.Contains(c.Explain, "[container] is its alternative") {
 			t.Errorf("%d projects: %+v", used, c)
 		}
 	}

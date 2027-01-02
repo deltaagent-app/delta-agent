@@ -17,7 +17,7 @@ import (
 func TestQuestionsInTheTaskList(t *testing.T) {
 	srv, _, st := testServerWithHerdr(t)
 	var project model.Project
-	if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]any{"name": "Atlas", "path": t.TempDir()}, &project); code != http.StatusCreated {
+	if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]any{"runs_in": "host", "name": "Atlas", "path": t.TempDir()}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d", code)
 	}
 	for id, c := range map[string]struct {

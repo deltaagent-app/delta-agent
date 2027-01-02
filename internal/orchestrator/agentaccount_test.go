@@ -187,7 +187,7 @@ func TestTemplateProfileAgentAccountDefaults(t *testing.T) {
 	// Schedules and triggers reach the account through their template; they do
 	// not carry a second override of their own. The first project adopts the
 	// templates created above.
-	project, err := o.CreateProject(ctx, ProjectInput{Name: strp("Accounts"), Path: strp(repo)})
+	project, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("Accounts"), Path: strp(repo)})
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
