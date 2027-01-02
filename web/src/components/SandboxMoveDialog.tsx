@@ -15,22 +15,22 @@ import {
   type HealthCheck,
   type Project,
   type SandboxChange,
-  type SandboxException,
-  type SandboxMoveTarget,
+  type HostNote,
   type SandboxPreview,
+  type SandboxState,
 } from "../lib/api";
 import { PlainButton } from "../lib/astryx";
 import { agentLabel, formatDateTime } from "../lib/format";
 import { changeName, effectText, groupTitle } from "../lib/sandboxMove";
-import { changeGroups, changeKey, hasMode, openChoices, storedMode } from "../lib/sandboxPlan";
+import { changeGroups, changeKey, fullOnHost, hasMode, openChoices, storedMode } from "../lib/sandboxPlan";
 import { Dialog } from "./Dialog";
 import { ErrorText } from "./ErrorText";
 import { CheckCard } from "./HealthPanel";
 import { Icon } from "./Icon";
 import { permissionModeLabel, sandboxModeOptions, usePermissionModes } from "./PermissionModeField";
 
-/** The longest reason the server takes (maxExceptionReason). */
-const MAX_REASON = 500;
+/** The longest note the server takes (maxHostNote). */
+const MAX_NOTE = 500;
 
 /** A mode in the words of where the project is then. */
 function ModeName({ change, mode, sandboxed }: { change: SandboxChange; mode: string; sandboxed: boolean }): ReactNode {
@@ -39,7 +39,7 @@ function ModeName({ change, mode, sandboxed }: { change: SandboxChange; mode: st
   return <>{stored ? permissionModeLabel(catalogue, stored, sandboxed) : t("sandboxMove.mode.inherits")}</>;
 }
 
-/** Every value of a move: what it is now, what it becomes, and what that means. */
+/** Every value of a change: what it is now, what it becomes, and what that means. */
 export function SandboxChanges({ changes, from, to, chosen, onChoose, missing, disabled = false }: {
   changes: SandboxChange[];
   from: string;
@@ -113,37 +113,38 @@ export function SandboxChanges({ changes, from, to, chosen, onChoose, missing, d
   );
 }
 
-/** Why a project, or a task, works outside the sandbox, and who said so. */
-export function ExceptionFacts({ exception }: { exception: SandboxException }): ReactNode {
+/** What an admin wrote about a project on the host, and who and when. */
+export function HostNoteFacts({ note }: { note: HostNote }): ReactNode {
   return (
     <>
-      <q className="sandbox-exception__reason">{exception.reason}</q>{" "}
+      <q className="host-note__text">{note.note}</q>{" "}
       <span className="meta-row__note">
-        {t("sandboxMove.exception.by", { who: exception.by || t("sandboxMove.someone"), date: formatDateTime(exception.at) })}
+        {t("sandboxMove.note.by", { who: note.by || t("sandboxMove.someone"), date: formatDateTime(note.at) })}
       </span>
     </>
   );
 }
 
-function titleOf(to: SandboxMoveTarget, name: string): string {
-  switch (to) {
-    case "sandbox":
-      return t("sandboxMove.title.sandbox", { name });
-    case "outside":
-      return t("sandboxMove.title.outside", { name });
-    case "back":
-      return t("sandboxMove.title.back", { name });
-  }
-}
+/** What the dialog is for: going to one of the two places, or the note of a project that stays on the host. */
+type Task = SandboxState | "note";
 
-function confirmOf(to: SandboxMoveTarget): string {
-  switch (to) {
+function wordsOf(task: Task, name: string): { title: string; intro: string; confirm: string; done: string } {
+  switch (task) {
     case "sandbox":
-      return t("sandboxMove.confirm.sandbox");
-    case "outside":
-      return t("sandboxMove.confirm.outside");
-    case "back":
-      return t("sandboxMove.confirm.back");
+      return {
+        title: t("sandboxMove.title.sandbox", { name }), intro: t("sandboxMove.intro.sandbox"),
+        confirm: t("sandboxMove.confirm.sandbox"), done: t("sandboxMove.done.sandbox", { name }),
+      };
+    case "host":
+      return {
+        title: t("sandboxMove.title.host", { name }), intro: t("sandboxMove.intro.host"),
+        confirm: t("sandboxMove.confirm.host"), done: t("sandboxMove.done.host", { name }),
+      };
+    case "note":
+      return {
+        title: t("sandboxMove.title.note", { name }), intro: t("sandboxMove.intro.note"),
+        confirm: t("sandboxMove.confirm.note"), done: t("sandboxMove.done.note", { name }),
+      };
   }
 }
 
@@ -154,15 +155,16 @@ function EngineFinding({ engine }: { engine: HealthCheck }): ReactNode {
 }
 
 /**
- * Everything that changes when a project moves into the sandbox, goes back, or
- * gets an exception outside it, with what the admin settles in the same step.
- * The server makes the move from the plan shown here and refuses it once
+ * Everything that changes when a project goes to the sandbox or to the host,
+ * with what the admin settles in the same step. For a project that is on the
+ * host already it only takes another note.
+ * The server makes the change from the plan shown here and refuses it once
  * something changed since; the dialog then shows the new plan, and the admin
  * confirms again.
  */
 export function SandboxMoveDialog({ project, to, onClose, onMoved }: {
   project: Project;
-  to: SandboxMoveTarget;
+  to: SandboxState;
   onClose: () => void;
   onMoved: (project: Project) => void;
 }): ReactNode {
@@ -170,7 +172,8 @@ export function SandboxMoveDialog({ project, to, onClose, onMoved }: {
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const [trust, setTrust] = useState<Record<string, boolean>>({});
   const [accept, setAccept] = useState(false);
-  const [reason, setReason] = useState("");
+  /** The note as typed; until then the one it has, or had there before. */
+  const [typed, setTyped] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -178,13 +181,21 @@ export function SandboxMoveDialog({ project, to, onClose, onMoved }: {
   const body = useRef<HTMLDivElement>(null);
   const plan = preview.data;
   const open = plan ? openChoices(plan.changes, chosen) : [];
-  const needsReason = to === "outside" && !reason.trim();
+  const words = wordsOf(to === "host" && !project.sandbox ? "note" : to, project.name);
+  const noteOnly = to === "host" && !project.sandbox;
+  const earlier = (plan?.note ?? plan?.restores)?.note ?? "";
+  const note = typed ?? earlier;
+  const full = plan ? fullOnHost(plan) : 0;
 
   const confirm = async () => {
     if (!plan || busy || preview.refreshing || plan.blocked) return;
     setTried(true);
     setError(null);
-    if (needsReason || open.length) {
+    if (noteOnly && note.trim() === earlier) {
+      onClose();
+      return;
+    }
+    if (open.length) {
       // The first answer that is missing takes the focus.
       window.setTimeout(() => {
         const field = body.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
@@ -201,11 +212,12 @@ export function SandboxMoveDialog({ project, to, onClose, onMoved }: {
         choices: plan.changes
           .filter((change) => change.choose)
           .map((change) => ({ kind: change.kind, id: change.id ?? "", mode: chosen[changeKey(change)] })),
-        ...(to === "outside" ? { reason: reason.trim() } : {}),
+        // Untouched, the one from before comes back with who wrote it.
+        ...(to === "host" && note.trim() !== earlier ? { note: note.trim() } : {}),
         ...(accept && plan.claude_warning && !plan.claude_warning.accepted_at ? { accept_claude_warning: true } : {}),
         trust: (plan.trust ?? []).filter((ask) => !ask.trusted && trust[ask.agent]).map((ask) => ask.agent),
       });
-      toast.success(doneText(plan, project.name));
+      toast.success(words.done);
       onMoved(moved);
     } catch (cause) {
       const changed = cause instanceof ApiError && cause.status === 409;
@@ -223,14 +235,14 @@ export function SandboxMoveDialog({ project, to, onClose, onMoved }: {
       onClose={() => {
         if (!busy) onClose();
       }}
-      title={titleOf(to, project.name)}
-      description={to === "sandbox" ? t("sandboxMove.intro.sandbox") : to === "back" ? t("sandboxMove.intro.back") : t("sandboxMove.intro.outside")}
-      width={760}
+      title={words.title}
+      description={words.intro}
+      width={noteOnly ? 560 : 760}
       footer={
         <>
           <Button label={t("common.cancel")} variant="ghost" onClick={onClose} isDisabled={busy} />
           <Button
-            label={busy ? t("sandboxMove.moving") : confirmOf(to)}
+            label={busy ? t("sandboxMove.moving") : words.confirm}
             variant="primary"
             onClick={() => void confirm()}
             isLoading={busy}
@@ -260,22 +272,21 @@ export function SandboxMoveDialog({ project, to, onClose, onMoved }: {
                 <EngineFinding engine={plan.engine} />
               </section>
             ) : null}
-            {to === "outside" ? (
+            {full ? (
+              <Banner status="warning" title={t("sandboxMove.full.title")} description={t("sandboxMove.full.description", { count: full })} />
+            ) : null}
+            {to === "host" ? (
               <TextArea
-                label={t("sandboxMove.reason.label")}
-                description={t("sandboxMove.reason.description")}
-                value={reason}
-                onChange={(value) => setReason(value.slice(0, MAX_REASON))}
+                label={t("sandboxMove.note.label")}
+                description={t("sandboxMove.note.description")}
+                value={note}
+                onChange={(value) => setTyped(value.slice(0, MAX_NOTE))}
                 rows={2}
-                isRequired
+                isOptional
                 isDisabled={busy}
-                status={tried && needsReason ? { type: "error", message: t("sandboxMove.reason.missing") } : undefined}
               />
             ) : null}
-            {plan.restores ? (
-              <p className="sandbox-move__lead">{t("sandboxMove.restores")} <ExceptionFacts exception={plan.restores} /></p>
-            ) : null}
-            <p className="sandbox-move__lead">{t("sandboxMove.tasks", { queued: plan.queued, live: plan.live })}</p>
+            {noteOnly ? null : <p className="sandbox-move__lead">{t("sandboxMove.tasks", { queued: plan.queued, live: plan.live })}</p>}
             {plan.changes.length ? (
               <SandboxChanges
                 changes={plan.changes}
@@ -286,7 +297,7 @@ export function SandboxMoveDialog({ project, to, onClose, onMoved }: {
                 missing={tried}
                 disabled={busy}
               />
-            ) : (
+            ) : noteOnly ? null : (
               <p className="form-hint">{t("sandboxMove.none")}</p>
             )}
             <Settle plan={plan} accept={accept} onAccept={setAccept} trust={trust} onTrust={(agent, on) => setTrust((now) => ({ ...now, [agent]: on }))} disabled={busy} />
@@ -305,16 +316,6 @@ export function SandboxMoveDialog({ project, to, onClose, onMoved }: {
       </div>
     </Dialog>
   );
-}
-
-function doneText(plan: SandboxPreview, name: string): string {
-  switch (plan.to) {
-    case "sandbox":
-      return t("sandboxMove.done.sandbox", { name });
-    case "outside":
-      return t("sandboxMove.done.outside", { name });
-  }
-  return t("sandboxMove.done.off", { name });
 }
 
 /** What would otherwise stop each first task in the sandbox: an admin may settle it with the move. */

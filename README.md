@@ -136,8 +136,9 @@ delta-agent doctor     # optional: checks git, the agent CLIs and the runtime, a
 1. The first start opens its one-time sign-in link in your browser, or prints it
    to open yourself; keep the operator token in a password manager.
 2. The setup wizard follows. It checks the CLIs and runtime, with the command to
-   install or sign in to an agent when you have none yet, then creates a project
-   — a folder, a repository URL it clones, or a throwaway sample project.
+   install or sign in to an agent when you have none yet, asks whether tasks run
+   in a sandbox or on the host, then creates a project — a folder, a repository
+   URL it clones, or a throwaway sample project.
 3. Brief a task, watch it run, answer any approval or question from the task
    bar, review the changes and checks, then merge and **Mark done**.
 

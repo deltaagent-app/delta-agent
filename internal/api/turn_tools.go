@@ -111,7 +111,8 @@ func bearerToken(r *http.Request) string {
 // handleDecideAgentAction answers POST /api/threads/{id}/actions/{action}:
 // the owner accepts or rejects a change an Agent turn proposed. options
 // replaces those of the task it starts, confirm is what the owner typed for a
-// card that asks for that, and leave_out what they take off a list.
+// card that asks for that, leave_out what they take off a list, and runs_in
+// where a project that it creates runs its tasks.
 func (s *Server) handleDecideAgentAction(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Decision string          `json:"decision"`
@@ -120,12 +121,13 @@ func (s *Server) handleDecideAgentAction(w http.ResponseWriter, r *http.Request)
 		// Typed are secret values: nothing here may repeat them.
 		Typed    orchestrator.TypedValues `json:"typed"`
 		LeaveOut []string                 `json:"leave_out"`
+		RunsIn   string                   `json:"runs_in"`
 	}
 	if !decodeSecret(w, r, &in) {
 		return
 	}
 	act, err := s.orch.AnswerAgentAction(r.Context(), callerOf(r).threadOwner(), r.PathValue("id"), r.PathValue("action"),
-		orchestrator.AgentDecision{Decision: in.Decision, Options: in.Options, Confirm: in.Confirm, Typed: in.Typed, LeaveOut: in.LeaveOut}, sourceReader(r))
+		orchestrator.AgentDecision{Decision: in.Decision, Options: in.Options, Confirm: in.Confirm, Typed: in.Typed, LeaveOut: in.LeaveOut, RunsIn: in.RunsIn}, sourceReader(r))
 	if err != nil {
 		s.writeError(w, err)
 		return

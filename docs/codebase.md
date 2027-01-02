@@ -241,7 +241,7 @@ collects the environment and hands it to `api` as `Options.Environment`.
 | `agent_login.go` | `AgentLogin` (an agent account, the method Delta Agent holds for it, `Locked`/`Unreadable`, never the value) and `AgentLoginRuntime` (per runtime: active, source `delta-agent` or `files`, signed in, where), the method/runtime/source constants |
 | `agent_account.go` | `AgentAccount`: an account a task can pick (kind, account id, label, enabled `AgentKinds`, `DefaultAgentKind`, `DefaultModel` and `DefaultEffort`) |
 | `connection_tool.go` | `ToolSetting`, `ConnectionTool` (a tool in one project; its words are the MCP server's) |
-| `sandbox_move.go` | `SandboxPlan`, `SandboxChange` with its effect codes, `SandboxMove` (the record), `SandboxException`, `Project.SandboxState`, `Run.SandboxState` |
+| `sandbox_move.go` | `SandboxPlan`, `SandboxChange` with its effect codes, `SandboxMove` (the record), `HostNote`, `Project.SandboxState`, `Run.SandboxState`, `SandboxStateOf` (the names of older records) |
 | `connection.go` | `ShareScope` (`all`/`projects`, `Reaches`), `Connection` (kind, transport, scope and projects, `Env`/`Headers` never serialised), `Secret` (project or `Shared`, scope and projects, `Value` never serialised), `SecretRequest` and its statuses, `SecretAccess`, `RegistryLogin` (registry, username, scope and projects; no password field) |
 | `model_test.go` | Predicate tests |
 
@@ -343,7 +343,7 @@ collects the environment and hands it to `api` as `Options.Environment`.
 | `notify_people.go` | Each person's notifications (migration 0069): `ListNotifyPrefs`/`PutNotifyPrefs` (`notify_pref`, one row per account), watches (`WatchTask`, `UnwatchTask`, `TaskWatchers`, `WatchedTasks`; `task_watch`, dropped with the task in `deleteTaskRows` and with the user in `DeleteUser`) |
 | `notify.go` | Push devices (`ListPushDevices`, `UpsertPushDevice` keyed by endpoint, `UpdatePushDevice`, `RecordPushResult`, `DeletePushDevice`; `user_id` names the owner), the VAPID key (`GetPushKey`, `EnsurePushKey`: first write wins), held notifications (`HoldNotification`, `HeldChannels`, `ListHolds`, `ReleaseHolds` into one delivery in one transaction, `DeleteHoldsExcept`) |
 | `connection_tool.go` | What a project decided about a connection's tools, and the form its server last described: `ConnectionTools`, `SeeConnectionTools` (never touches a decision), `DecideConnectionTools` |
-| `sandbox_move.go` | A project's move into the sandbox, out of it or back: `SandboxFacts` (all it reads), `MoveProjectSandbox` (facts, plan and writes in one transaction), `SandboxMoves` |
+| `sandbox_move.go` | A project's change between sandbox and host: `SandboxFacts` (all it reads), `MoveProjectSandbox` (facts, plan and writes in one transaction), `SandboxMoves` |
 | `connection.go` | `ConnectionRecord` (sealed `env`/`headers`), connection CRUD with its `connection_project` list, `ErrDuplicate`, project opt-outs (`ConnectionOptOuts`, `SetConnectionOptOut`) |
 | `registry_login.go` | `RegistryLoginRecord` (sealed password), registry login CRUD with its `registry_login_project` list, `GetRegistryLoginFor` (by registry host) |
 | `runner.go` | `RunnerRecord` (token SHA-256, limit, what it last reported), runner CRUD, `RunnerByTokenHash`, `DeleteRunner` (refused while a task on it has not ended: `ErrRunnerInUse`; frees projects), `ActiveRunnerRuns`, `CountSlotRunsByMachine`, `CountLiveTasksByRunner`; migration `0065_runners.sql` adds `runner` and `runner_id` on task, run and project; `0066_runner_pools.sql` adds `runner.labels` and `runner_pool` on project and task |
@@ -503,7 +503,8 @@ The built-in terminal host (`[runtime] backend = "direct"`), served by
 | `taskhome.go` | The home of a sandboxed run: `taskSandboxHome` (own or its agent's, per agent and sign-in), `runHomeChanges`, `containerRunHome` |
 | `agent_notice.go` | Claude Code's warning an admin accepts for the server: `AgentNotices`, `SetAgentNotice`, `skipsClaudeWarning` |
 | `sandbox_recipe.go` | The sandbox recipe of a run: `sandboxRecipe` (pure: mode + project + task), `sandboxMode`, `modeWithin`/`sandboxRank`, `projectSandboxed`, `runSandbox` (before the start, from `run.go`), `SetProjectSandbox` (hosts and limits), `SandboxReadsOnly` (the run token), `sandboxNetworkSection` |
-| `sandbox_move.go` | A project into the sandbox, outside it or back: `planSandboxMove` (pure: every value that changes), `PreviewSandboxMove`, `MoveProjectSandbox` (human gate, one transaction, refused on another revision), `SandboxMoves` (the record), `newProjectsInSandbox` |
+| `project_place.go` | Sandbox or host for a new project: `checkRunsIn`, `canRunIn` (and whether the sandbox can start there), `ProjectPlaces` (that answer before a project exists) |
+| `sandbox_move.go` | A project to the sandbox or to the host: `planSandboxMove` (pure: every value that changes), `PreviewSandboxMove`, `MoveProjectSandbox` (human gate, one transaction, refused on another revision), `SandboxMoves` (the record) |
 | `sandbox_engine.go` | Whether the sandbox can start on a project's machine, as `doctor` says it: `sandboxEngineCheck` |
 | `sandbox_cli.go` | How an agent CLI starts in the sandbox: `sandboxCLIs` (one start per CLI, its web search switch), `startsUnchecked`, `uncheckedLaunch`, `sandboxWebSearch` (the recipe's rule), `checkPermissionForKind` (a custom agent's mode needs the sandbox), `runPermissionStatus` |
 | `opencode_home.go` | `takeOpenCodeHome`: one OpenCode command at a time in a home tasks share |
@@ -1051,7 +1052,7 @@ web/src/
                            project for a limited person
   lib/projectAccess.ts     project membership: isLimited,
                            roleInProject, grantRoles, capGrants
-  lib/sandboxPlan.ts       a move into the sandbox without words: groups, open
+  lib/sandboxPlan.ts       a change between sandbox and host without words: groups, open
                            choices (npm test); lib/sandboxMove.ts has the words
   lib/mockSandboxMove.ts   the mock's preview and move, per state of a project
   lib/mockUsers.ts         mock of /api/auth/login|logout, /api/users and /api/me;
@@ -1344,8 +1345,9 @@ Component groups:
   `BackgroundJobs` (above the composer; on a phone a lamp in the bar and a dialog), `OpenQuestions`,
   `Markdown` (+ `MermaidDiagram`, lazy-loaded, and `MermaidViewer`, its enlarged view), `ApprovalBar`, `Dialog`, `TerminalDrawer`, `DiffBlock`,
   `TaskChanges` (Changes tab, review bar) with `ReviewDiff` (per-file diff, line and file
-  comments), `SandboxMoveDialog` (the preview of a project's move into the
-  sandbox, back or outside it) and `SandboxField` (its state, buttons and
+  comments), `RunsInField` (sandbox or host for a new project, nothing chosen
+  beforehand, with the reason where the sandbox cannot start), `SandboxMoveDialog` (the
+  preview of a change between them) and `SandboxField` (its state, buttons and
   history in the project's settings), `SandboxQuestions` (the cards of what a sandboxed task asks, with
   their answers, and the chip), `ConnectionTools` (what sandboxed tasks may do with a
   connection: the line on its row and the dialog with a setting per tool), `LineDiagram`, `SubtaskLamps` (a parent's small family lamps on

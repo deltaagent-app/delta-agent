@@ -12,7 +12,6 @@ import {
   listSandboxMoves,
   type Project,
   type SandboxMove,
-  type SandboxMoveTarget,
   type SandboxState,
   type SandboxView,
 } from "../lib/api";
@@ -21,7 +20,7 @@ import { formatDateTime } from "../lib/format";
 import { sandboxLevelText, type SandboxDraft } from "../lib/sandbox";
 import { stateText } from "../lib/sandboxMove";
 import { isAdmin, useViewer } from "../lib/viewer";
-import { ExceptionFacts, SandboxChanges } from "./SandboxMoveDialog";
+import { HostNoteFacts, SandboxChanges } from "./SandboxMoveDialog";
 
 /** The limit that holds while a field is empty, with its level, and the most it takes. */
 function limitHint(above: string | undefined, level: string, maximum: string | undefined): string {
@@ -69,10 +68,10 @@ export function SandboxLimitFields({ cpus, memory, onChange, above, levels, maxi
 }
 
 /**
- * Where the project's new tasks run, the way to another place, and the hosts
- * and limits they get in the sandbox on top of the server's. An admin moves
- * the project and changes the settings; everyone else reads them. A move is
- * made in a dialog of its own (SandboxMoveDialog), never with Save. Without
+ * Where the project's new tasks run, in the sandbox or on the host, the way to
+ * the other, and the hosts and limits they get in the sandbox on top of the
+ * server's. An admin changes all of it; everyone else reads it. Going to the
+ * other place has a dialog of its own (SandboxMoveDialog), never Save. Without
  * containers a start needs bubblewrap on the server itself and a network
  * through the gateway, and fails elsewhere, so the field says when they are off.
  */
@@ -83,36 +82,45 @@ export function SandboxField({ project, value, onChange, personal, onPersonalCha
   /** The person's own instructions and skills come along, read-only. */
   personal: boolean;
   onPersonalChange: (value: boolean) => void;
-  /** Shows everything a move changes, where the admin can make it. */
-  onMove: (to: SandboxMoveTarget) => void;
+  /** Shows everything that changes there, where the admin can confirm it; the place it is at is for its note. */
+  onMove: (to: SandboxState) => void;
   disabled: boolean;
 }): ReactNode {
   const admin = isAdmin(useViewer().role);
   const titleId = useId();
   const enabled = Boolean(project.sandbox);
-  const state: SandboxState = enabled ? "sandbox" : project.sandbox_exception ? "outside" : "off";
+  const state: SandboxState = enabled ? "sandbox" : "host";
   const options = { enabled, scope: project.id };
   const image = useApi((signal) => getProjectContainerImage(project.id, signal), [], options);
   const view = useApi((signal) => getProjectSandbox(project.id, signal), [], options);
-  const history = useApi((signal) => listSandboxMoves(project.id, signal), [state], { enabled: admin, scope: project.id });
+  const history = useApi((signal) => listSandboxMoves(project.id, signal), [state, project.host_note?.at], { enabled: admin, scope: project.id });
   const off = disabled || !admin;
   const set = (next: Partial<SandboxDraft>) => onChange({ ...value, ...next });
   const server = view.data?.server;
-  const back = history.data?.back;
   return (
     <section className="sandbox-field" aria-labelledby={titleId}>
       <h3 className="sandbox-field__title" id={titleId}>{t("sandboxField.title")}</h3>
       <p className="sandbox-field__state">
         <strong>{stateText(state)}</strong>
-        {state === "sandbox" ? t("sandboxField.state.sandbox") : state === "outside" ? t("sandboxField.state.outside") : t("sandboxField.state.off")}
+        {enabled ? t("sandboxField.state.sandbox") : t("sandboxField.state.host")}
       </p>
-      {project.sandbox_exception ? <p className="sandbox-field__state"><ExceptionFacts exception={project.sandbox_exception} /></p> : null}
+      {project.host_note ? <p className="sandbox-field__state"><HostNoteFacts note={project.host_note} /></p> : null}
       {admin ? (
         <div className="sandbox-field__moves">
-          {enabled ? null : <Button label={t("sandboxField.move.sandbox")} size="sm" onClick={() => onMove("sandbox")} isDisabled={disabled} />}
-          {back ? <Button label={t("sandboxField.move.back")} size="sm" onClick={() => onMove("back")} isDisabled={disabled} /> : null}
-          {state === "outside" ? null : (
-            <Button label={t("sandboxField.move.outside")} size="sm" variant="ghost" onClick={() => onMove("outside")} isDisabled={disabled} />
+          <Button
+            label={enabled ? t("sandboxField.move.host") : t("sandboxField.move.sandbox")}
+            size="sm"
+            onClick={() => onMove(enabled ? "host" : "sandbox")}
+            isDisabled={disabled}
+          />
+          {enabled ? null : (
+            <Button
+              label={project.host_note ? t("sandboxField.note.change") : t("sandboxField.note.add")}
+              size="sm"
+              variant="ghost"
+              onClick={() => onMove("host")}
+              isDisabled={disabled}
+            />
           )}
         </div>
       ) : (
@@ -189,7 +197,15 @@ export function SandboxField({ project, value, onChange, personal, onPersonalCha
   );
 }
 
-/** Who moved the project and when, with everything each move changed. */
+/** One line of the history: the project was created there, went there, or got another note. */
+function moveText(move: SandboxMove): string {
+  const facts = { who: move.by || t("sandboxMove.someone"), date: formatDateTime(move.at) };
+  if (!move.from) return t("sandboxField.history.created", { to: stateText(move.to), ...facts });
+  if (move.from === move.to) return t("sandboxField.history.noteChanged", facts);
+  return t("sandboxField.history.move", { from: stateText(move.from), to: stateText(move.to), ...facts });
+}
+
+/** Who chose the sandbox or the host and when, with everything each change did. */
 function MoveHistory({ moves }: { moves: SandboxMove[] }): ReactNode {
   return (
     <details className="sandbox-field__history">
@@ -199,15 +215,9 @@ function MoveHistory({ moves }: { moves: SandboxMove[] }): ReactNode {
           <li key={move.id}>
             <details>
               <summary>
-                {t("sandboxField.history.move", {
-                  from: stateText(move.from),
-                  to: stateText(move.to),
-                  who: move.by || t("sandboxMove.someone"),
-                  date: formatDateTime(move.at),
-                })}
-                {move.undone_at ? <> <span className="archived-badge">{t("sandboxField.history.undone")}</span></> : null}
+                {moveText(move)}
               </summary>
-              {move.reason ? <p className="form-hint">{t("sandboxField.history.reason", { reason: move.reason })}</p> : null}
+              {move.note ? <p className="form-hint">{t("sandboxField.history.note", { note: move.note })}</p> : null}
               {move.changes.length
                 ? <SandboxChanges changes={move.changes} from={move.from} to={move.to} />
                 : <p className="form-hint">{t("sandboxMove.none")}</p>}

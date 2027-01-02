@@ -1,6 +1,6 @@
 # Where the agent CLIs keep their sign-in
 
-In a project with the sandbox on, a task has a home folder without any other
+In a project that runs in the sandbox, a task has a home folder without any other
 agent's sign-in in it (`internal/taskhome`): its own, or one it shares with the
 tasks of the same agent. Which one depends on how each CLI stores and renews
 its sign-in. This note records what was
@@ -128,7 +128,7 @@ account was seen to work; the one for a company account is set and not tried.
 
 Only a person can do this. Use a test project.
 
-1. With `[container]` on, choose **Move into the sandbox…** under **Sandbox** in
+1. With `[container]` on, choose **Change to the sandbox…** under **Where tasks run** in
    the project's settings.
 2. Run `delta-agent container login codex --sandbox` and sign in. Then
    `delta-agent container login agy --sandbox`.

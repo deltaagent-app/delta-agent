@@ -47,7 +47,7 @@ func TestPermissionModeOverHTTP(t *testing.T) {
 	repo := t.TempDir()
 	var project model.Project
 	code, _, raw := doRequest(t, c, http.MethodPost, srv.URL+"/api/projects",
-		map[string]any{"name": "Atlas", "path": repo, "unattended_permission_mode": "read_only"}, nil)
+		map[string]any{"runs_in": "host", "name": "Atlas", "path": repo, "unattended_permission_mode": "read_only"}, nil)
 	if code != http.StatusCreated {
 		t.Fatalf("create project = %d %s", code, raw)
 	}
@@ -107,7 +107,7 @@ func TestAgentLibraryWriteOverHTTP(t *testing.T) {
 	repo := t.TempDir()
 	var project model.Project
 	code, _, raw := doRequest(t, c, http.MethodPost, srv.URL+"/api/projects",
-		map[string]any{"name": "Atlas", "path": repo, "permission_mode": "full"}, nil)
+		map[string]any{"runs_in": "host", "name": "Atlas", "path": repo, "permission_mode": "full"}, nil)
 	if code != http.StatusCreated {
 		t.Fatalf("create project = %d %s", code, raw)
 	}
@@ -185,7 +185,7 @@ func TestAgentTemplateWriteOverHTTP(t *testing.T) {
 	repo := t.TempDir()
 	var project model.Project
 	code, _, raw := doRequest(t, c, http.MethodPost, srv.URL+"/api/projects",
-		map[string]any{"name": "Atlas", "path": repo, "permission_mode": "full"}, nil)
+		map[string]any{"runs_in": "host", "name": "Atlas", "path": repo, "permission_mode": "full"}, nil)
 	if code != http.StatusCreated {
 		t.Fatalf("create project = %d %s", code, raw)
 	}

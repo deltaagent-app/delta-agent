@@ -63,14 +63,14 @@ func TestSetupAndClone(t *testing.T) {
 	repo := t.TempDir()
 	var project model.Project
 	code, _, raw = doRequest(t, c, http.MethodPost, srv.URL+"/api/projects",
-		map[string]any{"name": "Atlas", "path": repo}, bearer(human))
+		map[string]any{"runs_in": "host", "name": "Atlas", "path": repo}, bearer(human))
 	if code != http.StatusCreated {
 		t.Fatalf("create project = %d %s", code, raw)
 	}
 	_ = json.Unmarshal(raw, &project)
 	liveRunWithToken(t, st, project.ID, repo, "tsk_agent", agent)
 
-	body := map[string]any{"url": "https://github.com/owner/repo.git", "parent": t.TempDir()}
+	body := map[string]any{"runs_in": "host", "url": "https://github.com/owner/repo.git", "parent": t.TempDir()}
 	code, _, raw = doRequest(t, c, http.MethodPost, srv.URL+"/api/projects/clone", body, bearer(agent))
 	if code != http.StatusForbidden || decodeErr(t, raw).Error.Code != "human_gate" {
 		t.Fatalf("agent clone = %d %s, want 403 human_gate", code, raw)
@@ -88,12 +88,12 @@ func TestSetupAndClone(t *testing.T) {
 	}
 
 	parent := t.TempDir()
-	bad := map[string]any{"url": "ext::sh -c id", "parent": parent}
+	bad := map[string]any{"runs_in": "host", "url": "ext::sh -c id", "parent": parent}
 	code, _, raw = doRequest(t, c, http.MethodPost, srv.URL+"/api/projects/clone", bad, bearer(human))
 	if code != http.StatusBadRequest {
 		t.Fatalf("clone of a transport helper = %d %s, want 400", code, raw)
 	}
-	badBranch := map[string]any{"url": "https://github.com/owner/repo.git", "parent": parent, "branch": "-x"}
+	badBranch := map[string]any{"runs_in": "host", "url": "https://github.com/owner/repo.git", "parent": parent, "branch": "-x"}
 	code, _, raw = doRequest(t, c, http.MethodPost, srv.URL+"/api/projects/clone", badBranch, bearer(human))
 	if code != http.StatusBadRequest {
 		t.Fatalf("clone of an option as branch = %d %s, want 400", code, raw)
@@ -136,7 +136,7 @@ func TestCreateSampleProject(t *testing.T) {
 	samples := filepath.Join(data, "samples")
 
 	var first model.Project
-	code, _, raw := doRequest(t, c, http.MethodPost, srv.URL+"/api/projects/sample", nil, bearer(human))
+	code, _, raw := doRequest(t, c, http.MethodPost, srv.URL+"/api/projects/sample", map[string]any{"runs_in": "host"}, bearer(human))
 	if code != http.StatusCreated {
 		t.Fatalf("POST /api/projects/sample = %d %s", code, raw)
 	}
@@ -157,7 +157,7 @@ func TestCreateSampleProject(t *testing.T) {
 
 	var second model.Project
 	code, _, raw = doRequest(t, c, http.MethodPost, srv.URL+"/api/projects/sample",
-		map[string]any{"permission_mode": "edit"}, bearer(human))
+		map[string]any{"runs_in": "host", "permission_mode": "edit"}, bearer(human))
 	if code != http.StatusCreated {
 		t.Fatalf("second sample = %d %s", code, raw)
 	}
@@ -169,7 +169,7 @@ func TestCreateSampleProject(t *testing.T) {
 	// The list marks samples; a project of one's own is not one.
 	own := t.TempDir()
 	code, _, raw = doRequest(t, c, http.MethodPost, srv.URL+"/api/projects",
-		map[string]any{"name": "Own", "path": own}, bearer(human))
+		map[string]any{"runs_in": "host", "name": "Own", "path": own}, bearer(human))
 	if code != http.StatusCreated {
 		t.Fatalf("create project = %d %s", code, raw)
 	}
@@ -202,7 +202,7 @@ func TestCreateSampleProject(t *testing.T) {
 	}
 
 	code, _, raw = doRequest(t, c, http.MethodPost, srv.URL+"/api/projects/sample",
-		map[string]any{"permission_mode": "everything"}, bearer(human))
+		map[string]any{"runs_in": "host", "permission_mode": "everything"}, bearer(human))
 	if code != http.StatusBadRequest {
 		t.Fatalf("sample with a bad mode = %d %s, want 400", code, raw)
 	}
@@ -226,7 +226,7 @@ func TestDeleteSampleProject(t *testing.T) {
 	c := http.DefaultClient
 
 	var sample model.Project
-	code, _, raw := doRequest(t, c, http.MethodPost, srv.URL+"/api/projects/sample", nil, bearer(human))
+	code, _, raw := doRequest(t, c, http.MethodPost, srv.URL+"/api/projects/sample", map[string]any{"runs_in": "host"}, bearer(human))
 	if code != http.StatusCreated {
 		t.Fatalf("POST /api/projects/sample = %d %s", code, raw)
 	}
@@ -236,7 +236,7 @@ func TestDeleteSampleProject(t *testing.T) {
 	own := t.TempDir()
 	var mine model.Project
 	code, _, raw = doRequest(t, c, http.MethodPost, srv.URL+"/api/projects",
-		map[string]any{"name": "Own", "path": own, "archived": true}, bearer(human))
+		map[string]any{"runs_in": "host", "name": "Own", "path": own, "archived": true}, bearer(human))
 	if code != http.StatusCreated {
 		t.Fatalf("create project = %d %s", code, raw)
 	}

@@ -1300,9 +1300,9 @@
 }
 
 /* A task's or automation's permission mode. Plain lettering on a seam: the
-   mode is configuration, not state. Full auto without a sandbox and an
-   exception outside it are the cautions, so they letter in yellow without a
-   fill, below any held agent on the panel. */
+   mode is configuration, not state, and so is where it runs. Full auto on the
+   host is the caution, so it letters in yellow without a fill, below any held
+   agent on the panel. */
 .permission-chip {
   display: inline-flex;
   flex: none;

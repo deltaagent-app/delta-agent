@@ -125,11 +125,11 @@ func TestProjectReportsGitCheckout(t *testing.T) {
 	plain := t.TempDir()
 	o := newWorktreeDefaultTest(t, true)
 
-	gitProject, err := o.CreateProject(ctx, ProjectInput{Name: strp("Repo"), Path: strp(repo)})
+	gitProject, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("Repo"), Path: strp(repo)})
 	if err != nil || !gitProject.Git {
 		t.Fatalf("create git project = %+v, %v; want git", gitProject, err)
 	}
-	plainProject, err := o.CreateProject(ctx, ProjectInput{Name: strp("Notes"), Path: strp(plain)})
+	plainProject, err := o.CreateProject(ctx, ProjectInput{RunsIn: "host", Name: strp("Notes"), Path: strp(plain)})
 	if err != nil || plainProject.Git {
 		t.Fatalf("create plain project = %+v, %v; want no git", plainProject, err)
 	}

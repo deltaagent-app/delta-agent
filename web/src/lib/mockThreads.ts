@@ -23,6 +23,7 @@ import type {
   ThreadProposalInput,
   ThreadProposalResult,
   ThreadProposalStatus,
+  SandboxState,
 } from "./api";
 import { sameChoice } from "./chatChoice";
 import type { MockMethod, MockResponse } from "./mock";
@@ -1264,23 +1265,20 @@ export function createThreadsMock(deps: {
     return undefined;
   }
 
-  /** Creates the project a reply came with, or leaves it waiting: below Autopilot a new one always does. */
+  /** The card for the project a reply came with: it always waits, because the person chooses sandbox or host. */
   function actProject(owner: string, thread: AgentThreadView, message: AgentMessage, input: MockProjectInput) {
     const agent = usable(owner, thread.agent_id);
     const level = agent?.autonomy ?? builtinFor(owner).autonomy;
-    const approval = restsOn(thread, message) ?? deps.projectActions?.approval(level);
+    const approval = restsOn(thread, message) ?? deps.projectActions?.approval(level) ?? "new_project";
     const now = deps.nowIso();
     const action: AgentAction = {
       id: deps.makeId("act"), turn: message.seq, name: "create_project", title: input.name, input: { ...input, ...(agent?.owner ? { unlinked: true } : {}) },
-      ...(approval ? { approval } : {}), state: "waiting", created_at: now, updated_at: now,
+      approval, state: "waiting", created_at: now, updated_at: now,
     };
     (message.actions ??= []).push(action);
-    if (approval) return;
-    const refused = startProject(owner, thread, action);
-    if (refused) Object.assign(action, { state: "failed", error: (refused.body as { error?: { message?: string } }).error?.message });
   }
 
-  function startProject(owner: string, thread: AgentThreadView, action: AgentAction, ended?: () => void): MockResponse | null {
+  function startProject(owner: string, thread: AgentThreadView, action: AgentAction, runsIn?: SandboxState, ended?: () => void): MockResponse | null {
     if (!deps.projectActions) return missing();
     return deps.projectActions.carryOut(action, (id) => {
       const agent = agentsFor(owner).get(thread.agent_id ?? ""); // only the person's own
@@ -1292,7 +1290,7 @@ export function createThreadsMock(deps: {
     }, ended ?? (() => {
       thread.updated_at = deps.nowIso();
       deps.emit(thread.id);
-    }));
+    }), runsIn);
   }
 
   /** Leaves a library change waiting: no level of the agent makes one. */
@@ -1424,7 +1422,7 @@ export function createThreadsMock(deps: {
       return deps.fail(409, "agent_paused", "this agent is paused: it changes nothing in Work until it is resumed in its settings");
     }
     if (action.state === "waiting" && action.name === "create_project" && want === "done") {
-      const refused = deps.refuse?.() ?? startProject(owner, thread, action);
+      const refused = deps.refuse?.() ?? startProject(owner, thread, action, input.runs_in as SandboxState | undefined);
       if (refused) return refused;
       deps.emit(thread.id);
       return ok(action);

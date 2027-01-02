@@ -52,7 +52,7 @@ import {
   type HeaderActionKey,
 } from "./taskDetail/actions";
 import { pendingQuestions } from "../lib/sandboxAsk";
-import { OutsideSandboxPanel, SandboxPanel } from "./taskDetail/SandboxPanel";
+import { HostPanel, SandboxPanel } from "./taskDetail/SandboxPanel";
 import { handbackHandlers, taskActionHandlers } from "./taskDetail/handlers";
 import {
   prefersReducedMotion,
@@ -593,7 +593,7 @@ export function TaskDetail({
         />
       ) : null}
       <RunPanel task={task} />
-      {task.sandbox_state === "outside" ? <OutsideSandboxPanel exception={task.sandbox_exception} /> : null}
+      {task.sandbox_state === "host" ? <HostPanel note={task.host_note} /> : null}
       {task.run?.sandbox ? <SandboxPanel recipe={task.run.sandbox} questions={task.sandbox_questions} /> : null}
       <TimelinePanel timeline={timeline} />
       {proposedLearnings.length ? (

@@ -45,7 +45,7 @@ func TestModulesOverHTTP(t *testing.T) {
 	}
 
 	var project model.Project
-	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{
+	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"runs_in": "host",
 		"name": "Atlas", "path": t.TempDir(),
 	}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d", code)

@@ -480,9 +480,6 @@ type PermissionModes struct {
 	// Sandbox holds the modes of a project that runs its tasks in the sandbox.
 	// There every mode starts an agent CLI the same way, so they name no flags.
 	Sandbox []PermissionModeInfo `json:"sandbox"`
-	// NewProjectsInSandbox is set when a new project starts there
-	// (newProjectsInSandbox).
-	NewProjectsInSandbox bool `json:"new_projects_in_sandbox"`
 	// Container names the engine (docker or podman) agents run in when
 	// [container] is on; empty when they run on the host.
 	Container string `json:"container,omitempty"`
@@ -583,7 +580,6 @@ func (o *Orchestrator) PermissionModes(ctx context.Context) *PermissionModes {
 		}
 		out.Modes = append(out.Modes, info)
 	}
-	out.NewProjectsInSandbox = newProjectsInSandbox
 	for _, mode := range sandboxModes {
 		out.Sandbox = append(out.Sandbox, PermissionModeInfo{
 			ID: mode, Label: sandboxLabels[mode][0], Summary: sandboxLabels[mode][1],

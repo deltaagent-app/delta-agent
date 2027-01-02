@@ -57,7 +57,7 @@ function world(t) {
     }, fail),
     projectActions: createProjectActionsMock({
       nowIso: now,
-      create(input, ended) {
+      create(input, _runsIn, ended) {
         if (input.start !== "clone") return world.project();
         clone = ended;
         return { status: 202, body: { id: "cln_1" } };
@@ -154,18 +154,19 @@ test("a new project comes first; when it fails there are no issues and the plan 
   const w = world(t);
   const { thread, approve } = await w.ask(NEW);
   w.project = () => w.fail(409, "illegal_transition", "the folder has files");
-  const failed = approve({ start: true });
+  assert.deepEqual([approve().status, w.read(thread).state], [400, "draft"], "the person who approves it chooses sandbox or host");
+  const failed = approve({ start: true, runs_in: "sandbox" });
   assert.deepEqual([failed.status, failed.body.state, failed.body.error, w.issues.size], [200, "draft", "the folder has files", 0]);
 
   const other = await w.ask({ ...NEW, input: { ...NEW.input, new_project: { ...NEW.input.new_project, start: "clone", url: "https://example.com/a.git" } } });
-  assert.deepEqual([other.approve().body.state, w.read(other.thread).clone_job], ["creating", "cln_1"]);
-  assert.equal(other.approve().body.state, "creating", "a second approval starts no second clone");
+  assert.deepEqual([other.approve({ runs_in: "host" }).body.state, w.read(other.thread).clone_job], ["creating", "cln_1"]);
+  assert.equal(other.approve({ runs_in: "host" }).body.state, "creating", "a second approval starts no second clone");
   w.endClone(w.fail(502, "clone_failed", "no such repository"));
   assert.deepEqual([w.read(other.thread).state, w.read(other.thread).error, w.issues.size], ["draft", "no such repository", 0]);
 
   w.projects.add("prj_new");
   w.project = () => ({ status: 201, body: { id: "prj_new" } });
-  assert.equal(approve().body.state, "created");
+  assert.equal(approve({ runs_in: "host" }).body.state, "created");
   assert.deepEqual([w.read(thread).project.id, w.issues.size], ["prj_new", 4]);
 });
 

@@ -18,7 +18,7 @@ func TestDialogRuleEndpoints(t *testing.T) {
 	repo := t.TempDir()
 	var project model.Project
 	code, _, raw := doRequest(t, c, http.MethodPost, srv.URL+"/api/projects",
-		map[string]any{"name": "Atlas", "path": repo}, bearer(human))
+		map[string]any{"runs_in": "host", "name": "Atlas", "path": repo}, bearer(human))
 	if code != http.StatusCreated {
 		t.Fatalf("create project = %d %s", code, raw)
 	}

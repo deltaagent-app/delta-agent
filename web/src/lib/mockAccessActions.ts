@@ -62,7 +62,7 @@ export function aloneOf({ autonomy, limits, close_tasks, close_issues, push_bran
   const acts = autonomy !== "ask", autopilot = autonomy === "autopilot";
   const starts = holds.tasks_before_asking > 0 && holds.tasks_per_day > 0 && holds.spend_per_day_cents > 0;
   const does: [string, boolean][] = [
-    ["issues", acts], ["tasks", acts && starts], ["tracker", autopilot], ["second_task", autopilot && starts], ["new_project", autopilot],
+    ["issues", acts], ["tasks", acts && starts], ["tracker", autopilot], ["second_task", autopilot && starts],
     ["stop_all", autopilot], ["close_task", close_tasks], ["close_issue", close_issues], ["push", push_branches && acts], ["pull", pull_branches],
     ["finish", autopilot], ["go_on", holds.turns_unlimited || holds.turns_per_day > 0],
   ];

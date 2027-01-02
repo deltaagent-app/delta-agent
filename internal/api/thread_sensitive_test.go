@@ -54,7 +54,7 @@ var acceptIt = map[string]any{"decision": "accept"}
 func TestSensitiveCardNeedsTheSessionOfAnAdmin(t *testing.T) {
 	base, ada, bob, _, st := teamServerStore(t)
 	var project model.Project
-	if code, raw := ada.do(http.MethodPost, "/api/projects", map[string]any{"name": "Atlas", "path": t.TempDir()}, &project); code != http.StatusCreated {
+	if code, raw := ada.do(http.MethodPost, "/api/projects", map[string]any{"runs_in": "host", "name": "Atlas", "path": t.TempDir()}, &project); code != http.StatusCreated {
 		t.Fatalf("project = %d %s", code, raw)
 	}
 	card := func(p *person) string {
@@ -139,7 +139,7 @@ func TestSensitiveCardWithTheOperatorToken(t *testing.T) {
 	const operator = "operator-token-for-sensitive-cards"
 	srv, _, st := newPhase4Server(t, Options{Token: operator}, nil)
 	var project model.Project
-	if code, _, raw := doRequest(t, http.DefaultClient, http.MethodPost, srv.URL+"/api/projects", map[string]any{"name": "Atlas", "path": t.TempDir()}, bearer(operator)); code != http.StatusCreated {
+	if code, _, raw := doRequest(t, http.DefaultClient, http.MethodPost, srv.URL+"/api/projects", map[string]any{"runs_in": "host", "name": "Atlas", "path": t.TempDir()}, bearer(operator)); code != http.StatusCreated {
 		t.Fatalf("project = %d %s", code, raw)
 	} else {
 		mustUnmarshal(t, raw, &project)
@@ -184,7 +184,7 @@ func TestSensitiveCardWithoutSignIn(t *testing.T) {
 	srv, _, st := newPhase4Server(t, Options{}, nil)
 	anyone := newPerson(t, srv.URL)
 	var project model.Project
-	if code, raw := anyone.do(http.MethodPost, "/api/projects", map[string]any{"name": "Atlas", "path": t.TempDir()}, &project); code != http.StatusCreated {
+	if code, raw := anyone.do(http.MethodPost, "/api/projects", map[string]any{"runs_in": "host", "name": "Atlas", "path": t.TempDir()}, &project); code != http.StatusCreated {
 		t.Fatalf("project = %d %s", code, raw)
 	}
 	thread, err := st.CreateThread(t.Context(), model.ActorOperator, "T")
@@ -208,7 +208,7 @@ func TestDeleteCardOverHTTP(t *testing.T) {
 	_, ada, bob, _, st := teamServerStore(t)
 	ctx := t.Context()
 	var project model.Project
-	if code, raw := ada.do(http.MethodPost, "/api/projects", map[string]any{"name": "Atlas", "path": t.TempDir()}, &project); code != http.StatusCreated {
+	if code, raw := ada.do(http.MethodPost, "/api/projects", map[string]any{"runs_in": "host", "name": "Atlas", "path": t.TempDir()}, &project); code != http.StatusCreated {
 		t.Fatalf("project = %d %s", code, raw)
 	}
 	type item struct {
@@ -271,7 +271,7 @@ func TestAccessCardsNeedTheOwnerOrAnAdmin(t *testing.T) {
 	base, ada, bob, _, st := teamServerStore(t)
 	ctx := t.Context()
 	var project model.Project
-	if code, raw := ada.do(http.MethodPost, "/api/projects", map[string]any{"name": "Atlas", "path": t.TempDir()}, &project); code != http.StatusCreated {
+	if code, raw := ada.do(http.MethodPost, "/api/projects", map[string]any{"runs_in": "host", "name": "Atlas", "path": t.TempDir()}, &project); code != http.StatusCreated {
 		t.Fatalf("project = %d %s", code, raw)
 	}
 	card := func(p *person, name, project, input string) string {

@@ -25,7 +25,7 @@ func TestRunnerEndpointsAndConnect(t *testing.T) {
 	repo := t.TempDir()
 	var project model.Project
 	code, _, raw := doRequest(t, c, http.MethodPost, srv.URL+"/api/projects",
-		map[string]any{"name": "Atlas", "path": repo}, bearer(human))
+		map[string]any{"runs_in": "host", "name": "Atlas", "path": repo}, bearer(human))
 	if code != http.StatusCreated {
 		t.Fatalf("create project = %d %s", code, raw)
 	}
@@ -202,7 +202,7 @@ func TestRunnerLabelsUsageAndFolders(t *testing.T) {
 	}
 	// A project may ask for the pool; one asking for labels no runner has is refused.
 	code, _, raw = doRequest(t, c, http.MethodPost, srv.URL+"/api/projects",
-		map[string]any{"name": "Pooled", "path": "/srv/only-on-runners", "runner_pool": true, "runner_labels": []string{"gpu"}}, bearer(human))
+		map[string]any{"runs_in": "host", "name": "Pooled", "path": "/srv/only-on-runners", "runner_pool": true, "runner_labels": []string{"gpu"}}, bearer(human))
 	if code != http.StatusCreated {
 		t.Fatalf("pooled project = %d %s", code, raw)
 	}
@@ -212,7 +212,7 @@ func TestRunnerLabelsUsageAndFolders(t *testing.T) {
 		t.Fatalf("project = %+v", project)
 	}
 	code, _, raw = doRequest(t, c, http.MethodPost, srv.URL+"/api/projects",
-		map[string]any{"name": "Macs", "path": "/srv/macs", "runner_pool": true, "runner_labels": []string{"macos"}}, bearer(human))
+		map[string]any{"runs_in": "host", "name": "Macs", "path": "/srv/macs", "runner_pool": true, "runner_labels": []string{"macos"}}, bearer(human))
 	if code != http.StatusBadRequest {
 		t.Fatalf("pool nobody is in = %d %s", code, raw)
 	}

@@ -154,7 +154,7 @@ func TestDroppedRunTokenIsUnauthorized(t *testing.T) {
 	}
 	repo := t.TempDir()
 	var project model.Project
-	if got, raw := human.do(http.MethodPost, "/api/projects", map[string]any{"name": "Atlas", "path": repo}, &project); got != http.StatusCreated {
+	if got, raw := human.do(http.MethodPost, "/api/projects", map[string]any{"runs_in": "host", "name": "Atlas", "path": repo}, &project); got != http.StatusCreated {
 		t.Fatalf("create project = %d %s", got, raw)
 	}
 	const agent = "plt_run_agent-token"

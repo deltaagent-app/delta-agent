@@ -1075,6 +1075,26 @@
   line-height: 1.5;
 }
 
+/* Sandbox or host for a new project: two equal options, and what was found there. */
+.runs-in,
+.runs-in__finding {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.runs-in__finding:empty {
+  display: none;
+}
+
+.runs-in__finding .form-hint {
+  margin: 0;
+}
+
+.runs-in__finding > .link-button {
+  justify-self: start;
+}
+
 .sandbox-field {
   display: grid;
   gap: 8px;
@@ -1089,7 +1109,7 @@
 
 .sandbox-field__state,
 .sandbox-move__lead,
-.sandbox-outside {
+.host-note {
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--fs-12);

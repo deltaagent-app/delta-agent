@@ -80,7 +80,7 @@ func TestKeptCommitRoutes(t *testing.T) {
 	srv, _, st := newPhase4Server(t, Options{}, func(c *config.Config) { c.Storage.DataDir = t.TempDir() })
 	repo := t.TempDir()
 	var project model.Project
-	if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]any{"name": "Atlas", "path": repo}, &project); code != http.StatusCreated {
+	if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]any{"runs_in": "host", "name": "Atlas", "path": repo}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d", code)
 	}
 	tip, amended, other := keptCommitTask(t, st, project.ID, repo, "tsk_kept")

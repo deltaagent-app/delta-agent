@@ -2,6 +2,7 @@ import { MAX_PLAN_ITEMS, planCircle, removeItem } from "./agentPlans";
 import type {
   AgentAction, AgentAutonomy, AgentLimitReason, AgentMessage, AgentPlan, AgentThreadView, IssueDetail, IssueRef, IssueTrackerProvider,
   PlanEdit, PlanIssue, PlanItem, PlanProject, PlanWait,
+  SandboxState,
 } from "./api";
 import type { MockResponse } from "./mock";
 
@@ -55,7 +56,7 @@ export interface AgentPlanDeps {
   /** Carries out a start; the refusal when it cannot begin. */
   start(owner: string, thread: AgentThreadView, action: AgentAction, ended: () => void): MockResponse | null;
   /** Creates the project; ended is called once a clone is over. */
-  createProject(owner: string, thread: AgentThreadView, action: AgentAction, ended: () => void): MockResponse | null;
+  createProject(owner: string, thread: AgentThreadView, action: AgentAction, runsIn: SandboxState, ended: () => void): MockResponse | null;
   stopProject(action: AgentAction): void;
 }
 
@@ -180,9 +181,11 @@ export function createAgentPlansMock(deps: AgentPlanDeps) {
     const paused = deps.paused();
     if (paused) return paused;
     if (plan.new_project) {
+      if (input.runs_in !== "sandbox" && input.runs_in !== "host") return invalid('choose where the project\'s tasks run: runs_in must be "sandbox" or "host"');
       if (start && plan.new_project.unlinked) return unlinked();
-      return approveWithProject(owner, thread, plan, start, rules.level);
+      return approveWithProject(owner, thread, plan, start, rules.level, input.runs_in);
     }
+    if (input.runs_in) return invalid("runs_in is for a plan that creates a project");
     const project = plan.project?.id ?? "";
     const closed = deps.refuse(project);
     if (closed) return closed;
@@ -205,7 +208,7 @@ export function createAgentPlansMock(deps: AgentPlanDeps) {
     return null;
   }
 
-  function approveWithProject(owner: string, thread: AgentThreadView, plan: StoredPlan, start: boolean, level: AgentAutonomy): MockResponse | null {
+  function approveWithProject(owner: string, thread: AgentThreadView, plan: StoredPlan, start: boolean, level: AgentAutonomy, runsIn: SandboxState): MockResponse | null {
     const now = deps.nowIso();
     const project: AgentAction = {
       id: plan.id, turn: plan.turn, name: "create_project", title: plan.new_project!.name, input: { ...plan.new_project }, state: "waiting", created_at: now, updated_at: now,
@@ -226,7 +229,7 @@ export function createAgentPlansMock(deps: AgentPlanDeps) {
     plan.state = "creating";
     delete plan.error;
     making.set(plan.id, project);
-    const cannot = deps.createProject(owner, thread, project, () => {
+    const cannot = deps.createProject(owner, thread, project, runsIn, () => {
       if (!making.has(plan.id)) return; // the thread is gone
       settle();
       deps.changed(thread);

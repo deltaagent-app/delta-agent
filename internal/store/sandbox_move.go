@@ -27,10 +27,9 @@ type SandboxFacts struct {
 	Tools []model.ConnectionTool
 	// Notices are the agents' warnings accepted for the server, by id.
 	Notices map[string]model.AgentNotice
-	// Last is the move that going back would undo, nil for none. Born is set
-	// when the project was made in the sandbox.
+	// Last is the move that brought the project into the sandbox, which a move
+	// to the host undoes; nil on the host and for a project made there.
 	Last *model.SandboxMove
-	Born bool
 	// Queued and Live count tasks.
 	Queued, Live int
 }
@@ -49,9 +48,9 @@ type SandboxTrust struct{ Agent, Path string }
 // SandboxWrite is all that a move stores. Modes are written only over the
 // values the move was planned from.
 type SandboxWrite struct {
-	Sandbox   bool
-	Exception *model.SandboxException
-	Settings  model.SandboxSettings
+	Sandbox  bool
+	Note     *model.HostNote
+	Settings model.SandboxSettings
 	// Changes with another To than From are written for the kinds that hold a
 	// permission mode.
 	Changes []model.SandboxChange
@@ -140,14 +139,10 @@ func sandboxFacts(ctx context.Context, tx *sql.Tx, projectID string) (*SandboxFa
 	}
 	for i := range moves {
 		m := &moves[i]
-		if m.From == "" {
-			f.Born = true
-		} else if f.Last == nil && m.UndoneAt == nil && m.Undoes == "" {
+		if p.Sandbox && m.To == model.SandboxStateOn && m.UndoneAt == nil && m.From != "" {
 			f.Last = m
+			break
 		}
-	}
-	if f.Last != nil && f.Last.To != p.SandboxState() {
-		f.Last = nil
 	}
 	err = tx.QueryRowContext(ctx, `
 		SELECT COALESCE(SUM(status = ?), 0), COALESCE(SUM(status IN (?, ?, ?, ?, ?)), 0)
@@ -219,12 +214,12 @@ func writeSandboxMove(ctx context.Context, tx *sql.Tx, w *SandboxWrite) error {
 	if err != nil {
 		return err
 	}
-	exception, err := encodeSandboxException(w.Exception)
+	note, err := encodeHostNote(w.Note)
 	if err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE project SET sandbox = ?, sandbox_exception = ?, sandbox_settings = ?, updated_at = ? WHERE id = ?`,
-		boolInt(w.Sandbox), exception, settings, at, m.ProjectID); err != nil {
+		boolInt(w.Sandbox), note, settings, at, m.ProjectID); err != nil {
 		return err
 	}
 	for _, c := range w.Changes {
@@ -304,14 +299,14 @@ func insertSandboxMove(ctx context.Context, tx *sql.Tx, m *model.SandboxMove) er
 	if err != nil {
 		return err
 	}
-	before, err := encodeSandboxException(m.Exception)
+	before, err := encodeHostNote(m.Before)
 	if err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO sandbox_move (id, project_id, from_state, to_state, reason, exception, changes, undoes, by_id, by_name, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		m.ID, m.ProjectID, m.From, m.To, m.Reason, before, string(changes), m.Undoes, m.ByID, m.By, toMillis(m.At))
+		m.ID, m.ProjectID, m.From, m.To, m.Note, before, string(changes), m.Undoes, m.ByID, m.By, toMillis(m.At))
 	return err
 }
 
@@ -333,43 +328,50 @@ func sandboxMoves(ctx context.Context, q sqlQueryer, projectID string, limit int
 	err := eachRow(ctx, q, `SELECT id, project_id, from_state, to_state, reason, exception, changes, undoes, by_id, by_name, created_at, undone_at
 		FROM sandbox_move WHERE project_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?`, func(sc *sql.Rows) error {
 		var (
-			m                 model.SandboxMove
-			exception, change string
-			at                int64
-			undone            sql.NullInt64
+			m              model.SandboxMove
+			before, change string
+			at             int64
+			undone         sql.NullInt64
 		)
-		if err := sc.Scan(&m.ID, &m.ProjectID, &m.From, &m.To, &m.Reason, &exception, &change, &m.Undoes, &m.ByID, &m.By, &at, &undone); err != nil {
+		if err := sc.Scan(&m.ID, &m.ProjectID, &m.From, &m.To, &m.Note, &before, &change, &m.Undoes, &m.ByID, &m.By, &at, &undone); err != nil {
 			return err
 		}
 		if err := json.Unmarshal([]byte(change), &m.Changes); err != nil {
 			return fmt.Errorf("changes of move %s: %w", m.ID, err)
 		}
-		m.Exception, m.At, m.UndoneAt = decodeSandboxException(exception), fromMillis(at), timePtrFromNull(undone)
+		m.From, m.To = model.SandboxStateOf(m.From), model.SandboxStateOf(m.To)
+		m.Before, m.At, m.UndoneAt = decodeHostNote(before), fromMillis(at), timePtrFromNull(undone)
 		out = append(out, m)
 		return nil
 	}, projectID, limit)
 	return out, err
 }
 
-func encodeSandboxException(e *model.SandboxException) (string, error) {
-	if e == nil {
+// storedHostNote is a note as the sandbox_exception columns hold it. They were
+// made when it had to give the reason for an exception, and older rows are
+// read the same way.
+type storedHostNote struct {
+	Note string    `json:"reason"`
+	ByID string    `json:"by_id,omitempty"`
+	By   string    `json:"by,omitempty"`
+	At   time.Time `json:"at"`
+}
+
+func encodeHostNote(n *model.HostNote) (string, error) {
+	if n == nil || n.Note == "" {
 		return "", nil
 	}
-	b, err := json.Marshal(e)
+	b, err := json.Marshal(storedHostNote(*n))
 	return string(b), err
 }
 
-// decodeSandboxException reads an exception. One that does not parse is still
-// one: what it covers has to stay marked.
-func decodeSandboxException(s string) *model.SandboxException {
-	if s == "" {
+// decodeHostNote reads a note, nil for none and for one that does not parse.
+func decodeHostNote(s string) *model.HostNote {
+	var n storedHostNote
+	if s == "" || json.Unmarshal([]byte(s), &n) != nil || n.Note == "" {
 		return nil
 	}
-	var e model.SandboxException
-	if json.Unmarshal([]byte(s), &e) != nil {
-		return &model.SandboxException{}
-	}
-	return &e
+	return new(model.HostNote(n))
 }
 
 // Trusts reports whether the facts hold t.

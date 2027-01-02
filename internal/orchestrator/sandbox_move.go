@@ -23,7 +23,9 @@ import (
 	"deltaagent.app/delta-agent/internal/transcript"
 )
 
-// Moving a project into the sandbox, back, or outside it as an exception.
+// Where a project's tasks run: in the sandbox or on the host. Whoever creates
+// the project chooses (project_place.go), and an admin changes it here, in either
+// direction and as often as they want.
 //
 // planSandboxMove says what a move changes. The preview shows its answer, and
 // the move stores it: it makes the plan again from what it reads in its own
@@ -31,23 +33,26 @@ import (
 // (SandboxPlan.Revision). Only an admin moves a project: the routes are human
 // gates, and every method here refuses an agent by itself as well.
 
-// maxExceptionReason bounds the reason for an exception, in characters.
-const maxExceptionReason = 500
+// maxHostNote bounds the note of a project on the host, in characters.
+const maxHostNote = 500
 
 // maxSandboxMoves is how many moves the history shows.
 const maxSandboxMoves = 20
 
 // SandboxMoveInput is the POST /api/projects/{id}/sandbox/move payload.
 type SandboxMoveInput struct {
-	// To is model.SandboxStateOn, model.SandboxStateOutside or
-	// model.SandboxBack.
+	// To is model.SandboxStateOn or model.SandboxStateHost. The names from
+	// before those work too (sandboxMoveTo).
 	To string `json:"to"`
 	// Revision is the one of the plan the admin saw.
 	Revision string `json:"revision"`
 	// Choices answer every change with Choose set.
 	Choices []SandboxChoice `json:"choices"`
-	// Reason is why the project runs outside the sandbox.
-	Reason string `json:"reason"`
+	// Note is what to write about the project running on the host. Left out,
+	// the one it had there before comes back; empty is none. Reason is its
+	// name from before.
+	Note   *string `json:"note"`
+	Reason string  `json:"reason"`
 	// AcceptClaudeWarning accepts Claude Code's warning for the server, and
 	// Trust names the agents to trust the project's folder for.
 	AcceptClaudeWarning bool     `json:"accept_claude_warning"`
@@ -97,61 +102,45 @@ func (o *Orchestrator) sandboxMoveServer(ctx context.Context, projectID string) 
 	return srv, err
 }
 
-// planSandboxMove is the move of a project to to. It only reads f.
+// sandboxMoveTo is where a request asks the project to go. Before the host was
+// one state a request said outside, or back for leaving the sandbox again.
+func sandboxMoveTo(p *model.Project, to string) (string, error) {
+	to = model.SandboxStateOf(strings.TrimSpace(to))
+	switch to {
+	case model.SandboxStateOn, model.SandboxStateHost:
+		return to, nil
+	case model.SandboxBack:
+		if p.Sandbox {
+			return model.SandboxStateHost, nil
+		}
+		return "", conflict("project %q runs its tasks on the host already", p.Name)
+	}
+	return "", fmt.Errorf("%w: to must be %s or %s, not %q", ErrInvalid, model.SandboxStateOn, model.SandboxStateHost, to)
+}
+
+// planSandboxMove is the move of a project to to. It only reads f. A project on
+// the host can go there again, for another note: that changes nothing else.
 func planSandboxMove(srv sandboxMoveServer, f *store.SandboxFacts, to string) (*model.SandboxPlan, error) {
 	p := &f.Project
+	to, err := sandboxMoveTo(p, to)
+	if err != nil {
+		return nil, err
+	}
 	plan := &model.SandboxPlan{
-		ProjectID: p.ID, From: p.SandboxState(), To: to, Exception: p.SandboxException,
+		ProjectID: p.ID, From: p.SandboxState(), To: to, Note: p.HostNote,
 		Changes: []model.SandboxChange{}, Hosts: append([]string{}, p.SandboxSettings.Hosts...),
 		Queued: f.Queued, Live: f.Live,
 	}
-	switch to {
-	case model.SandboxStateOn:
-		if plan.From == to {
-			return nil, conflict("project %q runs its tasks in the sandbox already", p.Name)
-		}
+	switch {
+	case to == model.SandboxStateOn && p.Sandbox:
+		return nil, conflict("project %q runs its tasks in the sandbox already", p.Name)
+	case to == model.SandboxStateOn:
 		planIntoSandbox(srv, f, plan)
-	case model.SandboxStateOutside:
-		if plan.From == to {
-			return nil, conflict("project %q runs its tasks outside the sandbox already", p.Name)
-		}
-		if plan.From == model.SandboxStateOn {
-			planOutOfSandbox(srv, f, plan)
-		}
-	case model.SandboxBack:
-		if err := planSandboxBack(srv, f, plan); err != nil {
-			return nil, err
-		}
-	default:
-		return nil, fmt.Errorf("%w: to must be %s, %s or %s, not %q", ErrInvalid,
-			model.SandboxStateOn, model.SandboxStateOutside, model.SandboxBack, to)
+	case p.Sandbox:
+		planOntoHost(srv, f, plan)
 	}
 	plan.Revision = sandboxPlanRevision(*plan)
 	return plan, nil
-}
-
-// planSandboxBack plans undoing the last move.
-func planSandboxBack(srv sandboxMoveServer, f *store.SandboxFacts, plan *model.SandboxPlan) error {
-	plan.Back = true
-	switch {
-	case plan.From == model.SandboxStateOff:
-		return conflict("project %q has not moved, so there is nothing to go back to", f.Project.Name)
-	case f.Last != nil && f.Last.From == model.SandboxStateOn:
-		return conflict("before its exception project %q ran its tasks in the sandbox: move it there", f.Project.Name)
-	case f.Last != nil:
-		plan.To, plan.Restores = f.Last.From, f.Last.Exception
-	case f.Born:
-		return conflict("project %q started in the sandbox, so there is nothing to go back to; an admin can make it an exception outside it", f.Project.Name)
-	case plan.From == model.SandboxStateOutside:
-		return conflict("project %q left the sandbox for this exception: move it back into the sandbox", f.Project.Name)
-	default:
-		plan.To = model.SandboxStateOff
-	}
-	if plan.From == model.SandboxStateOn {
-		planOutOfSandbox(srv, f, plan)
-	}
-	plan.Undoes = f.Last
-	return nil
 }
 
 // sandboxRows are the project's defaults and every row with a mode.
@@ -236,6 +225,22 @@ func modeIntoSandbox(kind, mode string) (to, effect string, choose bool) {
 	return model.PermissionAsk, model.SandboxEffectNoQuestions, false
 }
 
+// modeOnHost is what a mode of the sandbox means on the host, where it keeps its
+// name.
+func modeOnHost(mode string) string {
+	switch mode {
+	case model.PermissionReadOnly:
+		return model.SandboxEffectOnHostReadOnly
+	case model.PermissionAsk:
+		return model.SandboxEffectOnHostAsk
+	case model.PermissionSandbox:
+		return model.SandboxEffectOnHostUnattended
+	case model.PermissionFull:
+		return model.SandboxEffectOnHostFull
+	}
+	return model.SandboxEffectInherits
+}
+
 // toolsOfRule is what becomes of an approval rule for the tools of an MCP
 // server: it allows those of tools that it covers and nobody decided about,
 // each in the form its server last described. A tool that is not known yet
@@ -315,21 +320,22 @@ func namesPrivateHost(host string) bool {
 	return false
 }
 
-// planOutOfSandbox plans restoring what the last move into the sandbox
-// changed. A value somebody changed since is theirs and stays; so does a row
-// made since. Only the sandbox holds an agent a person added to a mode, so
-// outside it such a row gets the agent's own settings.
-func planOutOfSandbox(srv sandboxMoveServer, f *store.SandboxFacts, plan *model.SandboxPlan) {
+// planOntoHost plans restoring what the last move into the sandbox changed. A
+// value somebody changed since is theirs and stays; so does a row made since.
+// Every other row stays too, and says what its mode means on the host. Only the
+// sandbox holds an agent a person added to a mode, so on the host such a row
+// gets the agent's own settings.
+func planOntoHost(srv sandboxMoveServer, f *store.SandboxFacts, plan *model.SandboxPlan) {
 	var before []model.SandboxChange
 	if f.Last != nil {
-		before, plan.Undoes = f.Last.Changes, f.Last
+		before, plan.Undoes, plan.Restores = f.Last.Changes, f.Last, f.Last.Before
 	}
 	for _, r := range sandboxRows(f) {
-		c := model.SandboxChange{Kind: r.Kind, ID: r.ID, Name: r.Name, Agent: r.Agent, Off: r.Off, From: r.Mode, To: r.Mode}
+		c := model.SandboxChange{Kind: r.Kind, ID: r.ID, Name: r.Name, Agent: r.Agent, Off: r.Off, From: r.Mode, To: r.Mode, Effect: modeOnHost(r.Mode)}
 		i := slices.IndexFunc(before, func(b model.SandboxChange) bool { return b.Kind == r.Kind && b.ID == r.ID })
 		switch {
-		case i < 0 && f.Last == nil:
-			// Nobody recorded what was there before.
+		case f.Last == nil:
+			// It was made in the sandbox, so there is nothing to restore.
 		case i < 0:
 			c.Effect = model.SandboxEffectMadeSince
 		case before[i].To != r.Mode:
@@ -340,9 +346,7 @@ func planOutOfSandbox(srv sandboxMoveServer, f *store.SandboxFacts, plan *model.
 		if srv.custom(r.Agent) && c.To != "" && c.To != model.PermissionCLI {
 			c.To, c.Effect = model.PermissionCLI, model.SandboxEffectCustomAgent
 		}
-		if c.Effect != "" {
-			plan.Changes = append(plan.Changes, c)
-		}
+		plan.Changes = append(plan.Changes, c)
 	}
 	for _, r := range f.Rules {
 		if r.Enabled {
@@ -419,19 +423,19 @@ func settleSandboxMove(f *store.SandboxFacts, plan *model.SandboxPlan, in Sandbo
 	w := &store.SandboxWrite{Sandbox: plan.To == model.SandboxStateOn, Settings: f.Project.SandboxSettings}
 	w.Settings.Hosts = plan.Hosts
 
-	reason := strings.TrimSpace(in.Reason)
+	said, err := settleHostNote(plan, in)
+	if err != nil {
+		return nil, err
+	}
 	switch {
-	case plan.To != model.SandboxStateOutside || plan.Back:
-		if reason != "" {
-			return nil, fmt.Errorf("%w: a reason goes with an exception outside the sandbox only", ErrInvalid)
-		}
-		w.Exception = plan.Restores
-	case reason == "":
-		return nil, fmt.Errorf("%w: say why project %q runs outside the sandbox: reason is required", ErrInvalid, f.Project.Name)
-	case utf8.RuneCountInString(reason) > maxExceptionReason:
-		return nil, fmt.Errorf("%w: a reason takes at most %d characters", ErrInvalid, maxExceptionReason)
-	default:
-		w.Exception = &model.SandboxException{Reason: reason, ByID: who.ID, By: who.Name, At: now}
+	case w.Sandbox:
+	case said == nil:
+		w.Note = cmp.Or(plan.Restores, plan.Note)
+	case *said != "":
+		w.Note = &model.HostNote{Note: *said, ByID: who.ID, By: who.Name, At: now}
+	}
+	if plan.From == plan.To && hostNoteText(w.Note) == hostNoteText(plan.Note) {
+		return nil, conflict("project %q runs its tasks on the host already", f.Project.Name)
 	}
 
 	if err := chooseSandboxModes(plan, in.Choices); err != nil {
@@ -470,16 +474,42 @@ func settleSandboxMove(f *store.SandboxFacts, plan *model.SandboxPlan, in Sandbo
 	}
 	w.Changes = plan.Changes
 	w.Move = model.SandboxMove{
-		ProjectID: plan.ProjectID, From: plan.From, To: plan.To, Reason: reason,
-		Exception: plan.Exception, Changes: plan.Changes, ByID: who.ID, By: who.Name, At: now,
+		ProjectID: plan.ProjectID, From: plan.From, To: plan.To, Note: hostNoteText(w.Note),
+		Before: plan.Note, Changes: plan.Changes, ByID: who.ID, By: who.Name, At: now,
 	}
 	if plan.Undoes != nil {
 		w.Undo, w.Move.Undoes = plan.Undoes.ID, plan.Undoes.ID
 	}
 	w.Event = model.TimelineEvent{Type: "project.sandbox_moved", ActorID: who.ID, ActorName: who.Name, Payload: map[string]any{
-		"project_id": plan.ProjectID, "project": f.Project.Name, "from": plan.From, "to": plan.To, "reason": reason,
+		"project_id": plan.ProjectID, "project": f.Project.Name, "from": plan.From, "to": plan.To, "note": w.Move.Note,
 	}}
 	return w, nil
+}
+
+// settleHostNote is the note that in brings, nil when it says nothing about it.
+func settleHostNote(plan *model.SandboxPlan, in SandboxMoveInput) (*string, error) {
+	said := in.Note
+	if said == nil && in.Reason != "" {
+		said = &in.Reason
+	}
+	if said == nil {
+		return nil, nil
+	}
+	text := strings.TrimSpace(*said)
+	switch {
+	case text != "" && plan.To != model.SandboxStateHost:
+		return nil, fmt.Errorf("%w: a note is for a project on the host only", ErrInvalid)
+	case utf8.RuneCountInString(text) > maxHostNote:
+		return nil, fmt.Errorf("%w: a note takes at most %d characters", ErrInvalid, maxHostNote)
+	}
+	return &text, nil
+}
+
+func hostNoteText(n *model.HostNote) string {
+	if n == nil {
+		return ""
+	}
+	return n.Note
 }
 
 // chooseSandboxModes puts an admin's choices into plan: one of the four modes
@@ -510,7 +540,7 @@ var sandboxModes = []string{model.PermissionReadOnly, model.PermissionAsk, model
 // errSandboxMoveGate refuses an agent, whatever its token may do otherwise.
 func errSandboxMoveGate(c Caller) error {
 	if c.Agent {
-		return humanGate("only an admin moves a project into the sandbox, back or outside it; an agent can do neither")
+		return humanGate("only an admin changes whether a project runs in the sandbox or on the host; an agent cannot")
 	}
 	return nil
 }
@@ -534,7 +564,7 @@ func (o *Orchestrator) PreviewSandboxMove(ctx context.Context, c Caller, id, to 
 	}
 	out := &SandboxPreview{SandboxPlan: *plan}
 	if plan.To == model.SandboxStateOn {
-		check := o.sandboxEngineCheck(ctx, &f.Project)
+		check := o.sandboxEngineCheck(ctx, placeOf(&f.Project))
 		out.Engine, out.Blocked = &check, check.Status == health.Fail
 	}
 	return out, nil
@@ -565,8 +595,8 @@ func (o *Orchestrator) MoveProjectSandbox(ctx context.Context, c Caller, id stri
 		if err != nil {
 			return nil, err
 		}
-		if check := o.sandboxEngineCheck(ctx, p); check.Status == health.Fail {
-			return nil, sandboxEngineRefusal(check)
+		if check := o.sandboxEngineCheck(ctx, placeOf(p)); check.Status == health.Fail {
+			return nil, sandboxEngineRefusal(check, "the project was not moved")
 		}
 	}
 	who, _ := model.ActorFrom(ctx)
@@ -603,11 +633,9 @@ func (o *Orchestrator) MoveProjectSandbox(ctx context.Context, c Caller, id stri
 	return o.GetProject(ctx, id)
 }
 
-// SandboxHistory is the moves a project made, newest first, and where going
-// back leads now; empty when it cannot.
+// SandboxHistory is the moves a project made, newest first.
 type SandboxHistory struct {
 	Moves []model.SandboxMove `json:"moves"`
-	Back  string              `json:"back,omitempty"`
 }
 
 // SandboxMoves is the history of a project's moves.
@@ -615,32 +643,9 @@ func (o *Orchestrator) SandboxMoves(ctx context.Context, c Caller, id string) (*
 	if err := errSandboxMoveGate(c); err != nil {
 		return nil, err
 	}
-	f, err := o.sandboxFacts(ctx, id)
-	if err != nil {
+	if _, err := o.getProject(ctx, id); err != nil {
 		return nil, err
 	}
-	h := &SandboxHistory{}
-	// Whether it can go back hangs on the project alone, not on the server.
-	if back, err := planSandboxMove(sandboxMoveServer{custom: func(string) bool { return false }}, f, model.SandboxBack); err == nil {
-		h.Back = back.To
-	}
-	h.Moves, err = o.st.SandboxMoves(ctx, id, maxSandboxMoves)
-	return h, err
-}
-
-// newProjectsInSandbox makes every new project start in the sandbox, whoever
-// creates it. It is off until the agent CLIs have passed there with a person's
-// own sign-ins: so far they ran against a stand-in for a model. Setting it to
-// true is all that turns it on.
-var newProjectsInSandbox = false
-
-// startInSandbox has a new project run its tasks in the sandbox. A mode the
-// sandbox does not have becomes the one it stands for there.
-func startInSandbox(p *model.Project) {
-	p.Sandbox = true
-	for _, mode := range []*string{&p.PermissionMode, &p.UnattendedPermissionMode} {
-		if column, err := sandboxMode(*mode); err == nil {
-			*mode = column
-		}
-	}
+	moves, err := o.st.SandboxMoves(ctx, id, maxSandboxMoves)
+	return &SandboxHistory{Moves: moves}, err
 }

@@ -49,13 +49,13 @@ func doJSONProject(t *testing.T, method, url, projectID string, body any, out an
 
 func TestArtifactEndpoints(t *testing.T) {
 	srv, orch := testServer(t)
-	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{
+	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{RunsIn: "host",
 		Name: strPtr("Atlas"), Path: strPtr(t.TempDir()),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{
+	other, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{RunsIn: "host",
 		Name: strPtr("Pulse"), Path: strPtr(t.TempDir()),
 	})
 	if err != nil {
@@ -152,7 +152,7 @@ func TestArtifactEndpoints(t *testing.T) {
 
 func TestTaskArtifactsEndpoint(t *testing.T) {
 	srv, orch := testServer(t)
-	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{
+	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{RunsIn: "host",
 		Name: strPtr("Atlas"), Path: strPtr(t.TempDir()),
 	})
 	if err != nil {
@@ -184,13 +184,13 @@ func TestTaskArtifactsEndpoint(t *testing.T) {
 
 func TestCreateTaskReferencesArtifacts(t *testing.T) {
 	srv, orch := testServer(t)
-	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{
+	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{RunsIn: "host",
 		Name: strPtr("Atlas"), Path: strPtr(t.TempDir()),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{
+	other, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{RunsIn: "host",
 		Name: strPtr("Pulse"), Path: strPtr(t.TempDir()),
 	})
 	if err != nil {
@@ -235,7 +235,7 @@ func TestCreateTaskReferencesArtifacts(t *testing.T) {
 
 func TestImageArtifactEndpoints(t *testing.T) {
 	srv, orch := testServer(t)
-	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{
+	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{RunsIn: "host",
 		Name: strPtr("Atlas"), Path: strPtr(t.TempDir()),
 	})
 	if err != nil {
@@ -305,7 +305,7 @@ func TestImageArtifactEndpoints(t *testing.T) {
 
 func TestArtifactHistoryEndpoints(t *testing.T) {
 	srv, orch := testServer(t)
-	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{
+	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{RunsIn: "host",
 		Name: strPtr("Atlas"), Path: strPtr(t.TempDir()),
 	})
 	if err != nil {
@@ -463,7 +463,7 @@ func artifactDoc(size int, fill string) string {
 // names the limit, not a parse error.
 func TestArtifactBodyLimit(t *testing.T) {
 	srv, orch := testServer(t)
-	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{
+	project, err := orch.CreateProject(t.Context(), orchestrator.ProjectInput{RunsIn: "host",
 		Name: strPtr("Atlas"), Path: strPtr(t.TempDir()),
 	})
 	if err != nil {

@@ -51,7 +51,7 @@ func rawGet(t *testing.T, url string) (int, http.Header, string) {
 func TestConnectionsAPI(t *testing.T) {
 	srv, _ := secretsServer(t)
 	var project model.Project
-	if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]any{
+	if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]any{"runs_in": "host",
 		"name": "Atlas", "path": t.TempDir(),
 	}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d", code)
@@ -121,7 +121,7 @@ func TestSecretsAPIConsentFlow(t *testing.T) {
 	ctx := context.Background()
 	repo := t.TempDir()
 	var project model.Project
-	if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]any{
+	if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]any{"runs_in": "host",
 		"name": "Atlas", "path": repo,
 	}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d", code)
@@ -252,7 +252,7 @@ func TestSharedSecretsAndScopedConnectionsAPI(t *testing.T) {
 		if p == &borg {
 			name = "Borg"
 		}
-		if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]any{
+		if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]any{"runs_in": "host",
 			"name": name, "path": t.TempDir(),
 		}, p); code != http.StatusCreated {
 			t.Fatalf("create project = %d", code)

@@ -351,9 +351,8 @@ func TestCodexOnRunnerAgentGone(t *testing.T) {
 			}
 			c.connect()
 			waitTaskStatus(t, c.st, id, model.TaskFailed)
-			if run := c.lastRun(id); run.EndedAt == nil {
-				t.Fatalf("run = %+v, want ended", run)
-			}
+			// The run is stored right after its task.
+			c.until("end of the run", func() bool { return c.lastRun(id).EndedAt != nil })
 		})
 	}
 }

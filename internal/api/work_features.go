@@ -729,16 +729,17 @@ var workFeatures = []workFeature{
 		reason: "Approving, rejecting or undoing a card or plan is the person's own check over the agent; an agent never approves or discards cards.",
 	},
 	{
-		feature: "Move a project into the sandbox, back or outside it, and set its hosts, limits and network",
+		feature: "Choose whether a project runs in the sandbox or on the host, change that, and set the sandbox's hosts, limits and network",
 		group:   groupNoTool,
 		routes: []string{
+			"GET /api/projects/places",
 			"PUT /api/projects/{id}/sandbox",
 			"PUT /api/projects/{id}/sandbox/personal",
 			"GET /api/projects/{id}/sandbox/move",
 			"POST /api/projects/{id}/sandbox/move",
 			"GET /api/projects/{id}/sandbox/moves",
 		},
-		reason: "The sandbox is what holds the agents of a project; an agent neither loosens nor proposes to loosen it.",
+		reason: "Where a project runs is what holds its agents; an agent neither chooses it nor proposes another choice.",
 	},
 	{
 		feature: "Look at the commits that were kept apart from a task's branch, and use or drop one",

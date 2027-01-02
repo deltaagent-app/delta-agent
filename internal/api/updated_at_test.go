@@ -17,7 +17,7 @@ func TestFieldOnlyPatchRefreshesUpdatedAt(t *testing.T) {
 	dir := t.TempDir()
 
 	var project model.Project
-	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{
+	if code := doJSON(t, "POST", srv.URL+"/api/projects", map[string]any{"runs_in": "host",
 		"name": "Atlas", "path": dir,
 	}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d (%+v)", code, project)

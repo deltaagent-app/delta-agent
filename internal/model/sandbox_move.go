@@ -2,29 +2,44 @@ package model
 
 import "time"
 
-// Where a project's new runs work (SandboxPlan.From, SandboxMove.To, and for a
-// task its SandboxState). SandboxStateOff is a project that has not moved: its
-// tasks follow the permission flags of each agent CLI.
+// Where a project's tasks run, which whoever creates the project chooses and an
+// admin can change (SandboxPlan, SandboxMove). Neither is the default. A task
+// keeps where its run started (Run.SandboxState).
 const (
-	SandboxStateOff = "off"
-	// SandboxStateOn runs them in Delta Agent's sandbox.
+	// SandboxStateOn is Delta Agent's sandbox.
 	SandboxStateOn = "sandbox"
-	// SandboxStateOutside is the exception an admin set, with a reason
-	// (SandboxException). They run as in a project that has not moved.
-	SandboxStateOutside = "outside"
+	// SandboxStateHost is the host: the permission flags of each agent CLI
+	// decide what a task may do there. A task without a project runs there too.
+	SandboxStateHost = "host"
 )
 
-// SandboxBack asks to undo the last move: SandboxPlan.To then says where that
-// leads.
+// What the host was called before it was one state: a project that had not
+// moved, and one that an admin took out of the sandbox with a reason. Rows
+// written then keep them, and a request may still use them.
+const (
+	sandboxStateOff     = "off"
+	sandboxStateOutside = "outside"
+)
+
+// SandboxBack was how a request asked to leave the sandbox again. It is
+// SandboxStateHost for a project in the sandbox.
 const SandboxBack = "back"
 
-// SandboxException is why a project runs outside the sandbox. Only an admin
-// sets one. A run keeps the one it started under.
-type SandboxException struct {
-	Reason string    `json:"reason"`
-	ByID   string    `json:"by_id,omitempty"`
-	By     string    `json:"by,omitempty"`
-	At     time.Time `json:"at"`
+// SandboxStateOf is state under the name it has now.
+func SandboxStateOf(state string) string {
+	if state == sandboxStateOff || state == sandboxStateOutside {
+		return SandboxStateHost
+	}
+	return state
+}
+
+// HostNote is what an admin wrote about a project running on the host, such as
+// why. A run keeps the one it started under.
+type HostNote struct {
+	Note string    `json:"note"`
+	ByID string    `json:"by_id,omitempty"`
+	By   string    `json:"by,omitempty"`
+	At   time.Time `json:"at"`
 }
 
 // What a SandboxChange is about.
@@ -71,8 +86,8 @@ const (
 	SandboxEffectToolStops   = "tool_stops"
 	SandboxEffectRuleOff     = "rule_off"
 
-	// Out of it: restored, or left as it is because somebody changed it since
-	// or made it since. SandboxEffectCustomAgent: only a sandbox holds an
+	// Onto the host: restored, or left as it is because somebody changed it
+	// since or made it since. SandboxEffectCustomAgent: only a sandbox holds an
 	// agent a person added to a mode, so it gets its own settings.
 	SandboxEffectRestored    = "restored"
 	SandboxEffectEdited      = "edited_since"
@@ -81,6 +96,12 @@ const (
 	SandboxEffectHostRemoved = "host_removed"
 	SandboxEffectToolUnset   = "tool_unset"
 	SandboxEffectRuleWorks   = "rule_works"
+
+	// A mode that stays as it is and means something else on the host.
+	SandboxEffectOnHostReadOnly   = "on_host_read_only"
+	SandboxEffectOnHostAsk        = "on_host_ask"
+	SandboxEffectOnHostUnattended = "on_host_unattended"
+	SandboxEffectOnHostFull       = "on_host_full"
 
 	// What an admin settled with the move, and what going back does with it.
 	SandboxEffectTrusted      = "trusted"
@@ -129,23 +150,21 @@ type SandboxTrustAsk struct {
 	Trusted bool   `json:"trusted"`
 }
 
-// SandboxPlan is a move of a project before it is made: every value it
-// changes. The move itself is made from the same plan, and refused when
+// SandboxPlan is a change of where a project runs before it is made: every
+// value it changes. The move itself is made from the same plan, and refused when
 // Revision is no longer this one.
 type SandboxPlan struct {
-	ProjectID string `json:"project_id"`
-	From      string `json:"from"`
-	To        string `json:"to"`
-	// Back is set when the move undoes the last one (Undoes).
-	Back     bool            `json:"back"`
-	Revision string          `json:"revision"`
-	Changes  []SandboxChange `json:"changes"`
+	ProjectID string          `json:"project_id"`
+	From      string          `json:"from"`
+	To        string          `json:"to"`
+	Revision  string          `json:"revision"`
+	Changes   []SandboxChange `json:"changes"`
 	// Hosts is the project's list after the move.
 	Hosts []string `json:"hosts"`
-	// Exception is the one in force now, and Restores the one that going back
-	// puts back.
-	Exception *SandboxException `json:"exception,omitempty"`
-	Restores  *SandboxException `json:"restores,omitempty"`
+	// Note is the one on a project on the host now. Restores is the one it had
+	// there before, which a move to the host puts back unless it brings its own.
+	Note     *HostNote `json:"note,omitempty"`
+	Restores *HostNote `json:"restores,omitempty"`
 	// Undoes is the move that this one takes back.
 	Undoes *SandboxMove `json:"undoes,omitempty"`
 	// Trust lists the agents that ask about the project's folder; empty when
@@ -167,13 +186,14 @@ type SandboxMove struct {
 	ProjectID string `json:"project_id"`
 	From      string `json:"from"`
 	To        string `json:"to"`
-	Reason    string `json:"reason,omitempty"`
-	// Exception is the one that was in force before the move.
-	Exception *SandboxException `json:"exception,omitempty"`
-	Changes   []SandboxChange   `json:"changes"`
-	ByID      string            `json:"by_id,omitempty"`
-	By        string            `json:"by,omitempty"`
-	At        time.Time         `json:"at"`
+	// Note is the one the move brought, for the host.
+	Note string `json:"note,omitempty"`
+	// Before is the note the project had until then.
+	Before  *HostNote       `json:"before,omitempty"`
+	Changes []SandboxChange `json:"changes"`
+	ByID    string          `json:"by_id,omitempty"`
+	By      string          `json:"by,omitempty"`
+	At      time.Time       `json:"at"`
 	// Undoes is the move that this one took back, and UndoneAt when a later
 	// one restored what this one changed.
 	Undoes   string     `json:"undoes,omitempty"`
@@ -182,27 +202,17 @@ type SandboxMove struct {
 
 // SandboxState is where the project's new runs work.
 func (p *Project) SandboxState() string {
-	switch {
-	case p == nil:
-		return SandboxStateOff
-	case p.Sandbox:
+	if p != nil && p.Sandbox {
 		return SandboxStateOn
-	case p.SandboxException != nil:
-		return SandboxStateOutside
 	}
-	return SandboxStateOff
+	return SandboxStateHost
 }
 
 // SandboxState is where the run works: what it started with, whatever its
 // project does now.
 func (r *Run) SandboxState() string {
-	switch {
-	case r == nil:
-		return SandboxStateOff
-	case r.Sandbox != nil:
+	if r != nil && r.Sandbox != nil {
 		return SandboxStateOn
-	case r.SandboxException != nil:
-		return SandboxStateOutside
 	}
-	return SandboxStateOff
+	return SandboxStateHost
 }

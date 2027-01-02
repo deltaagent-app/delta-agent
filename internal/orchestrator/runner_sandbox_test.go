@@ -202,9 +202,9 @@ func TestSandboxEngineCheckOnARunner(t *testing.T) {
 	}{
 		{"an engine", true, true, sandboxRunnerFeatures, reports(runnerapi.SandboxReport{Engine: "podman version 6"}), health.OK, "podman version 6"},
 		{"none", true, true, sandboxRunnerFeatures, reports(runnerapi.SandboxReport{Problem: "docker info: no"}), health.Fail, "no container engine answers"},
-		{"no answer", true, true, sandboxRunnerFeatures, func() (int, runnerapi.SandboxReport) { return 500, runnerapi.SandboxReport{} }, health.Warn, "only when a task does"},
+		{"no answer", true, true, sandboxRunnerFeatures, func() (int, runnerapi.SandboxReport) { return 500, runnerapi.SandboxReport{} }, health.Warn, "no runner could say now"},
 		{"older", true, true, sandboxRunnerFeatures[:1], reports(runnerapi.SandboxReport{}), health.Fail, "older Delta Agent"},
-		{"away", true, false, nil, nil, health.Warn, "only when a task does"},
+		{"away", true, false, nil, nil, health.Warn, "no runner could say now"},
 		{"containers off", false, false, nil, nil, health.Fail, "needs containers"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -212,11 +212,11 @@ func TestSandboxEngineCheckOnARunner(t *testing.T) {
 			if tc.connected {
 				reportingRunner(t, o, "rnr_move", tc.report, tc.features...)
 			}
-			c := o.sandboxEngineCheck(context.Background(), &model.Project{ID: "prj_m", RunnerID: "rnr_move"})
+			c := o.sandboxEngineCheck(context.Background(), sandboxPlace{runnerID: "rnr_move"})
 			if c.Status != tc.status || !strings.Contains(c.Summary, tc.want) {
 				t.Fatalf("check = %+v, want %s %q", c, tc.status, tc.want)
 			}
-			if (c.Status == health.Fail) != (c.Fix != nil) || c.Status == health.Fail && !strings.Contains(c.Explain, "cannot move") {
+			if (c.Status == health.Fail) != (c.Fix != nil) || c.Status == health.Fail && !strings.Contains(c.Explain, "No task would start") {
 				t.Errorf("what to do = %+v, %q", c.Fix, c.Explain)
 			}
 		})

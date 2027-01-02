@@ -28,7 +28,7 @@ func TestSkillFilesEndpoints(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	ctx := t.Context()
-	project, err := orch.CreateProject(ctx, orchestrator.ProjectInput{
+	project, err := orch.CreateProject(ctx, orchestrator.ProjectInput{RunsIn: "host",
 		Name: strPtr("Atlas"), Path: strPtr(t.TempDir()),
 	})
 	if err != nil {

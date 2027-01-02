@@ -62,6 +62,9 @@ type CloneInput struct {
 	// host over https (CloneOptions lists them). Empty leaves git to its own
 	// credential helper and the server user's ssh keys.
 	ConnectionID string `json:"connection_id,omitempty"`
+	// RunsIn is ProjectInput.RunsIn for the project that is made from the
+	// clone. It is asked and checked before git runs, and the job repeats it.
+	RunsIn string `json:"runs_in"`
 }
 
 // CloneJob is one clone, as GET /api/projects/clone/jobs/{id} reports it.
@@ -75,6 +78,8 @@ type CloneJob struct {
 	Name string `json:"name"`
 	// Connection is the name of the connection whose token signed in.
 	Connection string `json:"connection,omitempty"`
+	// RunsIn is what the person chose for the project (CloneInput.RunsIn).
+	RunsIn string `json:"runs_in,omitempty"`
 	// State is running, done, failed or canceled.
 	State string `json:"state"`
 	// Phase is where git is: connecting, preparing, receiving, resolving or
@@ -194,6 +199,8 @@ type checkedClone struct {
 	// connection is the name of the one whose token cred is.
 	connection string
 	cred       *worktree.CloneCredential
+	// runsIn is where the person has the project run, set by StartClone.
+	runsIn string
 }
 
 // checkClone checks all of in but whether its folder is free, and changes
@@ -230,8 +237,14 @@ func (o *Orchestrator) checkClone(ctx context.Context, in CloneInput) (checkedCl
 // sign-in git cannot find fails with a reason instead of waiting. The folder
 // must not exist. Every refusal comes back here, before anything runs.
 func (o *Orchestrator) StartClone(ctx context.Context, in CloneInput) (CloneJob, error) {
+	if _, err := checkRunsIn(in.RunsIn); err != nil {
+		return CloneJob{}, err
+	}
 	c, err := o.checkClone(ctx, in)
 	if err != nil {
+		return CloneJob{}, err
+	}
+	if c.runsIn, err = o.canRunIn(ctx, in.RunsIn, sandboxPlace{}, "nothing was cloned"); err != nil {
 		return CloneJob{}, err
 	}
 	if err := c.free(); err != nil {
@@ -287,7 +300,7 @@ func (o *Orchestrator) startClone(c checkedClone, by *cloneAction) (CloneJob, er
 	job := &cloneJob{
 		view: CloneJob{
 			ID: newID("cln_"), URL: c.url, Branch: c.branch, Path: dest, Name: c.name,
-			Connection: c.connection, State: CloneRunning, Phase: worktree.CloneConnecting,
+			Connection: c.connection, RunsIn: c.runsIn, State: CloneRunning, Phase: worktree.CloneConnecting,
 			Percent: -1, StartedAt: time.Now().UTC(),
 		},
 		cancel: cancel,

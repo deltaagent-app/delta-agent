@@ -326,8 +326,8 @@ interface TaskView extends Task {
   secret_requests?: SecretRequest[]; // this task's consent requests, newest first; GET /api/tasks/{id}
   pending_sandbox_questions?: number; // what the sandboxed run asks a person (list and detail)
   sandbox_questions?: SandboxQuestion[]; // those of the latest run, newest first; GET /api/tasks/{id}
-  sandbox_state?: "off" | "sandbox" | "outside"; // where its latest run works, or before the first one its project (list and detail)
-  sandbox_exception?: SandboxException; // with "outside": why, by whom and when; GET /api/tasks/{id}
+  sandbox_state?: "sandbox" | "host"; // where its latest run works, or before the first one its project (list and detail)
+  host_note?: HostNote;         // with "host": the note on the project when it started; GET /api/tasks/{id}
   spend?: TaskSpend;             // spend against its task limit; GET /api/tasks/{id}, only when a task limit applies (see Spend limits)
 }
 
@@ -477,12 +477,12 @@ interface Project {
   id: string; name: string; path: string; description: string;
   archived: boolean;
   cleanup_claude_scratchpads: boolean; // default true; false keeps Claude scratchpads
-  permission_mode: PermissionMode;            // default for tasks people start; new projects "cli"
+  permission_mode: PermissionMode;            // default for tasks people start; new projects "cli", in the sandbox "ask"
   unattended_permission_mode: PermissionMode; // default for new schedules and triggers; new projects "sandbox"
   container_image_source: "auto" | "default" | "image"; // task container image (see Project container image); default "auto"
   container_image: string;      // the image for "image"; kept while another source is chosen
-  sandbox: boolean;             // default false; true starts new runs from a sandbox recipe; only a move changes it (see Project sandbox)
-  sandbox_exception?: SandboxException; // why an admin lets it run outside the sandbox; absent = no exception
+  sandbox: boolean;             // true: new runs start in the sandbox, false: on the host; chosen at creation (`runs_in`), and only a move changes it (see Project sandbox)
+  host_note?: HostNote;         // a note on a project on the host, such as why it runs there; absent = none
   sandbox_settings: SandboxSettings; // the project's own hosts and limits there (see Project sandbox)
   sandbox_personal: boolean;    // default false; true brings the person's own instructions and skills into it, read-only
   protected_branches: string[]; // branches no agent merges into by itself; * stands for any text; [] = none
@@ -1627,7 +1627,7 @@ interface AgentModels {
   families: AgentModelFamily[]; // the families among models, in their order
   efforts: string[];            // offer these when no listed model is chosen
   default_model?: string;       // what the CLI uses when agent_model is empty; absent for
-                                // opencode in a project with the sandbox on
+                                // opencode in a project that runs in the sandbox
   // One level the CLI uses for every model when agent_effort is empty (codex
   // model_reasoning_effort). It wins over a model's default_effort. Never set
   // for claude: Claude Code ignores the top-level effortLevel.
@@ -2222,12 +2222,13 @@ fails or the redemption outcome is uncertain.
 | GET | `/api/limits?refresh=` | – | `LimitsSnapshot` |
 | POST | `/api/limits/reset` | `{kind, account?, reset_id, remaining, request_id}` | `ProviderLimits` |
 | GET | `/api/projects?include_archived=` | – | `{projects: Project[]}` |
-| POST | `/api/projects` | `{name?, path, new_folder?, description?, cleanup_claude_scratchpads?, permission_mode?, unattended_permission_mode?, modules?, container_image_source?, container_image?, protected_branches?, close_merged_tasks?, runner_id?, runner_pool?, runner_labels?, runner_path?}` | `Project` 201 |
-| POST | `/api/projects/clone` | `{url, branch?, parent?, name?, connection_id?}` | `CloneJob` 202 (admin, human gate; starts cloning a repository into a new folder for a project; see [Cloning a repository](#cloning-a-repository); 400 bad URL, branch, parent, name or connection, 404 unknown connection, 409 the folder exists or three clones run, 503 `secrets_locked`) |
+| POST | `/api/projects` | `{runs_in, name?, path, new_folder?, description?, cleanup_claude_scratchpads?, permission_mode?, unattended_permission_mode?, modules?, container_image_source?, container_image?, protected_branches?, close_merged_tasks?, runner_id?, runner_pool?, runner_labels?, runner_path?}` | `Project` 201 (admin, human gate; 400 without `runs_in`, 409 when the sandbox cannot start there; see [Sandbox or host](#sandbox-or-host)) |
+| GET | `/api/projects/places?runner_id=&runner_pool=&runner_labels=` | – | `PlaceOptions` (admin, human gate; whether the sandbox can start at a place, before a project exists; see [Sandbox or host](#sandbox-or-host)) |
+| POST | `/api/projects/clone` | `{runs_in, url, branch?, parent?, name?, connection_id?}` | `CloneJob` 202 (admin, human gate; starts cloning a repository into a new folder for a project; see [Cloning a repository](#cloning-a-repository); 400 bad URL, branch, parent, name, connection or `runs_in`, 404 unknown connection, 409 the folder exists, three clones run or the sandbox cannot start, 503 `secrets_locked`) |
 | GET | `/api/projects/clone/options?url=` | – | `CloneOptions` `{root, credentials: [{connection_id, name, template?}], locked?}` (admin, human gate) |
 | GET | `/api/projects/clone/jobs/{id}` | – | `CloneJob` (admin, human gate; 404 unknown or ended over 15 minutes ago) |
 | DELETE | `/api/projects/clone/jobs/{id}` | – | `CloneJob` (admin, human gate; stops a running clone and removes its folder, waiting up to 10 s; an ended job is returned as it is) |
-| POST | `/api/projects/sample` | `{permission_mode?}` | `Project` 201 (human gate; writes the practice repository into the data directory and makes it a project; see First-run setup; 400 bad mode, 503 without git or a data directory) |
+| POST | `/api/projects/sample` | `{runs_in, permission_mode?}` | `Project` 201 (human gate; writes the practice repository into the data directory and makes it a project; see First-run setup; 400 bad mode or `runs_in`, 409 when the sandbox cannot start, 503 without git or a data directory) |
 | GET | `/api/projects/{id}` | – | `Project` |
 | PATCH | `/api/projects/{id}` | `{name?, path?, description?, archived?, cleanup_claude_scratchpads?, permission_mode?, unattended_permission_mode?, modules?, container_image_source?, container_image?, protected_branches?, close_merged_tasks?, close_merged_existing?, runner_id?, runner_pool?, runner_labels?, runner_path?}` | `Project` |
 | DELETE | `/api/projects/{id}` | – | `{deleted: true, id}` (409 while the project has tasks) |
@@ -2249,9 +2250,9 @@ fails or the redemption outcome is uncertain.
 | PUT | `/api/projects/{id}/cost-policy` | `ProjectCostUpdate` | 204 (human gate) |
 | GET | `/api/projects/{id}/sandbox` | – | `SandboxView` (see Project sandbox) |
 | PUT | `/api/projects/{id}/sandbox` | `{hosts?, cpus?, memory?, network?}` | `Project` (human gate; 400 without any field, and for `enabled`: a move switches it) |
-| GET | `/api/projects/{id}/sandbox/move?to=` | – | `SandboxPreview` (admin, human gate; `to`: `sandbox`, `outside` or `back`) |
+| GET | `/api/projects/{id}/sandbox/move?to=` | – | `SandboxPreview` (admin, human gate; `to`: `sandbox` or `host`) |
 | POST | `/api/projects/{id}/sandbox/move` | `SandboxMoveInput` | `Project` (admin, human gate; 409 when something changed since the preview) |
-| GET | `/api/projects/{id}/sandbox/moves` | – | `{moves: SandboxMove[], back?: "off"\|"outside"}` (admin, human gate; newest first; `back` absent = it cannot go back) |
+| GET | `/api/projects/{id}/sandbox/moves` | – | `{moves: SandboxMove[]}` (admin, human gate; newest first) |
 | PUT | `/api/projects/{id}/sandbox/personal` | `{enabled}` | `Project` (admin, human gate; 400 without `enabled`) |
 | GET | `/api/projects/{id}/container-image` | – | `ProjectContainerImage` (see Project container image) |
 | GET | `/api/spend-policy` | – | `SpendStatus` (see Spend limits) |
@@ -4102,6 +4103,31 @@ of a clone's. Without git on the server's PATH it is 409, and with a runner or
 pool 400: the folder is made on the server. When the project
 cannot be created, the folder is removed again.
 
+### Sandbox or host
+
+Every request that creates a project says where its tasks run: `runs_in` is
+`"sandbox"` or `"host"`. There is no default. Without it, or with another value, the
+answer is 400 `invalid_input` with both values in the message, and nothing is made: no
+project, folder or clone. `"sandbox"` is 409 `illegal_transition` where the sandbox cannot start,
+with the reason and the fix. `PATCH /api/projects/{id}` refuses the field:
+[a move](#project-sandbox) changes it.
+
+`GET /api/projects/places` says beforehand whether the sandbox can start: on this
+machine, on `?runner_id=`, or in a pool (`?runner_pool=true&runner_labels=a,b`).
+
+```ts
+type PlaceOptions = {
+  engine: Check;                // as `delta-agent doctor` says it, with the fix
+  blocked: boolean;             // engine.status is "fail": the sandbox cannot be chosen
+  agent_user?: string;          // tasks on the host run as this account ([agent_user])
+  containers: boolean;          // [container] is on: tasks on the host run in a container too
+};
+```
+
+A `warn`, such as a runner that is offline, does not block. Every one of these routes
+is an admin's with a human gate: a run token gets 403 `human_gate`, and so does an
+agent that proposes a project and accepts it itself.
+
 ### Cloning a repository
 
 New project › Clone a repository and the setup wizard make a project's folder
@@ -4112,8 +4138,8 @@ git's progress, and once the job is `done` it creates the project from the
 job's `path` with `POST /api/projects`, then opens its dashboard. Every clone
 route is an admin's and a human gate.
 
-`POST /api/projects/clone` takes `{url, branch?, parent?, name?,
-connection_id?}` and runs `git clone --progress` as the operator into
+`POST /api/projects/clone` takes `{runs_in, url, branch?, parent?, name?,
+connection_id?}`, checks [`runs_in`](#sandbox-or-host) before it clones, and runs `git clone --progress` as the operator into
 `<parent>/<name>`, which it creates first (an existing one is 409 and left
 untouched):
 
@@ -4242,11 +4268,11 @@ and `outdated` when set.
 
 ### Project sandbox
 
-A project is in one of three states: `off` (it has not moved), `sandbox`, or
-`outside`, the exception an admin set with a reason. Only a move changes it:
+A project runs its tasks in the `sandbox` or on the `host`. Whoever creates it
+chooses (`runs_in`); after that only a move changes it, in both directions:
 
 ```ts
-type SandboxException = { reason: string; by?: string; by_id?: string; at: string };
+type HostNote = { note: string; by?: string; by_id?: string; at: string };
 type SandboxChange = {
   kind: "project_default" | "project_unattended" | "template" | "profile" | "schedule"
       | "trigger" | "rule" | "folder_trust" | "agent_notice";
@@ -4260,31 +4286,33 @@ type SandboxChange = {
   tools?: { connection_id: string; tool: string; fingerprint: string }[]; // what it allows, or no longer does
 };
 type SandboxPreview = {
-  project_id: string; from: string; to: string;
-  back: boolean;                // it undoes the last move
+  project_id: string; from: "sandbox" | "host"; to: "sandbox" | "host";
   revision: string;             // what the move has to name
   changes: SandboxChange[];
   hosts: string[];              // the project's list after the move
-  exception?: SandboxException; // in force now
-  restores?: SandboxException;  // what going back puts back
-  undoes?: SandboxMove;
+  note?: HostNote;              // on the project now
+  restores?: HostNote;          // to the host: the note it had there before
+  undoes?: SandboxMove;         // to the host: the move into the sandbox whose values come back
   trust?: { agent: string; path: string; trusted: boolean }[]; // agents that ask about the folder
   claude_warning?: AgentNotice;
   queued: number; live: number; // tasks that follow the project, and that finish as they started
-  engine?: Check;               // whether the sandbox can start, as `delta-agent doctor` says it; only towards `sandbox`
+  engine?: Check;               // whether the sandbox can start, as `delta-agent doctor` says it; only to `sandbox`
   blocked: boolean;             // it cannot, and the move is refused
 };
 type SandboxMoveInput = {
-  to: "sandbox" | "outside" | "back";
+  to: "sandbox" | "host";
   revision: string;
   choices?: { kind: string; id: string; mode: "read_only" | "ask" | "sandbox" | "full" }[]; // one per change with `choose`
-  reason?: string;              // required for `outside`
+  note?: string;                // only to `host`, at most 500 characters; absent = the earlier note comes back, "" = none
   accept_claude_warning?: boolean;
   trust?: string[];             // agents from `trust`
 };
 type SandboxMove = {            // the record of a move
-  id: string; project_id: string; from: string; to: string; reason?: string;
-  exception?: SandboxException; // in force before it
+  id: string; project_id: string;
+  from: "" | "sandbox" | "host"; // "": the project was created in `to`
+  to: "sandbox" | "host";
+  note?: string;
+  before?: HostNote;            // the note before it
   changes: SandboxChange[];
   by?: string; by_id?: string; at: string;
   undoes?: string;              // the move it took back
@@ -4297,11 +4325,16 @@ type SandboxMove = {            // the record of a move
   sandbox cannot start on the project's machine, and with `400 invalid_input` for a
   missing or unknown choice. A runner that is offline, or a pool, is only a
   warning.
-- `back` restores each value the last move into the sandbox changed, where it
-  still holds what the move wrote, and the earlier state. Without such a move it
-  is refused.
-- All three need an admin. An agent gets `403 human_gate`, whatever its token, and
-  `PATCH /api/projects/{id}` ignores the fields.
+- To `host`, each value the last move into the sandbox changed is restored where it
+  still holds what the move wrote. Every other mode stays as it is stored, and its
+  change says what it means there (`on_host_read_only`, `on_host_ask`,
+  `on_host_unattended`, `on_host_full`).
+- From `host` to `host` changes only the note, and is 409 when the note is the same.
+- Modes on the host are the six of [Permission modes](#permission-modes); in the
+  sandbox `cli` and `edit` mean `ask`. A request can still name them there.
+- Old values are still accepted in a request: `outside` and `off` are `host`, `back`
+  is the other place, and `reason` is `note`. An answer never has them.
+- All three need an admin. An agent gets `403 human_gate`, whatever its token.
 - A move publishes `settings.updated` and `queue.updated`.
 
 `PUT /api/projects/{id}/sandbox` changes the project's hosts and limits, which
@@ -5006,11 +5039,11 @@ return 404. Request bodies cannot set an owner.
 | PUT | `/api/threads/{id}/turns/{turn}` | `{state:"cancelled"}` | Stop the addressed turn and return its opening `AgentMessage` |
 | GET | `/api/threads/{id}/proposals` | — | `{proposals: ThreadProposalStatus[], truncated?}` the newest 200, oldest first (below) |
 | POST | `/api/threads/{id}/proposals` | `{project_id, proposals: [{key, title, description?, priority?, labels?}]}` | `{project_id, results: [{key, outcome, issue?, error?}]}` |
-| POST | `/api/threads/{id}/actions/{action}` | `{decision: "accept" \| "reject", options?: AgentStartOptions, confirm?: string, leave_out?: string[]}` | `AgentAction` ([Actions of a turn](#actions-of-an-agent-turn)) |
+| POST | `/api/threads/{id}/actions/{action}` | `{decision: "accept" \| "reject", options?: AgentStartOptions, confirm?: string, leave_out?: string[], runs_in?: "sandbox" \| "host"}` | `AgentAction` ([Actions of a turn](#actions-of-an-agent-turn)) |
 | POST | `/api/threads/{id}/actions/{action}/undo` | | `AgentAction`, put back |
 | PUT | `/api/threads/{id}/plans/{plan}` | `PlanEdit` | `AgentPlan` ([Plans](#plans-of-an-agent-thread)) |
 | DELETE | `/api/threads/{id}/plans/{plan}` | | `{deleted:true, id}`; a draft only |
-| POST | `/api/threads/{id}/plans/{plan}/approve` | `{revision, start?, tracker?}` | `AgentPlan` |
+| POST | `/api/threads/{id}/plans/{plan}/approve` | `{revision, start?, tracker?, runs_in?}` | `AgentPlan` |
 | POST | `/api/threads/{id}/plans/{plan}/starts` | `{on}` | `AgentPlan` |
 | GET | `/api/threads/{id}/files` | | `{files: AgentFile[], limits}` oldest first, without content |
 | POST | `/api/threads/{id}/files` | `multipart/form-data` with one `file` field | 201 `AgentFile` |
@@ -5818,7 +5851,10 @@ The `input` of `create_project` is `{start, name, description?, folder, url?,
 branch?, connection?, unlinked?}`: `start` is `new_folder`, `existing_folder` or `clone`,
 `folder` the full path, `connection` the name of the one that signs in ("" for
 none), and `unlinked: true` says that the thread's agent is someone else's and
-gets no link to the project. Accepting it is 403 `role_forbidden` for who may not create projects,
+gets no link to the project. It always waits for a person, at every level, and
+accepting it takes [`runs_in`](#sandbox-or-host): 400 `invalid_input` without it, 409
+when the sandbox cannot start, and the action keeps waiting. On any other action
+`runs_in` is 400. An agent cannot name it in the input. Accepting it is 403 `role_forbidden` for who may not create projects,
 400 or 409 when the folder, the address or the connection no longer fits, and
 409 when the agent has no room for another linked project. Accepting a clone
 answers with the action `running` and its `clone_job`; it becomes `done` with
@@ -6273,7 +6309,8 @@ does not fit and for items that wait for each other: the message names them in o
 `approve` creates the issues, in `todo` and in the order of their blockers, all or
 none. The same call again returns the plan as it is by now. `start: true` also starts
 their work as blockers finish, and is 400 for an agent that is not linked to the
-project. `tracker` repeats the plan's. With `new_project` the answer can be
+project. `tracker` repeats the plan's. With `new_project` the approval needs
+[`runs_in`](#sandbox-or-host), and on a plan without one it is 400. With `new_project` the answer can be
 `creating`, while a repository is cloned; follow `thread.updated`. A plan that comes
 back as `draft` with `error` has no issues, and `project` when that was created.
 Approving is refused for what [accepting an action](#actions-of-an-agent-turn) is
@@ -9010,7 +9047,7 @@ A herdr older than `min_version` is never recommended where the host runs.
 Both New project › Clone a repository and the setup wizard clone through
 [Cloning a repository](#cloning-a-repository).
 
-`POST /api/projects/sample` takes `{permission_mode?}` and makes a practice
+`POST /api/projects/sample` takes `{runs_in, permission_mode?}` and makes a practice
 project, so a newcomer can try every main flow without pointing an agent at
 their own code. It writes a small Python shop, embedded in the
 binary (`internal/sampleproject`), into `<data dir>/samples/sample-shop`
@@ -9021,7 +9058,8 @@ answer is the `Project`, 201, with `sample: true` and `git: true`. The shop
 has one failing test and a TODO; the SPA suggests briefs that use them
 (`web/src/lib/sampleBriefs.ts`): fixing the test in a worktree (an approval, a
 diff, a merge), building the TODO after asking a question, and publishing a
-report as an artifact. `permission_mode` is the project's default, checked
+report as an artifact. `runs_in` is [sandbox or host](#sandbox-or-host) and
+`permission_mode` the project's default, both checked
 before anything is written (400). Without git on the server's `PATH` or
 without a data directory the answer is 503. A folder that could not be
 committed or made a project is removed again. `sample` is computed on every

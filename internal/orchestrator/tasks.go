@@ -774,7 +774,7 @@ func (o *Orchestrator) GetTask(ctx context.Context, id string) (*model.TaskView,
 			}
 		}
 	}
-	view.SandboxState, view.SandboxException = o.taskSandboxState(ctx, *task, run)
+	view.SandboxState, view.HostNote = o.taskSandboxState(ctx, *task, run)
 	view.LimitStop = o.limitStop(ctx, *task, run)
 	if usages := o.loadTaskUsages(ctx, []string{id}); usages != nil {
 		view.Usage = usages[id]
@@ -1154,21 +1154,21 @@ func (o *Orchestrator) dashboardRun(ctx context.Context, t model.Task, run model
 }
 
 // taskSandboxState is where a task works: what its latest run started with, or
-// for one that waits to start what its project does now, with the exception
-// that leaves it outside the sandbox.
-func (o *Orchestrator) taskSandboxState(ctx context.Context, t model.Task, run *model.Run) (string, *model.SandboxException) {
+// for one that waits to start what its project does now, with the note of a
+// project on the host.
+func (o *Orchestrator) taskSandboxState(ctx context.Context, t model.Task, run *model.Run) (string, *model.HostNote) {
 	waits := run == nil || t.Status == model.TaskQueued
-	if !waits && (run.Sandbox != nil || run.SandboxException != nil || t.Status != model.TaskStarting) {
-		return run.SandboxState(), run.SandboxException
+	if !waits && (run.Sandbox != nil || run.HostNote != nil || t.Status != model.TaskStarting) {
+		return run.SandboxState(), run.HostNote
 	}
 	if t.ProjectID == "" {
-		return model.SandboxStateOff, nil
+		return model.SandboxStateHost, nil
 	}
 	p, err := o.st.GetProject(ctx, t.ProjectID)
 	if err != nil {
-		return model.SandboxStateOff, nil
+		return model.SandboxStateHost, nil
 	}
-	return p.SandboxState(), p.SandboxException
+	return p.SandboxState(), p.HostNote
 }
 
 // runDurationSeconds derives a monotonic-enough elapsed time for dashboard

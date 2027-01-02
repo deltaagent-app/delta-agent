@@ -1,11 +1,22 @@
 ### Added
 
-- **A sandbox per project.** An admin can move a project into Delta Agent's
-  sandbox. Each new task then starts with its own list of what it may reach, and the task page shows that
+- **Sandbox or host, per project.** Whoever creates a project now chooses where its
+  tasks run: in Delta Agent's sandbox or directly on the host. Nothing is chosen
+  beforehand, and no project is made without an answer: not in New project, the setup
+  wizard, a clone, the sample project or the API (`runs_in`). For a project an agent
+  proposes, you choose when you accept it, so an agent on Autopilot no longer creates
+  one by itself. Where the sandbox cannot start, the form says why and how to solve
+  it. An admin can change it at any time; no agent can. Projects you have stay on the
+  host, with their modes, schedules and triggers as they are. See
+  [Permissions](docs/user/concepts/permissions.md#sandbox-or-host).
+- **What the sandbox does.** Each new task there starts with its own list of what it
+  may reach, and the task page shows that
   list. A container carries the list out or, on Linux without `[container]`,
   bubblewrap with the agent CLIs and tools already installed; folders with more
   tools go in `[sandbox] tool_folders`. `delta-agent doctor` says whether
-  bubblewrap works, and on Ubuntu 24.04 shows the command that allows it. A
+  bubblewrap works, and on Ubuntu 24.04 shows the command that allows it. It does not
+  work with `[agent_user]`, which is for projects on the host; `[container]` is its
+  alternative. A
   sandbox that cannot start fails the task. In Read only,
   the workspace cannot be changed, the agent reaches only its model, and its token
   only reads Delta Agent. Full auto reaches public hosts, and a private address
@@ -16,24 +27,21 @@
   change a submodule, and a partial clone is refused with the command that makes it
   a full one. An agent that started subtasks can diff and merge their branches by
   name; on a runner that needs this version. A rule that cannot be enforced, such
-  as the push rule of a task with an API connection, is marked. Nothing moves by
-  itself; on a runner it needs `[container]` and an up-to-date runner. See
+  as the push rule of a task with an API connection, is marked. On a runner the
+  sandbox needs `[container]` and an up-to-date runner. See
   [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).
-- **See everything that changes before a project moves, and go back.** **Project
-  settings → Sandbox → Move into the sandbox…** lists each mode of the project, its
-  templates, schedules, triggers and agent profiles, and each approval rule: what
+- **See everything that changes before a project changes places.** **Project
+  settings → Where tasks run → Change to the sandbox…** lists each mode of the project,
+  its templates, schedules, triggers and agent profiles, and each approval rule: what
   it is now, what it becomes and what that means. For a schedule or trigger on
   Agent's own settings you choose the mode. A sandbox that cannot start here is
-  shown first, with what to do. **Go back…** restores what the move changed and
-  says what it leaves. The settings keep a record of each move. See
-  [Permissions](docs/user/concepts/permissions.md#moving-a-project-into-the-sandbox).
+  shown first, with what to do. **Change to the host…** does the same the other way:
+  what the last change altered gets its old value back, and you can add a note, such
+  as why the project runs there. The settings keep a record of each change. See
+  [Permissions](docs/user/concepts/permissions.md#change-a-project-between-sandbox-and-host).
 - **Four modes in the sandbox.** Read only, Ask first, Unattended and Full auto,
-  each with what the sandbox allows, wherever you choose or see a mode. Projects
-  that have not moved keep their six modes.
-- **An exception outside the sandbox.** For work that needs the graphics card,
-  Docker or a local service, an admin can let a project run outside the sandbox,
-  with a reason. Every task it covers shows that. No agent can set it. See
-  [Permissions](docs/user/concepts/permissions.md#the-exception-outside-the-sandbox).
+  each with what the sandbox allows, wherever you choose or see a mode. On the host
+  the six modes stay. Every task shows whether it runs in the sandbox or on the host.
 - **The sandbox says where it cannot start.** A runner reports whether Docker or
   Podman answers there; its card and Settings › Health show the reason when not, a
   pool passes over it, and a task is refused before anything is made. On a Mac the
@@ -86,7 +94,7 @@
   write in the workspace. A check that cannot run this way fails with the reason; a
   runner needs this version. Checks in other projects run as before. OpenCode's
   model menu no longer names the default of such a project, since finding it ran
-  the project's plugins outside the sandbox. See
+  the project's plugins on the host. See
   [Permissions](docs/user/concepts/permissions.md#the-sandbox-of-a-project).
 - **No more permission questions inside the sandbox.** Claude Code, Codex, OpenCode
   and Antigravity CLI start there with their own checks off in every mode, and the

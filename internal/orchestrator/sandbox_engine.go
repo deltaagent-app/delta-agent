@@ -15,8 +15,8 @@ import (
 )
 
 // Whether what carries out a project's sandbox works on this machine, and what
-// to do when it does not. Doctor, Settings › Health and a project's move into
-// the sandbox say the same.
+// to do when it does not. Doctor, Settings › Health, the choice for a new
+// project and a project's move into the sandbox say the same.
 var (
 	msgProjectSandboxTitle = i18n.Define("server.health.security.projectSandbox.title", "Project sandbox",
 		"Settings › Health: the title of the check that the sandbox a project can run its tasks in works on this machine.")
@@ -69,7 +69,7 @@ var (
 		"Solve what bwrap reports, or turn on [container]",
 		"Settings › Health: a fix. bwrap is a program; [container] is a config.toml section: keep both.")
 	msgProjectSandboxAgentUserFix = i18n.Define("server.health.security.projectSandbox.fix.agentUser",
-		"Take [agent_user] name out of the configuration, or turn on [container]",
+		"Turn on [container], take [agent_user] name out of the configuration, or run this work on the host: agents keep their own user there",
 		"Settings › Health: a fix. [agent_user] name and [container] are settings: keep them.")
 )
 
@@ -171,37 +171,37 @@ func BubblewrapCheck(ctx context.Context, cfg config.Config, goos string, probe 
 	return c
 }
 
-// What stops a project from moving into the sandbox, beside what doctor finds.
+// What stops a project from running in the sandbox, beside what doctor finds.
 var (
 	msgMoveDirect = i18n.Define("server.sandboxMove.direct",
 		"this project gives its tasks a direct network, which only a sandbox in containers has",
-		"The preview of moving a project into the sandbox: a finding, in lower case like those in Settings › Health.")
+		"The choice between sandbox and host for a project: a finding, in lower case like those in Settings › Health.")
 	msgMoveDirectFix = i18n.Define("server.sandboxMove.direct.fix",
 		"Set the project's network to “Through Delta Agent”, or turn on [container]",
-		"The preview of moving a project into the sandbox: a fix. “Through Delta Agent” is the option’s label in the project's sandbox settings; [container] is a config.toml section: keep it.")
+		"The choice between sandbox and host for a project: a fix. “Through Delta Agent” is the option’s label in the project's sandbox settings; [container] is a config.toml section: keep it.")
 	msgMoveRunner = i18n.Define("server.sandboxMove.runner",
-		"this project runs on a remote runner, where the sandbox needs containers",
-		"The preview of moving a project into the sandbox: a finding, in lower case like those in Settings › Health.")
+		"on a remote runner the sandbox needs containers, and [container] is off",
+		"The choice between sandbox and host for a project: a finding, in lower case like those in Settings › Health.")
 	msgMoveContainersFix = i18n.Define("server.sandboxMove.containers.fix",
 		"Turn on [container] in config.toml",
-		"The preview of moving a project into the sandbox: a fix. [container] and config.toml are a setting and a file: keep them.")
+		"The choice between sandbox and host for a project: a fix. [container] and config.toml are a setting and a file: keep them.")
 	msgMoveRunnerUnknown = i18n.Define("server.sandboxMove.runnerUnknown",
-		"this project runs on remote runners, so whether the sandbox starts shows only when a task does",
-		"The preview of moving a project into the sandbox: a finding, in lower case like those in Settings › Health.")
+		"no runner could say now whether the sandbox starts there; if it cannot, a task fails at its start and never runs on the host instead",
+		"The choice between sandbox and host for a project: a finding, in lower case like those in Settings › Health.")
 	msgMoveEngineOK = i18n.Define("server.sandboxMove.engineOk", "{engine} can start a project's sandbox here",
-		"The preview of moving a project into the sandbox: a finding, in lower case like those in Settings › Health. {engine} is Docker or Podman's program name.")
+		"The choice between sandbox and host for a project: a finding, in lower case like those in Settings › Health. {engine} is Docker or Podman's program name.")
 	msgMoveBlocked = i18n.Define("server.sandboxMove.blocked",
-		"No task of this project would start, so it cannot move until this is solved.",
-		"The preview of moving a project into the sandbox: what a finding that stops the move means.")
+		"No task would start in the sandbox until this is solved.",
+		"The choice between sandbox and host for a project: what a finding that rules the sandbox out means.")
 )
 
 // sandboxEngineProbe bounds the programs sandboxEngineCheck starts.
 const sandboxEngineProbe = 30 * time.Second
 
-// sandboxEngineCheck is the finding whether the sandbox of p's tasks can start
-// where they run. Failed stops the project's move; a runner that is away only
-// warns, as its tasks fail at their start and never run without.
-func (o *Orchestrator) sandboxEngineCheck(ctx context.Context, p *model.Project) health.Check {
+// sandboxEngineCheck is the finding whether the sandbox can start at place.
+// Failed rules it out; a runner that is away only warns, as its tasks fail at
+// their start and never run without.
+func (o *Orchestrator) sandboxEngineCheck(ctx context.Context, place sandboxPlace) health.Check {
 	ctx, cancel := context.WithTimeout(ctx, sandboxEngineProbe)
 	defer cancel()
 	cfg := o.conf()
@@ -219,19 +219,16 @@ func (o *Orchestrator) sandboxEngineCheck(ctx context.Context, p *model.Project)
 		}
 		return c
 	}
-	switch remote := p.RunnerID != "" || p.RunnerPool; {
+	switch remote := place.runnerID != "" || place.pool; {
 	case remote && !cfg.Container.Enabled:
 		return blocked(check(health.Fail, msgMoveRunner, nil), &msgMoveContainersFix)
 	case remote:
-		if rc := o.runnerConn(p.RunnerID); rc != nil {
-			// Asked now: a person who just started the engine there tries again.
-			if _, err := o.askRunnerSandbox(ctx, rc); err != nil {
-				o.log.Warn("ask a runner for its sandbox", "runner", rc.id, "err", err)
-			} else if c := runnerSandboxCheck(rc.id, o.runnerName(ctx, rc.id), true, o.runnerSandboxView(rc)); c.Status == health.Fail {
-				return blocked(c, nil)
-			} else if c.Status == health.OK {
-				return c
-			}
+		c, found := o.runnersEngineCheck(ctx, place)
+		if found && c.Status == health.Fail {
+			return blocked(c, nil)
+		}
+		if found {
+			return c
 		}
 		return check(health.Warn, msgMoveRunnerUnknown, nil)
 	case cfg.Container.Enabled:
@@ -248,14 +245,56 @@ func (o *Orchestrator) sandboxEngineCheck(ctx context.Context, p *model.Project)
 	if c.Status != health.OK {
 		return blocked(c, nil)
 	}
-	if p.SandboxSettings.Network == model.SandboxDirect {
+	if place.network == model.SandboxDirect {
 		return blocked(check(health.Fail, msgMoveDirect, nil), &msgMoveDirectFix)
 	}
 	return c
 }
 
-// sandboxEngineRefusal is why a move is refused for c.
-func sandboxEngineRefusal(c health.Check) error {
+// runnersEngineCheck asks the connected runners of place, now: a person who
+// just started the engine there tries again. In a pool one that can is enough,
+// as the others are passed over. found is false when no answer settles it: a
+// runner that is away may be the one that can.
+func (o *Orchestrator) runnersEngineCheck(ctx context.Context, place sandboxPlace) (c health.Check, found bool) {
+	ids, all := []string{place.runnerID}, true
+	if place.pool {
+		runners, err := o.st.ListRunners(ctx)
+		if err != nil {
+			return c, false
+		}
+		ids = nil
+		for _, r := range runners {
+			if carriesLabels(r.Labels, place.labels) {
+				ids = append(ids, r.ID)
+			}
+		}
+	}
+	for _, id := range ids {
+		rc := o.runnerConn(id)
+		if rc == nil {
+			all = false
+			continue
+		}
+		if _, err := o.askRunnerSandbox(ctx, rc); err != nil {
+			o.log.Warn("ask a runner for its sandbox", "runner", rc.id, "err", err)
+			all = false
+			continue
+		}
+		switch one := runnerSandboxCheck(rc.id, o.runnerName(ctx, rc.id), true, o.runnerSandboxView(rc)); one.Status {
+		case health.OK:
+			return one, true
+		case health.Fail:
+			c, found = one, true
+		default:
+			all = false
+		}
+	}
+	return c, found && all
+}
+
+// sandboxEngineRefusal is why c rules the sandbox out. not says what was
+// therefore left undone.
+func sandboxEngineRefusal(c health.Check, not string) error {
 	text := c.Summary
 	if c.Fix != nil {
 		text += ". " + c.Fix.Text
@@ -263,5 +302,5 @@ func sandboxEngineRefusal(c health.Check) error {
 			text += ": " + c.Fix.Command
 		}
 	}
-	return conflict("the sandbox cannot start here, so the project was not moved: %s", text)
+	return conflict("the sandbox cannot start there, so %s: %s", not, text)
 }

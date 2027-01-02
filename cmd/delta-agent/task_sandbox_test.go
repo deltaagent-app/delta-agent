@@ -47,14 +47,14 @@ func TestNewTaskTakesSandboxHostsAndLimits(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	name, repo := "Atlas", t.TempDir()
-	project, err := o.CreateProject(ctx, orchestrator.ProjectInput{Name: &name, Path: &repo})
+	project, err := o.CreateProject(ctx, orchestrator.ProjectInput{RunsIn: "host", Name: &name, Path: &repo})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Straight into the store: a move looks for a container engine first.
 	if _, err := st.MoveProjectSandbox(ctx, project.ID, func(*store.SandboxFacts) (*store.SandboxWrite, error) {
 		return &store.SandboxWrite{Sandbox: true, Settings: model.SandboxSettings{Hosts: []string{"db.internal:5432"}},
-			Move:  model.SandboxMove{ProjectID: project.ID, From: model.SandboxStateOff, To: model.SandboxStateOn, At: time.Now().UTC()},
+			Move:  model.SandboxMove{ProjectID: project.ID, From: model.SandboxStateHost, To: model.SandboxStateOn, At: time.Now().UTC()},
 			Event: model.TimelineEvent{Type: "project.sandbox_moved"}}, nil
 	}); err != nil {
 		t.Fatal(err)

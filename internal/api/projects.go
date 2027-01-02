@@ -50,6 +50,24 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusCreated, project)
 }
 
+// handleProjectPlaces answers what to know before choosing sandbox or host for
+// a project that does not exist yet, on the runner or pool it would run on.
+func (s *Server) handleProjectPlaces(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	in := orchestrator.PlaceInput{RunnerID: q.Get("runner_id"), RunnerPool: queryFlag(r, "runner_pool")}
+	for _, label := range strings.Split(q.Get("runner_labels"), ",") {
+		if label = strings.TrimSpace(label); label != "" {
+			in.RunnerLabels = append(in.RunnerLabels, label)
+		}
+	}
+	places, err := s.orch.ProjectPlaces(r.Context(), requestCaller(r), in)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, places)
+}
+
 func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
 	project, err := s.orch.GetProject(r.Context(), r.PathValue("id"))
 	if err != nil {
@@ -329,7 +347,7 @@ func (s *Server) handleSetProjectSandboxPersonal(w http.ResponseWriter, r *http.
 }
 
 // handlePreviewSandboxMove answers everything that changes when the project
-// moves into the sandbox, back or outside it (?to=), without changing it.
+// goes into the sandbox or onto the host (?to=), without changing it.
 func (s *Server) handlePreviewSandboxMove(w http.ResponseWriter, r *http.Request) {
 	plan, err := s.orch.PreviewSandboxMove(r.Context(), requestCaller(r), r.PathValue("id"), r.URL.Query().Get("to"))
 	if err != nil {
@@ -353,8 +371,7 @@ func (s *Server) handleSandboxMove(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, project)
 }
 
-// handleSandboxMoves answers the moves the project made, newest first, and
-// where going back leads.
+// handleSandboxMoves answers the moves the project made, newest first.
 func (s *Server) handleSandboxMoves(w http.ResponseWriter, r *http.Request) {
 	history, err := s.orch.SandboxMoves(r.Context(), requestCaller(r), r.PathValue("id"))
 	if err != nil {

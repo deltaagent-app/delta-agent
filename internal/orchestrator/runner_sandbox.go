@@ -141,7 +141,7 @@ func (o *Orchestrator) refuseRunnerEngine(ctx context.Context, rc *runnerConn) e
 		but = " (bubblewrap works there, but on a runner Delta Agent does not use it yet)"
 	}
 	return &RunnerUnsupportedError{Message: fmt.Sprintf("this project runs its tasks in the sandbox, which cannot start on runner %s: %s%s. "+
-		"Solve that on the runner's machine, choose another runner, or have an admin switch the project's sandbox off",
+		"Solve that on the runner's machine, choose another runner, or have an admin change the project to run on the host",
 		o.runnerName(ctx, rc.id), report.Problem, but)}
 }
 

@@ -36,6 +36,8 @@ type SampleInput struct {
 	// Empty keeps a new project's default (cli), whose approval dialogs
 	// the sample is meant to show.
 	PermissionMode string `json:"permission_mode,omitempty"`
+	// RunsIn is ProjectInput.RunsIn, required here too.
+	RunsIn string `json:"runs_in"`
 }
 
 // samplesDir is the folder in the data directory that holds sample projects.
@@ -59,6 +61,10 @@ func (o *Orchestrator) CreateSampleProject(ctx context.Context, in SampleInput) 
 		if _, err := normalizePermissionMode(mode, false); err != nil {
 			return nil, err
 		}
+	}
+	// Before its folder is written.
+	if _, err := o.canRunIn(ctx, in.RunsIn, sandboxPlace{}, "the sample project was not created"); err != nil {
+		return nil, err
 	}
 	parent := o.samplesDir()
 	if parent == "" {
@@ -87,7 +93,7 @@ func (o *Orchestrator) CreateSampleProject(ctx context.Context, in SampleInput) 
 		return nil, fmt.Errorf("commit the sample project: %w", err)
 	}
 	name, desc := filepath.Base(dir), sampleDescription
-	input := ProjectInput{Name: &name, Path: &dir, Description: &desc}
+	input := ProjectInput{Name: &name, Path: &dir, Description: &desc, RunsIn: in.RunsIn}
 	if mode != "" {
 		input.PermissionMode = &mode
 	}

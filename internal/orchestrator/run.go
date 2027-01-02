@@ -560,7 +560,7 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 	// What the run may reach is settled once, here: every step below works
 	// from the recipe stored with the run. Nil in a project without the
 	// sandbox.
-	recipe, exception, err := o.runSandbox(ctx, *task, run)
+	recipe, note, err := o.runSandbox(ctx, *task, run)
 	if err == nil && resumeFrom != nil && recipe.HomeShared() != resumeFrom.Sandbox.HomeShared() {
 		err = errors.New("the task's home changed while it was starting; start it again")
 	}
@@ -568,10 +568,10 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 		run.Sandbox = recipe
 		err = o.startSetSandbox(ctx, taskID, att, run.ID, recipe)
 	}
-	if err == nil && exception != nil {
+	if err == nil && note != nil {
 		// Kept with the run: its task shows it whatever the project does later.
-		run.SandboxException = exception
-		err = o.startWrite(taskID, att, func() error { return o.st.SetRunSandboxException(ctx, run.ID, exception) })
+		run.HostNote = note
+		err = o.startWrite(taskID, att, func() error { return o.st.SetRunHostNote(ctx, run.ID, note) })
 	}
 	if err != nil {
 		if errors.Is(err, errStartCancelled) {

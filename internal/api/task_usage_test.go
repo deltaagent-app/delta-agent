@@ -16,7 +16,7 @@ func TestTaskUsageCarriesEarlierSubscriptionsInAPI(t *testing.T) {
 	ctx := context.Background()
 	repo := t.TempDir()
 	var project model.Project
-	if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]any{
+	if code := doJSON(t, http.MethodPost, srv.URL+"/api/projects", map[string]any{"runs_in": "host",
 		"name": "Usage", "path": repo,
 	}, &project); code != http.StatusCreated {
 		t.Fatalf("create project = %d", code)

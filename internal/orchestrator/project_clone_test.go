@@ -34,19 +34,19 @@ func TestStartCloneRefusesBadInput(t *testing.T) {
 		in   CloneInput
 		want error
 	}{
-		{"local path", CloneInput{URL: "/srv/repo", Parent: parent}, ErrInvalid},
-		{"token in url", CloneInput{URL: "https://x:y@github.com/o/r.git", Parent: parent}, ErrInvalid},
-		{"option as branch", CloneInput{URL: "https://github.com/o/r.git", Parent: parent, Branch: "--upload-pack=x"}, ErrInvalid},
-		{"relative parent", CloneInput{URL: "https://github.com/o/r.git", Parent: "repos"}, ErrInvalid},
-		{"missing parent", CloneInput{URL: "https://github.com/o/r.git", Parent: filepath.Join(parent, "nope")}, ErrInvalid},
-		{"bad name", CloneInput{URL: "https://github.com/o/r.git", Parent: parent, Name: "../up"}, ErrInvalid},
-		{"existing folder", CloneInput{URL: "https://github.com/o/taken.git", Parent: parent}, ErrConflict},
-		{"unknown connection", CloneInput{URL: "https://github.com/o/r.git", Parent: parent, ConnectionID: "con_nope"}, ErrNotFound},
-		{"token over ssh", CloneInput{URL: "git@github.com:o/r.git", Parent: parent, ConnectionID: ssh.ID}, ErrInvalid},
-		{"token over http", CloneInput{URL: "http://github.com/o/r.git", Parent: parent, ConnectionID: ssh.ID}, ErrInvalid},
-		{"token for another host", CloneInput{URL: "https://gitlab.com/o/r.git", Parent: parent, ConnectionID: ssh.ID}, ErrInvalid},
-		{"connection without a token", CloneInput{URL: "https://github.com/o/r.git", Parent: parent, ConnectionID: plain.ID}, ErrInvalid},
-		{"switched-off connection", CloneInput{URL: "https://github.com/o/r.git", Parent: parent, ConnectionID: off.ID}, ErrInvalid},
+		{"local path", CloneInput{RunsIn: "host", URL: "/srv/repo", Parent: parent}, ErrInvalid},
+		{"token in url", CloneInput{RunsIn: "host", URL: "https://x:y@github.com/o/r.git", Parent: parent}, ErrInvalid},
+		{"option as branch", CloneInput{RunsIn: "host", URL: "https://github.com/o/r.git", Parent: parent, Branch: "--upload-pack=x"}, ErrInvalid},
+		{"relative parent", CloneInput{RunsIn: "host", URL: "https://github.com/o/r.git", Parent: "repos"}, ErrInvalid},
+		{"missing parent", CloneInput{RunsIn: "host", URL: "https://github.com/o/r.git", Parent: filepath.Join(parent, "nope")}, ErrInvalid},
+		{"bad name", CloneInput{RunsIn: "host", URL: "https://github.com/o/r.git", Parent: parent, Name: "../up"}, ErrInvalid},
+		{"existing folder", CloneInput{RunsIn: "host", URL: "https://github.com/o/taken.git", Parent: parent}, ErrConflict},
+		{"unknown connection", CloneInput{RunsIn: "host", URL: "https://github.com/o/r.git", Parent: parent, ConnectionID: "con_nope"}, ErrNotFound},
+		{"token over ssh", CloneInput{RunsIn: "host", URL: "git@github.com:o/r.git", Parent: parent, ConnectionID: ssh.ID}, ErrInvalid},
+		{"token over http", CloneInput{RunsIn: "host", URL: "http://github.com/o/r.git", Parent: parent, ConnectionID: ssh.ID}, ErrInvalid},
+		{"token for another host", CloneInput{RunsIn: "host", URL: "https://gitlab.com/o/r.git", Parent: parent, ConnectionID: ssh.ID}, ErrInvalid},
+		{"connection without a token", CloneInput{RunsIn: "host", URL: "https://github.com/o/r.git", Parent: parent, ConnectionID: plain.ID}, ErrInvalid},
+		{"switched-off connection", CloneInput{RunsIn: "host", URL: "https://github.com/o/r.git", Parent: parent, ConnectionID: off.ID}, ErrInvalid},
 	} {
 		if _, err := o.StartClone(ctx, tc.in); !errors.Is(err, tc.want) {
 			t.Errorf("%s: err = %v, want %v", tc.name, err, tc.want)
@@ -128,7 +128,7 @@ func TestCloneJobLifecycle(t *testing.T) {
 	o.cfg.Store(&cfg)
 	fake := newFakeClone(o)
 
-	job, err := o.StartClone(ctx, CloneInput{URL: "https://github.com/owner/atlas.git", Branch: " release/2 "})
+	job, err := o.StartClone(ctx, CloneInput{RunsIn: "host", URL: "https://github.com/owner/atlas.git", Branch: " release/2 "})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestCloneJobLifecycle(t *testing.T) {
 		t.Fatalf("progress = %+v", running)
 	}
 	// The same folder again is refused while the first clone runs.
-	if _, err := o.StartClone(ctx, CloneInput{URL: "https://github.com/owner/atlas.git"}); !errors.Is(err, ErrConflict) {
+	if _, err := o.StartClone(ctx, CloneInput{RunsIn: "host", URL: "https://github.com/owner/atlas.git"}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("second clone into the same folder = %v, want ErrConflict", err)
 	}
 
@@ -175,7 +175,7 @@ func TestCloneJobFailCancelAndLimit(t *testing.T) {
 	fake := newFakeClone(o)
 	start := func(name string) CloneJob {
 		t.Helper()
-		job, err := o.StartClone(ctx, CloneInput{URL: "https://github.com/owner/" + name + ".git", Parent: parent})
+		job, err := o.StartClone(ctx, CloneInput{RunsIn: "host", URL: "https://github.com/owner/" + name + ".git", Parent: parent})
 		if err != nil {
 			t.Fatalf("start %s: %v", name, err)
 		}
@@ -191,7 +191,7 @@ func TestCloneJobFailCancelAndLimit(t *testing.T) {
 	}
 
 	a, b, c := start("a"), start("b"), start("c")
-	if _, err := o.StartClone(ctx, CloneInput{URL: "https://github.com/owner/d.git", Parent: parent}); !errors.Is(err, ErrConflict) {
+	if _, err := o.StartClone(ctx, CloneInput{RunsIn: "host", URL: "https://github.com/owner/d.git", Parent: parent}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("fourth running clone = %v, want ErrConflict", err)
 	}
 	canceled, err := o.CancelCloneJob(ctx, a.ID)
@@ -208,7 +208,7 @@ func TestCloneJobFailCancelAndLimit(t *testing.T) {
 	if again, err := o.CancelCloneJob(ctx, failing.ID); err != nil || again.State != CloneFailed {
 		t.Fatalf("cancel of a failed job = %+v, %v", again, err)
 	}
-	if _, err := o.StartClone(ctx, CloneInput{URL: "https://github.com/owner/d.git", Parent: parent}); err != nil {
+	if _, err := o.StartClone(ctx, CloneInput{RunsIn: "host", URL: "https://github.com/owner/d.git", Parent: parent}); err != nil {
 		t.Fatalf("a clone after one ended = %v", err)
 	}
 	fake.waitStarted(t)
@@ -225,7 +225,7 @@ func TestCloneJobFailCancelAndLimit(t *testing.T) {
 			t.Errorf("Close left %s behind: %v", job.Path, err)
 		}
 	}
-	if _, err := o.StartClone(ctx, CloneInput{URL: "https://github.com/owner/e.git", Parent: parent}); !errors.Is(err, ErrUnavailable) {
+	if _, err := o.StartClone(ctx, CloneInput{RunsIn: "host", URL: "https://github.com/owner/e.git", Parent: parent}); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("clone after Close = %v, want ErrUnavailable", err)
 	}
 }
@@ -267,7 +267,7 @@ func TestCloneWithConnection(t *testing.T) {
 	}
 
 	fake := newFakeClone(o)
-	job, err := o.StartClone(ctx, CloneInput{URL: "https://git.example.org/g/repo.git", Parent: t.TempDir(), ConnectionID: gl.ID})
+	job, err := o.StartClone(ctx, CloneInput{RunsIn: "host", URL: "https://git.example.org/g/repo.git", Parent: t.TempDir(), ConnectionID: gl.ID})
 	if err != nil {
 		t.Fatal(err)
 	}

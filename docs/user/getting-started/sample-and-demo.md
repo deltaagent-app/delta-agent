@@ -4,7 +4,8 @@ Two ways to see every main flow before an agent touches a repository of
 yours:
 
 - **The sample project.** Pick **Sample project** in the wizard's project
-  step (or `POST /api/projects/sample`). Delta Agent writes a small Python shop
+  step (or `POST /api/projects/sample`) and choose
+  [sandbox or host](/docs/user/concepts/permissions.md#sandbox-or-host). Delta Agent writes a small Python shop
   into `~/.local/share/delta-agent/samples/sample-shop`, commits it on `main` as
   `Delta Agent <platform@localhost>` (your git identity, signing and hooks are
   not used) and makes it a project. It has one failing test and a TODO, and

@@ -652,21 +652,21 @@ func (s *Store) SetRunSandbox(ctx context.Context, runID string, recipe *model.S
 	return nil
 }
 
-// SetRunSandboxException records the exception a run starts under, outside the
-// sandbox. UpdateRun does not write it.
-func (s *Store) SetRunSandboxException(ctx context.Context, runID string, e *model.SandboxException) error {
-	value, err := encodeSandboxException(e)
+// SetRunHostNote records the note of a project on the host that a run starts
+// under. UpdateRun does not write it.
+func (s *Store) SetRunHostNote(ctx context.Context, runID string, n *model.HostNote) error {
+	value, err := encodeHostNote(n)
 	if err != nil {
-		return wrapID("set run sandbox exception", runID, err)
+		return wrapID("set run host note", runID, err)
 	}
 	res, err := s.db.ExecContext(ctx, `UPDATE run SET sandbox_exception = ? WHERE id = ?`, value, runID)
 	if err != nil {
-		return wrapID("set run sandbox exception", runID, err)
+		return wrapID("set run host note", runID, err)
 	}
 	if n, err := res.RowsAffected(); err != nil {
-		return wrapID("set run sandbox exception", runID, err)
+		return wrapID("set run host note", runID, err)
 	} else if n == 0 {
-		return wrapID("set run sandbox exception", runID, ErrNotFound)
+		return wrapID("set run host note", runID, ErrNotFound)
 	}
 	return nil
 }
@@ -932,7 +932,7 @@ func scanRun(sc rowScanner) (*model.Run, error) {
 		rc           model.RunContext
 		compacted    string
 		sandbox      string
-		exception    string
+		note         string
 	)
 	if err := sc.Scan(&r.ID, &r.TaskID, &r.Attempt, &r.HerdrSession,
 		&r.WorkspaceID, &r.PaneID, &r.AgentName, &r.AgentKind, &r.AgentAccount,
@@ -945,11 +945,11 @@ func scanRun(sc rowScanner) (*model.Run, error) {
 		&r.AgentVersion, &r.AgentCompat,
 		&rc.Calls, &rc.StartTokens, &rc.StartCachedTokens, &rc.PeakTokens,
 		&rc.Compactions, &compacted, &rc.CacheRewrites, &rc.CacheRewriteTokens,
-		&r.AgentModel, &r.AgentModelChoice, &sandbox, &exception, &r.Transport); err != nil {
+		&r.AgentModel, &r.AgentModelChoice, &sandbox, &note, &r.Transport); err != nil {
 		return nil, err
 	}
 	r.Sandbox = decodeSandbox(sandbox)
-	r.SandboxException = decodeSandboxException(exception)
+	r.HostNote = decodeHostNote(note)
 	r.Status = model.RunStatus(status)
 	r.StartedAt = timeFromNull(startedAt)
 	r.EndedAt = timePtrFromNull(endedAt)
