@@ -120,11 +120,14 @@ func (o *Orchestrator) containerCheckProcess(ctx context.Context, row model.Chec
 // on timeout or cancel is still running until this. A removal that fails
 // leaves the container to the sweep.
 func (o *Orchestrator) removeCheckContainer(rt container.Runtime, name string) {
-	if err := container.Remove(context.Background(), rt, name); err != nil &&
-		!strings.Contains(strings.ToLower(err.Error()), "no such container") {
+	if err := container.Remove(context.Background(), rt, name); err != nil && !noSuchContainer(err) {
 		o.log.Warn("checks: remove container", "container", name, "err", err)
 	}
 	o.untrackCheckContainer(name)
+}
+
+func noSuchContainer(err error) bool {
+	return strings.Contains(strings.ToLower(err.Error()), "no such container")
 }
 
 // trackCheckContainer counts the named check container as live: a check of

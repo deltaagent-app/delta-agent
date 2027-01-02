@@ -85,7 +85,8 @@
   Read only. In Ask first a tool nobody decided about asks you, and a tool whose
   description or input changed counts as not decided again. A server that runs as a
   program gets a sandbox of its own, with the memory limit of a task: at the limit it
-  is stopped and the agent reads why. Without containers that needs a systemd user
+  is stopped and the agent reads why, and one that keeps failing waits before it
+  starts again. Without containers that needs a systemd user
   session; where nothing can limit it, it does not start and the Connections page says
   so. Antigravity CLI loads connections in the sandbox too. An API connection asks once
   per task in Ask first and opens only its own host. Connections that sign in through

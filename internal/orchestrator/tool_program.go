@@ -71,8 +71,10 @@ type toolCommand struct {
 	// limit is the program's scope in bubblewrap, nil for a container and with
 	// limits switched off.
 	limit *toolLimit
-	// boxed is set for a program in bubblewrap.
-	boxed bool
+	// why is the reason that the kernel ended the program, nil when it did
+	// not. It is asked once, before cleanup, with how the program ended and
+	// whether Delta Agent had signalled it.
+	why func(exit error, told bool) error
 	// cleanup removes what it was started with, after it ended.
 	cleanup func()
 }
@@ -82,8 +84,7 @@ type toolProgram struct {
 	pipes mcp.Pipes
 	// said is what it complained about so far.
 	said func() string
-	// boxed is set for one in bubblewrap, and limit is its scope there.
-	boxed bool
+	// limit is its scope in bubblewrap.
 	limit *toolLimit
 	// started is when.
 	started time.Time
@@ -138,16 +139,14 @@ func (o *Orchestrator) startToolProgram(ctx context.Context, projectID string, c
 		return nil, fmt.Errorf("start the program: %w", err)
 	}
 	o.log.Debug("mcp program started", "connection", c.ID, "owner", owner, "pid", cmd.Process.Pid)
-	p := &toolProgram{boxed: command.boxed, limit: command.limit, started: time.Now(), said: func() string {
+	p := &toolProgram{limit: command.limit, started: time.Now(), said: func() string {
 		text, _ := tail.Result()
 		return text
 	}}
 	p.pipes = mcp.Pipes{In: in, Out: out, Stop: sync.OnceValue(func() error {
 		defer end()
 		err, told := stopToolProgram(cmd)
-		if command.limit != nil {
-			p.oom = command.limit.why(err, told)
-		}
+		p.oom = command.why(err, told)
 		return err
 	})}
 	return p, nil
@@ -283,7 +282,7 @@ func (o *Orchestrator) toolBox(ctx context.Context, c model.Connection, home, ke
 	if limit != nil {
 		argv, env = slices.Concat(limit.before, argv), append(env, limit.env...)
 	}
-	return &toolCommand{argv: argv, env: withValues(env, c.Env), limit: limit, boxed: true, cleanup: func() {
+	return &toolCommand{argv: argv, env: withValues(env, c.Env), limit: limit, why: limit.why, cleanup: func() {
 		done()
 		if limit != nil {
 			limit.end()
@@ -313,7 +312,7 @@ func (o *Orchestrator) toolContainer(ctx context.Context, c model.Connection, ho
 		return nil, fmt.Errorf("gateway: %w", err)
 	}
 	name := toolContainerPrefix + strings.TrimPrefix(key, toolGatewayPrefix)
-	spec.Name, spec.Stdin, spec.Network = name, true, container.NetworkNone
+	spec.Name, spec.Stdin, spec.Keep, spec.Network = name, true, true, container.NetworkNone
 	spec.Labels = map[string]string{
 		containerLabelInstance:    containerInstance(cfg.Storage.DataDir),
 		"dev.platform.connection": c.ID,
@@ -327,9 +326,16 @@ func (o *Orchestrator) toolContainer(ctx context.Context, c model.Connection, ho
 	if err != nil {
 		return nil, err
 	}
-	argv := slices.Concat([]string{rt.Binary}, opts, []string{plan.Image}, container.RelayArgv(append([]string{c.Command}, c.Args...)...))
+	argv := slices.Concat([]string{rt.Binary}, opts, []string{plan.Image}, container.RelayArgv(container.OOMGuardArgv(append([]string{c.Command}, c.Args...)...)...))
 	o.trackCheckContainer(name)
-	return &toolCommand{argv: argv, env: withValues(checkEnv(), c.Env), cleanup: func() { o.removeCheckContainer(rt, name) }}, nil
+	return &toolCommand{argv: argv, env: withValues(checkEnv(), c.Env),
+		why: func(exit error, told bool) error { return o.containerToolWhy(rt, name, spec.Memory, exit, told) },
+		cleanup: func() {
+			if err := container.RemoveKept(context.Background(), rt, name); err != nil && !noSuchContainer(err) {
+				o.log.Warn("mcp program: remove its container", "container", name, "err", err)
+			}
+			o.untrackCheckContainer(name)
+		}}, nil
 }
 
 // withValues is env with values, which win.

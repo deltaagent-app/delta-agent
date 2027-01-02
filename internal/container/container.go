@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -333,6 +334,9 @@ type Spec struct {
 	// Stdin keeps stdin open without a terminal (-i), for an agent driven
 	// over pipes. An engine refuses -t where stdin is no terminal.
 	Stdin bool
+	// Keep leaves the container there after its command ended, for OOMKilled.
+	// The caller removes it with RemoveKept.
+	Keep bool
 	// Detach starts the container in the background (-d).
 	Detach bool
 	// Root runs the command as the container's root instead of the
@@ -390,7 +394,11 @@ type Spec struct {
 // image: the caller appends any further -e options, then the image and the
 // command.
 func RunOptions(r Runtime, s Spec) ([]string, error) {
-	args := []string{"run", "--rm", "--init"}
+	args := []string{"run"}
+	if !s.Keep {
+		args = append(args, "--rm")
+	}
+	args = append(args, "--init")
 	if s.Detach {
 		args = append(args, "-d")
 	}
@@ -554,6 +562,30 @@ func Names(ctx context.Context, r Runtime, label string) ([]string, error) {
 // for a process that ignores SIGTERM, so Podman gets --time 0. A name that
 // is gone already is no error on either.
 func Remove(ctx context.Context, r Runtime, names ...string) error {
+	return remove(ctx, r, nil, names)
+}
+
+// RemoveKept is Remove for a container started with Spec.Keep. It takes the
+// volumes without a name that the image declares along, as --rm does.
+func RemoveKept(ctx context.Context, r Runtime, name string) error {
+	return remove(ctx, r, []string{"--volumes"}, []string{name})
+}
+
+// OOMKilled reports whether the kernel ended a process of the named container
+// for want of memory. Neither engine says whose: the container's own limit or
+// the machine. Docker knows it once the container has ended; Podman misses it
+// now and then when the container ends with that process.
+func OOMKilled(ctx context.Context, r Runtime, name string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	out, err := output(ctx, r.Binary, "container", "inspect", "--format", "{{.State.OOMKilled}}", name)
+	if err != nil {
+		return false, err
+	}
+	return strconv.ParseBool(strings.TrimSpace(string(out)))
+}
+
+func remove(ctx context.Context, r Runtime, options, names []string) error {
 	if len(names) == 0 {
 		return nil
 	}
@@ -563,7 +595,7 @@ func Remove(ctx context.Context, r Runtime, names ...string) error {
 	if r.Name == Podman {
 		args = append(args, "--time", "0")
 	}
-	_, err := output(ctx, r.Binary, append(args, names...)...)
+	_, err := output(ctx, r.Binary, slices.Concat(args, options, names)...)
 	return err
 }
 

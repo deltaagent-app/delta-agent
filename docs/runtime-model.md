@@ -491,14 +491,20 @@ keeps the short invariants; this is the full text they summarise.
       and OOM ranks are no limit. The Connections page (`no_memory_limit`), the
       call's error and the Task memory limits check in Health say so. `[task_scope]
       enabled = false` is a person's choice for no limits, in both engines.
-    - **A program at its limit.** The server watches the scope's `memory.events`,
-      since systemd removes the scope with its last process. The agent's call fails
+    - **A program at its limit.** The agent's call fails
       with the cause and the limit, and the conversation says it once. The next call
       starts the program again. From the second failure in a row on, of any kind,
       a run's program waits first: 10 s, 30 s, 1, 2, then 5 minutes (`toolHolds`).
-      One that ran for 10 minutes before it failed starts at once again. In a
-      container none of this changed: the call says that the server closed the
-      connection.
+      One that ran for 10 minutes before it failed starts at once again.
+    - **How the server knows.** In bubblewrap it watches the scope's
+      `memory.events`, since systemd removes the scope with its last process. A
+      container runs without `--rm` and is removed once its OOM state is read
+      (`containerToolWhy`); the 20 s sweep takes one that a killed server left. No
+      engine sets `memory.oom.group`, so a shell loop in the container looks each
+      second and ends the other processes (`container.OOMGuardArgv`). The engine does
+      not tell the limit from a machine without memory: with a limit set, the error
+      names the limit. Podman sometimes misses the kill; exit code 137 then counts as
+      "most likely".
     - **Ending a program** closes its input, then SIGTERM and SIGKILL after 3 s
       each, then ends what is left in its scope. bubblewrap dies with the server.
       What a killed server left all the same is ended by the 20 s sweep, only in
