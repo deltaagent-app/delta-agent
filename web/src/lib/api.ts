@@ -224,6 +224,10 @@ export interface Task {
   merge_follow?: MergeFollow;
   /** What the task changes about its project's sandbox. */
   sandbox?: TaskSandbox;
+  /** Where its run works, or where the next one will. */
+  sandbox_state?: SandboxState;
+  /** Why it works outside the sandbox; task detail only. */
+  sandbox_exception?: SandboxException;
 }
 
 /**
@@ -502,6 +506,92 @@ export interface SandboxSettings {
   memory?: string;
   /** "direct" or absent. */
   network?: string;
+}
+
+/**
+ * Where a project's new runs work, or where a task's do: "off" follows the
+ * permission flags of each agent CLI, "sandbox" is Delta Agent's, and
+ * "outside" is the exception an admin set. Absent on older servers.
+ */
+export type SandboxState = "off" | "sandbox" | "outside";
+
+/** Why a project, or a run of it, works outside the sandbox. */
+export interface SandboxException {
+  reason: string;
+  by_id?: string;
+  by?: string;
+  at: string;
+}
+
+/** One value a move changes or leaves. From and to are modes; "" follows the project. */
+export interface SandboxChange {
+  kind: string;
+  id?: string;
+  /** The row's name, a rule's pattern or a trusted folder. */
+  name?: string;
+  agent?: string;
+  /** A paused schedule or trigger, or a rule that is switched off. */
+  off?: boolean;
+  from: string;
+  to: string;
+  /** An admin has to say what it becomes. */
+  choose?: boolean;
+  /** What changes, as a code; lib/sandboxMove.ts has the words. */
+  effect: string;
+  rule_kind?: string;
+  rule_match?: string;
+  host?: string;
+  tools?: { connection_id: string; tool: string; fingerprint: string }[];
+}
+
+/** One move of a project, as it was made. */
+export interface SandboxMove {
+  id: string;
+  project_id: string;
+  from: SandboxState;
+  to: SandboxState;
+  reason?: string;
+  exception?: SandboxException;
+  changes: SandboxChange[];
+  by_id?: string;
+  by?: string;
+  at: string;
+  undoes?: string;
+  undone_at?: string;
+}
+
+/** What a move may ask for; "back" undoes the last one. */
+export type SandboxMoveTarget = "sandbox" | "outside" | "back";
+
+/** Everything a move would change; the move is refused once revision is no longer this one. */
+export interface SandboxPreview {
+  project_id: string;
+  from: SandboxState;
+  to: SandboxState;
+  back: boolean;
+  revision: string;
+  changes: SandboxChange[];
+  hosts: string[];
+  exception?: SandboxException;
+  restores?: SandboxException;
+  undoes?: SandboxMove;
+  trust?: { agent: string; path: string; trusted: boolean }[];
+  claude_warning?: AgentNotice;
+  queued: number;
+  live: number;
+  /** Whether the sandbox can start, for a move into it. */
+  engine?: HealthCheck;
+  /** The engine stops the move. */
+  blocked: boolean;
+}
+
+export interface SandboxMoveInput {
+  to: SandboxMoveTarget;
+  revision: string;
+  choices?: { kind: string; id: string; mode: string }[];
+  reason?: string;
+  accept_claude_warning?: boolean;
+  trust?: string[];
 }
 
 /** A project's sandbox with what the server gives it. */
@@ -796,6 +886,8 @@ export interface DashboardRun {
    * permission modes). Absent on older servers.
    */
   permission_mode?: PermissionMode;
+  /** Where the run works. */
+  sandbox_state?: SandboxState;
   /** The task only answers a question about the code. */
   question?: boolean;
 }
@@ -1150,9 +1242,11 @@ export interface Project {
   container_image: string;
   /**
    * New runs start from a sandbox recipe (Run.sandbox). Only an admin changes
-   * it (setProjectSandbox). Older servers omit it.
+   * it (moveProjectSandbox). Older servers omit it.
    */
   sandbox?: boolean;
+  /** Why the project runs outside the sandbox, when an admin set that. */
+  sandbox_exception?: SandboxException;
   /** The project's own hosts and limits there, changed the same way. */
   sandbox_settings?: SandboxSettings;
   /**
@@ -1968,6 +2062,10 @@ export interface PermissionModes {
   cli_defaults?: Record<string, string>;
   /** The engine agents run in when [container] is on; absent on the host. */
   container?: "docker" | "podman";
+  /** The four modes of a project in the sandbox. Older servers omit them. */
+  sandbox?: { id: PermissionMode; label: string; summary: string }[];
+  /** A new project starts in the sandbox. */
+  new_projects_in_sandbox?: boolean;
 }
 
 /** Whether an agent accepts a model / effort choice. */
@@ -5973,9 +6071,24 @@ export function getProjectSandbox(id: string, signal?: AbortSignal): Promise<San
 /** Changes the sandbox of a project's new runs (admin); absent fields stay. */
 export function setProjectSandbox(
   id: string,
-  change: Partial<SandboxSettings> & { enabled?: boolean },
+  change: Partial<SandboxSettings>,
 ): Promise<Project> {
   return request("PUT", `/api/projects/${encodeURIComponent(id)}/sandbox`, change);
+}
+
+/** Everything that changes when the project moves (admin); changes nothing. */
+export function previewSandboxMove(id: string, to: SandboxMoveTarget, signal?: AbortSignal): Promise<SandboxPreview> {
+  return request("GET", `/api/projects/${encodeURIComponent(id)}/sandbox/move?to=${to}`, undefined, signal);
+}
+
+/** Makes the move a preview showed; a 409 when something changed since. */
+export function moveProjectSandbox(id: string, input: SandboxMoveInput): Promise<Project> {
+  return request("POST", `/api/projects/${encodeURIComponent(id)}/sandbox/move`, input);
+}
+
+/** The moves a project made, newest first, and where going back leads, absent when it cannot. */
+export function listSandboxMoves(id: string, signal?: AbortSignal): Promise<{ moves: SandboxMove[]; back?: SandboxState }> {
+  return request("GET", `/api/projects/${encodeURIComponent(id)}/sandbox/moves`, undefined, signal);
 }
 
 /**

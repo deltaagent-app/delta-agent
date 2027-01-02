@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { Icon } from "../../components/Icon";
+import { ExceptionFacts } from "../../components/SandboxMoveDialog";
 import { sandboxAnswerText } from "../../components/SandboxQuestions";
 import { PermissionModeName } from "../../components/PermissionModeField";
 import { t } from "../../i18n";
-import type { SandboxQuestion, SandboxRecipe, SandboxRule } from "../../lib/api";
+import type { SandboxException, SandboxQuestion, SandboxRecipe, SandboxRule } from "../../lib/api";
 import { agentLabel, formatList, formatNumber } from "../../lib/format";
 import { askedSubject } from "../../lib/sandboxAsk";
 import { sandboxLevelText } from "../../lib/sandbox";
@@ -131,6 +132,17 @@ function RuleRow({ label, rule, text }: {
   );
 }
 
+/** That an admin lets the task work outside the sandbox, and why. */
+export function OutsideSandboxPanel({ exception }: { exception?: SandboxException }): ReactNode {
+  return (
+    <section className="rail-panel">
+      <h2 className="rail-panel__title">{t("sandboxMove.state.outside")}</h2>
+      <p className="rail-panel__empty">{t("sandboxMove.outside.task")}</p>
+      {exception ? <p className="sandbox-outside"><ExceptionFacts exception={exception} /></p> : null}
+    </section>
+  );
+}
+
 /** The sandbox recipe the task's run started from, and what a person was asked since. */
 export function SandboxPanel({ recipe, questions }: { recipe: SandboxRecipe; questions?: SandboxQuestion[] }): ReactNode {
   // A recipe the server could not read back.
@@ -158,7 +170,7 @@ export function SandboxPanel({ recipe, questions }: { recipe: SandboxRecipe; que
       </p>
       <dl className="meta-list sandbox-rules">
         <Row label={t("sandbox.mode.label")}>
-          <p><PermissionModeName mode={recipe.mode} /></p>
+          <p><PermissionModeName mode={recipe.mode} sandboxed /></p>
           {recipe.task_mode ? <p className="meta-row__note">{t("sandbox.mode.follows")}</p> : null}
         </Row>
         <Row label={t("sandbox.workspace.label")}>

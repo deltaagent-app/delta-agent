@@ -509,6 +509,7 @@ export function EditTaskDialog({
                   value={draft.permissionMode}
                   onChange={(permissionMode) => set({ permissionMode })}
                   agentKind={draft.platform}
+                  sandboxed={project?.sandbox}
                   disabled={busy}
                 />
               )}

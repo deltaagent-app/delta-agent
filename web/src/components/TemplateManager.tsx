@@ -363,6 +363,7 @@ export function TemplateManager({
                         mode: project?.permission_mode,
                       }}
                       agentKind={draft.agent_kind || undefined}
+                      sandboxed={project?.sandbox}
                       disabled={busy}
                       isOptional
                     />
@@ -420,7 +421,7 @@ export function TemplateManager({
                               name={template.permission_mode === "full" ? "warning" : "key"}
                               size={10}
                             />
-                            <PermissionModeName mode={template.permission_mode} />
+                            <PermissionModeName mode={template.permission_mode} sandboxed={project?.sandbox} />
                           </span>
                         ) : null}
                         <span>{t("templateManager.row.lines", { count: template.prompt.split("\n").filter(Boolean).length })}</span>

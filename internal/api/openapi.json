@@ -41104,7 +41104,7 @@
     },
     "/api/projects/{id}/sandbox/moves": {
       "get": {
-        "description": "**Documented contract:** Returns: `{\"moves\": SandboxMove[]}`, newest first (human gate)",
+        "description": "**Documented contract:** Returns: `{\"moves\": SandboxMove[], \"back\"?: string}`, newest first; `back` is where going back leads, absent when it cannot (human gate)",
         "operationId": "getProjectsByIDSandboxMoves",
         "parameters": [
           {
@@ -41141,6 +41141,9 @@
               "application/json": {
                 "schema": {
                   "properties": {
+                    "back": {
+                      "type": "string"
+                    },
                     "moves": {
                       "items": {
                         "$ref": "#/components/schemas/SandboxMove"

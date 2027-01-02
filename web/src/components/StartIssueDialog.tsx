@@ -361,6 +361,7 @@ export function StartIssueDialog({
               onChange={setPermissionMode}
               inherit={inheritedPermission({ project })}
               agentKind={agent}
+              sandboxed={project?.sandbox}
               disabled={busy}
               isOptional
             />

@@ -191,8 +191,12 @@ func TestMoveIntoTheSandboxAndBack(t *testing.T) {
 		!slices.Equal(p.SandboxSettings.Hosts, []string{"docs.example.org", "*.example.org"}) {
 		t.Fatalf("moved = %+v, %v", p, err)
 	}
-	moves, err := m.o.SandboxMoves(ctx, Human, m.p.ID)
-	if err != nil || len(moves) != 1 || moves[0].By != "Robin" || moves[0].ByID != "usr_1" || moves[0].From != "off" || moves[0].To != "sandbox" {
+	history, err := m.o.SandboxMoves(ctx, Human, m.p.ID)
+	if err != nil || history.Back != model.SandboxStateOff {
+		t.Fatalf("history = %+v, %v", history, err)
+	}
+	moves := history.Moves
+	if len(moves) != 1 || moves[0].By != "Robin" || moves[0].ByID != "usr_1" || moves[0].From != "off" || moves[0].To != "sandbox" {
 		t.Fatalf("record = %+v, %v", moves, err)
 	}
 	// What is stored is what the preview said, with the choices filled in.
@@ -235,8 +239,9 @@ func TestMoveIntoTheSandboxAndBack(t *testing.T) {
 	if _, err := m.st.AgentNotice(ctx, model.NoticeClaudeSkipPermissions); err != nil {
 		t.Errorf("the warning after going back: %v", err)
 	}
-	moves, _ = m.o.SandboxMoves(ctx, Human, m.p.ID)
-	if len(moves) != 2 || moves[1].UndoneAt == nil || moves[0].Undoes != moves[1].ID {
+	history, _ = m.o.SandboxMoves(ctx, Human, m.p.ID)
+	moves = history.Moves
+	if len(moves) != 2 || history.Back != "" || moves[1].UndoneAt == nil || moves[0].Undoes != moves[1].ID {
 		t.Errorf("records = %+v", moves)
 	}
 	if _, err := m.o.PreviewSandboxMove(ctx, Human, m.p.ID, model.SandboxBack); err == nil {
@@ -490,6 +495,9 @@ func TestNewProjectsInTheSandbox(t *testing.T) {
 		t.Errorf("new project = %+v", p)
 	}
 	ctx := context.Background()
+	if h, err := o.SandboxMoves(ctx, Human, p.ID); err != nil || h.Back != "" {
+		t.Errorf("a project that started in the sandbox = %+v, %v", h, err)
+	}
 	if _, err := o.PreviewSandboxMove(ctx, Human, p.ID, model.SandboxBack); err == nil || !strings.Contains(err.Error(), "started in the sandbox") {
 		t.Errorf("back = %v", err)
 	}

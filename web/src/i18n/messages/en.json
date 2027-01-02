@@ -6021,7 +6021,7 @@
     "description": "Button in the same dialog."
   },
   "agentNotices.accept.description": {
-    "defaultMessage": "In Full auto, Claude Code runs commands and changes files without asking. What it does can go wrong, and text it reads can mislead it. You accept that for every sandboxed Claude task on this server. Delta Agent records your name and the time. You can take it back here.",
+    "defaultMessage": "In the sandbox, Claude Code runs commands and changes files without asking. What it does can go wrong, and text it reads can mislead it. You accept that for every sandboxed Claude task on this server. Delta Agent records your name and the time. You can take it back here.",
     "description": "Text of the same dialog. “Full auto” is a permission mode: keep the name as it is translated elsewhere."
   },
   "agentNotices.accept.title": {
@@ -6041,7 +6041,7 @@
     "description": "Settings: shown with a button to try again."
   },
   "agentNotices.note": {
-    "defaultMessage": "Claude Code warns once per home folder before it skips its permission checks. In a project with the sandbox on, a Claude task with a home folder of its own would stop at that warning. Accept it once here and those tasks start without it.",
+    "defaultMessage": "Claude Code warns once per home folder before it skips its permission checks. In a project in the sandbox, in every mode, a Claude task with a home folder of its own would stop at that warning. Accept it once here and those tasks start without it.",
     "description": "Settings: text under “Agent warnings”. Skipping permission checks is what the permission mode “Full auto” does."
   },
   "agentNotices.status.accepted": {
@@ -6069,7 +6069,7 @@
     "description": "Settings and dialog: button that takes the acceptance back."
   },
   "agentNotices.withdraw.description": {
-    "defaultMessage": "New sandboxed Claude tasks in Full auto show the warning again and wait for an answer. Tasks that run now go on.",
+    "defaultMessage": "New sandboxed Claude tasks show the warning again and wait for an answer. Tasks that run now go on.",
     "description": "Text of the same dialog."
   },
   "agentNotices.withdraw.title": {
@@ -11793,7 +11793,7 @@
     "description": "{error} is the reason, already worded."
   },
   "connectionTools.api.description": {
-    "defaultMessage": "A task that may use it gets the connection’s credentials, and its sandbox opens the connection’s own host. Not decided: Ask first asks you once per task, Sandboxed refuses, Full auto allows. Read only never gets it.",
+    "defaultMessage": "A task that may use it gets the connection’s credentials, and its sandbox opens the connection’s own host. Not decided: Ask first asks you once per task, Unattended refuses, Full auto allows. Read only never gets it.",
     "description": "Explains the setting of an API connection."
   },
   "connectionTools.api.label": {
@@ -11845,7 +11845,7 @@
     "description": "What a permission mode does with a connection's tools."
   },
   "connectionTools.modes.sandbox": {
-    "defaultMessage": "Sandboxed: the allowed tools; the rest is refused.",
+    "defaultMessage": "Unattended: the allowed tools; the rest is refused.",
     "description": "What a permission mode does with a connection's tools."
   },
   "connectionTools.noMatch": {
@@ -13892,6 +13892,10 @@
   "dialogRulesField.rule.verb": {
     "defaultMessage": "{kind, select, prefix {Run commands starting with} edit {Edit files matching} fetch {Fetch from} tools {Use the MCP tools} server {Use every tool of} other {Run exactly}}",
     "description": "What an approval rule allows, shown before its pattern (a command, a glob, a host or an MCP server, in code type). Translate the phrases, never the keywords."
+  },
+  "dialogRulesField.sandboxed": {
+    "defaultMessage": "This project runs in the sandbox, which asks nothing these rules answer: they do nothing now. They are kept for a project that goes back.",
+    "description": "Project settings, under the heading of the approval rules, for a project in the sandbox."
   },
   "dialogRulesField.title": {
     "defaultMessage": "Approval rules",
@@ -22557,6 +22561,30 @@
     "defaultMessage": "Delta Agent has no flags for {agent} in {mode}, so its own settings apply.",
     "description": "{agent} is the agent CLI’s name, {mode} a permission mode’s label."
   },
+  "permissionModeField.sandbox.caution.unattended": {
+    "defaultMessage": "{mode} can stop for a question about a host, a push or a secret. Nobody may be watching an automation, so its tasks can wait there until you answer.",
+    "description": "Caution under the mode field of a schedule or trigger in a project in the sandbox. {mode} is Ask first."
+  },
+  "permissionModeField.sandbox.summary.ask": {
+    "defaultMessage": "Works freely inside the sandbox; asks you about a new host, a push or a secret that asks.",
+    "description": "Permission mode of a project that runs its tasks in Delta Agent's sandbox: Ask first."
+  },
+  "permissionModeField.sandbox.summary.full": {
+    "defaultMessage": "Works freely inside the sandbox with the public internet, but without your home folder, this machine’s services or the local network.",
+    "description": "Permission mode of a project that runs its tasks in Delta Agent's sandbox: Full auto."
+  },
+  "permissionModeField.sandbox.summary.readOnly": {
+    "defaultMessage": "Looks around and runs commands, but changes nothing in the workspace and reaches only its model.",
+    "description": "Permission mode of a project that runs its tasks in Delta Agent's sandbox: Read only."
+  },
+  "permissionModeField.sandbox.summary.unattended": {
+    "defaultMessage": "Works freely inside the sandbox and never asks; anything outside it is refused.",
+    "description": "Permission mode of a project that runs its tasks in Delta Agent's sandbox: Unattended."
+  },
+  "permissionModeField.sandbox.unattended": {
+    "defaultMessage": "Unattended",
+    "description": "Permission mode of a project in the sandbox: works without asking anyone. Outside the sandbox the same mode is called Sandboxed."
+  },
   "permissionModeField.summary.ask": {
     "defaultMessage": "Asks before editing files or running commands.",
     "description": "What the permission mode “Ask first” lets an agent do; shown under the mode field and as the mode chip’s tooltip. The same text as the server’s mode catalogue."
@@ -25075,13 +25103,25 @@
     "defaultMessage": "Processors",
     "description": "Project settings, sandbox: label of a field with a number of CPUs, also in the form for a new task."
   },
-  "sandboxField.description": {
-    "defaultMessage": "Each new task gets its own list of what it may reach: files, hosts, secrets and memory. Delta Agent enforces part of that list so far; the task page shows which part. It needs containers or, on Linux, bubblewrap on this server, and containers on a runner. Tasks that run now finish the way they started, and you can switch back at any time.",
-    "description": "Hint under the checkbox that runs a project’s tasks in the sandbox. “Containers” are Docker or Podman containers; bubblewrap is a program: keep its name."
-  },
   "sandboxField.descriptionAdmin": {
-    "defaultMessage": "Each new task gets its own list of what it may reach. Delta Agent enforces part of that list so far. Only an admin can switch this.",
-    "description": "Hint under the same checkbox for someone who is not an admin and cannot change it."
+    "defaultMessage": "Only an admin can move a project or change this.",
+    "description": "Project settings, the sandbox: for a member."
+  },
+  "sandboxField.history.move": {
+    "defaultMessage": "{from} → {to}, by {who} on {date}",
+    "description": "Project settings, the sandbox: one move."
+  },
+  "sandboxField.history.reason": {
+    "defaultMessage": "Reason: {reason}",
+    "description": "Project settings, the sandbox: the reason of an exception."
+  },
+  "sandboxField.history.title": {
+    "defaultMessage": "{count, plural, one {1 move} other {{count} moves}}",
+    "description": "Project settings, the sandbox: opens the list of moves."
+  },
+  "sandboxField.history.undone": {
+    "defaultMessage": "Undone",
+    "description": "Project settings, the sandbox: badge on a move that was undone."
   },
   "sandboxField.hosts.description": {
     "defaultMessage": "One per line. Without a port it opens 80 and 443. A private address opens only when its exact name or address is listed; *.example.com opens public addresses only.",
@@ -25099,10 +25139,6 @@
     "defaultMessage": "The server lists no hosts.",
     "description": "Project settings, sandbox: under the project’s hosts."
   },
-  "sandboxField.label": {
-    "defaultMessage": "Run new tasks in Delta Agent’s sandbox (still being built)",
-    "description": "Checkbox in a project’s settings, for an admin."
-  },
   "sandboxField.limit.hint": {
     "defaultMessage": "Empty: {value}.",
     "description": "Project settings, sandbox: hint under a limit. {value} is the limit that holds when the field is empty."
@@ -25118,6 +25154,18 @@
   "sandboxField.memory.label": {
     "defaultMessage": "Memory",
     "description": "Project settings, sandbox: label of a field with a size such as 8G, also in the form for a new task."
+  },
+  "sandboxField.move.back": {
+    "defaultMessage": "Go back…",
+    "description": "Project settings, the sandbox: button that opens the preview of undoing the last move."
+  },
+  "sandboxField.move.outside": {
+    "defaultMessage": "Make an exception…",
+    "description": "Project settings, the sandbox: button that opens the preview of running outside the sandbox."
+  },
+  "sandboxField.move.sandbox": {
+    "defaultMessage": "Move into the sandbox…",
+    "description": "Project settings, the sandbox: button that opens the preview."
   },
   "sandboxField.network.direct": {
     "defaultMessage": "Direct, without control per host",
@@ -25140,7 +25188,7 @@
     "description": "Project settings, sandbox: option: Delta Agent decides for each host."
   },
   "sandboxField.network.gatewayHint": {
-    "defaultMessage": "Ask first and Sandboxed reach the model and the hosts below. Full auto reaches every public host.",
+    "defaultMessage": "Ask first and Unattended reach the model and the hosts below. Full auto reaches every public host.",
     "description": "Project settings, sandbox: hint under the network picker. Names of permission modes."
   },
   "sandboxField.network.label": {
@@ -25158,6 +25206,374 @@
   "sandboxField.personal.label": {
     "defaultMessage": "Bring my own agent instructions and skills",
     "description": "Checkbox in a project’s settings, under the sandbox checkbox while that is on."
+  },
+  "sandboxField.state.off": {
+    "defaultMessage": "New tasks follow the permission flags of each agent CLI.",
+    "description": "Project settings, the sandbox: after the state of a project that has not moved."
+  },
+  "sandboxField.state.outside": {
+    "defaultMessage": "An admin made an exception. Every task it covers shows this.",
+    "description": "Project settings, the sandbox: after the state of a project with an exception."
+  },
+  "sandboxField.state.sandbox": {
+    "defaultMessage": "Delta Agent limits what new tasks reach: files, hosts, secrets and memory.",
+    "description": "Project settings, the sandbox: after the state of a project in the sandbox."
+  },
+  "sandboxField.title": {
+    "defaultMessage": "Sandbox",
+    "description": "Project settings, the sandbox: heading."
+  },
+  "sandboxMove.choose.label": {
+    "defaultMessage": "Mode for {name}",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: label of the select for a schedule or trigger. {name} is its name."
+  },
+  "sandboxMove.choose.missing": {
+    "defaultMessage": "Choose a mode.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: error under the select."
+  },
+  "sandboxMove.choose.placeholder": {
+    "defaultMessage": "Choose a mode",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: nothing chosen yet."
+  },
+  "sandboxMove.confirm.back": {
+    "defaultMessage": "Go back",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: button that undoes the last move."
+  },
+  "sandboxMove.confirm.outside": {
+    "defaultMessage": "Run outside the sandbox",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: button that makes the exception."
+  },
+  "sandboxMove.confirm.sandbox": {
+    "defaultMessage": "Move into the sandbox",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: button that makes the move."
+  },
+  "sandboxMove.done.off": {
+    "defaultMessage": "{name} is back outside the sandbox",
+    "description": "Toast after a project's move was undone. {name} is the project."
+  },
+  "sandboxMove.done.outside": {
+    "defaultMessage": "{name} now runs new tasks outside the sandbox",
+    "description": "Toast after a project got an exception. {name} is the project."
+  },
+  "sandboxMove.done.sandbox": {
+    "defaultMessage": "{name} now runs new tasks in the sandbox",
+    "description": "Toast after a project moved. {name} is the project."
+  },
+  "sandboxMove.effect.accepted": {
+    "defaultMessage": "Accepted for this server.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.commands": {
+    "defaultMessage": "Every agent can now run commands. It still changes nothing.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.customAgent": {
+    "defaultMessage": "Outside the sandbox an agent you added has no modes, so it follows its own settings.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.editedSince": {
+    "defaultMessage": "Somebody changed it since the move, so it stays.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.hostAdded": {
+    "defaultMessage": "{host} goes on the project’s list of hosts.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.hostFull": {
+    "defaultMessage": "Stops working: the project’s list of hosts is full, so {host} is not added.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.hostInvalid": {
+    "defaultMessage": "Stops working: the list of hosts cannot hold this address.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.hostListed": {
+    "defaultMessage": "{host} is on the project’s list of hosts already.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.hostPrivate": {
+    "defaultMessage": "Stops working. {host} is on this machine or a private network: add it to the project’s hosts yourself if tasks need it.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.hostRemoved": {
+    "defaultMessage": "{host} leaves the project’s list of hosts.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.inherits": {
+    "defaultMessage": "It follows the project, as it does now.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.madeSince": {
+    "defaultMessage": "It was made after the move, so it stays.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.noMachine": {
+    "defaultMessage": "It keeps the public internet, but loses your home folder, this machine’s services and the local network.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.noQuestions": {
+    "defaultMessage": "Edits and commands no longer ask. A new host, a push or a secret that asks still does.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.ownRules": {
+    "defaultMessage": "The sandbox decides what it may do. Each agent’s own settings no longer do.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.ownRulesChoose": {
+    "defaultMessage": "It now follows each agent’s own settings, which the sandbox does not use. Choose what it becomes.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.restored": {
+    "defaultMessage": "Gets back the mode it had before the move.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.ruleOff": {
+    "defaultMessage": "It is switched off, and stays off.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.ruleStops": {
+    "defaultMessage": "Stops working: the sandbox does not ask about commands or edits.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.ruleWorks": {
+    "defaultMessage": "Answers permission questions again.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.stays": {
+    "defaultMessage": "Stays accepted for this server. Take it back in Settings.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.toolAllowed": {
+    "defaultMessage": "These tools are set to Allow: {tools}.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.toolDecided": {
+    "defaultMessage": "Somebody decided about these tools already, and that stays.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.toolStops": {
+    "defaultMessage": "Stops working: this server is no connection of the project.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.toolUnknown": {
+    "defaultMessage": "Stops working: Delta Agent has not read the tools of this connection yet. Set them in the project’s connections.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.toolUnset": {
+    "defaultMessage": "Nobody has decided about these tools again: {tools}.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.trustRemoved": {
+    "defaultMessage": "No longer trusted: the agent asks again.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.trusted": {
+    "defaultMessage": "Trusted for this project.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.effect.unattended": {
+    "defaultMessage": "Commits now work, and OpenCode can run commands.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: what changes for one row. "
+  },
+  "sandboxMove.engine.blocked": {
+    "defaultMessage": "The sandbox cannot start on this machine, so the project cannot move yet. Solve this first:",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: above the finding and its fix."
+  },
+  "sandboxMove.engine.title": {
+    "defaultMessage": "Whether the sandbox can start",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: name of the section with what was found on the machine."
+  },
+  "sandboxMove.engine.unsure": {
+    "defaultMessage": "Delta Agent could not confirm that the sandbox starts where this project runs:",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: above the finding."
+  },
+  "sandboxMove.exception.by": {
+    "defaultMessage": "{who}, {date}",
+    "description": "Who set an exception outside the sandbox, and when; stands after the reason."
+  },
+  "sandboxMove.group.profiles": {
+    "defaultMessage": "Agent profiles",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: heading."
+  },
+  "sandboxMove.group.project": {
+    "defaultMessage": "Project defaults",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: heading."
+  },
+  "sandboxMove.group.rules": {
+    "defaultMessage": "Approval rules",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: heading."
+  },
+  "sandboxMove.group.schedules": {
+    "defaultMessage": "Schedules",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: heading."
+  },
+  "sandboxMove.group.settled": {
+    "defaultMessage": "Settled with the move",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: heading in the history: the warning and the folders an admin accepted."
+  },
+  "sandboxMove.group.templates": {
+    "defaultMessage": "Templates",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: heading."
+  },
+  "sandboxMove.group.triggers": {
+    "defaultMessage": "Triggers",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: heading."
+  },
+  "sandboxMove.intro.back": {
+    "defaultMessage": "This undoes the last move. Values that somebody changed since then stay as they are.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: description."
+  },
+  "sandboxMove.intro.outside": {
+    "defaultMessage": "An exception for work that needs the graphics card, Docker or local services. It shows on every task it covers.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: description."
+  },
+  "sandboxMove.intro.sandbox": {
+    "defaultMessage": "This is everything that changes. Nothing changes until you confirm, and you can go back.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: description."
+  },
+  "sandboxMove.loading": {
+    "defaultMessage": "Looking up what changes…",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: while it loads."
+  },
+  "sandboxMove.mode.inherits": {
+    "defaultMessage": "Project’s mode",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: a template or agent profile without a mode of its own."
+  },
+  "sandboxMove.moving": {
+    "defaultMessage": "Moving…",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: the button while the move is made."
+  },
+  "sandboxMove.name.default": {
+    "defaultMessage": "Tasks people start",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: the project's default permission mode."
+  },
+  "sandboxMove.name.unattended": {
+    "defaultMessage": "Automations",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: the project's default permission mode for schedules and triggers."
+  },
+  "sandboxMove.none": {
+    "defaultMessage": "No stored value changes.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: when the list is empty."
+  },
+  "sandboxMove.outside.chipTitle": {
+    "defaultMessage": "An admin lets this project work outside the sandbox",
+    "description": "Tooltip of the mark Outside the sandbox on a task."
+  },
+  "sandboxMove.outside.task": {
+    "defaultMessage": "An admin lets this project work outside Delta Agent’s sandbox. The agent CLI’s own rules decide what this task may do on the machine.",
+    "description": "Task page, panel Outside the sandbox."
+  },
+  "sandboxMove.reason.description": {
+    "defaultMessage": "Everyone who opens one of its tasks can read this.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: under the reason field."
+  },
+  "sandboxMove.reason.label": {
+    "defaultMessage": "Why it needs to run outside the sandbox",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: field for the reason of an exception."
+  },
+  "sandboxMove.reason.missing": {
+    "defaultMessage": "Say why, so others can see whether it still holds.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: error under the reason field."
+  },
+  "sandboxMove.restores": {
+    "defaultMessage": "The exception from before comes back:",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: going back restores an earlier exception; its reason and author follow."
+  },
+  "sandboxMove.row.next": {
+    "defaultMessage": "Becomes:",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: read by screen readers before the new mode."
+  },
+  "sandboxMove.row.now": {
+    "defaultMessage": "Now:",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: read by screen readers before the current mode."
+  },
+  "sandboxMove.row.off": {
+    "defaultMessage": "Off",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: badge on a paused schedule or trigger, or a rule that is switched off."
+  },
+  "sandboxMove.settle.note": {
+    "defaultMessage": "Optional. Without this, a task can stop at one of these questions until someone answers.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: under that heading."
+  },
+  "sandboxMove.settle.title": {
+    "defaultMessage": "Settle now what would stop each first task",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: heading."
+  },
+  "sandboxMove.someone": {
+    "defaultMessage": "an admin",
+    "description": "Stands for the person who made a change when no name is known."
+  },
+  "sandboxMove.stale.description": {
+    "defaultMessage": "Nothing was moved. Below is how it is now: look again and confirm.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: the server refused the move."
+  },
+  "sandboxMove.stale.title": {
+    "defaultMessage": "Something changed since you opened this",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: the server refused the move."
+  },
+  "sandboxMove.state.off": {
+    "defaultMessage": "Outside the sandbox, not moved yet",
+    "description": "Where a project's new tasks run: it still uses the permission flags of each agent CLI."
+  },
+  "sandboxMove.state.outside": {
+    "defaultMessage": "Outside the sandbox",
+    "description": "Mark on a task, a project state and a panel title: an admin made an exception, so it runs outside Delta Agent's sandbox."
+  },
+  "sandboxMove.state.sandbox": {
+    "defaultMessage": "In the sandbox",
+    "description": "Where a project's new tasks run."
+  },
+  "sandboxMove.stays.running": {
+    "defaultMessage": "Tasks that run now finish in the sandbox.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: list."
+  },
+  "sandboxMove.stays.settings": {
+    "defaultMessage": "Hosts and limits that an admin set for the sandbox are kept for a next move.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: list."
+  },
+  "sandboxMove.stays.title": {
+    "defaultMessage": "What going back does not change",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: heading."
+  },
+  "sandboxMove.stays.warning": {
+    "defaultMessage": "An accepted warning of Claude Code stays accepted for the server. Take it back in Settings.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: list."
+  },
+  "sandboxMove.tasks": {
+    "defaultMessage": "{live, plural, =0 {No task runs now.} one {1 running task finishes the way it started.} other {{live} running tasks finish the way they started.}} {queued, plural, =0 {} one {1 queued task follows the project.} other {{queued} queued tasks follow the project.}}",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: note beside the buttons."
+  },
+  "sandboxMove.title.back": {
+    "defaultMessage": "Take {name} back out of the sandbox",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: title for undoing the last move. {name} is the project."
+  },
+  "sandboxMove.title.outside": {
+    "defaultMessage": "Run {name} outside the sandbox",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: title for making an exception. {name} is the project."
+  },
+  "sandboxMove.title.sandbox": {
+    "defaultMessage": "Move {name} into the sandbox",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: title. {name} is the project."
+  },
+  "sandboxMove.trust.already": {
+    "defaultMessage": "Trusted already.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: under that checkbox."
+  },
+  "sandboxMove.trust.description": {
+    "defaultMessage": "It otherwise asks about this folder before its first task works.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: under that checkbox."
+  },
+  "sandboxMove.trust.label": {
+    "defaultMessage": "Trust {path} for {agent}",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: checkbox. {path} is the project's folder, {agent} an agent CLI."
+  },
+  "sandboxMove.warning.description": {
+    "defaultMessage": "Claude Code warns about this before it works in the sandbox, in every mode. The sandbox holds it instead. You accept this for every sandboxed Claude task on this server.",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: under that checkbox."
+  },
+  "sandboxMove.warning.label": {
+    "defaultMessage": "Let Claude Code skip its own permission checks",
+    "description": "Dialog that shows everything a project's move into the sandbox, back or outside it changes: checkbox: accepts Claude Code's warning for the server."
   },
   "saveAsMenu.button.label": {
     "defaultMessage": "More",

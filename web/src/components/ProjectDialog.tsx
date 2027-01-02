@@ -7,9 +7,11 @@ import {
   setProjectSandbox,
   setProjectSandboxPersonal,
   updateProject,
-  type ProjectInput,
   type ContainerImageSource,
   type PermissionMode,
+  type Project,
+  type ProjectInput,
+  type SandboxMoveTarget,
 } from "../lib/api";
 import { toast } from "../hooks/useToasts";
 import { useProject, type ProjectSource } from "../lib/project";
@@ -25,6 +27,7 @@ import { DialogRulesField } from "./DialogRulesField";
 import { showSetting } from "../lib/settingLinks";
 import { PermissionModeField } from "./PermissionModeField";
 import { SandboxField } from "./SandboxField";
+import { SandboxMoveDialog } from "./SandboxMoveDialog";
 import { sandboxChange, sandboxDraft } from "../lib/sandbox";
 import {
   LOCAL_PLACEMENT,
@@ -71,7 +74,12 @@ export function ProjectDialog(): ReactNode {
   const { dialog, closeDialog, reload, select } = useProject();
   const navigate = useNavigate();
   const open = dialog?.mode === "create" || dialog?.mode === "edit";
-  const editing = dialog?.mode === "edit" ? dialog.project : null;
+  const edited = dialog?.mode === "edit" ? dialog.project : null;
+  // A move is made while the form is open: what it changed shows here, and the
+  // rest of the form keeps what was typed.
+  const [moved, setMoved] = useState<Project | null>(null);
+  const [moving, setMoving] = useState<SandboxMoveTarget | null>(null);
+  const editing = edited && moved?.id === edited.id ? moved : edited;
   const focus = dialog?.mode === "edit" ? dialog.focus : undefined;
   const requestedSource = dialog?.mode === "create" ? (dialog.source ?? "folder") : "folder";
 
@@ -81,7 +89,7 @@ export function ProjectDialog(): ReactNode {
   const [cleanupScratchpads, setCleanupScratchpads] = useState(true);
   const [permissionMode, setPermissionMode] = useState<PermissionMode>("cli");
   const [unattendedMode, setUnattendedMode] = useState<PermissionMode>("sandbox");
-  const [sandbox, setSandbox] = useState(() => sandboxDraft(false));
+  const [sandbox, setSandbox] = useState(() => sandboxDraft());
   const [sandboxPersonal, setSandboxPersonal] = useState(false);
   const [containerSource, setContainerSource] = useState<ContainerImageSource>("auto");
   const [containerImage, setContainerImage] = useState("");
@@ -112,31 +120,33 @@ export function ProjectDialog(): ReactNode {
 
   useEffect(() => {
     if (!open) return;
-    setName(editing?.name ?? "");
-    setPath(editing?.path ?? "");
-    setDescription(editing?.description ?? "");
-    setCleanupScratchpads(editing?.cleanup_claude_scratchpads ?? true);
+    setMoved(null);
+    setMoving(null);
+    setName(edited?.name ?? "");
+    setPath(edited?.path ?? "");
+    setDescription(edited?.description ?? "");
+    setCleanupScratchpads(edited?.cleanup_claude_scratchpads ?? true);
     // A new project starts from the server's defaults: the CLIs' own settings
     // for tasks people start, the sandbox for automations.
-    setPermissionMode(editing?.permission_mode ?? "cli");
-    setUnattendedMode(editing?.unattended_permission_mode ?? "sandbox");
-    setSandbox(sandboxDraft(editing?.sandbox ?? false, editing?.sandbox_settings));
-    setSandboxPersonal(editing?.sandbox_personal ?? false);
-    setContainerSource(editing?.container_image_source ?? "auto");
-    setContainerImage(editing?.container_image ?? "");
-    setBranches((editing?.protected_branches ?? []).join(", "));
-    setCloseMerged(editing?.close_merged_tasks ?? false);
+    setPermissionMode(edited?.permission_mode ?? "cli");
+    setUnattendedMode(edited?.unattended_permission_mode ?? "sandbox");
+    setSandbox(sandboxDraft(edited?.sandbox_settings));
+    setSandboxPersonal(edited?.sandbox_personal ?? false);
+    setContainerSource(edited?.container_image_source ?? "auto");
+    setContainerImage(edited?.container_image ?? "");
+    setBranches((edited?.protected_branches ?? []).join(", "));
+    setCloseMerged(edited?.close_merged_tasks ?? false);
     setCloseExisting(false);
-    setPlacement(editing ? placementOf(editing) : LOCAL_PLACEMENT);
-    setRunnerPath(editing?.runner_path ?? "");
+    setPlacement(edited ? placementOf(edited) : LOCAL_PLACEMENT);
+    setRunnerPath(edited?.runner_path ?? "");
     setError(null);
     setBrowsing(false);
-    setSource(editing ? "folder" : requestedSource);
+    setSource(edited ? "folder" : requestedSource);
     setDraft(EMPTY_CLONE);
     setBrowsingParent(false);
     // Clone a repository opens on its fields, not on the folder picker.
-    setAutoBrowse(!editing && requestedSource === "folder");
-  }, [open, editing, requestedSource]);
+    setAutoBrowse(!edited && requestedSource === "folder");
+  }, [open, edited, requestedSource]);
 
   useEffect(() => {
     if (!autoBrowse || runners === null) return;
@@ -306,7 +316,7 @@ export function ProjectDialog(): ReactNode {
           ...runner,
         });
         // Routes of their own, for an admin only.
-        const change = sandboxChange(sandbox, sandboxDraft(Boolean(editing.sandbox), editing.sandbox_settings));
+        const change = sandboxChange(sandbox, sandboxDraft(editing.sandbox_settings));
         if (change) await setProjectSandbox(editing.id, change);
         if (sandboxPersonal !== Boolean(editing.sandbox_personal)) {
           await setProjectSandboxPersonal(editing.id, sandboxPersonal);
@@ -328,7 +338,7 @@ export function ProjectDialog(): ReactNode {
   return (
     <>
       <Dialog
-        open={open && !showBrowser && !autoBrowse && !showParentBrowser}
+        open={open && !showBrowser && !autoBrowse && !showParentBrowser && !moving}
         onClose={close}
         title={editing ? t("projectDialog.title.edit") : t("projectDialog.title.create")}
         description={
@@ -564,6 +574,7 @@ export function ProjectDialog(): ReactNode {
               onChange={(next) => {
                 if (next) setPermissionMode(next);
               }}
+              sandboxed={editing?.sandbox}
               disabled={busy}
               note={t("projectDialog.permissions.note")}
             />
@@ -577,6 +588,7 @@ export function ProjectDialog(): ReactNode {
                 if (next) setUnattendedMode(next);
               }}
               unattended
+              sandboxed={editing?.sandbox}
               disabled={busy}
               note={t("projectDialog.unattended.note")}
             />
@@ -585,11 +597,12 @@ export function ProjectDialog(): ReactNode {
           {editing ? (
             <div className="setting-anchor" data-setting="sandbox sandbox_personal">
               <SandboxField
-                projectId={editing.id}
+                project={editing}
                 value={sandbox}
                 onChange={setSandbox}
                 personal={sandboxPersonal}
                 onPersonalChange={setSandboxPersonal}
+                onMove={setMoving}
                 disabled={busy}
               />
             </div>
@@ -662,7 +675,7 @@ export function ProjectDialog(): ReactNode {
         </form>
 
         {/* Outside the project form: rules save one by one, not with Save. */}
-        {editing ? <div className="setting-anchor" data-setting="dialog_rules"><DialogRulesField projectId={editing.id} disabled={busy} /></div> : null}
+        {editing ? <div className="setting-anchor" data-setting="dialog_rules"><DialogRulesField projectId={editing.id} sandboxed={editing.sandbox} disabled={busy} /></div> : null}
       </Dialog>
 
       {showParentBrowser ? (
@@ -675,6 +688,22 @@ export function ProjectDialog(): ReactNode {
           onChoose={(chosen) => {
             updateDraft((current) => ({ ...current, parent: chosen }));
             setBrowsingParent(false);
+          }}
+        />
+      ) : null}
+
+      {editing && moving ? (
+        <SandboxMoveDialog
+          project={editing}
+          to={moving}
+          onClose={() => setMoving(null)}
+          onMoved={(project) => {
+            setMoved(project);
+            setPermissionMode(project.permission_mode);
+            setUnattendedMode(project.unattended_permission_mode);
+            setSandbox(sandboxDraft(project.sandbox_settings));
+            setMoving(null);
+            void reload();
           }}
         />
       ) : null}

@@ -14,11 +14,13 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"deltaagent.app/delta-agent/internal/api"
 	"deltaagent.app/delta-agent/internal/config"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/orchestrator"
+	"deltaagent.app/delta-agent/internal/store"
 	"deltaagent.app/delta-agent/internal/store/storetest"
 )
 
@@ -44,12 +46,17 @@ func TestNewTaskTakesSandboxHostsAndLimits(t *testing.T) {
 	}).Handler())
 	t.Cleanup(srv.Close)
 
-	name, repo, on := "Atlas", t.TempDir(), true
+	name, repo := "Atlas", t.TempDir()
 	project, err := o.CreateProject(ctx, orchestrator.ProjectInput{Name: &name, Path: &repo})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := o.UpdateProjectSandbox(ctx, project.ID, orchestrator.SandboxProjectInput{Enabled: &on, Hosts: &[]string{"db.internal:5432"}}); err != nil {
+	// Straight into the store: a move looks for a container engine first.
+	if _, err := st.MoveProjectSandbox(ctx, project.ID, func(*store.SandboxFacts) (*store.SandboxWrite, error) {
+		return &store.SandboxWrite{Sandbox: true, Settings: model.SandboxSettings{Hosts: []string{"db.internal:5432"}},
+			Move:  model.SandboxMove{ProjectID: project.ID, From: model.SandboxStateOff, To: model.SandboxStateOn, At: time.Now().UTC()},
+			Event: model.TimelineEvent{Type: "project.sandbox_moved"}}, nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 	// The agent's own task is held down to one host, one CPU and 4G.

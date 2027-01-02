@@ -1,14 +1,27 @@
 import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { useApi } from "../hooks/useApi";
 import { t } from "../i18n";
-import { getProjectContainerImage, getProjectSandbox, type SandboxView } from "../lib/api";
+import {
+  getProjectContainerImage,
+  getProjectSandbox,
+  listSandboxMoves,
+  type Project,
+  type SandboxMove,
+  type SandboxMoveTarget,
+  type SandboxState,
+  type SandboxView,
+} from "../lib/api";
 import { TextInput } from "../lib/astryx";
+import { formatDateTime } from "../lib/format";
 import { sandboxLevelText, type SandboxDraft } from "../lib/sandbox";
+import { stateText } from "../lib/sandboxMove";
 import { isAdmin, useViewer } from "../lib/viewer";
+import { ExceptionFacts, SandboxChanges } from "./SandboxMoveDialog";
 
 /** The limit that holds while a field is empty, with its level, and the most it takes. */
 function limitHint(above: string | undefined, level: string, maximum: string | undefined): string {
@@ -56,56 +69,73 @@ export function SandboxLimitFields({ cpus, memory, onChange, above, levels, maxi
 }
 
 /**
- * Whether the project's new tasks run in the sandbox, and the hosts and limits
- * they get there on top of the server's. An admin changes them; everyone else
- * reads them. Without containers a start needs bubblewrap on the server itself
- * and a network through the gateway, and fails elsewhere, so the field says
- * when they are off.
+ * Where the project's new tasks run, the way to another place, and the hosts
+ * and limits they get in the sandbox on top of the server's. An admin moves
+ * the project and changes the settings; everyone else reads them. A move is
+ * made in a dialog of its own (SandboxMoveDialog), never with Save. Without
+ * containers a start needs bubblewrap on the server itself and a network
+ * through the gateway, and fails elsewhere, so the field says when they are off.
  */
-export function SandboxField({ projectId, value, onChange, personal, onPersonalChange, disabled }: {
-  projectId: string;
+export function SandboxField({ project, value, onChange, personal, onPersonalChange, onMove, disabled }: {
+  project: Project;
   value: SandboxDraft;
   onChange: (value: SandboxDraft) => void;
   /** The person's own instructions and skills come along, read-only. */
   personal: boolean;
   onPersonalChange: (value: boolean) => void;
+  /** Shows everything a move changes, where the admin can make it. */
+  onMove: (to: SandboxMoveTarget) => void;
   disabled: boolean;
 }): ReactNode {
   const admin = isAdmin(useViewer().role);
-  const options = { enabled: value.enabled, scope: projectId };
-  const image = useApi((signal) => getProjectContainerImage(projectId, signal), [], options);
-  const view = useApi((signal) => getProjectSandbox(projectId, signal), [], options);
+  const titleId = useId();
+  const enabled = Boolean(project.sandbox);
+  const state: SandboxState = enabled ? "sandbox" : project.sandbox_exception ? "outside" : "off";
+  const options = { enabled, scope: project.id };
+  const image = useApi((signal) => getProjectContainerImage(project.id, signal), [], options);
+  const view = useApi((signal) => getProjectSandbox(project.id, signal), [], options);
+  const history = useApi((signal) => listSandboxMoves(project.id, signal), [state], { enabled: admin, scope: project.id });
   const off = disabled || !admin;
   const set = (next: Partial<SandboxDraft>) => onChange({ ...value, ...next });
   const server = view.data?.server;
+  const back = history.data?.back;
   return (
-    <div className="sandbox-field">
-      <CheckboxInput
-        size="sm"
-        label={t("sandboxField.label")}
-        description={admin ? t("sandboxField.description") : t("sandboxField.descriptionAdmin")}
-        value={value.enabled}
-        onChange={(enabled) => set({ enabled })}
-        isDisabled={off}
-        className="checkbox-row"
-      />
-      {value.enabled ? (
+    <section className="sandbox-field" aria-labelledby={titleId}>
+      <h3 className="sandbox-field__title" id={titleId}>{t("sandboxField.title")}</h3>
+      <p className="sandbox-field__state">
+        <strong>{stateText(state)}</strong>{" "}
+        {state === "sandbox" ? t("sandboxField.state.sandbox") : state === "outside" ? t("sandboxField.state.outside") : t("sandboxField.state.off")}
+      </p>
+      {project.sandbox_exception ? <p className="sandbox-field__state"><ExceptionFacts exception={project.sandbox_exception} /></p> : null}
+      {admin ? (
+        <div className="sandbox-field__moves">
+          {enabled ? null : <Button label={t("sandboxField.move.sandbox")} size="sm" onClick={() => onMove("sandbox")} isDisabled={disabled} />}
+          {back ? <Button label={t("sandboxField.move.back")} size="sm" onClick={() => onMove("back")} isDisabled={disabled} /> : null}
+          {state === "outside" ? null : (
+            <Button label={t("sandboxField.move.outside")} size="sm" variant="ghost" onClick={() => onMove("outside")} isDisabled={disabled} />
+          )}
+        </div>
+      ) : (
+        <p className="form-hint">{t("sandboxField.descriptionAdmin")}</p>
+      )}
+      {history.data?.moves.length ? <MoveHistory moves={history.data.moves} /> : null}
+      {enabled ? (
         <CheckboxInput
           size="sm"
           label={t("sandboxField.personal.label")}
           description={t("sandboxField.personal.description")}
           value={personal}
           onChange={onPersonalChange}
-          isDisabled={disabled || !admin}
+          isDisabled={off}
           className="checkbox-row"
         />
       ) : null}
       <div aria-live="polite">
-        {value.enabled && image.data && !image.data.enabled ? (
+        {enabled && image.data && !image.data.enabled ? (
           <p className="sandbox-field__warning">{t("sandboxField.noContainers")}</p>
         ) : null}
       </div>
-      {value.enabled ? (
+      {enabled ? (
         <div className="sandbox-field__settings">
           <Selector
             label={t("sandboxField.network.label")}
@@ -155,6 +185,36 @@ export function SandboxField({ projectId, value, onChange, personal, onPersonalC
           />
         </div>
       ) : null}
-    </div>
+    </section>
+  );
+}
+
+/** Who moved the project and when, with everything each move changed. */
+function MoveHistory({ moves }: { moves: SandboxMove[] }): ReactNode {
+  return (
+    <details className="sandbox-field__history">
+      <summary>{t("sandboxField.history.title", { count: moves.length })}</summary>
+      <ol>
+        {moves.map((move) => (
+          <li key={move.id}>
+            <details>
+              <summary>
+                {t("sandboxField.history.move", {
+                  from: stateText(move.from),
+                  to: stateText(move.to),
+                  who: move.by || t("sandboxMove.someone"),
+                  date: formatDateTime(move.at),
+                })}
+                {move.undone_at ? <> <span className="archived-badge">{t("sandboxField.history.undone")}</span></> : null}
+              </summary>
+              {move.reason ? <p className="form-hint">{t("sandboxField.history.reason", { reason: move.reason })}</p> : null}
+              {move.changes.length
+                ? <SandboxChanges changes={move.changes} from={move.from} to={move.to} />
+                : <p className="form-hint">{t("sandboxMove.none")}</p>}
+            </details>
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }

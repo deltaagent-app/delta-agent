@@ -600,15 +600,29 @@ func (o *Orchestrator) MoveProjectSandbox(ctx context.Context, c Caller, id stri
 	return o.GetProject(ctx, id)
 }
 
-// SandboxMoves is the history of a project's moves, newest first.
-func (o *Orchestrator) SandboxMoves(ctx context.Context, c Caller, id string) ([]model.SandboxMove, error) {
+// SandboxHistory is the moves a project made, newest first, and where going
+// back leads now; empty when it cannot.
+type SandboxHistory struct {
+	Moves []model.SandboxMove `json:"moves"`
+	Back  string              `json:"back,omitempty"`
+}
+
+// SandboxMoves is the history of a project's moves.
+func (o *Orchestrator) SandboxMoves(ctx context.Context, c Caller, id string) (*SandboxHistory, error) {
 	if err := errSandboxMoveGate(c); err != nil {
 		return nil, err
 	}
-	if _, err := o.getProject(ctx, id); err != nil {
+	f, err := o.sandboxFacts(ctx, id)
+	if err != nil {
 		return nil, err
 	}
-	return o.st.SandboxMoves(ctx, id, maxSandboxMoves)
+	h := &SandboxHistory{}
+	// Whether it can go back hangs on the project alone, not on the server.
+	if back, err := planSandboxMove(sandboxMoveServer{custom: func(string) bool { return false }}, f, model.SandboxBack); err == nil {
+		h.Back = back.To
+	}
+	h.Moves, err = o.st.SandboxMoves(ctx, id, maxSandboxMoves)
+	return h, err
 }
 
 // newProjectsInSandbox makes every new project start in the sandbox, whoever

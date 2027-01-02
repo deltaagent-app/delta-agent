@@ -353,14 +353,15 @@ func (s *Server) handleSandboxMove(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, project)
 }
 
-// handleSandboxMoves answers the moves the project made, newest first.
+// handleSandboxMoves answers the moves the project made, newest first, and
+// where going back leads.
 func (s *Server) handleSandboxMoves(w http.ResponseWriter, r *http.Request) {
-	moves, err := s.orch.SandboxMoves(r.Context(), requestCaller(r), r.PathValue("id"))
+	history, err := s.orch.SandboxMoves(r.Context(), requestCaller(r), r.PathValue("id"))
 	if err != nil {
 		s.writeError(w, err)
 		return
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"moves": moves})
+	s.writeJSON(w, http.StatusOK, history)
 }
 
 // handleSetProjectSandbox changes the sandbox of a project's new runs: its
