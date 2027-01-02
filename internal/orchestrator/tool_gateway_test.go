@@ -23,6 +23,7 @@ import (
 	"deltaagent.app/delta-agent/internal/mcp/mcptest"
 	"deltaagent.app/delta-agent/internal/model"
 	"deltaagent.app/delta-agent/internal/runnerapi"
+	"deltaagent.app/delta-agent/internal/taskhome"
 	"deltaagent.app/delta-agent/internal/transcript"
 )
 
@@ -239,7 +240,12 @@ func TestNoTokenInASandboxedStart(t *testing.T) {
 			if url := container.GatewayURL() + "/api/tasks/" + l.task.ID + "/mcp/" + c.ID; kind != "agy" && !strings.Contains(launch, url) {
 				t.Errorf("the start does not name %s:\n%s", url, launch)
 			}
-			if kind == "agy" && !l.run.Sandbox.OwnHome() {
+			if kind == "agy" && l.run.Sandbox.OwnHome() {
+				raw, err := os.ReadFile(filepath.Join(taskhome.Dir(l.dataDir, l.task.ID), agyMCPFile))
+				if err != nil || !strings.Contains(string(raw), c.ID) {
+					t.Errorf("its configuration: %s, %v", raw, err)
+				}
+			} else if kind == "agy" {
 				if !strings.Contains(launch, "reads its MCP servers from its home") {
 					t.Error("nobody is told why Antigravity CLI gets no connection")
 				}

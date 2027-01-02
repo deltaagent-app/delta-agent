@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "notes": {
+      "args": [
+        "-c",
+        "while IFS= read -r line; do\n  answer=$(printf '%s' \"$line\" | curl -sS --max-time 420 -K /dev/fd/3 --data-binary @- \"$DELTA_AGENT_URL/api/tasks/$DELTA_AGENT_TASK_ID/mcp/$1\" 3\u003c\u003cEOF\nheader = \"Content-Type: application/json\"\nheader = \"Authorization: Bearer $DELTA_AGENT_TOKEN\"\nEOF\n)\n  [ -n \"$answer\" ] \u0026\u0026 printf '%s\\n' \"$answer\"\ndone",
+        "sh",
+        "con_4720ff9b7a7e4598fa22a890"
+      ],
+      "command": "sh"
+    }
+  }
+}
