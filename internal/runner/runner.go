@@ -217,13 +217,14 @@ func (r *Runner) makeHello() tunnel.Hello {
 	// the watch on a run held at its memory_high, the end of what an ended
 	// run left running, the status of several requests in one call, and the
 	// merge of exactly the commit that was checked, where a branch stands
-	// against its Git host, and exact moves of a main checkout.
+	// against its Git host, exact moves of a main checkout, and Codex over
+	// structured messages.
 	h.Features = append(h.Features, runnerapi.FeatureMachine, runnerapi.FeatureContainer, runnerapi.FeatureEvents,
 		runnerapi.FeatureCheckIsolation, runnerapi.FeatureBranches, runnerapi.FeatureUpkeep, runnerapi.FeatureStartTarget,
 		runnerapi.FeatureScopeMemory, runnerapi.FeatureScopeEnd, runnerapi.FeaturePressure,
 		runnerapi.FeatureAgentVersions, runnerapi.FeatureAgentContainerVersion, runnerapi.FeatureOpenCodeCredential,
 		runnerapi.FeatureRequestStatuses, runnerapi.FeatureExactMerge, runnerapi.FeatureBranchPush, runnerapi.FeatureProjectGitRead,
-		runnerapi.FeatureCheckoutMove, runnerapi.FeatureGitGuard)
+		runnerapi.FeatureCheckoutMove, runnerapi.FeatureGitGuard, runnerapi.FeatureCodexBridge)
 	return h
 }
 

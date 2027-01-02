@@ -166,11 +166,12 @@ func configSections() []SectionDef {
 						"# none: the agent compacts before its context reaches it (100000-300000).",
 					).value(func(c Config) any { return int(c.Agents.CompactionWindow()) }),
 				field("codex_app_server", `false`, "true or false", ApplyRestart,
-					"Pilot: drive Codex tasks over the structured messages of `codex app-server` instead of its terminal app. The task's pane then shows no Codex screen. Runs on a remote runner keep the terminal app.").
+					"Pilot: drive Codex tasks over the structured messages of `codex app-server` instead of its terminal app. The task's pane then shows no Codex screen. Runs on a remote runner of an older version keep the terminal app.").
 					withNotes(
 						"# Pilot: drive Codex tasks over the structured messages of",
 						"# `codex app-server` instead of its terminal app. The task's pane then",
-						"# shows no Codex screen. Runs on a remote runner keep the terminal app.",
+						"# shows no Codex screen. Runs on a remote runner of an older version",
+						"# keep the terminal app.",
 					),
 			},
 		},

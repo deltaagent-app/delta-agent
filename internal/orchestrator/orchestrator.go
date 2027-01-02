@@ -222,22 +222,24 @@ type Orchestrator struct {
 	branchRefreshWG sync.WaitGroup
 	byPane          map[string]string // paneID -> taskID
 	// serverWatches is the sweep's view of each live run's agent server
-	// (taskID -> watch), touched only by the sweep goroutine. serverProbe
+	// (taskID -> watch), touched only by a sweep pass. serverProbe
 	// replaces herdr in a test; its zero value asks herdr.
 	serverWatches map[string]*serverWatch
 	serverProbe   serverProbe
 	// agentProcs is the sweep's record of each live local run's agent pid
-	// (taskID -> record), touched only by the sweep goroutine. kernelLog
+	// (taskID -> record), touched only by a sweep pass. kernelLog
 	// replaces journalctl in a test; nil reads the journal (agent_oom.go).
 	agentProcs map[string]*agentProc
 	kernelLog  func(ctx context.Context, since time.Time) ([]byte, error)
 	// memoryWatches is the sweep's view of each live run's memory cgroup
-	// (taskID -> watch, memory_held.go), touched only by the sweep
-	// goroutine.
+	// (taskID -> watch, memory_held.go), touched only by a
+	// sweep pass.
 	memoryWatches map[string]*memoryWatch
+	// sweepMu is held for a whole sweep pass.
+	sweepMu sync.Mutex
 	// sliceWatches is the sweep's view of the task slice on each machine
 	// with live runs (runner id, "" for this one; taskslice.go), touched
-	// only by the sweep goroutine.
+	// only by a sweep pass.
 	sliceWatches map[string]*sliceWatch
 	// pressureFile replaces memoryPressurePath in a test (queue_memory.go).
 	pressureFile atomic.Pointer[string]
@@ -1388,11 +1390,12 @@ func (o *Orchestrator) StartReconcile(ctx context.Context) error {
 			workspacesByLabel[ws.Label] = append(workspacesByLabel[ws.Label], ws)
 		}
 	}
+	bridges := codexLeftovers(ctx, o.localHost())
 	active, err := o.st.ActiveRuns(ctx)
 	if err != nil {
 		return fmt.Errorf("reconcile: active runs: %w", err)
 	}
-	o.cleanCodexBridges(active)
+	o.cleanCodexBridges(ctx, o.localHost(), bridges, active)
 	// Only the latest active run per task is authoritative. A crash can leave
 	// more than one non-ended row (for example a start that created a run but
 	// never attached). Treating every row as an independent boot candidate
@@ -1442,7 +1445,8 @@ func (o *Orchestrator) StartReconcile(ctx context.Context) error {
 		if run.Transport == model.TransportAppServer && !foreign && !inFlightStart && !attached && run.PaneID != "" {
 			// What the runtime makes of the bridge's pane says nothing: the
 			// bridge answers for its agent.
-			agent, paneLive = o.attachCodexSession(ctx, run)
+			agent, err = o.attachCodexSession(ctx, run)
+			paneLive = err == nil
 		}
 		switch reconcileActionFor(inFlightStart, attached, paneLive) {
 		case reconcileSkipStarting:

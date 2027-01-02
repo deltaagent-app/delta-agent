@@ -35,6 +35,12 @@ func Dial(ctx context.Context, path string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	return Connect(ctx, conn)
+}
+
+// Connect is Dial over conn, a connection to the bridge's socket that was
+// made some other way. It closes conn when it fails.
+func Connect(ctx context.Context, conn net.Conn) (*Client, error) {
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	br := bufio.NewReaderSize(conn, 64<<10)
 	first, err := readLine(br)
@@ -170,7 +176,16 @@ func (c *Client) do(ctx context.Context, cmd Command, result any) error {
 		c.mu.Unlock()
 	}
 	c.writeMu.Lock()
+	if err := ctx.Err(); err != nil {
+		c.writeMu.Unlock()
+		forget()
+		return err
+	}
+	// A connection through a runner can stall. Half a line would garble the
+	// next one, so giving up on a write gives up the connection.
+	stop := context.AfterFunc(ctx, c.Close)
 	_, err := c.conn.Write(encodeLine(cmd))
+	stop()
 	c.writeMu.Unlock()
 	if err != nil {
 		forget()

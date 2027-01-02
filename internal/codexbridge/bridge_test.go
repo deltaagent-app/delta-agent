@@ -288,6 +288,10 @@ func TestPaneHoldsNoContents(t *testing.T) {
 	startThread(t, c)
 	turn(t, c, "command with a private word")
 	await(t, c, asks)
+	// The pane's line follows the state a client sees.
+	for end := time.Now().Add(10 * time.Second); !strings.Contains(r.pane.String(), "requestApproval") && time.Now().Before(end); {
+		time.Sleep(time.Millisecond)
+	}
 	if out := r.pane.String(); strings.Contains(out, "private") || strings.Contains(out, "go test") || !strings.Contains(out, "requestApproval") {
 		t.Fatalf("pane:\n%s", out)
 	}

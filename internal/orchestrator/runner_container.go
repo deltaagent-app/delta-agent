@@ -114,6 +114,7 @@ func (o *Orchestrator) prepareRunnerContainerScope(ctx context.Context, h *host,
 		},
 		Env:       append(append([]string(nil), agentKeepEnv...), "CLAUDE_CODE_TMPDIR=/var/tmp"),
 		Sandboxed: o.runCLISandboxed(run),
+		StdinOnly: run.Transport != "",
 	}
 	if task.ProjectID != "" {
 		req.Labels["dev.platform.project"] = task.ProjectID

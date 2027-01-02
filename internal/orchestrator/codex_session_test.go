@@ -21,6 +21,7 @@ import (
 	"deltaagent.app/delta-agent/internal/events"
 	"deltaagent.app/delta-agent/internal/herdr"
 	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/store"
 	"deltaagent.app/delta-agent/internal/transcript"
 )
@@ -37,6 +38,9 @@ type codexTest struct {
 
 	mu   sync.Mutex
 	pane *exec.Cmd
+	// local, when set, is this machine's herdr: fake is a runner's then
+	// (codex_runner_test.go).
+	local *resumeFakeHerdr
 }
 
 func newCodexTest(t *testing.T) *codexTest {
@@ -80,7 +84,11 @@ func newCodexTest(t *testing.T) *codexTest {
 // serve makes a server on the data of the test, as a restart does.
 func (c *codexTest) serve() {
 	c.t.Helper()
-	client, err := herdr.New(herdr.Config{Session: "test", Socket: c.fake.socket})
+	fake := c.fake
+	if c.local != nil {
+		fake = c.local
+	}
+	client, err := herdr.New(herdr.Config{Session: "test", Socket: fake.socket})
 	if err != nil {
 		c.t.Fatal(err)
 	}
@@ -241,15 +249,15 @@ func TestCodexSessionStartFollowUpAndStop(t *testing.T) {
 			t.Fatalf("turn/start = %v", turn)
 		}
 	}
-	files := c.o.codexFilesOf(run.ID)
-	if info, err := os.Stat(files.spec); err != nil || info.Mode().Perm() != 0o600 {
+	files := codexFiles(c.o.localHost(), run.ID)
+	if info, err := os.Stat(files.Spec); err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("spec: %v, %v", info, err)
 	}
 	if _, err := c.o.StopTask(context.Background(), id); err != nil {
 		t.Fatalf("StopTask: %v", err)
 	}
 	waitTaskStatus(t, c.st, id, model.TaskStopped)
-	for _, path := range []string{files.spec, files.socket} {
+	for _, path := range []string{files.Spec, files.Socket} {
 		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%s is still there: %v", filepath.Base(path), err)
 		}
@@ -493,6 +501,11 @@ func TestCodexTransportOnlyWhenOn(t *testing.T) {
 	cfg := *o.cfg.Load()
 	cfg.Agents.CodexAppServer = true
 	o.cfg.Store(&cfg)
+	current := connectMachineRunner(t, o, "rnr_new", nil, runnerapi.FeatureCodexBridge)
+	current.rc.facts.Executable = "/opt/delta-agent"
+	older := connectMachineRunner(t, o, "rnr_old", nil)
+	older.rc.facts.Executable = "/opt/delta-agent"
+	connectMachineRunner(t, o, "rnr_nobinary", nil, runnerapi.FeatureCodexBridge)
 	for _, tt := range []struct {
 		task model.Task
 		kind string
@@ -500,7 +513,11 @@ func TestCodexTransportOnlyWhenOn(t *testing.T) {
 	}{
 		{model.Task{}, transcript.AgentCodex, model.TransportAppServer},
 		{model.Task{}, transcript.AgentClaude, ""},
-		{model.Task{RunnerID: "rnr_1"}, transcript.AgentCodex, ""},
+		{model.Task{RunnerID: "rnr_new"}, transcript.AgentCodex, model.TransportAppServer},
+		{model.Task{RunnerID: "rnr_new"}, transcript.AgentClaude, ""},
+		{model.Task{RunnerID: "rnr_old"}, transcript.AgentCodex, ""},
+		{model.Task{RunnerID: "rnr_nobinary"}, transcript.AgentCodex, ""},
+		{model.Task{RunnerID: "rnr_away"}, transcript.AgentCodex, ""},
 	} {
 		if got := o.runTransport(tt.task, tt.kind); got != tt.want {
 			t.Errorf("runTransport(%+v, %s) = %q, want %q", tt.task.RunnerID, tt.kind, got, tt.want)

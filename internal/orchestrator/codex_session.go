@@ -6,19 +6,21 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"deltaagent.app/delta-agent/internal/codexbridge"
 	"deltaagent.app/delta-agent/internal/herdr"
 	"deltaagent.app/delta-agent/internal/i18n"
 	"deltaagent.app/delta-agent/internal/model"
+	"deltaagent.app/delta-agent/internal/runnerapi"
 	"deltaagent.app/delta-agent/internal/transcript"
+	"deltaagent.app/delta-agent/internal/tunnel"
 )
 
 // A Codex run with model.TransportAppServer is driven over the messages of
@@ -27,21 +29,40 @@ import (
 // end of it. The pane, and so the agent, outlives this server: a new one
 // connects again and reads from the bridge where the agent is.
 //
+// For a run on a remote runner all of that is on the runner: the pane, the
+// bridge and its files. The socket is reached through the runner's connection
+// (runnerapi.PathCodexBridge). While that connection is away the session
+// keeps what it last knew and waits: only the bridge's own absence, or what it
+// left behind, says that the agent ended.
+//
 // Everything else of a run stays as it is. The router answers AgentGet for
 // these runs from the session and refuses what would read or type into the
 // terminal, and the session feeds the same status events the runtime sends
 // for other runs.
 
 const (
-	codexBridgeDirName = "bridge"
 	// codexCallTimeout bounds one call of app-server. Starting a thread
 	// starts the MCP servers of the run too.
 	codexCallTimeout = 60 * time.Second
 	// codexDialPoll is the wait between attempts to connect.
 	codexDialPoll = 100 * time.Millisecond
+	// codexAwayPoll is that wait while the run's runner is not connected.
+	// The runner's return ends it early.
+	codexAwayPoll = 2 * time.Second
+	// codexDialTimeout bounds one attempt: a connection through a runner can
+	// stall where a local one fails.
+	codexDialTimeout = 10 * time.Second
 	// codexAttachTimeout is how long a server that restarted tries to reach
 	// the bridge of a run.
 	codexAttachTimeout = 5 * time.Second
+	// codexRunnerTimeout is that time for a run on a runner that connected,
+	// and how long its files take to remove.
+	codexRunnerTimeout = 20 * time.Second
+	// codexTurnGrace is how long a turn may take to show after a connection
+	// that broke while it was being started is back.
+	codexTurnGrace = 3 * time.Second
+	// maxCodexExit bounds what is read of how an agent ended.
+	maxCodexExit = 64 << 10
 	// codexReviewer has a person, not Codex itself, answer what it asks,
 	// whatever the user's own configuration says.
 	codexReviewer = "user"
@@ -50,23 +71,39 @@ const (
 var (
 	errNoScreen = conflict("this run has no terminal app: Codex runs over structured messages, so there is no screen to read or type into")
 	errNoCodex  = conflict("the connection to this task's Codex is gone")
+	// errCodexRejoin is a runner that is back before its session is.
+	errCodexRejoin = conflict("the connection to this task's Codex is being restored; try again in a moment")
+	// errNoBridge is a bridge that proved not to be there.
+	errNoBridge = errors.New("no Codex bridge serves this run")
+	// errBridgeUnreached is a wait for a bridge that ended without an answer.
+	// The agent may well go on.
+	errBridgeUnreached = errors.New("could not reach codex app-server")
 )
 
 // msgAppServerRunner says why a run does not use the structured route
 // although the setting is on.
 var msgAppServerRunner = i18n.Define("server.status.appServerRunner",
-	"Codex runs in its terminal app: driving it over structured messages works only on this server's own machine for now.",
-	"Status line in a task's conversation when a run starts on a remote runner while the setting agents.codex_app_server is on.")
+	"Codex runs in its terminal app: this runner's version of Delta Agent is too old to drive it over structured messages. Update the runner to change that.",
+	"Status line in a task's conversation when a run starts on a remote runner of an older version while the setting agents.codex_app_server is on.")
 
 // runTransport is the transport of a new run of task (model.Run.Transport).
 func (o *Orchestrator) runTransport(task model.Task, kind string) string {
-	if !o.conf().Agents.CodexAppServer || kind != transcript.AgentCodex || task.RunnerID != "" {
-		return ""
-	}
-	if _, custom := o.conf().CustomAgent(kind); custom {
+	if !o.wantsAppServer(kind) || (task.RunnerID != "" && !runnerBridges(o.runnerConn(task.RunnerID))) {
 		return ""
 	}
 	return model.TransportAppServer
+}
+
+// wantsAppServer reports whether the settings have runs of kind use the
+// structured route.
+func (o *Orchestrator) wantsAppServer(kind string) bool {
+	_, custom := o.conf().CustomAgent(kind)
+	return o.conf().Agents.CodexAppServer && kind == transcript.AgentCodex && !custom
+}
+
+// runnerBridges reports whether a runner can run the Codex bridge.
+func runnerBridges(rc *runnerConn) bool {
+	return rc != nil && rc.facts != nil && rc.facts.Executable != "" && rc.hello.Has(runnerapi.FeatureCodexBridge)
 }
 
 // codexLaunch is a run's terminal arguments in the terms of app-server.
@@ -188,31 +225,37 @@ type codexKept struct {
 	Pages  *codexPages `json:"pages,omitempty"`
 }
 
-// codexFiles are a run's files of the bridge.
-type codexFiles struct{ spec, socket, exit string }
-
-func (o *Orchestrator) codexFilesOf(runID string) codexFiles {
-	base := filepath.Join(o.localHost().dataDir(), codexBridgeDirName, fsSafe(runID))
-	return codexFiles{spec: base + ".json", socket: base + ".sock", exit: base + ".exit"}
+// codexFiles are the files of run's bridge on h, the machine it runs on.
+func codexFiles(h *host, runID string) codexbridge.Files {
+	return codexbridge.FilesOf(h.dataDir(), fsSafe(runID))
 }
 
-func (f codexFiles) remove() {
-	for _, path := range []string{f.spec, f.socket, f.exit} {
-		_ = os.Remove(path)
-	}
-}
-
-// cleanCodexBridges removes the files of runs that ended while no server ran.
-func (o *Orchestrator) cleanCodexBridges(active []model.Run) {
-	dir := filepath.Dir(o.codexFilesOf("x").spec)
-	entries, err := os.ReadDir(dir)
+// codexLeftovers lists the files of bridges on h. cleanCodexBridges takes the
+// list: made before the runs are read, it never holds the files of a run that
+// started since.
+func codexLeftovers(ctx context.Context, h *host) []string {
+	entries, err := h.readDir(ctx, filepath.Dir(codexFiles(h, "x").Spec))
 	if err != nil {
-		return
+		return nil
 	}
+	names := make([]string, 0, len(entries))
 	for _, e := range entries {
-		id := strings.TrimSuffix(e.Name(), filepath.Ext(e.Name()))
-		if !slices.ContainsFunc(active, func(r model.Run) bool { return fsSafe(r.ID) == id }) {
-			_ = os.Remove(filepath.Join(dir, e.Name()))
+		names = append(names, e.name)
+	}
+	return names
+}
+
+// cleanCodexBridges removes the files in names of runs that ended while this
+// server, or its connection to the runner, was away.
+func (o *Orchestrator) cleanCodexBridges(ctx context.Context, h *host, names []string, active []model.Run) {
+	dir := filepath.Dir(codexFiles(h, "x").Spec)
+	for _, name := range names {
+		id := strings.TrimSuffix(name, filepath.Ext(name))
+		if slices.ContainsFunc(active, func(r model.Run) bool { return fsSafe(r.ID) == id }) {
+			continue
+		}
+		if err := h.remove(ctx, filepath.Join(dir, name), false); err != nil {
+			o.log.Debug("remove a Codex bridge's file", "file", name, "runner", h.runnerID(), "err", err)
 		}
 	}
 }
@@ -225,7 +268,7 @@ type codexSession struct {
 	name        string
 	paneID      string
 	workspaceID string
-	files       codexFiles
+	runnerID    string // "" for this machine
 
 	ctx    context.Context // ends with the session
 	cancel context.CancelFunc
@@ -253,7 +296,7 @@ type codexSession struct {
 func (o *Orchestrator) newCodexSession(run model.Run) *codexSession {
 	s := &codexSession{
 		o: o, taskID: run.TaskID, runID: run.ID, name: run.AgentName, paneID: run.PaneID,
-		workspaceID: run.WorkspaceID, files: o.codexFilesOf(run.ID), poke: make(chan struct{}, 1),
+		workspaceID: run.WorkspaceID, runnerID: run.RunnerID, poke: make(chan struct{}, 1),
 	}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	o.codexMu.Lock()
@@ -279,6 +322,14 @@ func (o *Orchestrator) codexSession(target string) *codexSession {
 // dropCodexSessions ends the sessions match picks and removes their files.
 // The agents are not touched: closing their pane ends them.
 func (o *Orchestrator) dropCodexSessions(match func(*codexSession) bool) {
+	for _, s := range o.letGoCodexSessions(match) {
+		s.removeFiles()
+	}
+}
+
+// letGoCodexSessions ends the sessions match picks and leaves their bridges
+// and files for a later one.
+func (o *Orchestrator) letGoCodexSessions(match func(*codexSession) bool) []*codexSession {
 	o.codexMu.Lock()
 	var dropped []*codexSession
 	for key, s := range o.codexSessions {
@@ -292,8 +343,32 @@ func (o *Orchestrator) dropCodexSessions(match func(*codexSession) bool) {
 	o.codexMu.Unlock()
 	for _, s := range dropped {
 		s.close()
-		s.files.remove()
 	}
+	return dropped
+}
+
+// removeFiles removes what the bridge needed. On a runner that goes on in the
+// background; one that is away is cleaned when it connects.
+func (s *codexSession) removeFiles() {
+	h, err := s.o.hostFor(s.runnerID)
+	if err != nil {
+		return
+	}
+	remove := func() {
+		ctx, cancel := context.WithTimeout(context.Background(), codexRunnerTimeout)
+		defer cancel()
+		for _, path := range codexFiles(h, s.runID).All() {
+			if err := h.remove(ctx, path, false); err != nil {
+				s.o.log.Debug("remove a Codex bridge's file", "run", s.runID, "runner", s.runnerID, "err", err)
+				return
+			}
+		}
+	}
+	if h.remote() {
+		go remove()
+		return
+	}
+	remove()
 }
 
 // closeCodexSessions lets go of every agent at shutdown. They go on, and the
@@ -317,11 +392,50 @@ func (s *codexSession) close() {
 	}
 }
 
+// dial connects to the bridge once. A bridge that is not there is errNoBridge;
+// any other error, such as a runner that is away, says nothing about it.
+func (s *codexSession) dial(ctx context.Context) (*codexbridge.Client, error) {
+	ctx, cancel := context.WithTimeout(ctx, codexDialTimeout)
+	defer cancel()
+	if s.runnerID == "" {
+		c, err := codexbridge.Dial(ctx, codexFiles(s.o.localHost(), s.runID).Socket)
+		if codexbridge.Missing(err) {
+			err = errNoBridge
+		}
+		return c, err
+	}
+	rc, err := s.o.runnerFor(s.runnerID)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := rc.peer.Stream(ctx, runnerapi.CodexBridgePath(fsSafe(s.runID)))
+	if err != nil {
+		var refused *tunnel.StreamError
+		if errors.As(err, &refused) && refused.Status == http.StatusGone {
+			err = errNoBridge
+		}
+		return nil, err
+	}
+	return codexbridge.Connect(ctx, conn)
+}
+
+// exit reads how the agent ended, from what its bridge left: fs.ErrNotExist
+// when it left nothing.
+func (s *codexSession) exit(ctx context.Context) (string, error) {
+	h, err := s.o.hostFor(s.runnerID)
+	if err != nil {
+		return "", err
+	}
+	how, err := h.readFile(ctx, codexFiles(h, s.runID).Exit, maxCodexExit)
+	return string(how), err
+}
+
 // connect dials the bridge until it answers ready, ctx ends or the agent
 // turns out to have ended. starting allows for a bridge that is not there yet.
+// It waits for as long as the run's runner is away.
 func (s *codexSession) connect(ctx context.Context, starting bool) error {
 	for {
-		c, err := codexbridge.Dial(ctx, s.files.socket)
+		c, err := s.dial(ctx)
 		if err == nil {
 			if err = awaitCodexReady(ctx, c); err == nil {
 				s.mu.Lock()
@@ -331,19 +445,34 @@ func (s *codexSession) connect(ctx context.Context, starting bool) error {
 					return s.ctx.Err()
 				}
 				s.client = c
+				// The bridge may have taken what this end never heard back of.
+				var kept codexKept
+				if json.Unmarshal(c.State().Kept, &kept) == nil && kept.Policy.Sandbox != nil {
+					s.kept = kept
+				}
 				return nil
 			}
 			c.Close()
 		}
-		if how, rerr := os.ReadFile(s.files.exit); rerr == nil {
-			return s.ended(string(how))
+		how, xerr := s.exit(ctx)
+		if xerr == nil {
+			return s.ended(how)
 		}
-		missing := errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED)
-		if missing && !starting {
+		if errors.Is(err, errNoBridge) && !starting && (s.runnerID == "" || errors.Is(xerr, fs.ErrNotExist)) {
 			return s.ended("its bridge is gone")
 		}
-		if serr := sleepCtx(ctx, codexDialPoll); serr != nil {
-			return fmt.Errorf("connect to codex app-server: %w", err)
+		wait := codexDialPoll
+		if s.runnerID != "" && s.o.runnerConn(s.runnerID) == nil {
+			wait = codexAwayPoll
+		}
+		t := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return fmt.Errorf("%w: %w", errBridgeUnreached, err)
+		case <-s.poke:
+			t.Stop()
+		case <-t.C:
 		}
 	}
 }
@@ -401,7 +530,8 @@ func (s *codexSession) state() (codexbridge.State, error) {
 	return st, nil
 }
 
-func (s *codexSession) conn() (*codexbridge.Client, error) {
+// last is the connection made last, which may have ended since.
+func (s *codexSession) last() (*codexbridge.Client, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.gone != nil {
@@ -411,6 +541,50 @@ func (s *codexSession) conn() (*codexbridge.Client, error) {
 		return nil, errNoCodex
 	}
 	return s.client, nil
+}
+
+// conn is the connection for something that has to reach the agent now.
+func (s *codexSession) conn() (*codexbridge.Client, error) {
+	c, err := s.last()
+	if err != nil {
+		return nil, err
+	}
+	if err := s.away(); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// away is nil unless the run is on a runner whose bridge cannot be reached
+// now, and then says why. Its agent goes on meanwhile.
+func (s *codexSession) away() error {
+	if s.runnerID == "" {
+		return nil
+	}
+	s.mu.Lock()
+	c := s.client
+	s.mu.Unlock()
+	if c == nil {
+		return nil // it still starts
+	}
+	select {
+	case <-c.Done():
+	default:
+		return nil
+	}
+	if s.o.runnerConn(s.runnerID) == nil {
+		return s.o.runnerOfflineError(s.runnerID)
+	}
+	return errCodexRejoin
+}
+
+// codexLost turns a connection that broke under a call into an error for the
+// person who made it: whether the agent got it is not known.
+func codexLost(err error) error {
+	if errors.Is(err, codexbridge.ErrClosed) {
+		return fmt.Errorf("%w: the connection to Codex broke; see where the task is before you try again", ErrUnavailable)
+	}
+	return err
 }
 
 // asks is the oldest request a person has to answer, nil for none.
@@ -443,6 +617,9 @@ func (s *codexSession) agent() (*herdr.Agent, error) {
 	st, err := s.state()
 	if err != nil {
 		return nil, &herdr.APIError{Code: "agent_not_found", Message: err.Error()}
+	}
+	if err := s.away(); err != nil {
+		return nil, err
 	}
 	a := &herdr.Agent{
 		Agent: transcript.AgentCodex, AgentStatus: codexStatus(st, s.asks(st)),
@@ -479,7 +656,7 @@ func (s *codexSession) startWatch() {
 // agent that ended by itself is the sweep's to fail, at once.
 func (s *codexSession) follow() {
 	for {
-		c, err := s.conn()
+		c, err := s.last()
 		if err != nil {
 			break
 		}
@@ -495,6 +672,9 @@ func (s *codexSession) follow() {
 				break
 			}
 			// The connection broke, not the agent, unless its bridge is gone.
+			if s.away() != nil {
+				s.o.log.Info("codex app-server: connection lost, the agent goes on", "task", s.taskID, "run", s.runID, "runner", s.runnerID)
+			}
 			if err := s.connect(s.ctx, false); err != nil && s.ctx.Err() == nil {
 				_ = s.ended("the connection was lost")
 			}
@@ -606,17 +786,33 @@ func (r codexRoute) start(ctx context.Context, l agentLaunch) (*herdr.Agent, err
 	return s.found()
 }
 
-// launch types the bridge into the pane and connects to it.
-func (s *codexSession) launch(ctx context.Context, l agentLaunch, args []string) error {
-	if err := codexbridge.CheckSocketPath(s.files.socket); err != nil {
-		return err
+// bridgeBinary is the delta-agent binary on h, which runs the bridge.
+func bridgeBinary(h *host) (string, error) {
+	if h.remote() {
+		if h.rc.facts.Executable == "" {
+			return "", errors.New("the runner did not say where its own binary is")
+		}
+		return h.rc.facts.Executable, nil
 	}
 	self, err := os.Executable()
 	if err != nil {
-		return fmt.Errorf("locate the delta-agent binary for the Codex bridge: %w", err)
+		return "", err
 	}
 	if resolved, err := filepath.EvalSymlinks(self); err == nil {
 		self = resolved
+	}
+	return self, nil
+}
+
+// launch types the bridge into the pane and connects to it.
+func (s *codexSession) launch(ctx context.Context, l agentLaunch, args []string) error {
+	files := codexFiles(l.host, s.runID)
+	if err := codexbridge.CheckSocketPath(files.Socket); err != nil {
+		return err
+	}
+	self, err := bridgeBinary(l.host)
+	if err != nil {
+		return fmt.Errorf("locate the delta-agent binary for the Codex bridge: %w", err)
 	}
 	command := s.o.agentStartBinary(l.run.AgentKind, l.scope)
 	if l.scope != nil {
@@ -629,7 +825,7 @@ func (s *codexSession) launch(ctx context.Context, l agentLaunch, args []string)
 		version = "dev"
 	}
 	spec, err := json.Marshal(codexbridge.Spec{
-		Version: codexbridge.Version, Socket: s.files.socket, Exit: s.files.exit, Command: command,
+		Version: codexbridge.Version, Socket: files.Socket, Exit: files.Exit, Command: command,
 		// Codex offers its question tool outside plan mode only with this
 		// feature on.
 		Args:       append([]string{"app-server", "-c", "features.default_mode_request_user_input=true"}, args...),
@@ -638,12 +834,12 @@ func (s *codexSession) launch(ctx context.Context, l agentLaunch, args []string)
 	if err != nil {
 		return err
 	}
-	if err := l.host.writeFile(ctx, s.files.spec, spec, 0o600); err != nil {
+	if err := l.host.writeFile(ctx, files.Spec, spec, 0o600); err != nil {
 		return fmt.Errorf("write the Codex bridge's description: %w", err)
 	}
 	// A line typed before the shell reads its terminal can be lost.
 	s.o.paneShell(ctx, s.paneID)
-	line := shellQuote(self) + " " + codexbridge.Subcommand + " --spec " + shellQuote(s.files.spec)
+	line := shellQuote(self) + " " + codexbridge.Subcommand + " --spec " + shellQuote(files.Spec)
 	if err := s.o.client().PaneRun(ctx, s.paneID, line); err != nil {
 		return fmt.Errorf("start the Codex bridge: %w", err)
 	}
@@ -729,13 +925,17 @@ func (s *codexSession) keep(ctx context.Context, c *codexbridge.Client, k codexK
 }
 
 // attachCodexSession connects to the agent of a run another server started.
-// It reports false when that agent is gone or never got as far as a
-// conversation.
-func (o *Orchestrator) attachCodexSession(ctx context.Context, run model.Run) (herdr.Agent, bool) {
+// It fails when that agent is gone or never got as far as a conversation, and
+// with errBridgeUnreached when neither is known.
+func (o *Orchestrator) attachCodexSession(ctx context.Context, run model.Run) (herdr.Agent, error) {
 	s := o.codexSession(run.PaneID)
 	if s == nil || s.runID != run.ID {
 		s = o.newCodexSession(run)
-		dialCtx, cancel := context.WithTimeout(ctx, codexAttachTimeout)
+		timeout := codexAttachTimeout
+		if run.RunnerID != "" {
+			timeout = codexRunnerTimeout
+		}
+		dialCtx, cancel := context.WithTimeout(ctx, timeout)
 		err := s.connect(dialCtx, false)
 		cancel()
 		if err == nil {
@@ -750,22 +950,35 @@ func (o *Orchestrator) attachCodexSession(ctx context.Context, run model.Run) (h
 			s.mu.Unlock()
 		}
 		if err != nil {
-			o.log.Warn("reconcile: codex app-server", "task", run.TaskID, "run", run.ID, "err", err)
-			o.dropCodexSessions(func(other *codexSession) bool { return other == s })
-			return herdr.Agent{}, false
+			return herdr.Agent{}, o.attachFailed(s, err)
 		}
 	}
 	a, err := s.found()
 	if err != nil {
-		o.dropCodexSessions(func(other *codexSession) bool { return other == s })
-		return herdr.Agent{}, false
+		if _, gone := s.state(); gone == nil {
+			err = fmt.Errorf("%w: %w", errBridgeUnreached, err)
+		}
+		return herdr.Agent{}, o.attachFailed(s, err)
 	}
-	return *a, true
+	return *a, nil
+}
+
+func (o *Orchestrator) attachFailed(s *codexSession, err error) error {
+	o.log.Warn("reconcile: codex app-server", "task", s.taskID, "run", s.runID, "runner", s.runnerID, "err", err)
+	this := func(other *codexSession) bool { return other == s }
+	if s.runnerID != "" && errors.Is(err, errBridgeUnreached) {
+		// Without its files a live bridge could not be found again.
+		o.letGoCodexSessions(this)
+	} else {
+		o.dropCodexSessions(this)
+	}
+	return err
 }
 
 // listCodexAgents puts the agents of structured runs in live by pane, in
-// place of whatever the runtime makes of their panes.
-func (o *Orchestrator) listCodexAgents(live map[string]herdr.Agent) {
+// place of whatever the runtime makes of their panes. away holds the panes of
+// those that cannot be asked now: they are neither live nor gone.
+func (o *Orchestrator) listCodexAgents(live map[string]herdr.Agent) (away map[string]bool) {
 	o.mu.Lock()
 	var panes []string
 	for _, ar := range o.active {
@@ -774,11 +987,40 @@ func (o *Orchestrator) listCodexAgents(live map[string]herdr.Agent) {
 		}
 	}
 	o.mu.Unlock()
+	away = map[string]bool{}
 	for _, pane := range panes {
 		delete(live, pane)
 		if s := o.codexSession(pane); s != nil {
 			if a, err := s.agent(); err == nil {
 				live[pane] = *a
+			} else if !agentGone(err) {
+				away[pane] = true
+			}
+		}
+	}
+	return away
+}
+
+// rejoinCodexSessions has the sessions on a runner that connected again reach
+// their bridges, and waits for that.
+func (o *Orchestrator) rejoinCodexSessions(ctx context.Context, runnerID string) {
+	ctx, cancel := context.WithTimeout(ctx, codexRunnerTimeout)
+	defer cancel()
+	o.codexMu.Lock()
+	var sessions []*codexSession
+	for _, s := range o.codexSessions {
+		if s.runnerID == runnerID && !slices.Contains(sessions, s) {
+			sessions = append(sessions, s)
+		}
+	}
+	o.codexMu.Unlock()
+	for _, s := range sessions {
+		s.look()
+	}
+	for _, s := range sessions {
+		for s.ctx.Err() == nil && s.away() != nil {
+			if _, err := s.state(); err != nil || sleepCtx(ctx, codexDialPoll) != nil {
+				break
 			}
 		}
 	}
@@ -805,8 +1047,9 @@ func (r codexRoute) send(ctx context.Context, target, text string) error {
 	policy := s.kept.Policy
 	s.sending++
 	s.mu.Unlock()
+	before := c.State()
 	params := map[string]any{
-		"threadId":      c.State().Thread,
+		"threadId":      before.Thread,
 		"input":         []map[string]any{{"type": "text", "text": text}},
 		"sandboxPolicy": policy.Sandbox, "approvalsReviewer": codexReviewer,
 	}
@@ -821,6 +1064,9 @@ func (r codexRoute) send(ctx context.Context, target, text string) error {
 	callCtx, cancel := context.WithTimeout(ctx, codexCallTimeout)
 	err = c.Call(callCtx, "turn/start", params, &started)
 	cancel()
+	if errors.Is(err, codexbridge.ErrClosed) {
+		err = s.turnTaken(ctx, c, before)
+	}
 	s.mu.Lock()
 	s.sending--
 	s.mu.Unlock()
@@ -849,6 +1095,44 @@ func (r codexRoute) send(ctx context.Context, target, text string) error {
 		case <-s.ctx.Done():
 			return nil
 		case <-tick.C:
+		}
+	}
+}
+
+// turnTaken finds out whether the agent got a turn whose start was cut off
+// with the connection broken. It waits until the agent can be asked again: a
+// message reported as lost would be sent twice, one reported as sent would be
+// waited on for ever.
+func (s *codexSession) turnTaken(ctx context.Context, broken *codexbridge.Client, before codexbridge.State) error {
+	ctx, cancel := context.WithTimeout(ctx, turnTimeout)
+	defer cancel()
+	ended := func(st codexbridge.State) string {
+		if st.Last == nil {
+			return ""
+		}
+		return st.Last.ID
+	}
+	var back time.Time
+	for {
+		st, err := s.state()
+		if err != nil {
+			return err
+		}
+		if (st.Turn != "" && st.Turn != before.Turn) || ended(st) != ended(before) {
+			return nil
+		}
+		if c, err := s.conn(); err == nil && c != broken {
+			if back.IsZero() {
+				back = time.Now()
+			} else if time.Since(back) > codexTurnGrace {
+				return errors.New("the connection broke before Codex got the message; send it again")
+			}
+		}
+		if s.ctx.Err() != nil {
+			return s.ctx.Err()
+		}
+		if err := sleepCtx(ctx, codexDialPoll); err != nil {
+			return err
 		}
 	}
 }
@@ -896,9 +1180,9 @@ func (r codexRoute) answer(ctx context.Context, la liveAgent, d *model.Dialog, a
 	defer cancel()
 	act := func(choice codexReply) error {
 		if choice.interrupt {
-			return s.interrupt(ctx, c)
+			return codexLost(s.interrupt(ctx, c))
 		}
-		return codexAnswerError(c.Answer(ctx, ask.id, choice.result))
+		return codexAnswerError(codexLost(c.Answer(ctx, ask.id, choice.result)))
 	}
 	if ans.Cancel {
 		return "Dismissed", nil, act(ask.cancel)
@@ -937,9 +1221,9 @@ func (r codexRoute) answer(ctx context.Context, la liveAgent, d *model.Dialog, a
 		kept.Pages = pages
 		err := s.keep(ctx, c, kept)
 		s.look()
-		return summary, nil, err
+		return summary, nil, codexLost(err)
 	}
-	if err := codexAnswerError(c.Answer(ctx, ask.id, map[string]any{"answers": pages.Answers})); err != nil {
+	if err := codexAnswerError(codexLost(c.Answer(ctx, ask.id, map[string]any{"answers": pages.Answers}))); err != nil {
 		return "", nil, err
 	}
 	kept.Pages = nil
@@ -966,7 +1250,7 @@ func (r codexRoute) interrupt(ctx context.Context, target, _ string) error {
 	if err != nil {
 		return err
 	}
-	return s.interrupt(ctx, c)
+	return codexLost(s.interrupt(ctx, c))
 }
 
 func (s *codexSession) interrupt(ctx context.Context, c *codexbridge.Client) error {

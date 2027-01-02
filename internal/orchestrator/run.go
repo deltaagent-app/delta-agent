@@ -842,7 +842,7 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 				args, settings = append(args, hook...), nil
 			}
 		}
-		if run.RunnerID != "" && run.AgentKind == transcript.AgentCodex && o.conf().Agents.CodexAppServer {
+		if run.RunnerID != "" && run.Transport == "" && o.wantsAppServer(run.AgentKind) {
 			o.appendRunStatus(ctx, taskID, run.ID, msgAppServerRunner, nil)
 		}
 		if run.PermissionMode != "" && run.PermissionMode != model.PermissionCLI {
@@ -3557,7 +3557,7 @@ func (o *Orchestrator) openTranscript(ctx context.Context, task model.Task, run 
 			o.appendStatusLine(ctx, taskID, runID, o.missingTranscriptNotice(taskID, ref.AgentKind))
 		}
 		if o.client() != nil && ref.PaneID != "" {
-			if a, err := o.client().AgentGet(ctx, ref.PaneID); err == nil {
+			if a, err := o.routeOf(run.Transport).status(ctx, ref.PaneID); err == nil {
 				if sid := sessionID(*a); sid != "" && sid != ref.AgentSessionID {
 					ref.AgentSessionID = sid
 					o.log.Info("agent session id changed", "task", taskID, "session", sid)
