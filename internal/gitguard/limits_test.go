@@ -228,6 +228,23 @@ func newPlanting(t *testing.T) (planting, *Store) {
 	return planting{t: t, common: common, own: filepath.Join(common, "worktrees", "tsk_1"), tree: tree, out: out}, s
 }
 
+// What another tool keeps in the Git folder is no reason to refuse it.
+func TestSearchPassesOverOtherFolders(t *testing.T) {
+	t.Cleanup(confine.WithoutForTest())
+	p, s := newPlanting(t)
+	if _, err := s.Isolate(t.Context(), p.tree, Options{ConfigWritable: true}); err != nil {
+		t.Fatal(err)
+	}
+	p.link(p.common+"/of-a-tool/link", "file", false)
+	if out, err := guarded(t, p.tree, "status"); err != nil {
+		t.Errorf("status: %v %s", err, out)
+	}
+	p.link(p.common+"/of-a-tool-too", "dir", false)
+	if _, err := guarded(t, p.tree, "status"); !errors.Is(err, ErrChanged) {
+		t.Errorf("status with a link in the Git folder itself = %v", err)
+	}
+}
+
 // Nor do links in the checkout, in the place of a file or of a folder.
 func TestLinksInTheCheckoutLeadNoWriteOutside(t *testing.T) {
 	for _, without := range []bool{false, true} {

@@ -256,6 +256,12 @@ var notWritten = []string{
 	"objects/info/alternates",
 }
 
+// writtenIn are the folders of a Git folder that git writes in. Another tool may
+// keep one of its own there, with any links.
+var writtenIn = []string{
+	"refs", "logs", "objects", "info", "lfs", "rr-cache", "reftable", "sequencer", "rebase-merge", "rebase-apply",
+}
+
 // searchLinks refuses a repository with a link that leads out of its Git
 // folder, in a place where git writes.
 func (p plan) searchLinks() error {
@@ -288,6 +294,9 @@ func (p plan) searchLinks() error {
 					return fs.SkipDir
 				}
 				return nil
+			}
+			if e.IsDir() && rel != "." && !strings.Contains(rel, "/") && !slices.Contains(writtenIn, rel) {
+				return fs.SkipDir
 			}
 			if e.Type()&fs.ModeSymlink != 0 {
 				real, err := filepath.EvalSymlinks(path)
