@@ -4,7 +4,9 @@
   `protocol = "acp"` runs over structured messages instead of a terminal app.
   The task shows its messages, tool calls and usage, and asks you for the
   permissions it requests. It takes follow-ups, resumes its session on a retry
-  and goes on through a restart of Delta Agent. The presets `goose` and
+  and goes on through a restart of Delta Agent. It gets the project's MCP
+  connections and runs on the model you choose for the task, as far as the
+  agent supports them; the conversation says what it does not. The presets `goose` and
   `copilot` set this up for Goose and GitHub Copilot CLI; they are not tested
   with specific versions. See
   [Custom agent kinds](docs/user/concepts/agents.md#custom-agent-kinds).

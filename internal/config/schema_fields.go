@@ -231,7 +231,7 @@ func configSections() []SectionDef {
 				field("session_id_flags", `[]`, "list of strings", ApplyRestart,
 					"Flags or subcommand prefixes whose following token carries the session id."),
 				field("model_flag", `""`, "flag string", ApplyRestart,
-					"Flag that passes the selected model id."),
+					"Flag that passes the selected model id. An ACP agent without one is told the model once its session is open."),
 				field("effort_flag", `""`, "flag string", ApplyRestart,
 					"Flag that passes the selected reasoning effort."),
 				field("efforts", `[]`, "list of strings", ApplyRestart,

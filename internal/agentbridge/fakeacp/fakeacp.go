@@ -29,6 +29,15 @@ const (
 	EnvVersion = "FAKE_ACP_VERSION"
 	// EnvSignedOut has it refuse a session until someone signs in.
 	EnvSignedOut = "FAKE_ACP_SIGNED_OUT"
+	// EnvMCP lists the MCP transports it has beside stdio, by commas.
+	EnvMCP = "FAKE_ACP_MCP"
+	// EnvModels lists the models of a session, by commas, the current one
+	// first; "a|b" are a group. "none" is an agent that has no such setting,
+	// and unset one that names its model without a choice. It refuses a model
+	// with "broken" in its name.
+	EnvModels = "FAKE_ACP_MODELS"
+	// EnvQuotes has it refuse a session with an error that quotes the request.
+	EnvQuotes = "FAKE_ACP_QUOTES"
 )
 
 // IsCall reports whether args are a call this fake answers.
@@ -44,6 +53,7 @@ type server struct {
 	turns  int
 	prompt json.RawMessage // the id of the running session/prompt
 	open   string          // what the open request is about
+	model  string          // the chosen model
 }
 
 // Main serves r and w until r ends. It returns the exit code.
@@ -102,6 +112,8 @@ func (s *server) receive(line []byte) {
 		Method string          `json:"method"`
 		Params struct {
 			SessionID string `json:"sessionId"`
+			ConfigID  string `json:"configId"`
+			Value     string `json:"value"`
 			Prompt    []struct {
 				Text string `json:"text"`
 			} `json:"prompt"`
@@ -122,7 +134,6 @@ func (s *server) receive(line []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	opens := os.Getenv(EnvOpens)
-	config := []object{{"id": "model", "category": "model", "type": "select", "currentValue": "fake/model"}}
 	switch m.Method {
 	case "initialize":
 		version := 1
@@ -131,14 +142,20 @@ func (s *server) receive(line []byte) {
 		if opens == "" || opens == "resume" {
 			caps["sessionCapabilities"] = object{"resume": object{}}
 		}
+		mcp := strings.Split(os.Getenv(EnvMCP), ",")
+		caps["mcpCapabilities"] = object{"http": slices.Contains(mcp, "http"), "sse": slices.Contains(mcp, "sse")}
 		s.result(m.ID, object{"protocolVersion": version, "agentCapabilities": caps, "agentInfo": object{"name": "Fake", "version": "1"}})
 	case "session/new":
 		if os.Getenv(EnvSignedOut) != "" {
 			s.fail(m.ID, -32000, "Authentication required", nil)
 			return
 		}
+		if os.Getenv(EnvQuotes) != "" {
+			s.fail(m.ID, -32602, "Invalid params", object{"message": "cannot use " + string(line)})
+			return
+		}
 		s.thread = fmt.Sprintf("ses_%d", os.Getpid())
-		s.result(m.ID, object{"sessionId": s.thread, "configOptions": config})
+		s.result(m.ID, object{"sessionId": s.thread, "configOptions": s.config()})
 		s.update("available_commands_update", object{"availableCommands": []object{{"name": "init"}}})
 	case "session/load", "session/resume":
 		known := strings.Split(os.Getenv(EnvSessions), ",")
@@ -151,7 +168,14 @@ func (s *server) receive(line []byte) {
 			s.update("user_message_chunk", object{"content": object{"type": "text", "text": "replayed question"}})
 			s.say("replayed answer")
 		}
-		s.result(m.ID, object{"configOptions": config})
+		s.result(m.ID, object{"configOptions": s.config()})
+	case "session/set_config_option":
+		if m.Params.SessionID != s.thread || m.Params.ConfigID != "model" || strings.Contains(m.Params.Value, "broken") {
+			s.fail(m.ID, -32602, "Invalid params", object{"message": "cannot set " + m.Params.Value})
+			return
+		}
+		s.model = m.Params.Value
+		s.result(m.ID, object{"configOptions": s.config()})
 	case "session/prompt":
 		s.turns++
 		s.prompt = m.ID
@@ -189,6 +213,42 @@ func (s *server) receive(line []byte) {
 			s.end("end_turn")
 		}
 	}
+}
+
+// config are the settings of the session.
+func (s *server) config() []object {
+	list := os.Getenv(EnvModels)
+	if list == "none" {
+		return []object{{"id": "mode", "category": "mode", "type": "select", "currentValue": "build"}}
+	}
+	current := "fake/model"
+	var options []object
+	choice := func(id string) object { return object{"value": id, "name": "Model " + id} }
+	for _, entry := range strings.Split(list, ",") {
+		group := strings.Split(entry, "|")
+		if len(options) == 0 && entry != "" {
+			current = group[0]
+		}
+		switch {
+		case entry == "":
+		case len(group) == 1:
+			options = append(options, choice(entry))
+		default:
+			var of []object
+			for _, id := range group {
+				of = append(of, choice(id))
+			}
+			options = append(options, object{"group": group[0], "name": "Group", "options": of})
+		}
+	}
+	if s.model != "" {
+		current = s.model
+	}
+	o := object{"id": "model", "category": "model", "type": "select", "currentValue": current}
+	if options != nil {
+		o["options"] = options
+	}
+	return []object{o}
 }
 
 // turn answers a message. mu is held.

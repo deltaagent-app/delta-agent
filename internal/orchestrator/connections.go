@@ -756,20 +756,22 @@ func shortDescription(s string) string {
 }
 
 // connectionsSection is the "## Connections" block: what the task's agent
-// can reach and how. A custom agent kind loads no MCP server.
+// can reach and how. Of the custom agent kinds only one over ACP loads MCP
+// servers; which transports it knows, it says once it runs.
 func (o *Orchestrator) connectionsSection(ctx context.Context, projectID, kind string) (string, error) {
 	conns, err := o.projectConnections(ctx, strings.TrimSpace(projectID))
 	if err != nil {
 		return "", err
 	}
 	_, custom := o.conf().CustomAgent(kind)
+	overACP := o.isACP(kind)
 	var lines []string
 	hasMCP, hasAPI := false, false
 	for _, c := range conns {
 		if c.Unreadable || c.Locked {
 			continue
 		}
-		if c.Kind == model.ConnectionMCP && (custom || (kind != "" && !contains(c.Agents, kind))) {
+		if c.Kind == model.ConnectionMCP && !overACP && (custom || (kind != "" && !contains(c.Agents, kind))) {
 			continue
 		}
 		if len(lines) == maxContextConnections {
@@ -810,7 +812,10 @@ func (o *Orchestrator) connectionsSection(ctx context.Context, projectID, kind s
 	var b strings.Builder
 	b.WriteString("## Connections\n")
 	b.WriteString("Delta Agent connects this task to these services. Use one when the work calls for it.")
-	if hasMCP {
+	switch {
+	case hasMCP && overACP:
+		b.WriteString("\nAn MCP server is loaded in your session, unless you do not support its transport: use its tools.")
+	case hasMCP:
 		b.WriteString("\nAn MCP server is loaded in your session: use its tools.")
 	}
 	if hasAPI {
@@ -834,6 +839,10 @@ type runConnections struct {
 	// autoApproved names the loaded MCP connections whose tools the agent
 	// may call without asking.
 	autoApproved []string
+	// acp are the MCP connections of a run over ACP. They go to the agent when
+	// its session opens, as only then it has said what it can load
+	// (acpBridged.connect).
+	acp []model.Connection
 }
 
 // approve records that a loaded connection's tools are pre-approved.
@@ -997,6 +1006,7 @@ func (o *Orchestrator) prepareConnectionsOn(ctx context.Context, h *host, task m
 		conns = nil
 	}
 	_, custom := o.conf().CustomAgent(run.AgentKind)
+	overACP := o.isACP(run.AgentKind)
 	var mcp []model.Connection
 	for _, c := range conns {
 		switch {
@@ -1015,6 +1025,8 @@ func (o *Orchestrator) prepareConnectionsOn(ctx context.Context, h *host, task m
 				rc.skip(c.Name, "loaded without variables another connection already set: "+strings.Join(clashed, ", "))
 			}
 			rc.loaded = append(rc.loaded, c.Name)
+		case overACP:
+			rc.acp = append(rc.acp, c)
 		case custom:
 			rc.skip(c.Name, "custom agents do not load MCP servers")
 		case !contains(c.Agents, run.AgentKind):
@@ -1037,7 +1049,9 @@ func (o *Orchestrator) prepareConnectionsOn(ctx context.Context, h *host, task m
 			}
 		}
 	}
-	o.recordConnections(ctx, task, run, rc)
+	if len(rc.acp) == 0 {
+		o.recordConnections(ctx, task, run, rc)
+	}
 	return rc
 }
 

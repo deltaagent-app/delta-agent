@@ -12,6 +12,7 @@ package acp
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -26,6 +27,7 @@ const (
 	MethodSessionResume     = "session/resume"
 	MethodSessionPrompt     = "session/prompt"
 	MethodSessionCancel     = "session/cancel"
+	MethodSessionSetOption  = "session/set_config_option"
 	MethodSessionUpdate     = "session/update"
 	MethodRequestPermission = "session/request_permission"
 	MethodCancelRequest     = "$/cancel_request"
@@ -121,19 +123,52 @@ type InitializeResult struct {
 
 // AgentCapabilities are the optional parts of ACP the agent has.
 type AgentCapabilities struct {
-	LoadSession         bool `json:"loadSession"`
+	LoadSession         bool            `json:"loadSession"`
+	MCPCapabilities     MCPCapabilities `json:"mcpCapabilities"`
 	SessionCapabilities struct {
 		// Resume is there, and empty, when the agent has session/resume.
 		Resume *struct{} `json:"resume"`
 	} `json:"sessionCapabilities"`
 }
 
+// MCPCapabilities are the transports of an MCP server the agent knows beside
+// stdio, which every agent has.
+type MCPCapabilities struct {
+	HTTP bool `json:"http"`
+	SSE  bool `json:"sse"`
+}
+
+// StdioServer is an MCP server the agent starts. It is the one kind without a
+// type.
+type StdioServer struct {
+	Name    string      `json:"name"`
+	Command string      `json:"command"`
+	Args    []string    `json:"args"`
+	Env     []NameValue `json:"env"`
+}
+
+// RemoteServer is an MCP server at an address. Type is http or sse.
+type RemoteServer struct {
+	Type    string      `json:"type"`
+	Name    string      `json:"name"`
+	URL     string      `json:"url"`
+	Headers []NameValue `json:"headers"`
+}
+
+// NameValue is a variable or a header of an MCP server.
+type NameValue struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
 // SessionParams opens a session: a new one without SessionID, else the one
 // named, with session/load or session/resume.
 type SessionParams struct {
-	SessionID  string            `json:"sessionId,omitempty"`
-	Cwd        string            `json:"cwd"`
-	MCPServers []json.RawMessage `json:"mcpServers"`
+	SessionID string `json:"sessionId,omitempty"`
+	Cwd       string `json:"cwd"`
+	// MCPServers holds a StdioServer or a RemoteServer each. It is never nil:
+	// agents want the list.
+	MCPServers []any `json:"mcpServers"`
 }
 
 // SessionResult answers it. Only session/new names the session.
@@ -148,18 +183,62 @@ type ConfigOption struct {
 	Category string `json:"category"`
 	// CurrentValue is a string, or a boolean for a switch.
 	CurrentValue json.RawMessage `json:"currentValue"`
+	// Options are the values to choose from, or groups of them (Values).
+	Options json.RawMessage `json:"options,omitempty"`
+}
+
+// Current is the value of a setting that is no switch.
+func (o ConfigOption) Current() string {
+	var value string
+	_ = json.Unmarshal(o.CurrentValue, &value)
+	return value
+}
+
+// Values are the values the setting takes, in the agent's order.
+func (o ConfigOption) Values() []string {
+	type choice struct {
+		Value string `json:"value"`
+	}
+	var entries []struct {
+		choice
+		Options []choice `json:"options"`
+	}
+	_ = json.Unmarshal(o.Options, &entries)
+	var out []string
+	for _, e := range entries {
+		for _, c := range append([]choice{e.choice}, e.Options...) {
+			if c.Value != "" {
+				out = append(out, c.Value)
+			}
+		}
+	}
+	return out
+}
+
+// ModelOption is the setting that holds the session's model, nil for none.
+func ModelOption(options []ConfigOption) *ConfigOption {
+	for i, o := range options {
+		if o.Category == "model" || (o.Category == "" && o.ID == "model") {
+			return &options[i]
+		}
+	}
+	return nil
 }
 
 // ModelOf is the model options say the session uses, "" when they do not.
 func ModelOf(options []ConfigOption) string {
-	for _, o := range options {
-		if o.Category == "model" || (o.Category == "" && o.ID == "model") {
-			var value string
-			_ = json.Unmarshal(o.CurrentValue, &value)
-			return value
-		}
+	if o := ModelOption(options); o != nil {
+		return o.Current()
 	}
 	return ""
+}
+
+// SetOptionParams changes a setting of a session. The answer has all of them
+// (SessionResult.ConfigOptions): one can change another.
+type SetOptionParams struct {
+	SessionID string `json:"sessionId"`
+	ConfigID  string `json:"configId"`
+	Value     string `json:"value"`
 }
 
 // ContentBlock is a piece of a prompt or a message.
@@ -225,8 +304,13 @@ func (u SessionUpdate) Text() string {
 const maxLogged = 1 << 20
 
 // ForLog is u without what the log does not need: the raw output of a tool
-// whose content says it already, and anything huge, such as an image.
+// whose content says it already, the values a setting could have, and anything
+// huge, such as an image.
 func (u SessionUpdate) ForLog() *SessionUpdate {
+	u.ConfigOptions = slices.Clone(u.ConfigOptions)
+	for i := range u.ConfigOptions {
+		u.ConfigOptions[i].Options = nil
+	}
 	if Given(u.Content) && u.ToolCallID != "" {
 		u.RawOutput = nil
 	}

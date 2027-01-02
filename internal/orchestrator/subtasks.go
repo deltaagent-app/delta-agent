@@ -610,7 +610,7 @@ func subtasksPausedStatus(err error) statusLine {
 // one and the block does not say, and starts through the queue. It runs on the
 // parent's agent kind and, for claude, the parent's account. Its model and
 // effort are the block's choice for claude and codex, falling back to the
-// parent's; an opencode subtask always takes the parent's. Every value is
+// parent's; any other subtask always takes the parent's. Every value is
 // explicit, so no template or configured default can replace it. The
 // permission mode is the parent's and never more than the parent's own (the
 // caller is the parent's agent). A model the block names is refused when the
@@ -642,7 +642,7 @@ func (o *Orchestrator) subtaskInput(parent model.Task, p subtasks.Proposal, depe
 		account := parent.AgentAccount
 		in.AgentAccount = &account
 	}
-	if supportsModelSelection(kind) {
+	if a, ok := o.adapterFor(kind); ok && a.SupportsModelSelection() {
 		mdl, effort := parent.AgentModel, parent.AgentEffort
 		if subtaskChoosesModel(kind) {
 			if m := strings.TrimSpace(p.Model); m != "" {

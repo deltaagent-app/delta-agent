@@ -734,7 +734,7 @@ func (o *Orchestrator) validateTrigger(trg *model.Trigger) error {
 	if trg.AgentKind != "" && !o.conf().AllowedAgent(trg.AgentKind) {
 		return errAgentNotEnabled(trg.AgentKind)
 	}
-	mdl, effort, err := validateDefaultAgentModel(trg.AgentKind, trg.AgentModel, trg.AgentEffort)
+	mdl, effort, err := validateDefaultAgentModel(o.conf(), trg.AgentKind, trg.AgentModel, trg.AgentEffort)
 	if err != nil {
 		return err
 	}

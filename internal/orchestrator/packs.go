@@ -986,7 +986,7 @@ func (ops packOps) importPack(ctx context.Context, projectID string, p *pack.Pac
 		if t.PermissionMode != "" && !model.ValidPermissionMode(t.PermissionMode) {
 			return nil, fmt.Errorf("%w: template %q has invalid permission_mode %q", ErrInvalid, t.Name, t.PermissionMode)
 		}
-		mdl, effort, err := validateDefaultAgentModel(agentKind, agentModel, agentEffort)
+		mdl, effort, err := validateDefaultAgentModel(&ops.cfg, agentKind, agentModel, agentEffort)
 		if err != nil {
 			return nil, err
 		}

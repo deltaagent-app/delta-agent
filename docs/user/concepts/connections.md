@@ -20,15 +20,18 @@ an admin types the values on its card.
   `-c mcp_servers.<name>.…` overrides whose values stay in the environment,
   not on the command line. Codex has no SSE transport and skips those. A
   remote server without headers uses the CLI's own sign-in (Claude's `/mcp`).
-  Antigravity CLI runs do not load MCP servers yet (API connections still
-  reach them).
+  A [custom agent over ACP](/docs/user/concepts/agents.md#custom-agent-kinds)
+  gets them in the message that opens its session, without those whose
+  transport it does not support. Antigravity CLI and custom agents in a
+  terminal app do not load MCP servers (API connections still reach them).
 - **Auto-approve tools** (MCP only, off by default): each CLI otherwise asks
   before every call to the server's tools, and the question waits for you in
   the task. Switch it on in the connection form for a server you trust and
   the agent calls its tools without asking (Claude `--allowedTools=mcp__<name>`,
   Codex `default_tools_approval_mode = "approve"`, OpenCode a
   `"<name>_*": "allow"` permission). The run's timeline says which
-  connections started with auto-approved tools.
+  connections started with auto-approved tools. It has no effect on a custom
+  agent: its own configuration says when it asks.
 - **API**: a base URL plus credentials that land in the agent's shell
   environment (for example `STRIPE_API_KEY`). The task context names the
   variables, never their values.

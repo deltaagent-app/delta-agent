@@ -101,9 +101,18 @@ a request open, a resume in the same session, and the usage of every turn. In a
 podman container the same ran with a scripted agent. Goose and GitHub Copilot
 CLI were not run.
 
-Known limits: the agent gets none of the project's MCP connections, its model
-is not chosen through the protocol (`session/set_config_option`), and what it
-asks beside permissions is refused.
+The project's MCP connections go along when the session is opened: a `stdio`
+one always, an `http` or `sse` one when the agent announced that transport in
+`mcpCapabilities`. The task's model is set right after, through the setting of
+the session that holds the model (`session/set_config_option`). Checked with
+OpenCode 2.7.0 on a scripted model, on the host and in a podman container: on a
+new and on a resumed session the chosen model answered, and a `stdio` and an
+`http` server got their credentials and returned a result.
+
+Known limits: the protocol has no way to approve a server's tools in advance,
+so **Auto-approve tools** does nothing here; the effort is not chosen through
+the protocol (`thought_level`); and what the agent asks beside permissions is
+refused.
 
 ### Antigravity CLI
 

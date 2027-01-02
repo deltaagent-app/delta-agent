@@ -1864,11 +1864,11 @@ export interface PermissionModes {
 
 /** Whether an agent accepts a model / effort choice. */
 export function agentSupportsModel(agent: AgentInfo | undefined): boolean {
-  return Boolean(agent && !agent.custom && agent.capabilities?.includes("model"));
+  return Boolean(agent && agent.capabilities?.includes("model"));
 }
 
 export function agentSupportsEffort(agent: AgentInfo | undefined): boolean {
-  return Boolean(agent && !agent.custom && agent.capabilities?.includes("effort"));
+  return Boolean(agent && agent.capabilities?.includes("effort"));
 }
 
 /** Where agents run: an external herdr session, or Platform's built-in terminal host. */

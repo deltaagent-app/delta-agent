@@ -184,13 +184,22 @@ view does not. Some things are the agent's own:
   asks. Goose asks nothing by default: set its `GOOSE_MODE` to `approve` or
   `smart_approve`. For a limit that does not depend on the agent, use
   [container isolation](/docs/user/guides/container-isolation.md).
-- **Model.** Set it in the agent's own configuration, or with `model_flag`
-  where its ACP command takes one.
+- **Model.** Type the model id in the task's **Model** field, as the agent
+  itself names it. Delta Agent selects it when the session opens. A new task
+  fails when the agent does not offer that model, and the error lists the
+  models it does offer. An agent that does not let others choose its model
+  runs on the one in its own configuration, and the conversation says so. Set
+  `model_flag` where its ACP command takes the model as a flag.
+- **MCP servers.** The agent gets the project's MCP connections, on a new and a
+  resumed session. It always takes `stdio` servers; one over `http` or `sse` is
+  left out when the agent does not support that transport, and the
+  conversation says so. **Auto-approve tools** has no effect: the agent's own
+  configuration says when it asks.
 - **Questions.** The protocol carries permission requests only. An agent that
   wants to ask something else has to write it in its reply.
 
 When herdr does not understand the kind, the start fails with herdr's error
-and the task records a normal failed start. Custom kinds load API
-connections only, not MCP servers; see
+and the task records a normal failed start. Custom kinds that run in a
+terminal app load API connections only, not MCP servers; see
 [Connections](/docs/user/concepts/connections.md) and
 [Runtime](/docs/user/concepts/runtime.md#custom-agents).

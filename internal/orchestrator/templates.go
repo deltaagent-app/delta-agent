@@ -234,7 +234,7 @@ func (o *Orchestrator) validateTemplate(ctx context.Context, t *model.Template, 
 	if t.AgentKind != "" && !o.conf().AllowedAgent(t.AgentKind) {
 		return errAgentNotEnabled(t.AgentKind)
 	}
-	mdl, effort, err := validateDefaultAgentModel(t.AgentKind, t.AgentModel, t.AgentEffort)
+	mdl, effort, err := validateDefaultAgentModel(o.conf(), t.AgentKind, t.AgentModel, t.AgentEffort)
 	if err != nil {
 		return err
 	}

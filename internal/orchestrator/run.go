@@ -1056,7 +1056,7 @@ func (o *Orchestrator) startTask(ctx context.Context, taskID string, opts startO
 			startParams.Binary = binary
 		}
 		agent, err := o.routeOf(run.Transport).start(actx, agentLaunch{
-			task: launch, run: run, host: mh, scope: scope, params: startParams,
+			task: launch, run: run, host: mh, scope: scope, params: startParams, conns: conns,
 			planUsage: login == nil || login.method == model.LoginOAuthToken,
 			ownSignIn: login == nil,
 		})

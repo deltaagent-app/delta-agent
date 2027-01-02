@@ -55,7 +55,7 @@ func TestNormalizeAgentModel(t *testing.T) {
 				tc.kind, tc.model, tc.effort, gotModel, gotEff, err, tc.wantModel, tc.wantEff)
 		}
 	}
-	if _, _, err := validateDefaultAgentModel("", "opus", ""); !errors.Is(err, ErrInvalid) {
+	if _, _, err := validateDefaultAgentModel(&config.Config{}, "", "opus", ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("model without kind err = %v, want ErrInvalid", err)
 	}
 }

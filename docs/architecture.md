@@ -1243,8 +1243,9 @@ the username or password.
   tools (Claude `--allowedTools=mcp__<name>`, Codex
   `default_tools_approval_mode="approve"`, OpenCode a `"<name>_*": "allow"`
   permission). Every run records `connections.loaded` with what it loaded,
-  what it skipped (and why) and which connections were `auto_approved`. A custom agent kind loads API connections
-  only.
+  what it skipped (and why) and which connections were `auto_approved`. A custom agent
+  over ACP gets its MCP servers, and records them, when its session opens
+  (`acpBridged.connect`); any other custom kind loads API connections only.
 - **Secrets.** A shared secret is a `secret` row with an empty `project_id`.
   A personal secret (migration 0067) is one with an
   `owner_user_id`; names are unique per (owner, project). The store's

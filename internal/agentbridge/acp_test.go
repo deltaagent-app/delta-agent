@@ -33,7 +33,7 @@ func openACP(t *testing.T) *acpTest {
 	t.Helper()
 	a := startACP(t)
 	a.Client = a.dial(t)
-	if err := a.Call(context.Background(), acp.MethodSessionNew, acp.SessionParams{Cwd: t.TempDir(), MCPServers: []json.RawMessage{}}, nil); err != nil {
+	if err := a.Call(context.Background(), acp.MethodSessionNew, acp.SessionParams{Cwd: t.TempDir(), MCPServers: []any{}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if s := a.State(); s.Thread == "" || !atRest(s) {
@@ -210,7 +210,7 @@ func TestACPOpensAnEarlierSession(t *testing.T) {
 		a := startACP(t)
 		a.Client = a.dial(t)
 		open := func(id string) error {
-			return a.Call(context.Background(), method, acp.SessionParams{SessionID: id, Cwd: "/", MCPServers: []json.RawMessage{}}, nil)
+			return a.Call(context.Background(), method, acp.SessionParams{SessionID: id, Cwd: "/", MCPServers: []any{}}, nil)
 		}
 		if err := open("ses_gone"); err == nil || !strings.Contains(err.Error(), "session not found") || a.State().Thread != "" {
 			t.Errorf("%s of a session that is gone: %v", method, err)

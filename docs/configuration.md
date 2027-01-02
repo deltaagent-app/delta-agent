@@ -107,7 +107,7 @@ Additional agent kinds declared as [[agents.custom]] tables. Each must have a ki
 | `agents.custom.resume_args` | `[]` | list of strings | restart | Static arguments before the session id on resume. |
 | `agents.custom.session_id_flag` | `""` | flag string | restart | Flag that passes a Delta Agent chosen session id on fresh starts. |
 | `agents.custom.session_id_flags` | `[]` | list of strings | restart | Flags or subcommand prefixes whose following token carries the session id. |
-| `agents.custom.model_flag` | `""` | flag string | restart | Flag that passes the selected model id. |
+| `agents.custom.model_flag` | `""` | flag string | restart | Flag that passes the selected model id. An ACP agent without one is told the model once its session is open. |
 | `agents.custom.effort_flag` | `""` | flag string | restart | Flag that passes the selected reasoning effort. |
 | `agents.custom.efforts` | `[]` | list of strings | restart | Valid effort values for effort_flag. |
 

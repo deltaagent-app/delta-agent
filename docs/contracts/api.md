@@ -1501,7 +1501,7 @@ interface AgentDescriptor {
   transcripts: "native" | "terminal";   // exact string, not a boolean
   // Built-ins report ["structured_tools","thinking","usage","resume","approvals",
   // "model","effort"]. The last two mean agent_model/agent_effort are honored.
-  // Unknown kinds and custom kinds do not claim resume/approvals.
+  // A custom kind claims what its adapter has; over ACP that includes "model".
   capabilities: string[];
   custom?: boolean;             // declared through [[agents.custom]]
 }
@@ -2393,7 +2393,7 @@ fails or the redemption outcome is uncertain.
 | GET | `/api/repos` | – | `{repos: {path,name,last_used_at,running:number}[]}` |
 | GET | `/api/agents` | – | `{agents: AgentDescriptor[], platforms: AgentPlatform[]}` (agents: the configured kinds only) |
 | GET | `/api/setup?refresh=` | – | `SetupStatus` (first-run checks: agent CLIs, runtime, access; see First-run setup) |
-| GET | `/api/agents/{kind}/models` | `?account=` (claude), `?project=` (opencode, claude), `?runner=` | `AgentModels` (404 unknown kind or project, 400 custom kind or unknown account) |
+| GET | `/api/agents/{kind}/models` | `?account=` (claude), `?project=` (opencode, claude), `?runner=` | `AgentModels` (404 unknown kind or project, 400 unknown account or a custom kind that takes neither model nor effort; the list of one that does is empty) |
 | GET | `/api/permission-modes` | – | `PermissionModes` |
 | GET | `/api/claude/accounts` | – | `{accounts: ClaudeAccount[]}` (default first) |
 | POST | `/api/claude/accounts` | `{label?, config_dir?}` | `ClaudeAccount` 201 (`config_dir` when present must be an existing directory and may be shared with the default or another account when each has its own held sign-in; empty `config_dir` adds a config-less account and requires `label`) |
@@ -3174,7 +3174,9 @@ opencode takes OpenCode Go's. A schedule or trigger stores the result when it
 is created or its kind changes, so a later change of the account's default does
 not reach it. A subtask keeps its parent's model and effort. Templates and schedules reject
 `agent_model`/`agent_effort` without `agent_kind`, and a PATCH that changes
-`agent_kind` without naming new values clears them. Custom agents reject both.
+`agent_kind` without naming new values clears them. A custom agent takes
+a model over ACP or with `model_flag`, an effort with `effort_flag`, and rejects
+them otherwise.
 Validation: a model is a [family](#model-families) or an id matching
 `[A-Za-z0-9][A-Za-z0-9._:/@+=\[\]-]{0,159}`,
 opencode ids must be `opencode-go/<model>`, `mistral/<model>`,
@@ -10813,10 +10815,10 @@ buttons), so they can be answered when they look like the built-ins' dialogs:
   on a scoped run) as the command to type and keeps `kind` for identity,
   detection and status.
 - `label` defaults to `kind`; `transcripts` is always `terminal`;
-  `capabilities` are advertised verbatim.
+  `capabilities` are advertised as written, except `resume`, `approvals`,
+  `model` and `effort`, which only an adapter that has them claims.
 - Custom kinds are allowed automatically (`agents.allowed` does not list
-  them) and appear in `settings.allowed_agents`, but they never claim
-  `resume` or `approvals`.
+  them) and appear in `settings.allowed_agents`.
 - Herdr must still understand the kind. If it does not, `agent.start` fails
   with the herdr error and the task follows the normal failed-start path.
   Herdr types the kind's canonical executable and ignores `binary`; the run
