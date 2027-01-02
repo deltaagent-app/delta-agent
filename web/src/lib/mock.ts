@@ -1733,7 +1733,7 @@ const permissionModes: PermissionModes = {
       agents: {
         claude: { args: ["--permission-mode", "default"] },
         codex: {
-          args: ["-s", "read-only", "-a", "on-request"],
+          args: ["-s", "read-only", "-a", "on-request", "-c", 'approvals_reviewer="user"'],
           note: "Commands that only read run in Codex's read-only sandbox without asking.",
           note_msg: { code: "server.permissions.codex.ask" },
         },
@@ -1760,7 +1760,7 @@ const permissionModes: PermissionModes = {
           note_msg: { code: "server.permissions.claude.edit" },
         },
         codex: {
-          args: ["-s", "workspace-write", "-a", "on-request"],
+          args: ["-s", "workspace-write", "-a", "on-request", "-c", 'approvals_reviewer="user"'],
           note: "Codex has no ask-before-every-command level: commands that stay inside its workspace sandbox (no network) run without asking; it asks before anything else.",
           note_msg: { code: "server.permissions.codex.edit" },
         },
